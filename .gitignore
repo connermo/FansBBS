@@ -1,11 +1,25 @@
-# ---> Vue
-# gitignore template for Vue.js projects
-#
-# Recommended template: Node.gitignore
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
 
-# TODO: where does this rule come from?
-docs/_book
+node_modules
+dist
+dist-ssr
+*.local
 
-# TODO: where does this rule come from?
-test/
-
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.vscode
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
