@@ -1,12 +1,23 @@
 <script setup>
 // This starter template is using Vue 3 <script setup> SFCs
 // Check out https://vuejs.org/api/sfc-script-setup.html#script-setup
-import SideBar from './components/SideBar.vue'
+import "./assets/base.css"
+import ForumList from "./components/ForumList.vue"
+import PostList from "./components/PostList.vue"
 </script>
 
 <template>
-  <img alt="Vue logo" src="./assets/logo.png" />
-  <SideBar msg="Hello Vue 3 + Vite" />
+  <el-container>
+    <el-aside width="220px">
+      <ForumList />
+    </el-aside>
+    <div class="post-list">
+      <PostList />
+    </div>
+    <el-main class="article">
+      
+    </el-main>
+  </el-container>
 </template>
 
 <style>
@@ -14,8 +25,14 @@ import SideBar from './components/SideBar.vue'
   font-family: Avenir, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  text-align: center;
-  color: #2c3e50;
-  margin-top: 60px;
+  text-align: left;
+  margin-top: 0px;
+}
+.post-list {
+  width: 400px;
+  height: 100%;
+}
+.article {
+  width: 100%;
 }
 </style>
