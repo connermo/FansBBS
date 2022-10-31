@@ -3,9 +3,9 @@ import { ElemeFilled } from "@element-plus/icons-vue";
 </script>
 <template>
   <div class="post-item">
-    <div class="avatar">
+    <!-- <div class="avatar">
       <el-icon size="60px"><ElemeFilled /></el-icon>
-    </div>
+    </div> -->
     <div class="post-detail">
       <div class="post-title">树莓派官方系统终于正式支持64位</div>
       <div class="post-line">
@@ -24,7 +24,7 @@ import { ElemeFilled } from "@element-plus/icons-vue";
 }
 .post-detail {
   height: 100%;
-  margin-left: 65px;
+  margin-left: 0px;
 }
 .post-title {
   font-size: 14px;

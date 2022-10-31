@@ -2,8 +2,10 @@
 // This starter template is using Vue 3 <script setup> SFCs
 // Check out https://vuejs.org/api/sfc-script-setup.html#script-setup
 import "./assets/base.css"
+
 import ForumList from "./components/ForumList.vue"
 import PostList from "./components/PostList.vue"
+import Article from "./components/Article.vue"
 </script>
 
 <template>
@@ -15,7 +17,7 @@ import PostList from "./components/PostList.vue"
       <PostList />
     </div>
     <el-main class="article">
-      
+      <Article />
     </el-main>
   </el-container>
 </template>
@@ -29,10 +31,11 @@ import PostList from "./components/PostList.vue"
   margin-top: 0px;
 }
 .post-list {
-  width: 400px;
+  width: 350px;
   height: 100%;
 }
 .article {
-  width: 100%;
+  width: 50%;
+  min-width: 500px;
 }
 </style>
