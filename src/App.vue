@@ -1,11 +1,13 @@
 <script setup>
 // This starter template is using Vue 3 <script setup> SFCs
 // Check out https://vuejs.org/api/sfc-script-setup.html#script-setup
-import "./assets/base.css"
+import "./assets/base.css";
 
-import ForumList from "./components/ForumList.vue"
-import PostList from "./components/PostList.vue"
-import Article from "./components/Article.vue"
+import ForumList from "./components/ForumList.vue";
+import PostList from "./components/PostList.vue";
+import Article from "./components/Article.vue";
+import Actions from "./components/Actions.vue";
+import Comments from "./components/Comments.vue";
 </script>
 
 <template>
@@ -18,6 +20,8 @@ import Article from "./components/Article.vue"
     </div>
     <el-main class="article">
       <Article />
+      <Actions />
+      <Comments />
     </el-main>
   </el-container>
 </template>
