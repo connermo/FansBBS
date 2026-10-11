@@ -1,0 +1,295 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+const (
+	KBPending = "pending"
+	KBIndexed = "indexed"
+	KBFailed  = "failed"
+)
+
+// enqueueKBJob asks for post $1 to be (re)indexed. Re-enqueueing bumps the
+// generation so that a worker busy with the old content does not mark the
+// job done.
+const enqueueKBJob = `INSERT INTO kb_jobs (post_id) VALUES ($1)
+	ON CONFLICT (post_id) DO UPDATE SET generation = kb_jobs.generation + 1, attempts = 0,
+		next_attempt_at = now(), locked_until = NULL, last_error = NULL`
+
+// kbFailedAfter is how many failed attempts it takes before a post's status
+// shows as failed. The job keeps being retried after that.
+const kbFailedAfter = 3
+
+type KBJob struct {
+	PostID     int64
+	Generation int64
+	Attempts   int
+}
+
+// ClaimKBJob leases the next due indexing job for the given duration, or
+// returns nil when none is due.
+func (s *Store) ClaimKBJob(ctx context.Context, lease time.Duration) (*KBJob, error) {
+	var job KBJob
+	err := s.pool.QueryRow(ctx,
+		`UPDATE kb_jobs SET locked_until = now() + make_interval(secs => $1)
+		 WHERE post_id = (
+			SELECT post_id FROM kb_jobs
+			WHERE next_attempt_at <= now() AND (locked_until IS NULL OR locked_until < now())
+			ORDER BY next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+		 RETURNING post_id, generation, attempts`, lease.Seconds()).
+		Scan(&job.PostID, &job.Generation, &job.Attempts)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &job, nil
+}
+
+type KBChunk struct {
+	Heading string
+	Content string
+	// TSV is a tsvector literal built by the application's tokenizer.
+	TSV string
+	// Embedding is nil when the server runs without an embedding model.
+	Embedding []float32
+}
+
+func vectorLiteral(v []float32) *string {
+	if v == nil {
+		return nil
+	}
+	var b strings.Builder
+	b.WriteByte('[')
+	for i, f := range v {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(strconv.FormatFloat(float64(f), 'g', -1, 32))
+	}
+	b.WriteByte(']')
+	s := b.String()
+	return &s
+}
+
+// CompleteKBJob replaces the post's chunks and finishes the job. If the post
+// was edited or deleted while the job ran, it writes nothing: a newer job
+// (or the deletion) already covers it.
+func (s *Store) CompleteKBJob(ctx context.Context, job *KBJob, chunks []KBChunk) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	// Lock the post before the job, the same order every writer uses.
+	var live bool
+	err = tx.QueryRow(ctx, `SELECT deleted_at IS NULL FROM posts WHERE id = $1 FOR UPDATE`, job.PostID).Scan(&live)
+	if err != nil {
+		return err
+	}
+	var generation int64
+	err = tx.QueryRow(ctx, `SELECT generation FROM kb_jobs WHERE post_id = $1 FOR UPDATE`, job.PostID).Scan(&generation)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!live || generation != job.Generation)) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	if _, err := tx.Exec(ctx, `DELETE FROM kb_chunks WHERE post_id = $1`, job.PostID); err != nil {
+		return err
+	}
+	batch := &pgx.Batch{}
+	for i, c := range chunks {
+		batch.Queue(
+			`INSERT INTO kb_chunks (post_id, seq, heading, content, tsv, embedding)
+			 VALUES ($1, $2, $3, $4, $5::tsvector, $6::vector)`,
+			job.PostID, i, c.Heading, c.Content, c.TSV, vectorLiteral(c.Embedding))
+	}
+	batch.Queue(`UPDATE posts SET kb_status = 'indexed' WHERE id = $1`, job.PostID)
+	batch.Queue(`DELETE FROM kb_jobs WHERE post_id = $1`, job.PostID)
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// FailKBJob records a failed attempt and schedules the next one.
+func (s *Store) FailKBJob(ctx context.Context, job *KBJob, reason string, retryIn time.Duration) error {
+	_, err := s.pool.Exec(ctx,
+		`WITH failed AS (
+			UPDATE kb_jobs SET attempts = attempts + 1, last_error = $3, locked_until = NULL,
+			       next_attempt_at = now() + make_interval(secs => $4)
+			WHERE post_id = $1 AND generation = $2
+			RETURNING post_id, attempts)
+		 UPDATE posts SET kb_status = 'failed'
+		 FROM failed WHERE posts.id = failed.post_id AND failed.attempts >= $5`,
+		job.PostID, job.Generation, reason, retryIn.Seconds(), kbFailedAfter)
+	return err
+}
+
+// DropKBJob removes a job whose post no longer exists.
+func (s *Store) DropKBJob(ctx context.Context, job *KBJob) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM kb_jobs WHERE post_id = $1 AND generation = $2`, job.PostID, job.Generation)
+	return err
+}
+
+// EnqueueKB schedules one post for reindexing.
+func (s *Store) EnqueueKB(ctx context.Context, postID int64) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `UPDATE posts SET kb_status = 'pending' WHERE id = $1 AND deleted_at IS NULL`, postID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	if _, err := tx.Exec(ctx, enqueueKBJob, postID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+type KBStats struct {
+	Pending int `json:"pending" doc:"Posts waiting to be indexed."`
+	Indexed int `json:"indexed" doc:"Posts that are searchable."`
+	Failed  int `json:"failed" doc:"Posts whose indexing keeps failing; they are still being retried."`
+	Chunks  int `json:"chunks" doc:"Searchable fragments across all posts."`
+}
+
+func (s *Store) KBStats(ctx context.Context) (*KBStats, error) {
+	var st KBStats
+	err := s.pool.QueryRow(ctx,
+		`SELECT count(*) FILTER (WHERE kb_status = 'pending'),
+		        count(*) FILTER (WHERE kb_status = 'indexed'),
+		        count(*) FILTER (WHERE kb_status = 'failed'),
+		        (SELECT count(*) FROM kb_chunks)
+		 FROM posts WHERE deleted_at IS NULL`).
+		Scan(&st.Pending, &st.Indexed, &st.Failed, &st.Chunks)
+	return &st, err
+}
+
+// KBFilter narrows a search. Zero values mean no restriction.
+type KBFilter struct {
+	ForumID       int64
+	AuthorType    string
+	Author        string
+	CreatedAfter  *time.Time
+	CreatedBefore *time.Time
+}
+
+// KBHit is one matching fragment and the post it comes from.
+type KBHit struct {
+	ChunkID int64
+	Heading string
+	Content string
+	Score   float64
+	Post    Post
+}
+
+// kbSearchSelect is completed with a score expression, an extra condition and an
+// ordering. $1 is the query (vector or tsquery), $2-$6 the filter, $7 the
+// limit and $8 the lowest score to return.
+// Deleted posts are excluded here as well as by DeletePost, and only content
+// the public may read is indexed at all.
+const kbSearchSelect = `SELECT c.id, c.heading, c.content, %s AS score,
+	p.id, p.forum_id, p.title, p.comment_count, p.created_at, p.updated_at, p.kb_status,
+	u.id, u.username, u.display_name, t.id, t.name
+	FROM kb_chunks c
+	JOIN posts p ON p.id = c.post_id
+	JOIN users u ON u.id = p.author_id
+	LEFT JOIN tokens t ON t.id = p.agent_token_id
+	WHERE p.deleted_at IS NULL AND %s AND %s >= $8
+	  AND ($2::bigint = 0 OR p.forum_id = $2)
+	  AND ($3::text = '' OR ($3 = 'agent') = (p.agent_token_id IS NOT NULL))
+	  AND ($4::text = '' OR lower(u.username) = lower($4))
+	  AND ($5::timestamptz IS NULL OR p.created_at >= $5)
+	  AND ($6::timestamptz IS NULL OR p.created_at < $6)
+	ORDER BY %s LIMIT $7`
+
+const (
+	kbVectorScore  = "1 - (c.embedding <=> $1::vector)"
+	kbKeywordScore = "ts_rank_cd(c.tsv, $1::tsquery)"
+)
+
+var (
+	kbVectorSearch = fmt.Sprintf(kbSearchSelect,
+		kbVectorScore, "c.embedding IS NOT NULL", kbVectorScore, "c.embedding <=> $1::vector")
+	kbKeywordSearch = fmt.Sprintf(kbSearchSelect,
+		kbKeywordScore, "c.tsv @@ $1::tsquery", kbKeywordScore, "score DESC, c.id")
+)
+
+func kbSearch(ctx context.Context, tx pgx.Tx, sql, query string, f KBFilter, limit int, minScore float64) ([]KBHit, error) {
+	rows, err := tx.Query(ctx, sql, query, f.ForumID, f.AuthorType, f.Author, f.CreatedAfter, f.CreatedBefore, limit, minScore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var hits []KBHit
+	for rows.Next() {
+		var h KBHit
+		var agentID *int64
+		var agentName *string
+		p := &h.Post
+		if err := rows.Scan(&h.ChunkID, &h.Heading, &h.Content, &h.Score,
+			&p.ID, &p.ForumID, &p.Title, &p.CommentCount, &p.CreatedAt, &p.UpdatedAt, &p.KBStatus,
+			&p.Author.ID, &p.Author.Username, &p.Author.DisplayName, &agentID, &agentName); err != nil {
+			return nil, err
+		}
+		p.AuthorType, p.Agent = agentRef(agentID, agentName)
+		hits = append(hits, h)
+	}
+	return hits, rows.Err()
+}
+
+// SearchKBVector returns the fragments nearest to the query embedding whose
+// cosine similarity is at least minSimilarity.
+func (s *Store) SearchKBVector(ctx context.Context, embedding []float32, f KBFilter, limit int, minSimilarity float64) ([]KBHit, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	// By default the HNSW index returns at most 40 rows and applies the
+	// filters to those. Ask for as many as the caller wants, and let the scan
+	// continue past rows the filters reject.
+	if _, err := tx.Exec(ctx, fmt.Sprintf(
+		`SET LOCAL hnsw.ef_search = %d; SET LOCAL hnsw.iterative_scan = relaxed_order`,
+		min(max(limit, 40), 1000))); err != nil {
+		return nil, err
+	}
+	hits, err := kbSearch(ctx, tx, kbVectorSearch, *vectorLiteral(embedding), f, limit, minSimilarity)
+	if err != nil {
+		return nil, err
+	}
+	return hits, tx.Commit(ctx)
+}
+
+// SearchKBKeyword returns the fragments matching a tsquery built by the
+// application's tokenizer, best first.
+func (s *Store) SearchKBKeyword(ctx context.Context, tsquery string, f KBFilter, limit int) ([]KBHit, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	hits, err := kbSearch(ctx, tx, kbKeywordSearch, tsquery, f, limit, 0)
+	if err != nil {
+		return nil, err
+	}
+	return hits, tx.Commit(ctx)
+}

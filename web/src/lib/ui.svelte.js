@@ -1,0 +1,20 @@
+// State shared by components that are far apart in the tree.
+
+export const ui = $state({ drawer: false, toast: '' })
+
+// The post editor. post is set when editing; onSaved gets the saved post.
+export const composer = $state({ open: false, post: null, onSaved: null })
+
+export function openComposer(post = null, onSaved = null) {
+  composer.post = post
+  composer.onSaved = onSaved
+  composer.open = true
+}
+
+let toastTimer
+
+export function toast(message) {
+  ui.toast = message
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => (ui.toast = ''), 3000)
+}

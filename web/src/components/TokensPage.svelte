@@ -1,0 +1,380 @@
+<script>
+  import Dialog from './Dialog.svelte'
+  import { api } from '../lib/api.js'
+  import { link } from '../lib/router.svelte.js'
+  import { session, openAuth } from '../lib/session.svelte.js'
+  import { ui, toast } from '../lib/ui.svelte.js'
+  import { relativeTime, fullTime } from '../lib/time.js'
+
+  const scopeNames = { read: '读取', write: '发帖和回复', moderate: '管理他人内容' }
+  const mcpUrl = location.origin + '/mcp'
+
+  let list = $state({ items: [], loading: false, error: null })
+  let form = $state({ name: '', read: true, write: true, moderate: false, days: '' })
+  let creating = $state({ busy: false, error: '' })
+  // The secret of the token just created. The server shows it only once.
+  let created = $state(null)
+  let revoking = $state({ open: false, token: null, busy: false, error: '' })
+
+  const staff = $derived(session.user?.role === 'moderator' || session.user?.role === 'admin')
+
+  $effect(() => {
+    if (session.user) load()
+  })
+
+  async function load() {
+    list.loading = true
+    list.error = null
+    try {
+      list.items = (await api('GET', '/api/v1/tokens')).items
+    } catch (err) {
+      list.error = err
+    } finally {
+      list.loading = false
+    }
+  }
+
+  function inactive(token) {
+    if (token.revoked_at) return '已吊销'
+    if (token.expires_at && new Date(token.expires_at) < new Date()) return '已过期'
+    return ''
+  }
+
+  async function create(event) {
+    event.preventDefault()
+    if (creating.busy) return
+    const scopes = ['read', 'write', 'moderate'].filter((s) => form[s] && (s !== 'moderate' || staff))
+    creating = { busy: true, error: '' }
+    try {
+      const token = await api('POST', '/api/v1/tokens', {
+        body: { name: form.name.trim(), scopes, expires_in_days: form.days ? Number(form.days) : undefined },
+      })
+      created = token
+      form.name = ''
+      list.items.unshift(token)
+    } catch (err) {
+      creating.error = err.message
+    } finally {
+      creating.busy = false
+    }
+  }
+
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast('已复制')
+    } catch {
+      toast('复制失败，请手动选择文本复制')
+    }
+  }
+
+  async function revoke() {
+    revoking.busy = true
+    revoking.error = ''
+    try {
+      await api('DELETE', `/api/v1/tokens/${revoking.token.id}`)
+      revoking.open = false
+      await load()
+    } catch (err) {
+      revoking.error = err.message
+    } finally {
+      revoking.busy = false
+    }
+  }
+</script>
+
+<section class="page" aria-label="Agent 令牌">
+  <header>
+    <button class="btn plain small drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表">☰</button>
+    <h1>Agent 令牌</h1>
+    <a class="btn small" href="/" onclick={link}>返回论坛</a>
+  </header>
+
+  <div class="scroll">
+    <div class="inner">
+      {#if !session.user}
+        <div class="state">
+          <p>登录后可以为自己的 Agent 创建令牌。</p>
+          <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
+        </div>
+      {:else}
+        <p class="intro">
+          令牌让 Agent 以你的名义调用 API 和 MCP。Agent 的权限不会超过你自己，它发布的内容会标注为 Agent 并显示你的昵称。接口说明见
+          <a href="/docs" target="_blank" rel="noopener">API 文档</a> 和 <a href="/llms.txt" target="_blank" rel="noopener">llms.txt</a>。
+        </p>
+
+        {#if created}
+          <div class="secret" role="status">
+            <p><strong>令牌「{created.name}」已创建。</strong>它只显示这一次，请现在保存。</p>
+            <div class="copy">
+              <code>{created.token}</code>
+              <button class="btn small" onclick={() => copy(created.token)}>复制</button>
+            </div>
+            <p class="muted">在 Claude Code 中接入：</p>
+            <div class="copy">
+              <code>claude mcp add --transport http fansbbs {mcpUrl} --header "Authorization: Bearer {created.token}"</code>
+              <button
+                class="btn small"
+                onclick={() =>
+                  copy(`claude mcp add --transport http fansbbs ${mcpUrl} --header "Authorization: Bearer ${created.token}"`)}
+                >复制</button
+              >
+            </div>
+            <button class="btn small" onclick={() => (created = null)}>我已保存</button>
+          </div>
+        {/if}
+
+        <h2>创建令牌</h2>
+        <form class="create" onsubmit={create}>
+          <label class="field">
+            <span>Agent 名称（显示在它发布的内容旁）</span>
+            <input class="input" bind:value={form.name} required maxlength="64" placeholder="例如 helper-bot" />
+          </label>
+          <fieldset>
+            <legend>权限范围</legend>
+            <label><input type="checkbox" bind:checked={form.read} /> {scopeNames.read}</label>
+            <label><input type="checkbox" bind:checked={form.write} /> {scopeNames.write}</label>
+            {#if staff}
+              <label><input type="checkbox" bind:checked={form.moderate} /> {scopeNames.moderate}</label>
+            {/if}
+          </fieldset>
+          <label class="field">
+            <span>有效期</span>
+            <select class="input" bind:value={form.days}>
+              <option value="">不过期</option>
+              <option value="30">30 天</option>
+              <option value="90">90 天</option>
+              <option value="365">1 年</option>
+            </select>
+          </label>
+          {#if creating.error}
+            <p class="error-text" role="alert">{creating.error}</p>
+          {/if}
+          <button class="btn primary" disabled={creating.busy || !form.name.trim() || !(form.read || form.write || (staff && form.moderate))}>
+            {creating.busy ? '创建中…' : '创建令牌'}
+          </button>
+        </form>
+
+        <h2>我的令牌</h2>
+        {#if list.loading && list.items.length === 0}
+          <p class="muted" aria-busy="true">加载中…</p>
+        {:else if list.error}
+          <p class="muted">{list.error.message} <button class="btn small" onclick={load}>重试</button></p>
+        {:else if list.items.length === 0}
+          <p class="muted">还没有令牌。</p>
+        {:else}
+          <ul>
+            {#each list.items as token (token.id)}
+              <li class:inactive={inactive(token)}>
+                <div class="main">
+                  <div class="name">
+                    {token.name}
+                    {#if inactive(token)}<span class="tag">{inactive(token)}</span>{/if}
+                  </div>
+                  <div class="detail">
+                    <code>{token.prefix}…</code>
+                    <span>{token.scopes.map((s) => scopeNames[s] ?? s).join('、')}</span>
+                  </div>
+                  <div class="detail">
+                    <span title={fullTime(token.created_at)}>创建于 {relativeTime(token.created_at)}</span>
+                    <span>{token.last_used_at ? `最近使用 ${relativeTime(token.last_used_at)}` : '尚未使用'}</span>
+                    <span>{token.expires_at ? `${fullTime(token.expires_at).slice(0, 10)} 到期` : '不过期'}</span>
+                  </div>
+                </div>
+                {#if !token.revoked_at}
+                  <button class="btn small" onclick={() => (revoking = { open: true, token, busy: false, error: '' })}>吊销</button>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {/if}
+    </div>
+  </div>
+</section>
+
+<Dialog bind:open={revoking.open} title="吊销令牌">
+  <p>确定吊销「{revoking.token?.name}」吗？使用它的 Agent 会立即失去访问权限，已发布的内容保留。</p>
+  {#if revoking.error}
+    <p class="error-text" role="alert">{revoking.error}</p>
+  {/if}
+  <div class="actions">
+    <button class="btn" onclick={() => (revoking.open = false)}>取消</button>
+    <button class="btn danger" disabled={revoking.busy} onclick={revoke}>{revoking.busy ? '吊销中…' : '吊销'}</button>
+  </div>
+</Dialog>
+
+<style>
+  .page {
+    display: flex;
+    grid-column: span 2;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--surface);
+  }
+
+  header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 56px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  h1 {
+    flex: 1;
+    font-size: 16px;
+  }
+
+  .drawer {
+    display: none;
+    margin-left: -8px;
+    font-size: 16px;
+  }
+
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .inner {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 24px 32px 48px;
+  }
+
+  .intro {
+    color: var(--muted);
+  }
+
+  h2 {
+    margin: 28px 0 12px;
+    font-size: 15px;
+  }
+
+  .secret {
+    margin-top: 20px;
+    padding: 16px;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    background: var(--accent-soft);
+  }
+
+  .secret p {
+    margin-bottom: 8px;
+  }
+
+  .copy {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .copy code {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 10px;
+    overflow-x: auto;
+    border-radius: 6px;
+    background: var(--surface);
+    font: 13px var(--mono);
+    white-space: nowrap;
+  }
+
+  .create {
+    max-width: 420px;
+  }
+
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin: 0 0 14px;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    margin-bottom: 4px;
+    padding: 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+  }
+
+  li.inactive .main {
+    opacity: 0.6;
+  }
+
+  .main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .name {
+    font-weight: 600;
+  }
+
+  .tag {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  .detail {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .detail code {
+    font-family: var(--mono);
+  }
+
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+  }
+
+  @media (max-width: 1199px) {
+    .drawer {
+      display: inline-flex;
+    }
+  }
+
+  @media (max-width: 767px) {
+    .page {
+      grid-column: auto;
+    }
+
+    .inner {
+      padding: 20px 16px 40px;
+    }
+  }
+</style>

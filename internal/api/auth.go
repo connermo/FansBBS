@@ -1,0 +1,265 @@
+package api
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"net"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"git.cocotask.com/connermo/fansbbs/internal/store"
+)
+
+const (
+	ScopeRead     = "read"
+	ScopeWrite    = "write"
+	ScopeModerate = "moderate"
+)
+
+const tokenPrefix = "fbs_"
+
+// newToken returns a fresh bearer token, the hash to store, and a short
+// prefix that is safe to show back to the owner.
+func newToken() (plain, hash, prefix string, err error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", "", "", err
+	}
+	plain = tokenPrefix + base64.RawURLEncoding.EncodeToString(raw)
+	return plain, hashToken(plain), plain[:len(tokenPrefix)+6], nil
+}
+
+func hashToken(plain string) string {
+	sum := sha256.Sum256([]byte(plain))
+	return hex.EncodeToString(sum[:])
+}
+
+type principal struct {
+	store.Session
+}
+
+func (p *principal) isAgent() bool { return p.Kind == store.TokenAgent }
+
+// can reports whether the token carries scope. A human session is not
+// scope-limited; an agent token only has what its owner granted.
+func (p *principal) can(scope string) bool {
+	return !p.isAgent() || slices.Contains(p.Scopes, scope)
+}
+
+// agentTokenID is what gets stored on content to mark it as agent-written.
+func (p *principal) agentTokenID() *int64 {
+	if !p.isAgent() {
+		return nil
+	}
+	return &p.TokenID
+}
+
+func (p *principal) isStaff() bool {
+	return p.User.Role == store.RoleModerator || p.User.Role == store.RoleAdmin
+}
+
+// canModify reports whether p may edit or delete content written by authorID:
+// its author with write access, or a moderator with moderation access.
+func (p *principal) canModify(authorID int64) bool {
+	if p.User.ID == authorID && p.can(ScopeWrite) {
+		return true
+	}
+	return p.isStaff() && p.can(ScopeModerate)
+}
+
+type principalKey struct{}
+
+func currentPrincipal(ctx context.Context) *principal {
+	p, _ := ctx.Value(principalKey{}).(*principal)
+	return p
+}
+
+func requireAuth(ctx context.Context) (*principal, error) {
+	p := currentPrincipal(ctx)
+	if p == nil {
+		return nil, newError(http.StatusUnauthorized, "", "a bearer token is required")
+	}
+	return p, nil
+}
+
+func requireScope(ctx context.Context, scope string) (*principal, error) {
+	p, err := requireAuth(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !p.can(scope) {
+		return nil, newError(http.StatusForbidden, "insufficient_scope", "this token lacks the "+scope+" scope")
+	}
+	return p, nil
+}
+
+// requireHuman rejects agent tokens: account and token management is for the
+// person, so that an agent can never widen its own access.
+func requireHuman(ctx context.Context) (*principal, error) {
+	p, err := requireAuth(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if p.isAgent() {
+		return nil, newError(http.StatusForbidden, "session_required", "this endpoint needs a login session, not an agent token")
+	}
+	return p, nil
+}
+
+// admission is the outcome of authenticating and rate limiting a request.
+type admission struct {
+	principal *principal // nil for an anonymous caller
+	headers   map[string]string
+	err       *APIError
+}
+
+// admit resolves the bearer token, if any, and applies the rate limit: per
+// token for authenticated callers, per address otherwise. Whether a token is
+// required is decided later, by each operation.
+func (s *Server) admit(ctx context.Context, authorization, clientIP string) admission {
+	var p *principal
+	if authorization != "" {
+		plain, ok := strings.CutPrefix(authorization, "Bearer ")
+		if !ok {
+			return admission{err: newError(http.StatusUnauthorized, "", "Authorization header must be: Bearer <token>")}
+		}
+		sess, err := s.store.Authenticate(ctx, hashToken(strings.TrimSpace(plain)))
+		if errors.Is(err, store.ErrNotFound) {
+			return admission{err: newError(http.StatusUnauthorized, "", "token is invalid, expired or revoked")}
+		}
+		if err != nil {
+			return admission{err: newError(http.StatusInternalServerError, "", "internal error")}
+		}
+		p = &principal{Session: *sess}
+	}
+
+	key, limit := "ip:"+clientIP, s.cfg.AnonRateLimit
+	if p != nil {
+		key, limit = "token:"+strconv.FormatInt(p.TokenID, 10), s.cfg.AuthRateLimit
+	}
+	remaining, reset, ok := s.limiter.allow(key, limit)
+	adm := admission{principal: p, headers: map[string]string{
+		"X-RateLimit-Limit":     strconv.Itoa(limit),
+		"X-RateLimit-Remaining": strconv.Itoa(remaining),
+		"X-RateLimit-Reset":     strconv.FormatInt(reset.Unix(), 10),
+	}}
+	if !ok {
+		adm.headers["Retry-After"] = strconv.Itoa(max(1, int(time.Until(reset).Seconds())+1))
+		adm.err = newError(http.StatusTooManyRequests, "", "rate limit exceeded; retry after the time in Retry-After")
+	}
+	return adm
+}
+
+func (s *Server) clientIP(remoteAddr, forwardedFor string) string {
+	if s.cfg.TrustProxy {
+		if first, _, _ := strings.Cut(forwardedFor, ","); strings.TrimSpace(first) != "" {
+			return strings.TrimSpace(first)
+		}
+	}
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		return remoteAddr
+	}
+	return host
+}
+
+// authMiddleware admits requests to the REST API.
+func (s *Server) authMiddleware(api huma.API) func(huma.Context, func(huma.Context)) {
+	return func(ctx huma.Context, next func(huma.Context)) {
+		adm := s.admit(ctx.Context(), ctx.Header("Authorization"),
+			s.clientIP(ctx.RemoteAddr(), ctx.Header("X-Forwarded-For")))
+		for name, value := range adm.headers {
+			ctx.SetHeader(name, value)
+		}
+		if adm.err != nil {
+			huma.WriteErr(api, ctx, adm.err.Status, adm.err.Message)
+			return
+		}
+		if adm.principal != nil {
+			ctx = huma.WithValue(ctx, principalKey{}, adm.principal)
+		}
+		next(ctx)
+	}
+}
+
+// admitHTTP does the same for plain handlers such as the MCP endpoint.
+func (s *Server) admitHTTP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		adm := s.admit(r.Context(), r.Header.Get("Authorization"),
+			s.clientIP(r.RemoteAddr, r.Header.Get("X-Forwarded-For")))
+		for name, value := range adm.headers {
+			w.Header().Set(name, value)
+		}
+		if adm.err != nil {
+			writeError(w, adm.err)
+			return
+		}
+		if adm.principal != nil {
+			r = r.WithContext(context.WithValue(r.Context(), principalKey{}, adm.principal))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// rateLimiter is a fixed-window counter per key. It lives in process memory,
+// so with several instances each one enforces the limit separately.
+type rateLimiter struct {
+	mu      sync.Mutex
+	windows map[string]*rateWindow
+}
+
+type rateWindow struct {
+	count int
+	reset time.Time
+}
+
+const rateWindowLength = time.Minute
+
+func newRateLimiter(ctx context.Context) *rateLimiter {
+	l := &rateLimiter{windows: map[string]*rateWindow{}}
+	go func() {
+		ticker := time.NewTicker(rateWindowLength)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case now := <-ticker.C:
+				l.mu.Lock()
+				for key, w := range l.windows {
+					if now.After(w.reset) {
+						delete(l.windows, key)
+					}
+				}
+				l.mu.Unlock()
+			}
+		}
+	}()
+	return l
+}
+
+func (l *rateLimiter) allow(key string, limit int) (remaining int, reset time.Time, ok bool) {
+	now := time.Now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	w := l.windows[key]
+	if w == nil || now.After(w.reset) {
+		w = &rateWindow{reset: now.Add(rateWindowLength)}
+		l.windows[key] = w
+	}
+	if w.count >= limit {
+		return 0, w.reset, false
+	}
+	w.count++
+	return limit - w.count, w.reset, true
+}
