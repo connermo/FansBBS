@@ -244,6 +244,21 @@ func TestLikesBookmarksUnread(t *testing.T) {
 		t.Errorf("unread after read-all = %v", total)
 	}
 
+	// What a user's agent writes is still unread for the user: they have not
+	// seen it.
+	secret, _ := agentToken(t, reader, "bot", "read", "write")
+	bot := s.anon.as(secret)
+	byBot := s.post(t, bot, s.kernel, "Agent 代发的帖子")
+	if v := viewer(reader, byBot); v["unread"] != true {
+		t.Errorf("a post by the user's agent is already read: %v", v)
+	}
+	reader.do("POST", postPath(byBot)+"/read", nil).want(t, 204, "")
+	bot.do("POST", postPath(byBot)+"/comments", map[string]any{"body": "Agent 的回复"}).want(t, 201, "")
+	if v := viewer(reader, byBot); v["unread"] != true {
+		t.Errorf("a reply by the user's agent left the post read: %v", v)
+	}
+	reader.do("POST", "/api/v1/me/read-all", map[string]any{}).want(t, 204, "")
+
 	// Comment likes and quoted replies.
 	first := s.user.do("POST", postPath(a)+"/comments", map[string]any{"body": "被引用的回复，内容比较长。"}).want(t, 201, "").id()
 	elsewhere := s.user.do("POST", postPath(b)+"/comments", map[string]any{"body": "另一帖的回复"}).want(t, 201, "").id()

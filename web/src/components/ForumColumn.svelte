@@ -182,10 +182,16 @@
 
   .count {
     flex: none;
-    color: var(--muted);
-    font-size: 13px;
-    font-weight: 400;
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
+    line-height: 20px;
+    text-align: center;
   }
 
   .skeleton {

@@ -1,4 +1,5 @@
 import { api } from './api.js'
+import { route } from './router.svelte.js'
 
 export const forums = $state({ items: [], loading: true, error: null })
 
@@ -101,6 +102,11 @@ export async function loadMore() {
     const page = await fetchPage(feed.source, feed.cursor)
     if (mine !== generation) return
     const seen = new Set(feed.items.map((p) => p.id))
+    for (const post of page.items) {
+      // The list can be asked for before the server has heard that the open
+      // post was read, as on a reload with a post open.
+      if (post.id === lastRead && post.id === route.postId && post.viewer) post.viewer.unread = false
+    }
     feed.items.push(...page.items.filter((p) => !seen.has(p.id)))
     feed.cursor = page.next_cursor ?? ''
     feed.done = !page.next_cursor
@@ -143,14 +149,22 @@ export function postRemoved(id) {
 // Unread post counts per forum, for the logged-in visitor.
 export const unread = $state({ forums: {}, total: 0 })
 
+let countsLoading = false
+let countsStale = false
+
 export async function loadUnread() {
+  countsLoading = true
+  countsStale = false
   try {
     const counts = await api('GET', '/api/v1/me/unread')
     unread.forums = Object.fromEntries(counts.forums.map((f) => [f.forum_id, f.count]))
     unread.total = counts.total
   } catch {
     // The badges are a convenience; the lists still work without them.
+  } finally {
+    countsLoading = false
   }
+  if (countsStale) await loadUnread()
 }
 
 export function clearUnread() {
@@ -158,10 +172,14 @@ export function clearUnread() {
   unread.total = 0
 }
 
+// The post most recently marked read from this page.
+let lastRead = null
+
 // Called when the visitor opens a post: tells the server, and takes the post
 // out of the unread counts at once.
 export async function markRead(post) {
   if (!post.viewer?.unread) return
+  lastRead = post.id
   post.viewer.unread = false
   const listed = feed.items.find((p) => p.id === post.id)
   if (listed?.viewer) listed.viewer.unread = false
@@ -171,6 +189,10 @@ export async function markRead(post) {
   }
   try {
     await api('POST', `/api/v1/posts/${post.id}/read`)
+    // Counts asked for before the server knew of this still include the
+    // post, and may have arrived after the adjustment above.
+    if (countsLoading) countsStale = true
+    else loadUnread()
   } catch {
     // It stays unread on the server and shows up again on the next load.
   }

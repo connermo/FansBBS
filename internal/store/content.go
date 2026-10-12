@@ -367,9 +367,12 @@ func (s *Store) CreatePost(ctx context.Context, np NewPost) (*Post, error) {
 	if _, err := tx.Exec(ctx, enqueueKBJob, id); err != nil {
 		return nil, err
 	}
-	// Authors have read what they wrote.
-	if _, err := tx.Exec(ctx, markRead, np.AuthorID, id); err != nil {
-		return nil, err
+	// Authors have read what they wrote. What their agent wrote, they have
+	// not seen yet.
+	if np.AgentTokenID == nil {
+		if _, err := tx.Exec(ctx, markRead, np.AuthorID, id); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := tx.Exec(ctx, insertEvent, "post.created", np.ForumID, id, nil); err != nil {
 		return nil, err
@@ -582,9 +585,12 @@ func (s *Store) CreateComment(ctx context.Context, nc NewComment) (*Comment, err
 		nc.PostID, nc.AuthorID, nc.AgentTokenID, nc.Body, nc.QuoteID).Scan(&id); err != nil {
 		return nil, err
 	}
-	// Replying means having seen the post, the new reply included.
-	if _, err := tx.Exec(ctx, markRead, nc.AuthorID, nc.PostID); err != nil {
-		return nil, err
+	// Replying means having seen the post, the new reply included. A reply
+	// from the user's agent leaves the post unread for the user.
+	if nc.AgentTokenID == nil {
+		if _, err := tx.Exec(ctx, markRead, nc.AuthorID, nc.PostID); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := tx.Exec(ctx, insertEvent, "comment.created", forumID, nc.PostID, id); err != nil {
 		return nil, err

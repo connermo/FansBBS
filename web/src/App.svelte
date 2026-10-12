@@ -72,8 +72,9 @@
   }
 
   // Unread counts belong to whoever is logged in.
+  const userId = $derived(session.user?.id)
   $effect(() => {
-    if (session.user?.id) loadUnread()
+    if (userId) loadUnread()
     else clearUnread()
   })
 </script>

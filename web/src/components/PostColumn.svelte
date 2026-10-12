@@ -37,6 +37,23 @@
       user: profile ? `${profile.display_name} 的帖子` : '用户的帖子',
     }[route.kind],
   )
+  // One line under the title, always there so the header keeps its height.
+  const subtitle = $derived.by(() => {
+    if (unreadHere > 0) return `${unreadHere} 篇未读`
+    switch (route.kind) {
+      case 'forum':
+        return forum?.description || '版块'
+      case 'bookmarks':
+        return '你收藏的帖子'
+      case 'user':
+        return '@' + route.username
+      case 'search':
+        if (!route.q) return '搜索帖子和知识库'
+        return feed.loading || feed.error ? `“${route.q}”` : `“${route.q}” 找到 ${feed.items.length} 篇帖子`
+      default:
+        return '全部版块'
+    }
+  })
   const needsLogin = $derived(route.kind === 'bookmarks' && !session.user)
   const missing = $derived(feed.error?.status === 404 || noSuchUser)
   const unreadHere = $derived(route.kind === 'forum' ? (unread.forums[route.forumId] ?? 0) : route.kind === 'all' ? unread.total : 0)
@@ -152,11 +169,7 @@
 
   <div class="heading">
     <h1>{title}</h1>
-    {#if unreadHere > 0}
-      <p>{unreadHere} 篇未读</p>
-    {:else if route.kind === 'forum' && forum?.description}
-      <p>{forum.description}</p>
-    {/if}
+    <p>{subtitle}</p>
   </div>
 
   <div class="list" bind:this={scroller}>
@@ -184,9 +197,6 @@
           </div>
         </div>
       {/if}
-      {#if route.kind === 'search' && route.q && !feed.loading && !feed.error}
-        <p class="summary">“{route.q}” 找到 {feed.items.length} 篇帖子</p>
-      {/if}
 
       {#if feed.items.length > 0}
         <ul>
@@ -196,11 +206,20 @@
                 href={postHref(post.id)}
                 class:current={route.postId === post.id}
                 class:unread={post.viewer?.unread}
+                class:read={post.viewer && !post.viewer.unread}
                 aria-current={route.postId === post.id ? 'page' : undefined}
                 onclick={link}
               >
                 <span class="meta">
                   <span class="author"><Byline item={post} /></span>
+                  {#if post.like_count > 0}
+                    <span class="stat" aria-label="{post.like_count} 赞" title="{post.like_count} 赞"><ThumbsUp size={12} />{post.like_count}</span>
+                  {/if}
+                  {#if post.comment_count > 0}
+                    <span class="stat" aria-label="{post.comment_count} 回复" title="{post.comment_count} 条回复">
+                      <MessageSquare size={12} />{post.comment_count}
+                    </span>
+                  {/if}
                   <time datetime={post.created_at} title={fullTime(post.created_at)}>
                     {relativeTime(prefs.sort === 'active' && sortable(route.kind) && post.last_activity_at ? post.last_activity_at : post.created_at)}
                   </time>
@@ -212,18 +231,6 @@
                   {post.title}
                 </span>
                 {#if post.excerpt}<span class="excerpt">{post.excerpt}</span>{/if}
-                {#if post.like_count > 0 || post.comment_count > 0}
-                  <span class="stats">
-                    {#if post.like_count > 0}
-                      <span class="stat" aria-label="{post.like_count} 赞" title="{post.like_count} 赞"><ThumbsUp size={13} />{post.like_count}</span>
-                    {/if}
-                    {#if post.comment_count > 0}
-                      <span class="stat" aria-label="{post.comment_count} 回复" title="{post.comment_count} 条回复">
-                        <MessageSquare size={13} />{post.comment_count}
-                      </span>
-                    {/if}
-                  </span>
-                {/if}
               </a>
             </li>
           {/each}
@@ -416,12 +423,6 @@
     white-space: pre-line;
   }
 
-  .summary {
-    padding: 0 24px 6px;
-    color: var(--muted);
-    font-size: 13px;
-  }
-
   ul {
     margin: 0;
     padding: 0 12px;
@@ -448,6 +449,8 @@
     display: -webkit-box;
     overflow: hidden;
     font-size: 15px;
+    /* Always two lines high, so every post takes the same room. */
+    height: 2.8em;
     font-weight: 500;
     line-height: 1.4;
     -webkit-box-orient: vertical;
@@ -455,9 +458,14 @@
     line-clamp: 2;
   }
 
-  /* Unread posts stand out by weight; read ones recede. */
+  /* Unread posts stand out by weight and a dot; read ones recede. */
   .unread .title {
     font-weight: 700;
+  }
+
+  .read .title {
+    color: var(--muted);
+    font-weight: 400;
   }
 
   .dot {
@@ -504,14 +512,6 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 3px;
-    color: var(--muted);
-    font-size: 12px;
-  }
-
-  .stats {
-    display: flex;
-    gap: 12px;
-    margin-top: 6px;
     color: var(--muted);
     font-size: 12px;
   }
