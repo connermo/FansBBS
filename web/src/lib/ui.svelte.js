@@ -11,6 +11,15 @@ export function openComposer(post = null, onSaved = null) {
   composer.open = true
 }
 
+// The report dialog. Exactly one of postId and commentId is set.
+export const reporting = $state({ open: false, postId: null, commentId: null })
+
+export function openReport(target) {
+  reporting.postId = target.postId ?? null
+  reporting.commentId = target.commentId ?? null
+  reporting.open = true
+}
+
 let toastTimer
 
 export function toast(message) {

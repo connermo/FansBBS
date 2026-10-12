@@ -103,6 +103,19 @@ func requireScope(ctx context.Context, scope string) (*principal, error) {
 	return p, nil
 }
 
+// requireWriter gates publishing: the write scope, and not being muted.
+func requireWriter(ctx context.Context) (*principal, error) {
+	p, err := requireScope(ctx, ScopeWrite)
+	if err != nil {
+		return nil, err
+	}
+	if p.User.Muted() {
+		return nil, newError(http.StatusForbidden, "muted",
+			"this account may not post or reply until "+p.User.MutedUntil.UTC().Format(time.RFC3339))
+	}
+	return p, nil
+}
+
 // requireHuman rejects agent tokens: account and token management is for the
 // person, so that an agent can never widen its own access.
 func requireHuman(ctx context.Context) (*principal, error) {
@@ -181,19 +194,23 @@ func (s *Server) authMiddleware(api huma.API) func(huma.Context, func(huma.Conte
 		for name, value := range adm.headers {
 			ctx.SetHeader(name, value)
 		}
+		action := ctx.Operation().OperationID
 		if adm.err != nil {
 			huma.WriteErr(api, ctx, adm.err.Status, adm.err.Message)
+			s.audit.record(adm.principal, action, adm.err.Status)
 			return
 		}
 		if adm.principal != nil {
 			ctx = huma.WithValue(ctx, principalKey{}, adm.principal)
 		}
 		next(ctx)
+		s.audit.record(adm.principal, action, ctx.Status())
 	}
 }
 
-// admitHTTP does the same for plain handlers such as the MCP endpoint.
-func (s *Server) admitHTTP(next http.Handler) http.Handler {
+// admitHTTP does the same for plain handlers such as the MCP endpoint. A
+// non-empty action is written to the audit log when the caller is an agent.
+func (s *Server) admitHTTP(action string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		adm := s.admit(r.Context(), r.Header.Get("Authorization"),
 			s.clientIP(r.RemoteAddr, r.Header.Get("X-Forwarded-For")))
@@ -202,10 +219,16 @@ func (s *Server) admitHTTP(next http.Handler) http.Handler {
 		}
 		if adm.err != nil {
 			writeError(w, adm.err)
+			if action != "" {
+				s.audit.record(adm.principal, action, adm.err.Status)
+			}
 			return
 		}
 		if adm.principal != nil {
 			r = r.WithContext(context.WithValue(r.Context(), principalKey{}, adm.principal))
+		}
+		if action != "" {
+			s.audit.record(adm.principal, action, http.StatusOK)
 		}
 		next.ServeHTTP(w, r)
 	})

@@ -1,44 +1,63 @@
 <script>
+  import Bookmark from '@lucide/svelte/icons/bookmark'
+  import FileText from '@lucide/svelte/icons/file-text'
+  import Hash from '@lucide/svelte/icons/hash'
+  import KeyRound from '@lucide/svelte/icons/key-round'
+  import LayoutList from '@lucide/svelte/icons/layout-list'
+  import LogOut from '@lucide/svelte/icons/log-out'
+  import Shield from '@lucide/svelte/icons/shield'
+  import User from '@lucide/svelte/icons/user'
   import Avatar from './Avatar.svelte'
-  import { forums, loadForums } from '../lib/feed.svelte.js'
-  import { route, link, navigate, forumPath } from '../lib/router.svelte.js'
-  import { session, openAuth, logout } from '../lib/session.svelte.js'
+  import logo from '../assets/logo.png'
+  import { forums, loadForums, unread } from '../lib/feed.svelte.js'
+  import { route, link, navigate, forumPath, userPath } from '../lib/router.svelte.js'
+  import { session, openAuth, logout, isAdmin, isStaff } from '../lib/session.svelte.js'
   import { ui } from '../lib/ui.svelte.js'
 
   let menu = $state()
 
-  const onForumPage = $derived(route.page === 'forum')
+  const listing = $derived(route.page === 'forum')
+  const mine = $derived(
+    listing && route.kind === 'user' && route.username.toLowerCase() === session.user?.username.toLowerCase(),
+  )
 
   function go(event) {
     ui.drawer = false
+    if (menu) menu.open = false
     link(event)
   }
 
-  function closeMenu() {
-    if (menu) menu.open = false
-  }
-
   async function signOut() {
-    closeMenu()
+    menu.open = false
     await logout()
-    if (route.page !== 'forum') navigate('/')
+    if (route.page !== 'forum' || route.kind === 'bookmarks') navigate('/')
   }
 </script>
 
 <svelte:window
   onclick={(event) => {
-    if (menu?.open && !menu.contains(event.target)) closeMenu()
+    if (menu?.open && !menu.contains(event.target)) menu.open = false
   }}
 />
 
+{#snippet count(n)}
+  {#if n > 0}<span class="count" aria-label="{n} 篇未读">{n > 99 ? '99+' : n}</span>{/if}
+{/snippet}
+
 <aside class:open={ui.drawer} aria-label="版块">
-  <a class="brand" href="/" onclick={go}>FansBBS</a>
+  <a class="brand" href="/" onclick={go}><img src={logo} alt="" width="30" height="30" />LinuxFans</a>
 
   <nav>
-    <a href="/" class="item" class:current={onForumPage && route.forumId === null} onclick={go}>所有帖子</a>
+    <a href="/" class="item" class:current={listing && route.kind === 'all'} onclick={go}>
+      <LayoutList size={16} /><span class="label">所有帖子</span>{@render count(unread.total)}
+    </a>
+    {#if session.user}
+      <a href={userPath(session.user.username)} class="item" class:current={mine} onclick={go}><FileText size={16} />我的帖子</a>
+      <a href="/bookmarks" class="item" class:current={listing && route.kind === 'bookmarks'} onclick={go}><Bookmark size={16} />我的收藏</a>
+    {/if}
 
     <h2>版块</h2>
-    {#if forums.loading}
+    {#if forums.loading && forums.items.length === 0}
       {#each [70, 55, 62] as width}
         <div class="item"><span class="skeleton" style:width="{width}%" style:height="14px"></span></div>
       {/each}
@@ -49,17 +68,19 @@
       </div>
     {:else if forums.items.length === 0}
       <p class="note">
-        还没有版块。{#if session.user?.role === 'admin'}<a href="/admin/forums" onclick={go}>去创建</a>{:else}管理员可以在「版块管理」里创建。{/if}
+        还没有版块。{#if isAdmin()}<a href="/admin/forums" onclick={go}>去创建</a>{:else}管理员可以在管理后台里创建。{/if}
       </p>
     {:else}
       {#each forums.items as forum (forum.id)}
         <a
           href={forumPath(forum.id)}
           class="item"
-          class:current={onForumPage && route.forumId === forum.id}
+          class:current={listing && route.kind === 'forum' && route.forumId === forum.id}
           title={forum.description}
-          onclick={go}>{forum.name}</a
+          onclick={go}
         >
+          <Hash size={16} /><span class="label">{forum.name}</span>{@render count(unread.forums[forum.id] ?? 0)}
+        </a>
       {/each}
     {/if}
   </nav>
@@ -72,25 +93,12 @@
           <span class="who">{session.user.display_name}</span>
         </summary>
         <div class="menu" role="menu">
-          <a
-            href="/settings/tokens"
-            role="menuitem"
-            onclick={(event) => {
-              closeMenu()
-              go(event)
-            }}>Agent 令牌</a
-          >
-          {#if session.user.role === 'admin'}
-            <a
-              href="/admin/forums"
-              role="menuitem"
-              onclick={(event) => {
-                closeMenu()
-                go(event)
-              }}>版块管理</a
-            >
+          <a href="/settings/profile" role="menuitem" onclick={go}><User size={16} />个人资料</a>
+          <a href="/settings/tokens" role="menuitem" onclick={go}><KeyRound size={16} />Agent 令牌</a>
+          {#if isStaff()}
+            <a href={isAdmin() ? '/admin/forums' : '/admin/reports'} role="menuitem" onclick={go}><Shield size={16} />管理后台</a>
           {/if}
-          <button type="button" role="menuitem" onclick={signOut}>退出登录</button>
+          <button type="button" role="menuitem" onclick={signOut}><LogOut size={16} />退出登录</button>
         </div>
       </details>
     {:else}
@@ -116,35 +124,45 @@
   }
 
   .brand {
+    display: flex;
     flex: none;
-    padding: 18px 20px 14px;
+    align-items: center;
+    gap: 10px;
+    height: 56px;
+    padding: 0 20px;
     color: var(--text);
-    font-size: 18px;
-    font-weight: 700;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
     text-decoration: none;
   }
 
   nav {
     flex: 1;
     min-height: 0;
-    padding: 0 10px 12px;
+    padding: 4px 10px 12px;
     overflow-y: auto;
   }
 
   h2 {
-    margin: 18px 10px 6px;
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 600;
+    margin: 22px 10px 6px;
+    font-size: 15px;
+    font-weight: 700;
   }
 
   .item {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     padding: 8px 10px;
-    overflow: hidden;
     border-radius: var(--radius);
     color: var(--text);
     text-decoration: none;
+  }
+
+  .label {
+    flex: 1;
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -154,9 +172,20 @@
   }
 
   a.item.current {
-    background: var(--accent);
-    color: #fff;
+    background: var(--selected);
     font-weight: 600;
+  }
+
+  .item :global(svg) {
+    color: var(--muted);
+  }
+
+  .count {
+    flex: none;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
   }
 
   .skeleton {
@@ -177,7 +206,6 @@
     position: relative;
     flex: none;
     padding: 12px;
-    border-top: 1px solid var(--border);
   }
 
   .guest {
@@ -228,7 +256,9 @@
 
   .menu a,
   .menu button {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     width: 100%;
     padding: 8px 10px;
     border: 0;

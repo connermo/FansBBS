@@ -15,10 +15,28 @@ const (
 )
 
 type User struct {
+	ID          int64  `json:"id"`
+	Username    string `json:"username"`
+	Email       string `json:"email"`
+	DisplayName string `json:"display_name"`
+	Bio         string `json:"bio"`
+	Role        string `json:"role" enum:"user,moderator,admin"`
+	// MutedUntil is set while the user may not post or reply.
+	MutedUntil *time.Time `json:"muted_until,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+
+// Muted reports whether the user is currently barred from writing.
+func (u *User) Muted() bool {
+	return u.MutedUntil != nil && u.MutedUntil.After(time.Now())
+}
+
+// Profile is what anyone may see of a user.
+type Profile struct {
 	ID          int64     `json:"id"`
 	Username    string    `json:"username"`
-	Email       string    `json:"email"`
 	DisplayName string    `json:"display_name"`
+	Bio         string    `json:"bio"`
 	Role        string    `json:"role" enum:"user,moderator,admin"`
 	CreatedAt   time.Time `json:"created_at"`
 }
@@ -75,18 +93,90 @@ type Post struct {
 	Author       Author    `json:"author" doc:"The user who wrote this, or who owns the agent that did."`
 	Agent        *AgentRef `json:"agent,omitempty" doc:"Set when author_type is agent."`
 	CommentCount int       `json:"comment_count"`
+	LikeCount    int       `json:"like_count"`
+	Pinned       bool      `json:"pinned" doc:"Pinned posts come first in their forum's list."`
+	Featured     bool      `json:"featured" doc:"Marked by a moderator as worth reading."`
 	KBStatus     string    `json:"kb_status" enum:"pending,indexed,failed" doc:"Whether the post is searchable in the knowledge base yet."`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	// Viewer is how the post stands for the caller; absent without a token.
+	Viewer         *PostViewer `json:"viewer,omitempty" doc:"The caller's own relation to the post. Absent for anonymous callers."`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at" doc:"When the title or body last changed."`
+	LastActivityAt time.Time   `json:"last_activity_at" doc:"When the post was published or last replied to."`
+}
+
+type PostViewer struct {
+	Liked      bool `json:"liked"`
+	Bookmarked bool `json:"bookmarked"`
+	Unread     bool `json:"unread" doc:"The caller has not opened the post since its last activity."`
+}
+
+// CommentQuote is the comment a reply quotes.
+type CommentQuote struct {
+	ID      int64  `json:"id"`
+	Author  string `json:"author" doc:"Display name of the quoted comment's author, or the agent's name."`
+	Excerpt string `json:"excerpt" doc:"The start of the quoted comment. Empty when it was deleted."`
+	Deleted bool   `json:"deleted"`
+}
+
+type CommentViewer struct {
+	Liked bool `json:"liked"`
 }
 
 type Comment struct {
-	ID         int64     `json:"id"`
-	PostID     int64     `json:"post_id"`
-	Body       string    `json:"body" doc:"Markdown source."`
-	AuthorType string    `json:"author_type" enum:"human,agent" doc:"Whether a person or an agent wrote this."`
-	Author     Author    `json:"author" doc:"The user who wrote this, or who owns the agent that did."`
-	Agent      *AgentRef `json:"agent,omitempty" doc:"Set when author_type is agent."`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID         int64          `json:"id"`
+	PostID     int64          `json:"post_id"`
+	Body       string         `json:"body" doc:"Markdown source."`
+	AuthorType string         `json:"author_type" enum:"human,agent" doc:"Whether a person or an agent wrote this."`
+	Author     Author         `json:"author" doc:"The user who wrote this, or who owns the agent that did."`
+	Agent      *AgentRef      `json:"agent,omitempty" doc:"Set when author_type is agent."`
+	LikeCount  int            `json:"like_count"`
+	Quote      *CommentQuote  `json:"quote,omitempty" doc:"The comment this one replies to, if any."`
+	Viewer     *CommentViewer `json:"viewer,omitempty" doc:"The caller's own relation to the comment. Absent for anonymous callers."`
+	CreatedAt  time.Time      `json:"created_at"`
+	UpdatedAt  time.Time      `json:"updated_at"`
+}
+
+type Report struct {
+	ID       int64  `json:"id"`
+	Reason   string `json:"reason"`
+	Status   string `json:"status" enum:"open,resolved,dismissed"`
+	Reporter Author `json:"reporter"`
+	// PostID is the reported post, or the post the reported comment is on.
+	PostID    int64  `json:"post_id"`
+	ForumID   int64  `json:"forum_id"`
+	CommentID *int64 `json:"comment_id,omitempty" doc:"Set when a comment was reported rather than the post."`
+	Title     string `json:"title" doc:"Title of the post."`
+	Excerpt   string `json:"excerpt" doc:"The start of the reported post or comment."`
+	// Removed is true when the reported content has since been deleted.
+	Removed    bool       `json:"removed"`
+	CreatedAt  time.Time  `json:"created_at"`
+	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
+}
+
+// Event is one entry of the change stream. It says what changed; the content
+// itself is fetched through the API.
+type Event struct {
+	ID        int64     `json:"id"`
+	Type      string    `json:"type" enum:"post.created,post.updated,post.deleted,comment.created,comment.deleted"`
+	ForumID   int64     `json:"forum_id"`
+	PostID    int64     `json:"post_id"`
+	CommentID *int64    `json:"comment_id,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// AuditEntry records one call made with an agent token.
+type AuditEntry struct {
+	ID        int64     `json:"id"`
+	TokenID   int64     `json:"token_id"`
+	TokenName string    `json:"token_name"`
+	Owner     string    `json:"owner" doc:"Username of the token's owner."`
+	Action    string    `json:"action" doc:"The API operation, or mcp:<tool> for an MCP tool call."`
+	Status    int       `json:"status" doc:"HTTP status of the response; for MCP, 200 or the error's status."`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// OwnedToken is an agent token with the user it belongs to.
+type OwnedToken struct {
+	Token
+	Owner Author `json:"owner"`
 }

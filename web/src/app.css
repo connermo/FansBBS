@@ -1,10 +1,12 @@
 :root {
-  --bg: #f5f4f2;
-  --bg-side: #eceae6;
+  --bg: #f6f5f3;
+  --bg-side: #e9e8e5;
   --surface: #ffffff;
-  --border: #dcd9d3;
-  --text: #1f2328;
-  --muted: #5c6166;
+  --border: #dedcd7;
+  --text: #2c2c2e;
+  --muted: #6b6b70;
+  --tint: rgb(0 0 0 / 5%);
+  --selected: rgb(0 0 0 / 8%);
   --accent: #2f6f4f;
   --accent-strong: #245a40;
   --accent-soft: #e2efe8;
@@ -47,6 +49,11 @@ p {
 
 a {
   color: var(--accent);
+}
+
+/* Icons keep their size inside flex rows. */
+.lucide {
+  flex: none;
 }
 
 :focus-visible {
@@ -114,6 +121,36 @@ textarea {
   border-color: transparent;
   background: none;
   color: var(--muted);
+}
+
+/* A bare icon in a toolbar. */
+.icon-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon-btn:hover:not([aria-disabled='true']) {
+  background: var(--tint);
+  color: var(--text);
+}
+
+.icon-btn[aria-disabled='true'] {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.icon-btn.on {
+  color: var(--accent);
 }
 
 .btn.plain:hover:not(:disabled) {

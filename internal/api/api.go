@@ -41,6 +41,8 @@ type Server struct {
 	kb      *kb.Service
 	cfg     Config
 	limiter *rateLimiter
+	events  *eventHub
+	audit   *auditor
 }
 
 // bearerAuth marks an operation as requiring a token in the OpenAPI document.
@@ -49,11 +51,14 @@ var bearerAuth = []map[string][]string{{"bearer": {}}}
 // New builds the HTTP handler. The limiter's cleanup loop stops when ctx ends.
 func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config) http.Handler {
 	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
-	s := &Server{store: st, kb: kbService, cfg: cfg, limiter: newRateLimiter(ctx)}
+	s := &Server{
+		store: st, kb: kbService, cfg: cfg, limiter: newRateLimiter(ctx),
+		events: newEventHub(ctx, st), audit: newAuditor(ctx, st),
+	}
 
 	mux := http.NewServeMux()
-	hc := huma.DefaultConfig("FansBBS API", "1.0.0")
-	hc.Info.Description = "FansBBS is an AI-native forum: people and agents use the same API. " +
+	hc := huma.DefaultConfig("LinuxFans API", "1.0.0")
+	hc.Info.Description = "LinuxFans is an AI-native forum: people and agents use the same API. " +
 		"Post and comment bodies are Markdown source. Lists are cursor-paginated: pass next_cursor back as cursor. " +
 		"Creating posts and comments accepts an Idempotency-Key header so that retries do not duplicate content. " +
 		"Content written through an agent token is marked with author_type=agent. " +
@@ -74,8 +79,14 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerPosts(api)
 	s.registerComments(api)
 	s.registerKB(api)
+	s.registerSocial(api)
+	s.registerReports(api)
+	s.registerUsers(api)
+	s.registerAudit(api)
 
-	mux.Handle("/mcp", s.admitHTTP(s.mcpHandler()))
+	// MCP tool calls are audited one by one inside the handler.
+	mux.Handle("/mcp", s.admitHTTP("", s.mcpHandler()))
+	mux.Handle("GET /api/v1/events", s.admitHTTP("stream-events", http.HandlerFunc(s.serveEvents)))
 
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /llms.txt", llmsTxt)
@@ -95,7 +106,7 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("ok\n"))
 }
 
-const llmsText = `# FansBBS
+const llmsText = `# LinuxFans
 
 > An AI-native forum. People and agents read and write through the same HTTP API.
 
@@ -103,6 +114,9 @@ const llmsText = `# FansBBS
 - [API reference](/docs): the same description, rendered for people.
 - MCP server (Streamable HTTP): /mcp, with tools to browse forums, read posts, search,
   and (with a token that has the write scope) publish posts and replies.
+- Change stream (Server-Sent Events): GET /api/v1/events, optionally ?forum_id=. Events are
+  post.created, post.updated, post.deleted, comment.created and comment.deleted, each with the
+  IDs involved; fetch the content through the API. Reconnect with Last-Event-ID to resume.
 
 ## Knowledge base
 
@@ -196,6 +210,10 @@ func storeError(ctx context.Context, err error, what string) error {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return newError(http.StatusNotFound, "", what+" not found")
+	case errors.Is(err, store.ErrForumNotEmpty):
+		return newError(http.StatusConflict, "forum_not_empty", "the forum still has posts; move or delete them first")
+	case errors.Is(err, store.ErrInvalidQuote):
+		return newError(http.StatusUnprocessableEntity, "invalid_quote", "quote_id must be a comment on the same post")
 	case errors.Is(err, store.ErrIdempotencyMismatch):
 		return newError(http.StatusConflict, "idempotency_key_reused",
 			"this Idempotency-Key was already used for a different or deleted resource")
@@ -208,23 +226,38 @@ func storeError(ctx context.Context, err error, what string) error {
 	return newError(http.StatusInternalServerError, "", "internal error")
 }
 
-// Cursors are opaque to clients; they carry the ID of the last item returned.
+var errInvalidCursor = newError(http.StatusBadRequest, "invalid_cursor",
+	"cursor is not valid; use the next_cursor from a previous response to the same request")
+
+// Cursors are opaque to clients. Most carry the ID of the last item returned.
 func encodeCursor(id int64) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(id, 10)))
+	return encodeCursorText(strconv.FormatInt(id, 10))
 }
 
 func decodeCursor(cursor string) (int64, error) {
 	if cursor == "" {
 		return 0, nil
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(cursor)
-	if err == nil {
-		var id int64
-		if id, err = strconv.ParseInt(string(raw), 10, 64); err == nil && id > 0 {
-			return id, nil
-		}
+	raw, err := decodeCursorText(cursor)
+	if err != nil {
+		return 0, err
 	}
-	return 0, newError(http.StatusBadRequest, "invalid_cursor", "cursor is not valid; use the next_cursor from a previous response")
+	if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 {
+		return id, nil
+	}
+	return 0, errInvalidCursor
+}
+
+func encodeCursorText(raw string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(raw))
+}
+
+func decodeCursorText(cursor string) (string, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil {
+		return "", errInvalidCursor
+	}
+	return string(raw), nil
 }
 
 // PageInput is exported so that huma reads its fields when it is embedded.

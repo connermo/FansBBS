@@ -4,14 +4,39 @@
   import Markdown from './Markdown.svelte'
   import { api } from '../lib/api.js'
   import { forums, postAdded, postChanged } from '../lib/feed.svelte.js'
-  import { route, navigate, postPath } from '../lib/router.svelte.js'
+  import { route, navigate, postHref } from '../lib/router.svelte.js'
   import { composer, toast } from '../lib/ui.svelte.js'
 
+  const draftKey = 'fansbbs.draft'
   const blank = () => ({ forumId: null, title: '', body: '', key: crypto.randomUUID() })
 
-  // An unfinished new post survives closing the dialog; it is cleared once
-  // published.
-  let draft = $state(blank())
+  function storedDraft() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(draftKey))
+      if (typeof saved?.title === 'string' && typeof saved.body === 'string') return { ...blank(), ...saved }
+    } catch {
+      // No usable draft.
+    }
+    return blank()
+  }
+
+  // An unfinished new post is kept in the browser, so it survives closing
+  // the dialog or the page; it is cleared once published.
+  let draft = $state(storedDraft())
+  let saveTimer
+
+  $effect(() => {
+    const snapshot = JSON.stringify({ forumId: draft.forumId, title: draft.title, body: draft.body, key: draft.key })
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => {
+      try {
+        if (draft.title || draft.body) localStorage.setItem(draftKey, snapshot)
+        else localStorage.removeItem(draftKey)
+      } catch {
+        // The draft then lasts until the page is closed.
+      }
+    }, 500)
+  })
   let editing = $state({ title: '', body: '' })
   let preview = $state(false)
   let busy = $state(false)
@@ -27,7 +52,7 @@
       error = ''
       if (post) {
         editing = { title: post.title, body: post.body }
-      } else if (!forums.items.some((f) => f.id === draft.forumId)) {
+      } else if ((!draft.title && !draft.body) || !forums.items.some((f) => f.id === draft.forumId)) {
         draft.forumId = route.forumId ?? forums.items[0]?.id ?? null
       }
     })
@@ -55,7 +80,9 @@
         draft = blank()
         postAdded(saved)
         composer.open = false
-        navigate(postPath(route.page === 'forum' ? route.forumId : saved.forum_id, saved.id))
+        // Stay on the current list if the new post shows up in it.
+        const listed = route.page === 'forum' && (route.kind === 'all' || (route.kind === 'forum' && route.forumId === saved.forum_id))
+        navigate(listed ? postHref(saved.id) : `/f/${saved.forum_id}/p/${saved.id}`)
       }
     } catch (err) {
       error = err.message
@@ -89,7 +116,7 @@
       <div class="tabs" role="tablist">
         <button type="button" role="tab" aria-selected={!preview} class:on={!preview} onclick={() => (preview = false)}>编辑</button>
         <button type="button" role="tab" aria-selected={preview} class:on={preview} onclick={() => (preview = true)}>预览</button>
-        <span class="hint">正文使用 Markdown</span>
+        <span class="hint">{post ? '正文使用 Markdown' : '正文使用 Markdown，草稿自动保存在本机'}</span>
       </div>
 
       {#if preview}

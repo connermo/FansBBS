@@ -1,9 +1,8 @@
 <script>
   import { api } from '../lib/api.js'
   import { forums, loadForums } from '../lib/feed.svelte.js'
-  import { link } from '../lib/router.svelte.js'
-  import { session, openAuth } from '../lib/session.svelte.js'
-  import { ui, toast } from '../lib/ui.svelte.js'
+  import Dialog from './Dialog.svelte'
+  import { toast } from '../lib/ui.svelte.js'
 
   const blank = () => ({ name: '', slug: '', description: '', position: '' })
 
@@ -12,8 +11,6 @@
   // The forum being edited, as a copy that is written back on save.
   let editing = $state(null)
   let saving = $state({ busy: false, error: '' })
-
-  const admin = $derived(session.user?.role === 'admin')
 
   // New forums go to the end unless a position is given.
   const nextPosition = $derived(Math.max(0, ...forums.items.map((f) => f.position)) + 1)
@@ -41,6 +38,23 @@
     }
   }
 
+  let removing = $state({ open: false, forum: null, busy: false, error: '' })
+
+  async function remove() {
+    removing.busy = true
+    removing.error = ''
+    try {
+      await api('DELETE', `/api/v1/forums/${removing.forum.id}`)
+      removing.open = false
+      toast('版块已删除')
+      await loadForums()
+    } catch (err) {
+      removing.error = err.message
+    } finally {
+      removing.busy = false
+    }
+  }
+
   function edit(forum) {
     editing = { id: forum.id, name: forum.name, description: forum.description, position: forum.position }
     saving = { busy: false, error: '' }
@@ -65,159 +79,112 @@
   }
 </script>
 
-<section class="page" aria-label="版块管理">
-  <header>
-    <button class="btn plain small drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表">☰</button>
-    <h1>版块管理</h1>
-    <a class="btn small" href="/" onclick={link}>返回论坛</a>
-  </header>
+  <h2>添加版块</h2>
+  <form class="create" onsubmit={create}>
+    <label class="field">
+      <span>名称</span>
+      <input class="input" bind:value={form.name} required maxlength="64" placeholder="例如 内核技术" />
+    </label>
+    <label class="field">
+      <span>标识（小写字母、数字和连字符，创建后不能修改）</span>
+      <input
+        class="input"
+        bind:value={form.slug}
+        required
+        maxlength="64"
+        pattern={'[a-z0-9]+(-[a-z0-9]+)*'}
+        title="小写字母、数字，可用连字符分隔，例如 kernel 或 front-end"
+        placeholder="例如 kernel"
+        autocapitalize="none"
+      />
+    </label>
+    <label class="field">
+      <span>简介（可选）</span>
+      <input class="input" bind:value={form.description} maxlength="500" />
+    </label>
+    <label class="field">
+      <span>排序（数字小的排前面，留空排在最后）</span>
+      <input class="input narrow" type="number" step="1" bind:value={form.position} placeholder={String(nextPosition)} />
+    </label>
+    {#if creating.error}
+      <p class="error-text" role="alert">{creating.error}</p>
+    {/if}
+    <button class="btn primary" disabled={creating.busy || !form.name.trim() || !form.slug.trim()}>
+      {creating.busy ? '创建中…' : '添加版块'}
+    </button>
+  </form>
 
-  <div class="scroll">
-    <div class="inner">
-      {#if !session.user}
-        <div class="state">
-          <p>请先登录管理员账号。</p>
-          <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
-        </div>
-      {:else if !admin}
-        <div class="state"><p>只有管理员可以管理版块。</p></div>
-      {:else}
-        <h2>添加版块</h2>
-        <form class="create" onsubmit={create}>
-          <label class="field">
-            <span>名称</span>
-            <input class="input" bind:value={form.name} required maxlength="64" placeholder="例如 内核技术" />
-          </label>
-          <label class="field">
-            <span>标识（小写字母、数字和连字符，创建后不能修改）</span>
-            <input
-              class="input"
-              bind:value={form.slug}
-              required
-              maxlength="64"
-              pattern={'[a-z0-9]+(-[a-z0-9]+)*'}
-              title="小写字母、数字，可用连字符分隔，例如 kernel 或 front-end"
-              placeholder="例如 kernel"
-              autocapitalize="none"
-            />
-          </label>
-          <label class="field">
-            <span>简介（可选）</span>
-            <input class="input" bind:value={form.description} maxlength="500" />
-          </label>
-          <label class="field">
-            <span>排序（数字小的排前面，留空排在最后）</span>
-            <input class="input narrow" type="number" step="1" bind:value={form.position} placeholder={String(nextPosition)} />
-          </label>
-          {#if creating.error}
-            <p class="error-text" role="alert">{creating.error}</p>
+  <h2>现有版块</h2>
+  {#if forums.loading && forums.items.length === 0}
+    <p class="muted" aria-busy="true">加载中…</p>
+  {:else if forums.error}
+    <p class="muted">{forums.error.message} <button class="btn small" onclick={loadForums}>重试</button></p>
+  {:else if forums.items.length === 0}
+    <p class="muted">还没有版块。</p>
+  {:else}
+    <ul>
+      {#each forums.items as forum (forum.id)}
+        <li>
+          {#if editing?.id === forum.id}
+            <form class="edit" onsubmit={save}>
+              <label class="field">
+                <span>名称</span>
+                <input class="input" bind:value={editing.name} required maxlength="64" />
+              </label>
+              <label class="field">
+                <span>简介</span>
+                <input class="input" bind:value={editing.description} maxlength="500" />
+              </label>
+              <label class="field">
+                <span>排序</span>
+                <input class="input narrow" type="number" step="1" bind:value={editing.position} required />
+              </label>
+              {#if saving.error}
+                <p class="error-text" role="alert">{saving.error}</p>
+              {/if}
+              <div class="actions">
+                <button class="btn small" type="button" onclick={() => (editing = null)}>取消</button>
+                <button class="btn primary small" disabled={saving.busy || !editing.name.trim()}>
+                  {saving.busy ? '保存中…' : '保存'}
+                </button>
+              </div>
+            </form>
+          {:else}
+            <div class="main">
+              <div class="name">{forum.name}</div>
+              <div class="detail">
+                <code>{forum.slug}</code>
+                <span>排序 {forum.position}</span>
+                {#if forum.description}<span>{forum.description}</span>{/if}
+              </div>
+            </div>
+            <button class="btn small" onclick={() => edit(forum)}>编辑</button>
+    <button class="btn small" onclick={() => (removing = { open: true, forum, busy: false, error: '' })}>删除</button>
           {/if}
-          <button class="btn primary" disabled={creating.busy || !form.name.trim() || !form.slug.trim()}>
-            {creating.busy ? '创建中…' : '添加版块'}
-          </button>
-        </form>
+        </li>
+      {/each}
+    </ul>
+  {/if}
 
-        <h2>现有版块</h2>
-        {#if forums.loading && forums.items.length === 0}
-          <p class="muted" aria-busy="true">加载中…</p>
-        {:else if forums.error}
-          <p class="muted">{forums.error.message} <button class="btn small" onclick={loadForums}>重试</button></p>
-        {:else if forums.items.length === 0}
-          <p class="muted">还没有版块。</p>
-        {:else}
-          <ul>
-            {#each forums.items as forum (forum.id)}
-              <li>
-                {#if editing?.id === forum.id}
-                  <form class="edit" onsubmit={save}>
-                    <label class="field">
-                      <span>名称</span>
-                      <input class="input" bind:value={editing.name} required maxlength="64" />
-                    </label>
-                    <label class="field">
-                      <span>简介</span>
-                      <input class="input" bind:value={editing.description} maxlength="500" />
-                    </label>
-                    <label class="field">
-                      <span>排序</span>
-                      <input class="input narrow" type="number" step="1" bind:value={editing.position} required />
-                    </label>
-                    {#if saving.error}
-                      <p class="error-text" role="alert">{saving.error}</p>
-                    {/if}
-                    <div class="actions">
-                      <button class="btn small" type="button" onclick={() => (editing = null)}>取消</button>
-                      <button class="btn primary small" disabled={saving.busy || !editing.name.trim()}>
-                        {saving.busy ? '保存中…' : '保存'}
-                      </button>
-                    </div>
-                  </form>
-                {:else}
-                  <div class="main">
-                    <div class="name">{forum.name}</div>
-                    <div class="detail">
-                      <code>{forum.slug}</code>
-                      <span>排序 {forum.position}</span>
-                      {#if forum.description}<span>{forum.description}</span>{/if}
-                    </div>
-                  </div>
-                  <button class="btn small" onclick={() => edit(forum)}>编辑</button>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      {/if}
-    </div>
+<Dialog bind:open={removing.open} title="删除版块">
+  <p>确定删除「{removing.forum?.name}」吗？只有空版块可以删除；版块里还有帖子时，请先把帖子移走或删除。</p>
+  {#if removing.error}
+    <p class="error-text" role="alert">{removing.error}</p>
+  {/if}
+  <div class="actions end">
+    <button class="btn" onclick={() => (removing.open = false)}>取消</button>
+    <button class="btn danger" disabled={removing.busy} onclick={remove}>{removing.busy ? '删除中…' : '删除'}</button>
   </div>
-</section>
+</Dialog>
 
 <style>
-  .page {
-    display: flex;
-    grid-column: span 2;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    background: var(--surface);
-  }
-
-  header {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 8px;
-    height: 56px;
-    padding: 0 20px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  h1 {
-    flex: 1;
-    font-size: 16px;
-  }
-
-  .drawer {
-    display: none;
-    margin-left: -8px;
-    font-size: 16px;
-  }
-
-  .scroll {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-  }
-
-  .inner {
-    max-width: 720px;
-    margin: 0 auto;
-    padding: 4px 32px 48px;
-  }
-
   h2 {
-    margin: 24px 0 12px;
+    margin: 20px 0 12px;
     font-size: 15px;
+  }
+
+  h2:first-child {
+    margin-top: 0;
   }
 
   .create,
@@ -242,7 +209,7 @@
   li {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
     padding: 12px 0;
     border-top: 1px solid var(--border);
   }
@@ -273,19 +240,8 @@
     gap: 8px;
   }
 
-  @media (max-width: 1199px) {
-    .drawer {
-      display: inline-flex;
-    }
-  }
-
-  @media (max-width: 767px) {
-    .page {
-      grid-column: auto;
-    }
-
-    .inner {
-      padding: 4px 16px 40px;
-    }
+  .actions.end {
+    justify-content: flex-end;
+    margin-top: 20px;
   }
 </style>

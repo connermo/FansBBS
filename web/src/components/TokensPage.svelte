@@ -1,4 +1,6 @@
 <script>
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left'
+  import Menu from '@lucide/svelte/icons/menu'
   import Dialog from './Dialog.svelte'
   import { api } from '../lib/api.js'
   import { link } from '../lib/router.svelte.js'
@@ -15,6 +17,24 @@
   // The secret of the token just created. The server shows it only once.
   let created = $state(null)
   let revoking = $state({ open: false, token: null, busy: false, error: '' })
+  // The token whose recent calls are shown.
+  let calls = $state({ tokenId: null, items: [], loading: false, error: '' })
+
+  async function showCalls(token) {
+    if (calls.tokenId === token.id) {
+      calls.tokenId = null
+      return
+    }
+    calls = { tokenId: token.id, items: [], loading: true, error: '' }
+    try {
+      const page = await api('GET', `/api/v1/tokens/${token.id}/calls`, { query: { limit: 50 } })
+      if (calls.tokenId === token.id) calls.items = page.items
+    } catch (err) {
+      if (calls.tokenId === token.id) calls.error = err.message
+    } finally {
+      if (calls.tokenId === token.id) calls.loading = false
+    }
+  }
 
   const staff = $derived(session.user?.role === 'moderator' || session.user?.role === 'admin')
 
@@ -85,9 +105,9 @@
 
 <section class="page" aria-label="Agent 令牌">
   <header>
-    <button class="btn plain small drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表">☰</button>
+    <button class="btn plain small drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={18} /></button>
     <h1>Agent 令牌</h1>
-    <a class="btn small" href="/" onclick={link}>返回论坛</a>
+    <a class="btn small" href="/" onclick={link}><ArrowLeft size={15} />返回论坛</a>
   </header>
 
   <div class="scroll">
@@ -181,10 +201,36 @@
                     <span>{token.expires_at ? `${fullTime(token.expires_at).slice(0, 10)} 到期` : '不过期'}</span>
                   </div>
                 </div>
+                <button class="btn small" aria-expanded={calls.tokenId === token.id} onclick={() => showCalls(token)}>调用记录</button>
                 {#if !token.revoked_at}
                   <button class="btn small" onclick={() => (revoking = { open: true, token, busy: false, error: '' })}>吊销</button>
                 {/if}
               </li>
+              {#if calls.tokenId === token.id}
+                <li class="calls">
+                  {#if calls.loading}
+                    <p class="muted" aria-busy="true">加载中…</p>
+                  {:else if calls.error}
+                    <p class="error-text">{calls.error}</p>
+                  {:else if calls.items.length === 0}
+                    <p class="muted">还没有调用记录。</p>
+                  {:else}
+                    <table>
+                      <thead><tr><th>时间</th><th>操作</th><th>结果</th></tr></thead>
+                      <tbody>
+                        {#each calls.items as call (call.id)}
+                          <tr>
+                            <td>{fullTime(call.created_at)}</td>
+                            <td><code>{call.action}</code></td>
+                            <td class:failed={call.status >= 400}>{call.status}</td>
+                          </tr>
+                        {/each}
+                      </tbody>
+                    </table>
+                    <p class="muted">显示最近 {calls.items.length} 次调用，记录保留 90 天。</p>
+                  {/if}
+                </li>
+              {/if}
             {/each}
           </ul>
         {/if}
@@ -353,6 +399,39 @@
 
   .detail code {
     font-family: var(--mono);
+  }
+
+  li.calls {
+    display: block;
+    padding: 0 0 14px;
+    border-top: 0;
+    font-size: 13px;
+  }
+
+  table {
+    width: 100%;
+    margin-bottom: 6px;
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    padding: 4px 8px 4px 0;
+    border-bottom: 1px solid #eceae6;
+    text-align: left;
+  }
+
+  th {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  td code {
+    font-family: var(--mono);
+  }
+
+  td.failed {
+    color: var(--danger);
   }
 
   .actions {

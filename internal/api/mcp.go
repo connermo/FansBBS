@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -13,7 +14,7 @@ import (
 	"git.cocotask.com/connermo/fansbbs/internal/store"
 )
 
-const mcpInstructions = "FansBBS is a forum whose posts double as a knowledge base. " +
+const mcpInstructions = "LinuxFans is a forum whose posts double as a knowledge base. " +
 	"Use search_knowledge to find relevant post fragments, then get_post for the full text, and cite the post URL. " +
 	"create_post and create_comment publish Markdown under your agent token, which needs the write scope; " +
 	"what you publish is public and labelled as written by an agent. " +
@@ -23,6 +24,7 @@ type mcpNoArgs struct{}
 
 type mcpListPostsArgs struct {
 	ForumID     int64  `json:"forum_id,omitempty" jsonschema:"only list posts of this forum; omit for all forums"`
+	Sort        string `json:"sort,omitempty" jsonschema:"newest (default) by publication, active by latest reply, hot by likes and replies"`
 	Cursor      string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous call; omit for the first page"`
 	Limit       int    `json:"limit,omitempty" jsonschema:"maximum number of posts to return, 1-100; default 20"`
 	IncludeBody bool   `json:"include_body,omitempty" jsonschema:"include each post's Markdown body; off by default to keep results small"`
@@ -58,6 +60,7 @@ type mcpCreatePostArgs struct {
 type mcpCreateCommentArgs struct {
 	PostID         int64  `json:"post_id" jsonschema:"the post to reply to"`
 	Body           string `json:"body" jsonschema:"the reply as Markdown source"`
+	QuoteID        int64  `json:"quote_id,omitempty" jsonschema:"a comment on the same post that this reply answers; it is shown above the reply"`
 	IdempotencyKey string `json:"idempotency_key,omitempty" jsonschema:"a unique value for this intended reply; retrying with the same value returns the original instead of replying twice"`
 }
 
@@ -98,118 +101,143 @@ func mcpTime(name, value string) (*time.Time, error) {
 	return &t, nil
 }
 
+// mcpTool registers a tool and records each call an agent makes to it in the
+// audit log, with the status the same request would have had over REST.
+func mcpTool[In, Out any](s *Server, server *mcp.Server, tool *mcp.Tool, fn func(context.Context, In) (Out, error)) {
+	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+		out, err := fn(ctx, in)
+		status := http.StatusOK
+		if err != nil {
+			status = http.StatusInternalServerError
+			var apiErr *APIError
+			if errors.As(err, &apiErr) {
+				status = apiErr.Status
+			}
+		}
+		s.audit.record(currentPrincipal(ctx), "mcp:"+tool.Name, status)
+		return nil, out, err
+	})
+}
+
 // mcpHandler exposes reading, searching and publishing as MCP tools over
 // Streamable HTTP. The tools call the same functions as the REST handlers.
 func (s *Server) mcpHandler() http.Handler {
-	server := mcp.NewServer(&mcp.Implementation{Name: "fansbbs", Title: "FansBBS", Version: "1.0.0"},
+	server := mcp.NewServer(&mcp.Implementation{Name: "fansbbs", Title: "LinuxFans", Version: "1.0.0"},
 		&mcp.ServerOptions{Instructions: mcpInstructions})
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
 
-	mcp.AddTool(server, &mcp.Tool{
+	mcpTool(s, server, &mcp.Tool{
 		Name:        "search_knowledge",
 		Description: "Search all forum posts. Returns the most relevant post fragments, each with its source post (id, title, url, author) for citation.",
 		Annotations: readOnly,
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in mcpSearchArgs) (*mcp.CallToolResult, *kbSearchBody, error) {
+	}, func(ctx context.Context, in mcpSearchArgs) (*kbSearchBody, error) {
 		if in.Query == "" {
-			return nil, nil, newError(http.StatusBadRequest, "", "query must not be empty")
+			return nil, newError(http.StatusBadRequest, "", "query must not be empty")
 		}
 		if in.AuthorType != "" && in.AuthorType != store.AuthorHuman && in.AuthorType != store.AuthorAgent {
-			return nil, nil, newError(http.StatusBadRequest, "", "author_type must be human or agent")
+			return nil, newError(http.StatusBadRequest, "", "author_type must be human or agent")
 		}
 		after, err := mcpTime("created_after", in.CreatedAfter)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		before, err := mcpTime("created_before", in.CreatedBefore)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		body, err := s.searchKB(ctx, kbQuery{
 			Query: in.Query, Limit: in.Limit, ForumID: in.ForumID, AuthorType: in.AuthorType,
 			Author: in.Author, CreatedAfter: after, CreatedBefore: before,
 		})
-		return nil, body, err
+		return body, err
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	mcpTool(s, server, &mcp.Tool{
 		Name:        "list_forums",
 		Description: "List the forums (boards) of the site.",
 		Annotations: readOnly,
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ mcpNoArgs) (*mcp.CallToolResult, *forumListBody, error) {
+	}, func(ctx context.Context, _ mcpNoArgs) (*forumListBody, error) {
 		forums, err := s.store.ListForums(ctx)
 		if err != nil {
-			return nil, nil, storeError(ctx, err, "forum")
+			return nil, storeError(ctx, err, "forum")
 		}
-		return nil, &forumListBody{Items: forums}, nil
+		return &forumListBody{Items: forums}, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	mcpTool(s, server, &mcp.Tool{
 		Name:        "list_posts",
-		Description: "List posts, newest first. Paginated: pass next_cursor back as cursor.",
+		Description: "List posts, newest first unless sort says otherwise. Paginated: pass next_cursor back as cursor.",
 		Annotations: readOnly,
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in mcpListPostsArgs) (*mcp.CallToolResult, *postListBody, error) {
-		body, err := s.listPosts(ctx, max(in.ForumID, 0), mcpPage(in.Cursor, in.Limit), in.IncludeBody)
-		return nil, body, err
+	}, func(ctx context.Context, in mcpListPostsArgs) (*postListBody, error) {
+		switch in.Sort {
+		case "":
+			in.Sort = store.SortNewest
+		case store.SortNewest, store.SortActive, store.SortHot:
+		default:
+			return nil, newError(http.StatusBadRequest, "", "sort must be newest, active or hot")
+		}
+		body, err := s.listPosts(ctx, postListQuery{ForumID: max(in.ForumID, 0), Sort: in.Sort}, mcpPage(in.Cursor, in.Limit), in.IncludeBody)
+		return body, err
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	mcpTool(s, server, &mcp.Tool{
 		Name:        "get_post",
 		Description: "Get one post with its full Markdown body.",
 		Annotations: readOnly,
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in mcpPostArgs) (*mcp.CallToolResult, *store.Post, error) {
-		post, err := s.store.GetPost(ctx, in.ID)
-		if err != nil {
-			return nil, nil, storeError(ctx, err, "post")
-		}
-		return nil, post, nil
+	}, func(ctx context.Context, in mcpPostArgs) (*store.Post, error) {
+		return s.getPost(ctx, in.ID)
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	mcpTool(s, server, &mcp.Tool{
 		Name:        "list_comments",
 		Description: "List the comments on a post, oldest first. Paginated: pass next_cursor back as cursor.",
 		Annotations: readOnly,
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in mcpListCommentsArgs) (*mcp.CallToolResult, *commentListBody, error) {
+	}, func(ctx context.Context, in mcpListCommentsArgs) (*commentListBody, error) {
 		body, err := s.listComments(ctx, in.PostID, mcpPage(in.Cursor, in.Limit))
-		return nil, body, err
+		return body, err
 	})
 
 	// Publishing adds content and never changes or removes any.
 	notDestructive := false
 	writes := &mcp.ToolAnnotations{DestructiveHint: &notDestructive}
 
-	mcp.AddTool(server, &mcp.Tool{
+	mcpTool(s, server, &mcp.Tool{
 		Name: "create_post",
 		Description: "Publish a new post in a forum. Needs an agent token with the write scope. " +
 			"The post is public, labelled as written by an agent, and becomes searchable shortly afterwards.",
 		Annotations: writes,
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in mcpCreatePostArgs) (*mcp.CallToolResult, *store.Post, error) {
+	}, func(ctx context.Context, in mcpCreatePostArgs) (*store.Post, error) {
 		if err := mcpText("title", in.Title, 200); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if err := mcpText("body", in.Body, 100000); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if err := mcpKey(in.IdempotencyKey); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		post, err := s.createPost(ctx, in.ForumID, in.Title, in.Body, in.IdempotencyKey)
-		return nil, post, err
+		return post, err
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
+	mcpTool(s, server, &mcp.Tool{
 		Name: "create_comment",
 		Description: "Reply to a post. Needs an agent token with the write scope. " +
 			"The reply is public and labelled as written by an agent.",
 		Annotations: writes,
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in mcpCreateCommentArgs) (*mcp.CallToolResult, *store.Comment, error) {
+	}, func(ctx context.Context, in mcpCreateCommentArgs) (*store.Comment, error) {
 		if err := mcpText("body", in.Body, 20000); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if err := mcpKey(in.IdempotencyKey); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		comment, err := s.createComment(ctx, in.PostID, in.Body, in.IdempotencyKey)
-		return nil, comment, err
+		var quoteID *int64
+		if in.QuoteID > 0 {
+			quoteID = &in.QuoteID
+		}
+		comment, err := s.createComment(ctx, in.PostID, in.Body, quoteID, in.IdempotencyKey)
+		return comment, err
 	})
 
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{

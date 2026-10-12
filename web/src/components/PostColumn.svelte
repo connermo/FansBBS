@@ -1,27 +1,99 @@
 <script>
+  import Check from '@lucide/svelte/icons/check'
+  import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down'
+  import CircleCheck from '@lucide/svelte/icons/circle-check'
+  import Menu from '@lucide/svelte/icons/menu'
+  import MessageSquare from '@lucide/svelte/icons/message-square'
+  import Pin from '@lucide/svelte/icons/pin'
+  import Search from '@lucide/svelte/icons/search'
+  import SquarePen from '@lucide/svelte/icons/square-pen'
+  import ThumbsUp from '@lucide/svelte/icons/thumbs-up'
+  import X from '@lucide/svelte/icons/x'
   import { untrack } from 'svelte'
+  import Avatar from './Avatar.svelte'
   import Byline from './Byline.svelte'
-  import { forums, feed, loadFeed, loadMore } from '../lib/feed.svelte.js'
-  import { route, link, postPath } from '../lib/router.svelte.js'
-  import { requireLogin } from '../lib/session.svelte.js'
-  import { ui, openComposer } from '../lib/ui.svelte.js'
+  import { api } from '../lib/api.js'
+  import { forums, feed, prefs, sorts, setSort, sortable, loadFeed, loadMore, unread, markAllRead } from '../lib/feed.svelte.js'
+  import { route, link, navigate, postHref, searchPath } from '../lib/router.svelte.js'
+  import { session, requireLogin, openAuth } from '../lib/session.svelte.js'
+  import { ui, openComposer, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
   let scroller = $state()
+  let sorting = $state(false)
+  let query = $state(route.q)
+  // The list the visitor searched from, to return to when the search is cleared.
+  let beforeSearch = $state('/')
+  let profile = $state(null)
+  let noSuchUser = $state(false)
 
   const forum = $derived(forums.items.find((f) => f.id === route.forumId))
-  const title = $derived(route.forumId === null ? '所有帖子' : (forum?.name ?? '版块'))
-  const missing = $derived(feed.error?.status === 404)
+  const title = $derived(
+    {
+      all: '所有帖子',
+      forum: forum?.name ?? '版块',
+      bookmarks: '我的收藏',
+      search: '搜索结果',
+      user: profile ? `${profile.display_name} 的帖子` : '用户的帖子',
+    }[route.kind],
+  )
+  const needsLogin = $derived(route.kind === 'bookmarks' && !session.user)
+  const missing = $derived(feed.error?.status === 404 || noSuchUser)
+  const unreadHere = $derived(route.kind === 'forum' ? (unread.forums[route.forumId] ?? 0) : route.kind === 'all' ? unread.total : 0)
+
+  // What the list shows. Logging in or out reloads it, because each post
+  // carries the visitor's own state.
+  const key = $derived(
+    [route.kind, route.forumId, route.username, route.q, sortable(route.kind) ? prefs.sort : '', session.user?.id ?? 0].join('|'),
+  )
 
   $effect(() => {
-    const forumId = route.forumId
+    key
+    const wait = needsLogin
     untrack(() => {
-      if (feed.forumId !== forumId) {
-        loadFeed(forumId)
+      if (wait) return
+      if (feed.key !== key) {
+        loadFeed(key, { kind: route.kind, forumId: route.forumId, username: route.username, q: route.q, sort: prefs.sort })
         scroller?.scrollTo(0, 0)
       }
     })
   })
+
+  $effect(() => {
+    query = route.q
+  })
+
+  $effect(() => {
+    const username = route.kind === 'user' ? route.username : null
+    profile = null
+    noSuchUser = false
+    if (!username) return
+    api('GET', `/api/v1/users/${username}`).then(
+      (loaded) => {
+        if (route.username === username) profile = loaded
+      },
+      (err) => {
+        if (route.username === username && err.status === 404) noSuchUser = true
+      },
+    )
+  })
+
+  function search(event) {
+    event.preventDefault()
+    const q = query.trim()
+    if (!q) return
+    if (route.kind !== 'search') beforeSearch = location.pathname.replace(/\/p\/\d+$/, '') || '/'
+    navigate(searchPath(q))
+  }
+
+  async function readAll() {
+    try {
+      await markAllRead(route.forumId)
+      toast('已全部标为已读')
+    } catch (err) {
+      toast(err.message)
+    }
+  }
 
   // Loads the next page when the end of the list scrolls into view.
   function nearEnd(node) {
@@ -34,35 +106,124 @@
   }
 </script>
 
+<svelte:window onclick={() => (sorting = false)} onkeydown={(event) => event.key === 'Escape' && (sorting = false)} />
+
 <section class="column" aria-label="帖子列表">
   <header>
-    <button class="btn plain small drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表">☰</button>
-    <h1 title={forum?.description}>{title}</h1>
-    <button class="btn primary small" onclick={() => requireLogin(() => openComposer())}>发帖</button>
+    <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={19} /></button>
+    <form role="search" onsubmit={search}>
+      <Search size={15} />
+      <input class="input" type="search" placeholder="搜索帖子" aria-label="搜索帖子" maxlength="200" bind:value={query} />
+    </form>
+    {#if route.kind === 'search'}
+      <a class="icon-btn" href={beforeSearch} aria-label="清除" title="清除搜索" onclick={link}><X size={19} /></a>
+    {:else if sortable(route.kind)}
+      <div class="sort">
+        <button
+          class="icon-btn"
+          class:active={sorting}
+          aria-label="排序"
+          title="排序：{sorts.find(([value]) => value === prefs.sort)?.[1]}"
+          aria-haspopup="menu"
+          aria-expanded={sorting}
+          onclick={(event) => {
+            event.stopPropagation()
+            sorting = !sorting
+          }}
+        >
+          <ArrowUpDown size={18} />
+        </button>
+        {#if sorting}
+          <div class="menu" role="menu" aria-label="排序">
+            {#each sorts as [value, label]}
+              <button role="menuitemradio" aria-checked={prefs.sort === value} onclick={() => setSort(value)}>
+                <span class="check">{#if prefs.sort === value}<Check size={15} />{/if}</span>{label}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
+    {#if unreadHere > 0}
+      <button class="icon-btn" aria-label="全部标为已读" title="全部标为已读" onclick={readAll}><CircleCheck size={19} /></button>
+    {/if}
+    <button class="icon-btn" aria-label="发帖" title="发帖" onclick={() => requireLogin(() => openComposer())}><SquarePen size={19} /></button>
   </header>
 
+  <div class="heading">
+    <h1>{title}</h1>
+    {#if unreadHere > 0}
+      <p>{unreadHere} 篇未读</p>
+    {:else if route.kind === 'forum' && forum?.description}
+      <p>{forum.description}</p>
+    {/if}
+  </div>
+
   <div class="list" bind:this={scroller}>
-    {#if missing}
-      <div class="state"><p>这个版块不存在。</p><a class="btn" href="/" onclick={link}>查看所有帖子</a></div>
+    {#if needsLogin}
+      <div class="state">
+        <p>登录后可以查看收藏的帖子。</p>
+        <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
+      </div>
+    {:else if missing}
+      <div class="state">
+        <p>{route.kind === 'user' ? '这个用户不存在。' : '这个版块不存在。'}</p>
+        <a class="btn" href="/" onclick={link}>查看所有帖子</a>
+      </div>
     {:else}
+      {#if route.kind === 'user' && profile}
+        <div class="profile">
+          <Avatar user={profile} size={44} />
+          <div>
+            <div class="name">
+              {profile.display_name}
+              {#if profile.role !== 'user'}<span class="tag">{profile.role === 'admin' ? '管理员' : '版主'}</span>{/if}
+            </div>
+            <div class="muted">@{profile.username} · {fullTime(profile.created_at).slice(0, 10)} 加入</div>
+            {#if profile.bio}<p class="bio">{profile.bio}</p>{/if}
+          </div>
+        </div>
+      {/if}
+      {#if route.kind === 'search' && route.q && !feed.loading && !feed.error}
+        <p class="summary">“{route.q}” 找到 {feed.items.length} 篇帖子</p>
+      {/if}
+
       {#if feed.items.length > 0}
         <ul>
           {#each feed.items as post (post.id)}
             <li>
               <a
-                href={postPath(route.forumId, post.id)}
+                href={postHref(post.id)}
                 class:current={route.postId === post.id}
+                class:unread={post.viewer?.unread}
                 aria-current={route.postId === post.id ? 'page' : undefined}
                 onclick={link}
               >
-                <span class="title">{post.title}</span>
                 <span class="meta">
                   <span class="author"><Byline item={post} /></span>
-                  {#if post.comment_count > 0}
-                    <span class="count" title="{post.comment_count} 条回复">{post.comment_count} 回复</span>
-                  {/if}
-                  <time datetime={post.created_at} title={fullTime(post.created_at)}>{relativeTime(post.created_at)}</time>
+                  <time datetime={post.created_at} title={fullTime(post.created_at)}>
+                    {relativeTime(prefs.sort === 'active' && sortable(route.kind) && post.last_activity_at ? post.last_activity_at : post.created_at)}
+                  </time>
                 </span>
+                <span class="title">
+                  {#if post.viewer?.unread}<span class="dot" aria-label="未读"></span>{/if}
+                  {#if post.pinned && route.kind === 'forum'}<span class="tag"><Pin size={11} />置顶</span>{/if}
+                  {#if post.featured}<span class="tag featured">精华</span>{/if}
+                  {post.title}
+                </span>
+                {#if post.excerpt}<span class="excerpt">{post.excerpt}</span>{/if}
+                {#if post.like_count > 0 || post.comment_count > 0}
+                  <span class="stats">
+                    {#if post.like_count > 0}
+                      <span class="stat" aria-label="{post.like_count} 赞" title="{post.like_count} 赞"><ThumbsUp size={13} />{post.like_count}</span>
+                    {/if}
+                    {#if post.comment_count > 0}
+                      <span class="stat" aria-label="{post.comment_count} 回复" title="{post.comment_count} 条回复">
+                        <MessageSquare size={13} />{post.comment_count}
+                      </span>
+                    {/if}
+                  </span>
+                {/if}
               </a>
             </li>
           {/each}
@@ -85,8 +246,16 @@
         </div>
       {:else if feed.items.length === 0}
         <div class="state">
-          <p>这里还没有帖子。</p>
-          <button class="btn primary" onclick={() => requireLogin(() => openComposer())}>发第一帖</button>
+          {#if route.kind === 'search'}
+            <p>{route.q ? '没有找到相关的帖子，换个说法试试。' : '输入关键词或一句话来搜索。'}</p>
+          {:else if route.kind === 'bookmarks'}
+            <p>还没有收藏。读帖时点「收藏」，帖子会出现在这里。</p>
+          {:else if route.kind === 'user'}
+            <p>还没有发过帖子。</p>
+          {:else}
+            <p>这里还没有帖子。</p>
+            <button class="btn primary" onclick={() => requireLogin(() => openComposer())}>发第一帖</button>
+          {/if}
         </div>
       {:else if !feed.done}
         <div use:nearEnd></div>
@@ -107,28 +276,120 @@
     background: var(--bg);
   }
 
+  /* Every column's first row is 56px high. Boxes start 12px in and text 24px
+     in, in line with the list below. */
   header {
     display: flex;
     flex: none;
     align-items: center;
-    gap: 8px;
+    gap: 2px;
     height: 56px;
-    padding: 0 12px 0 16px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  h1 {
-    flex: 1;
-    overflow: hidden;
-    font-size: 16px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    padding: 0 5px 0 12px;
   }
 
   .drawer {
     display: none;
-    margin-left: -8px;
-    font-size: 16px;
+    margin-left: -6px;
+  }
+
+  form {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    margin-right: 4px;
+  }
+
+  form :global(svg) {
+    position: absolute;
+    top: 8.5px;
+    left: 9px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+
+  form .input {
+    height: 32px;
+    padding: 0 10px 0 30px;
+    border-color: transparent;
+    background: var(--tint);
+    font-size: 13px;
+  }
+
+  .sort {
+    position: relative;
+    flex: none;
+  }
+
+  .icon-btn.active {
+    background: var(--selected);
+    color: var(--text);
+  }
+
+  .menu {
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + 4px);
+    right: 0;
+    min-width: 132px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
+  }
+
+  .menu button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 7px 12px 7px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    cursor: pointer;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .menu button:hover {
+    background: rgb(0 0 0 / 6%);
+  }
+
+  .menu [aria-checked='true'] {
+    font-weight: 600;
+  }
+
+  .check {
+    display: inline-flex;
+    width: 15px;
+    color: var(--accent);
+  }
+
+  /* Its top is level with the first item of the forum column and the first
+     line of the open post. */
+  .heading {
+    flex: none;
+    padding: 4px 24px 12px;
+  }
+
+  h1 {
+    overflow: hidden;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .heading p {
+    margin-top: 3px;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .list {
@@ -137,34 +398,102 @@
     overflow-y: auto;
   }
 
+  .profile {
+    display: flex;
+    gap: 12px;
+    padding: 6px 24px 14px;
+    font-size: 13px;
+  }
+
+  .profile .name {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .bio {
+    margin-top: 6px;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+
+  .summary {
+    padding: 0 24px 6px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
   ul {
     margin: 0;
-    padding: 6px 8px 0;
+    padding: 0 12px;
     list-style: none;
   }
 
   li a {
     display: block;
-    padding: 10px;
-    border-radius: var(--radius);
+    padding: 12px 12px 13px;
+    border-radius: 10px;
     color: var(--text);
     text-decoration: none;
   }
 
   li a:hover {
-    background: rgb(0 0 0 / 4%);
+    background: rgb(0 0 0 / 3%);
   }
 
   li a.current {
-    background: var(--surface);
-    box-shadow: inset 3px 0 var(--accent);
+    background: var(--selected);
   }
 
   .title {
     display: -webkit-box;
     overflow: hidden;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.4;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  /* Unread posts stand out by weight; read ones recede. */
+  .unread .title {
+    font-weight: 700;
+  }
+
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 4px;
+    border-radius: 50%;
+    background: var(--accent);
+    vertical-align: 1px;
+  }
+
+  .tag {
+    display: inline-block;
+    margin-right: 4px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-size: 11px;
     font-weight: 600;
-    line-height: 1.45;
+    line-height: 18px;
+    vertical-align: 1px;
+  }
+
+  .tag.featured {
+    background: #fbefd5;
+    color: #7a5200;
+  }
+
+  .excerpt {
+    display: -webkit-box;
+    margin-top: 4px;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 13px;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
@@ -174,9 +503,17 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    margin-bottom: 3px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .stats {
+    display: flex;
+    gap: 12px;
     margin-top: 6px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .author {
@@ -187,16 +524,27 @@
     min-width: 0;
   }
 
-  .count,
+  .stat,
   time {
     flex: none;
+  }
+
+  .stat {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .tag :global(svg) {
+    margin-right: 2px;
+    vertical-align: -1px;
   }
 
   .placeholder {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 16px 18px;
+    padding: 12px 24px;
   }
 
   .end {

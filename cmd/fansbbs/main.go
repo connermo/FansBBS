@@ -1,4 +1,4 @@
-// Command fansbbs runs the FansBBS server.
+// Command fansbbs runs the LinuxFans server.
 //
 //	fansbbs                            start the HTTP server
 //	fansbbs set-role <username> <role> make a user a moderator or admin

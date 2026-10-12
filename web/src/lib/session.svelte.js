@@ -88,6 +88,25 @@ export function requireLogin(action) {
   else openAuth('login', action)
 }
 
+export function isStaff() {
+  return session.user?.role === 'moderator' || session.user?.role === 'admin'
+}
+
+export function isAdmin() {
+  return session.user?.role === 'admin'
+}
+
+// After the visitor changes their own profile.
+export function updateUser(user) {
+  session.user = user
+  try {
+    const stored = JSON.parse(localStorage.getItem(storageKey))
+    if (stored?.token) localStorage.setItem(storageKey, JSON.stringify({ token: stored.token, user }))
+  } catch {
+    // See save.
+  }
+}
+
 // Mirrors the server's rule: authors change their own content, moderators and
 // administrators anyone's.
 export function canModify(authorId) {

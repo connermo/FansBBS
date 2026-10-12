@@ -8,11 +8,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const userColumns = `id, username, email, display_name, role, created_at`
+const userColumns = `id, username, email, display_name, bio, role, muted_until, created_at`
 
 func scanUser(row pgx.Row) (*User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.DisplayName, &u.Role, &u.CreatedAt)
+	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.DisplayName, &u.Bio, &u.Role, &u.MutedUntil, &u.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -44,7 +44,7 @@ func (s *Store) UserForLogin(ctx context.Context, login string) (*User, string, 
 	err := s.pool.QueryRow(ctx,
 		`SELECT `+userColumns+`, password_hash FROM users
 		 WHERE lower(username) = lower($1) OR lower(email) = lower($1)`, login).
-		Scan(&u.ID, &u.Username, &u.Email, &u.DisplayName, &u.Role, &u.CreatedAt, &hash)
+		Scan(&u.ID, &u.Username, &u.Email, &u.DisplayName, &u.Bio, &u.Role, &u.MutedUntil, &u.CreatedAt, &hash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, "", ErrNotFound
 	}
@@ -106,12 +106,12 @@ func (s *Store) Authenticate(ctx context.Context, tokenHash string) (*Session, e
 	u := &sess.User
 	err := s.pool.QueryRow(ctx,
 		`SELECT t.id, t.kind, t.name, t.scopes, t.last_used_at,
-		        u.id, u.username, u.email, u.display_name, u.role, u.created_at
+		        u.id, u.username, u.email, u.display_name, u.bio, u.role, u.muted_until, u.created_at
 		 FROM tokens t JOIN users u ON u.id = t.user_id
 		 WHERE t.token_hash = $1 AND t.revoked_at IS NULL
 		   AND (t.expires_at IS NULL OR t.expires_at > now())`, tokenHash).
 		Scan(&sess.TokenID, &sess.Kind, &sess.Name, &sess.Scopes, &lastUsed,
-			&u.ID, &u.Username, &u.Email, &u.DisplayName, &u.Role, &u.CreatedAt)
+			&u.ID, &u.Username, &u.Email, &u.DisplayName, &u.Bio, &u.Role, &u.MutedUntil, &u.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

@@ -4,38 +4,135 @@
   import ForumColumn from './components/ForumColumn.svelte'
   import PostColumn from './components/PostColumn.svelte'
   import PostPane from './components/PostPane.svelte'
-  import ForumAdmin from './components/ForumAdmin.svelte'
+  import ProfilePage from './components/ProfilePage.svelte'
+  import ReportDialog from './components/ReportDialog.svelte'
+  import AdminPage from './components/AdminPage.svelte'
   import TokensPage from './components/TokensPage.svelte'
-  import { loadForums } from './lib/feed.svelte.js'
+  import { loadForums, loadUnread, clearUnread } from './lib/feed.svelte.js'
   import { route, link } from './lib/router.svelte.js'
-  import { restoreSession } from './lib/session.svelte.js'
+  import { session, restoreSession } from './lib/session.svelte.js'
   import { ui } from './lib/ui.svelte.js'
 
   restoreSession()
   loadForums()
+
+  // Column widths, dragged at the dividers and kept for the next visit.
+  const defaults = { side: 220, list: 350 }
+  const limits = { side: [180, 360], list: [280, 640] }
+  // What the post pane always keeps for itself.
+  const paneMin = 360
+
+  function storedWidths() {
+    try {
+      const stored = JSON.parse(localStorage.getItem('fansbbs.columns'))
+      return { side: fit('side', stored.side), list: fit('list', stored.list) }
+    } catch {
+      return { ...defaults }
+    }
+  }
+
+  function fit(column, width) {
+    const [min, max] = limits[column]
+    return Number.isFinite(width) ? Math.round(Math.min(max, Math.max(min, width))) : defaults[column]
+  }
+
+  let widths = $state(storedWidths())
+  let dragging = $state(null)
+
+  function resize(column, width) {
+    widths[column] = fit(column, width)
+    // The forum column is a drawer on a medium screen and takes no room.
+    const side = window.innerWidth >= 1200 ? widths.side : 0
+    if (route.page === 'forum') {
+      widths.list = fit('list', Math.min(widths.list, window.innerWidth - side - paneMin))
+    }
+    try {
+      localStorage.setItem('fansbbs.columns', JSON.stringify(widths))
+    } catch {
+      // The widths then last until the page is closed.
+    }
+  }
+
+  function startDrag(column, event) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    dragging = { column, x: event.clientX, width: widths[column] }
+  }
+
+  function drag(event) {
+    if (dragging) resize(dragging.column, dragging.width + event.clientX - dragging.x)
+  }
+
+  function dividerKey(column, event) {
+    const step = { ArrowLeft: -16, ArrowRight: 16 }[event.key]
+    if (!step) return
+    event.preventDefault()
+    resize(column, widths[column] + step)
+  }
+
+  // Unread counts belong to whoever is logged in.
+  $effect(() => {
+    if (session.user?.id) loadUnread()
+    else clearUnread()
+  })
 </script>
 
 <!-- Three columns, each scrolling on its own: forums, posts, one post. On a
      narrow screen only the deepest column the URL names is shown. -->
-<div class="app" class:reading={route.postId !== null}>
+<div
+  class="app"
+  class:reading={route.postId !== null}
+  class:dragging
+  style:--side="{widths.side}px"
+  style:--list="{widths.list}px"
+>
   <ForumColumn />
   {#if route.page === 'forum'}
     <PostColumn />
     <PostPane />
   {:else if route.page === 'tokens'}
     <TokensPage />
+  {:else if route.page === 'profile'}
+    <ProfilePage />
   {:else if route.page === 'admin'}
-    <ForumAdmin />
+    <AdminPage />
   {:else}
     <div class="state missing">
       <p>页面不存在。</p>
       <a class="btn" href="/" onclick={link}>回到首页</a>
     </div>
   {/if}
+
+  {#snippet divider(column, label)}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div
+      class="divider {column}"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuenow={widths[column]}
+      aria-valuemin={limits[column][0]}
+      aria-valuemax={limits[column][1]}
+      title="拖动调整宽度，双击恢复默认"
+      tabindex="0"
+      onpointerdown={(event) => startDrag(column, event)}
+      onpointermove={drag}
+      onpointerup={() => (dragging = null)}
+      onpointercancel={() => (dragging = null)}
+      ondblclick={() => resize(column, defaults[column])}
+      onkeydown={(event) => dividerKey(column, event)}
+    ></div>
+  {/snippet}
+  {@render divider('side', '调整版块栏宽度')}
+  {#if route.page === 'forum'}
+    {@render divider('list', '调整帖子列表宽度')}
+  {/if}
 </div>
 
 <AuthDialog />
 <Composer />
+<ReportDialog />
 
 {#if ui.toast}
   <div class="toast" role="status">{ui.toast}</div>
@@ -43,9 +140,57 @@
 
 <style>
   .app {
+    position: relative;
     display: grid;
-    grid-template-columns: 220px 350px minmax(0, 1fr);
+    grid-template-columns: var(--side) var(--list) minmax(0, 1fr);
     height: 100dvh;
+  }
+
+  .app.dragging {
+    cursor: col-resize;
+    user-select: none;
+  }
+
+  /* Sits over the line between two columns. */
+  .divider {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    bottom: 0;
+    width: 9px;
+    margin-left: -5px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .divider::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 3px;
+    width: 3px;
+    background: var(--accent);
+    content: '';
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+
+  .divider:hover::after,
+  .divider:focus-visible::after,
+  .dragging .divider:active::after {
+    opacity: 0.55;
+  }
+
+  .divider:focus-visible {
+    outline: none;
+  }
+
+  .divider.side {
+    left: var(--side);
+  }
+
+  .divider.list {
+    left: calc(var(--side) + var(--list));
   }
 
   .app > :global(*) {
@@ -72,7 +217,15 @@
 
   @media (max-width: 1199px) {
     .app {
-      grid-template-columns: 350px minmax(0, 1fr);
+      grid-template-columns: var(--list) minmax(0, 1fr);
+    }
+
+    .divider.side {
+      display: none;
+    }
+
+    .divider.list {
+      left: var(--list);
     }
   }
 
@@ -82,7 +235,8 @@
     }
 
     .app.reading > :global(.column),
-    .app:not(.reading) > :global(.pane) {
+    .app:not(.reading) > :global(.pane),
+    .divider {
       display: none;
     }
 

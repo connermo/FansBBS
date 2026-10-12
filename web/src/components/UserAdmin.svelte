@@ -1,0 +1,181 @@
+<script>
+  import { api } from '../lib/api.js'
+  import { link, userPath } from '../lib/router.svelte.js'
+  import { session } from '../lib/session.svelte.js'
+  import { toast } from '../lib/ui.svelte.js'
+  import { fullTime } from '../lib/time.js'
+
+  const roles = { user: '普通用户', moderator: '版主', admin: '管理员' }
+
+  let query = $state('')
+  let list = $state({ items: [], cursor: '', loading: false, error: null })
+  let generation = 0
+
+  load(true)
+
+  async function load(reset) {
+    const mine = reset ? ++generation : generation
+    if (reset) list = { items: [], cursor: '', loading: false, error: null }
+    list.loading = true
+    list.error = null
+    try {
+      const page = await api('GET', '/api/v1/users', { query: { q: query.trim(), cursor: list.cursor, limit: 30 } })
+      if (mine !== generation) return
+      list.items.push(...page.items)
+      list.cursor = page.next_cursor ?? ''
+    } catch (err) {
+      if (mine === generation) list.error = err
+    } finally {
+      if (mine === generation) list.loading = false
+    }
+  }
+
+  const muted = (user) => user.muted_until && new Date(user.muted_until) > new Date()
+
+  async function change(user, body, done) {
+    try {
+      const saved = await api('PATCH', `/api/v1/users/${user.id}`, { body })
+      const i = list.items.findIndex((u) => u.id === saved.id)
+      if (i >= 0) list.items[i] = saved
+      toast(done)
+    } catch (err) {
+      toast(err.message)
+      // Put the role menu back to what the server has.
+      list.items = [...list.items]
+    }
+  }
+</script>
+
+<form
+  class="search"
+  role="search"
+  onsubmit={(event) => {
+    event.preventDefault()
+    load(true)
+  }}
+>
+  <input class="input" type="search" placeholder="按用户名、昵称或邮箱搜索" aria-label="搜索用户" bind:value={query} />
+  <button class="btn">搜索</button>
+</form>
+
+<ul>
+  {#each list.items as user (user.id)}
+    <li>
+      <div class="main">
+        <div class="name">
+          <a href={userPath(user.username)} onclick={link}>{user.display_name}</a>
+          <span class="muted">@{user.username}</span>
+          {#if muted(user)}<span class="tag">禁言至 {fullTime(user.muted_until)}</span>{/if}
+        </div>
+        <div class="muted">{user.email} · {fullTime(user.created_at).slice(0, 10)} 注册</div>
+      </div>
+      <select
+        class="input role"
+        aria-label="{user.display_name} 的角色"
+        value={user.role}
+        disabled={user.id === session.user?.id}
+        title={user.id === session.user?.id ? '不能修改自己的角色' : ''}
+        onchange={(event) => change(user, { role: event.currentTarget.value }, '角色已修改')}
+      >
+        {#each Object.entries(roles) as [value, label]}
+          <option {value}>{label}</option>
+        {/each}
+      </select>
+      {#if muted(user)}
+        <button class="btn small" onclick={() => change(user, { mute_days: 0 }, '已解除禁言')}>解除禁言</button>
+      {:else}
+        <select
+          class="input mute"
+          aria-label="禁言 {user.display_name}"
+          value=""
+          onchange={(event) => {
+            const days = Number(event.currentTarget.value)
+            event.currentTarget.value = ''
+            if (days) change(user, { mute_days: days }, `已禁言 ${days} 天`)
+          }}
+        >
+          <option value="">禁言…</option>
+          <option value="1">1 天</option>
+          <option value="7">7 天</option>
+          <option value="30">30 天</option>
+          <option value="3650">长期</option>
+        </select>
+      {/if}
+    </li>
+  {/each}
+</ul>
+
+{#if list.loading}
+  <p class="muted" aria-busy="true">加载中…</p>
+{:else if list.error}
+  <p class="muted">{list.error.message} <button class="btn small" onclick={() => load(false)}>重试</button></p>
+{:else if list.items.length === 0}
+  <p class="muted">没有找到用户。</p>
+{:else if list.cursor}
+  <button class="btn more" onclick={() => load(false)}>加载更多</button>
+{/if}
+
+<style>
+  .search {
+    display: flex;
+    gap: 8px;
+    max-width: 420px;
+    margin-bottom: 12px;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .main {
+    flex: 1;
+    min-width: 200px;
+    font-size: 13px;
+  }
+
+  .name {
+    font-size: 14px;
+  }
+
+  .name a {
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .name a:hover {
+    text-decoration: underline;
+  }
+
+  .tag {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-size: 12px;
+  }
+
+  .role,
+  .mute {
+    width: auto;
+    height: 30px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+
+  .more {
+    margin-top: 12px;
+  }
+</style>

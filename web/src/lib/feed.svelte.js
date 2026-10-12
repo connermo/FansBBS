@@ -14,17 +14,82 @@ export async function loadForums() {
   }
 }
 
-// The middle column's post list. forumId null means all forums.
-export const feed = $state({ forumId: undefined, items: [], cursor: '', done: false, loading: false, error: null })
+export const sorts = [
+  ['active', '最新回复'],
+  ['newest', '最新发布'],
+  ['hot', '热门'],
+]
+
+function storedSort() {
+  try {
+    const sort = localStorage.getItem('fansbbs.sort')
+    return sorts.some(([value]) => value === sort) ? sort : 'active'
+  } catch {
+    return 'active'
+  }
+}
+
+export const prefs = $state({ sort: storedSort() })
+
+export function setSort(sort) {
+  prefs.sort = sort
+  try {
+    localStorage.setItem('fansbbs.sort', sort)
+  } catch {
+    // The choice then lasts until the page is closed.
+  }
+}
+
+// The middle column's post list. source says which posts: all forums, one
+// forum, one user's, the visitor's bookmarks, or search results.
+export const feed = $state({ key: undefined, source: null, items: [], cursor: '', done: false, loading: false, error: null })
+
+// Only forum and all-posts lists can be sorted; the others have one order.
+export const sortable = (kind) => kind === 'all' || kind === 'forum'
 
 // Bumped on every reset, so that a response for a list the visitor has
 // already left is dropped.
 let generation = 0
 
-export function loadFeed(forumId) {
+export function loadFeed(key, source) {
   generation++
-  Object.assign(feed, { forumId, items: [], cursor: '', done: false, loading: false, error: null })
+  Object.assign(feed, { key, source, items: [], cursor: '', done: false, loading: false, error: null })
   return loadMore()
+}
+
+async function fetchPage(source, cursor) {
+  const page = { cursor, limit: 30 }
+  switch (source.kind) {
+    case 'forum':
+      return api('GET', `/api/v1/forums/${source.forumId}/posts`, { query: { ...page, sort: source.sort } })
+    case 'user':
+      return api('GET', '/api/v1/posts', { query: { ...page, author: source.username } })
+    case 'bookmarks':
+      return api('GET', '/api/v1/me/bookmarks', { query: page })
+    case 'search': {
+      if (!source.q) return { items: [] }
+      const found = await api('POST', '/api/v1/kb/search', { body: { query: source.q, limit: 40 } })
+      // Several fragments of one post become one result, under the best one.
+      const posts = new Map()
+      for (const hit of found.items) {
+        if (!posts.has(hit.post.id)) posts.set(hit.post.id, { ...hit.post, excerpt: plainText(hit.content) })
+      }
+      return { items: [...posts.values()] }
+    }
+    default:
+      return api('GET', '/api/v1/posts', { query: { ...page, sort: source.sort } })
+  }
+}
+
+// Markdown fragment to one line of text, for a search result.
+function plainText(markdown) {
+  return markdown
+    .replace(/```[^\n]*\n?/g, '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[#>*_`~|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140)
 }
 
 export async function loadMore() {
@@ -33,8 +98,7 @@ export async function loadMore() {
   feed.loading = true
   feed.error = null
   try {
-    const path = feed.forumId ? `/api/v1/forums/${feed.forumId}/posts` : '/api/v1/posts'
-    const page = await api('GET', path, { query: { cursor: feed.cursor, limit: 30 } })
+    const page = await fetchPage(feed.source, feed.cursor)
     if (mine !== generation) return
     const seen = new Set(feed.items.map((p) => p.id))
     feed.items.push(...page.items.filter((p) => !seen.has(p.id)))
@@ -48,16 +112,74 @@ export async function loadMore() {
 }
 
 export function postAdded(post) {
-  if (feed.forumId === undefined) return
-  if (feed.forumId === null || feed.forumId === post.forum_id) feed.items.unshift(post)
+  const source = feed.source
+  if (!source) return
+  const fits =
+    source.kind === 'all' ||
+    (source.kind === 'forum' && source.forumId === post.forum_id) ||
+    (source.kind === 'user' && source.username.toLowerCase() === post.author.username.toLowerCase())
+  if (!fits) return
+  // Below the pinned posts, which stay on top.
+  const at = source.kind === 'forum' ? feed.items.findLastIndex((p) => p.pinned) + 1 : 0
+  feed.items.splice(at, 0, { ...post, body: undefined })
 }
 
+// Applies changed fields to the post if it is in the list.
 export function postChanged(post) {
   const i = feed.items.findIndex((p) => p.id === post.id)
-  if (i >= 0) feed.items[i] = { ...feed.items[i], ...post, body: undefined }
+  if (i < 0) return
+  if (feed.source.kind === 'forum' && post.forum_id !== undefined && post.forum_id !== feed.source.forumId) {
+    feed.items.splice(i, 1) // moved to another forum
+    return
+  }
+  feed.items[i] = { ...feed.items[i], ...post, body: undefined }
 }
 
 export function postRemoved(id) {
   const i = feed.items.findIndex((p) => p.id === id)
   if (i >= 0) feed.items.splice(i, 1)
+}
+
+// Unread post counts per forum, for the logged-in visitor.
+export const unread = $state({ forums: {}, total: 0 })
+
+export async function loadUnread() {
+  try {
+    const counts = await api('GET', '/api/v1/me/unread')
+    unread.forums = Object.fromEntries(counts.forums.map((f) => [f.forum_id, f.count]))
+    unread.total = counts.total
+  } catch {
+    // The badges are a convenience; the lists still work without them.
+  }
+}
+
+export function clearUnread() {
+  unread.forums = {}
+  unread.total = 0
+}
+
+// Called when the visitor opens a post: tells the server, and takes the post
+// out of the unread counts at once.
+export async function markRead(post) {
+  if (!post.viewer?.unread) return
+  post.viewer.unread = false
+  const listed = feed.items.find((p) => p.id === post.id)
+  if (listed?.viewer) listed.viewer.unread = false
+  if (unread.forums[post.forum_id] > 0) {
+    unread.forums[post.forum_id]--
+    unread.total--
+  }
+  try {
+    await api('POST', `/api/v1/posts/${post.id}/read`)
+  } catch {
+    // It stays unread on the server and shows up again on the next load.
+  }
+}
+
+export async function markAllRead(forumId) {
+  await api('POST', '/api/v1/me/read-all', { body: forumId ? { forum_id: forumId } : {} })
+  for (const post of feed.items) {
+    if (post.viewer && (!forumId || post.forum_id === forumId)) post.viewer.unread = false
+  }
+  await loadUnread()
 }

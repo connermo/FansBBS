@@ -1,0 +1,252 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"git.cocotask.com/connermo/fansbbs/internal/store"
+)
+
+const (
+	// eventSettle is how long an event waits before it is delivered; see
+	// Store.EventsAfter.
+	eventSettle     = 400 * time.Millisecond
+	eventPoll       = 400 * time.Millisecond
+	eventHeartbeat  = 20 * time.Second
+	eventBuffer     = 256
+	maxSubscribers  = 2000
+	eventRetention  = 7 * 24 * time.Hour
+	auditRetention  = 90 * 24 * time.Hour
+	pruneInterval   = time.Hour
+	eventReplayPage = 500
+)
+
+// eventHub fans the change stream out to connected clients. One loop reads
+// new events from the database, whichever instance wrote them, so every
+// instance serves the same stream.
+type eventHub struct {
+	store *store.Store
+
+	mu   sync.Mutex
+	last int64 // every event up to this ID has been broadcast
+	subs map[chan store.Event]struct{}
+}
+
+func newEventHub(ctx context.Context, st *store.Store) *eventHub {
+	h := &eventHub{store: st, subs: map[chan store.Event]struct{}{}}
+	go h.run(ctx)
+	return h
+}
+
+func (h *eventHub) run(ctx context.Context) {
+	// Start from the present: clients that need older events replay them
+	// from the database themselves. Waiting out the settle time first makes
+	// sure that everything up to the starting point is visible to them.
+	for {
+		latest, err := h.store.LatestEventID(ctx)
+		if err == nil {
+			select {
+			case <-time.After(eventSettle + 100*time.Millisecond):
+			case <-ctx.Done():
+				return
+			}
+			h.mu.Lock()
+			h.last = latest
+			h.mu.Unlock()
+			break
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		slog.Error("event stream: read position", "err", err)
+		time.Sleep(time.Second)
+	}
+
+	poll := time.NewTicker(eventPoll)
+	defer poll.Stop()
+	prune := time.NewTicker(pruneInterval)
+	defer prune.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			h.mu.Lock()
+			for ch := range h.subs {
+				close(ch)
+			}
+			h.subs = nil
+			h.mu.Unlock()
+			return
+		case <-prune.C:
+			if err := h.store.Prune(ctx, eventRetention, auditRetention); err != nil && ctx.Err() == nil {
+				slog.Error("prune events and audit log", "err", err)
+			}
+		case <-poll.C:
+			events, err := h.store.EventsAfter(ctx, h.position(), eventSettle, eventReplayPage)
+			if err != nil {
+				if ctx.Err() == nil {
+					slog.Error("event stream: read events", "err", err)
+				}
+				continue
+			}
+			h.broadcast(events)
+		}
+	}
+}
+
+func (h *eventHub) position() int64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.last
+}
+
+func (h *eventHub) broadcast(events []store.Event) {
+	if len(events) == 0 {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, e := range events {
+		for ch := range h.subs {
+			select {
+			case ch <- e:
+			default:
+				// A client that cannot keep up is cut off; it reconnects
+				// with Last-Event-ID and replays what it missed.
+				delete(h.subs, ch)
+				close(ch)
+			}
+		}
+		h.last = e.ID
+	}
+}
+
+// subscribe returns a channel of events after position. The channel is
+// closed when the client falls too far behind or the server stops.
+func (h *eventHub) subscribe() (ch chan store.Event, position int64, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.subs == nil || len(h.subs) >= maxSubscribers {
+		return nil, 0, false
+	}
+	ch = make(chan store.Event, eventBuffer)
+	h.subs[ch] = struct{}{}
+	return ch, h.last, true
+}
+
+func (h *eventHub) unsubscribe(ch chan store.Event) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, ok := h.subs[ch]; ok {
+		delete(h.subs, ch)
+		close(ch)
+	}
+}
+
+// serveEvents is the Server-Sent Events endpoint. A client that reconnects
+// with Last-Event-ID gets everything it missed, as far back as events are
+// kept.
+func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
+	var forumID int64
+	if v := r.URL.Query().Get("forum_id"); v != "" {
+		var err error
+		if forumID, err = strconv.ParseInt(v, 10, 64); err != nil || forumID < 1 {
+			writeError(w, newError(http.StatusBadRequest, "", "forum_id must be a forum's ID"))
+			return
+		}
+	}
+	resume := r.Header.Get("Last-Event-ID")
+	if resume == "" {
+		resume = r.URL.Query().Get("last_event_id")
+	}
+	var cursor int64 = -1
+	if resume != "" {
+		var err error
+		if cursor, err = strconv.ParseInt(resume, 10, 64); err != nil || cursor < 0 {
+			writeError(w, newError(http.StatusBadRequest, "", "Last-Event-ID must be the id of an event received earlier"))
+			return
+		}
+	}
+
+	ch, position, ok := s.events.subscribe()
+	if !ok {
+		w.Header().Set("Retry-After", "10")
+		writeError(w, newError(http.StatusServiceUnavailable, "", "too many event stream connections; retry later"))
+		return
+	}
+	defer s.events.unsubscribe(ch)
+
+	// The stream outlives the server's write timeout for ordinary responses.
+	// The same goes for the read timeout, which would otherwise end the
+	// request while the server is still watching for the client to hang up.
+	rc := http.NewResponseController(w)
+	rc.SetWriteDeadline(time.Time{})
+	rc.SetReadDeadline(time.Time{})
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	fmt.Fprint(w, "retry: 3000\n\n")
+
+	send := func(e store.Event) error {
+		if forumID != 0 && e.ForumID != forumID {
+			return nil
+		}
+		data, _ := json.Marshal(e)
+		_, err := fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", e.ID, e.Type, data)
+		return err
+	}
+
+	// Catch up from the database to where the live feed takes over.
+	ctx := r.Context()
+	for cursor >= 0 && cursor < position {
+		events, err := s.store.EventsAfter(ctx, cursor, 0, eventReplayPage)
+		if err != nil || len(events) == 0 {
+			break
+		}
+		for _, e := range events {
+			if e.ID > position {
+				break
+			}
+			if send(e) != nil {
+				return
+			}
+			cursor = e.ID
+		}
+		if events[len(events)-1].ID >= position {
+			break
+		}
+	}
+	if rc.Flush() != nil {
+		return
+	}
+
+	heartbeat := time.NewTicker(eventHeartbeat)
+	defer heartbeat.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case e, open := <-ch:
+			if !open {
+				return
+			}
+			if send(e) != nil {
+				return
+			}
+		case <-heartbeat.C:
+			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
+				return
+			}
+		}
+		if rc.Flush() != nil {
+			return
+		}
+	}
+}

@@ -1,4 +1,5 @@
 <script>
+  import X from '@lucide/svelte/icons/x'
   // A modal on the native <dialog>, which traps focus and closes on Escape.
   let { open = $bindable(false), title, wide = false, children } = $props()
 
@@ -13,7 +14,7 @@
 <dialog bind:this={el} class:wide onclose={() => (open = false)} aria-label={title}>
   <header>
     <h2>{title}</h2>
-    <button class="btn plain small" type="button" onclick={() => (open = false)} aria-label="关闭">✕</button>
+    <button class="btn plain small" type="button" onclick={() => (open = false)} aria-label="关闭"><X size={16} /></button>
   </header>
   {#if open}
     <div class="body">{@render children()}</div>

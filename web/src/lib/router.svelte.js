@@ -1,43 +1,60 @@
 // Every column's state lives in the URL, so a reload or a shared link restores
-// the same forum and post.
+// the same list and post. A list path may end in /p/:post to open a post
+// beside it:
 //
 //   /                  all posts
-//   /p/:post           all posts, one post open
 //   /f/:forum          one forum
-//   /f/:forum/p/:post  one forum, one post open
+//   /u/:username       one user's posts, with their profile
+//   /bookmarks         the visitor's bookmarks
+//   /search?q=         search results
+//
+//   /settings/profile  the visitor's profile
 //   /settings/tokens   agent tokens
-//   /admin/forums      forum management (administrators)
+//   /admin/:tab        forums, users, reports, tokens
 
-function parse(path) {
+const adminTabs = ['forums', 'users', 'reports', 'tokens']
+
+function parse(path, search) {
   const parts = path.split('/').filter(Boolean)
   const id = (s) => (/^[1-9]\d{0,17}$/.test(s) ? Number(s) : null)
-  const forum = { page: 'forum', forumId: null, postId: null }
+  const base = { page: 'forum', kind: 'all', forumId: null, username: null, q: '', postId: null, tab: '' }
 
-  if (parts.length === 0) return forum
-  if (parts.length === 2 && parts[0] === 'p' && id(parts[1])) {
-    return { ...forum, postId: id(parts[1]) }
+  let postId = null
+  if (parts.length >= 2 && parts.at(-2) === 'p' && id(parts.at(-1))) {
+    postId = id(parts.at(-1))
+    parts.splice(-2)
   }
-  if (parts[0] === 'f' && id(parts[1])) {
-    if (parts.length === 2) return { ...forum, forumId: id(parts[1]) }
-    if (parts.length === 4 && parts[2] === 'p' && id(parts[3])) {
-      return { ...forum, forumId: id(parts[1]), postId: id(parts[3]) }
+  const list = (fields) => ({ ...base, ...fields, postId })
+
+  if (parts.length === 0) return list({})
+  if (parts.length === 2 && parts[0] === 'f' && id(parts[1])) return list({ kind: 'forum', forumId: id(parts[1]) })
+  if (parts.length === 2 && parts[0] === 'u' && /^[A-Za-z0-9_-]{3,32}$/.test(parts[1])) {
+    return list({ kind: 'user', username: parts[1] })
+  }
+  if (parts.length === 1 && parts[0] === 'bookmarks') return list({ kind: 'bookmarks' })
+  if (parts.length === 1 && parts[0] === 'search') {
+    return list({ kind: 'search', q: (new URLSearchParams(search).get('q') ?? '').trim() })
+  }
+  if (postId === null) {
+    if (path === '/settings/tokens') return { ...base, page: 'tokens' }
+    if (path === '/settings/profile') return { ...base, page: 'profile' }
+    if (parts.length === 2 && parts[0] === 'admin' && adminTabs.includes(parts[1])) {
+      return { ...base, page: 'admin', tab: parts[1] }
     }
   }
-  if (path === '/settings/tokens') return { page: 'tokens', forumId: null, postId: null }
-  if (path === '/admin/forums') return { page: 'admin', forumId: null, postId: null }
-  return { page: 'notfound', forumId: null, postId: null }
+  return { ...base, page: 'notfound' }
 }
 
-export const route = $state(parse(location.pathname))
+export const route = $state(parse(location.pathname, location.search))
 
 function sync() {
-  Object.assign(route, parse(location.pathname))
+  Object.assign(route, parse(location.pathname, location.search))
 }
 
 window.addEventListener('popstate', sync)
 
 export function navigate(path, { replace = false } = {}) {
-  if (path !== location.pathname) {
+  if (path !== location.pathname + location.search) {
     if (replace) history.replaceState(null, '', path)
     else history.pushState(null, '', path)
   }
@@ -57,7 +74,37 @@ export function forumPath(forumId) {
   return forumId ? `/f/${forumId}` : '/'
 }
 
-// A post opened from "all posts" keeps that list beside it.
-export function postPath(forumId, postId) {
-  return forumId ? `/f/${forumId}/p/${postId}` : `/p/${postId}`
+export function userPath(username) {
+  return `/u/${username}`
+}
+
+export function searchPath(q) {
+  return '/search?q=' + encodeURIComponent(q)
+}
+
+function listBase() {
+  switch (route.kind) {
+    case 'forum':
+      return `/f/${route.forumId}`
+    case 'user':
+      return `/u/${route.username}`
+    case 'bookmarks':
+      return '/bookmarks'
+    case 'search':
+      return '/search'
+    default:
+      return ''
+  }
+}
+
+const listQuery = () => (route.kind === 'search' ? '?q=' + encodeURIComponent(route.q) : '')
+
+// The list in the middle column, with no post open.
+export function listHref() {
+  return (listBase() || '/') + listQuery()
+}
+
+// A post opened beside the list the visitor is looking at.
+export function postHref(postId) {
+  return `${listBase()}/p/${postId}${listQuery()}`
 }

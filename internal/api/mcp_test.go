@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -112,4 +113,18 @@ func TestMCPWrite(t *testing.T) {
 	refused(call("create_post", map[string]any{"forum_id": 999, "title": "t", "body": "x"}), "forum not found")
 	refused(call("create_comment", map[string]any{"post_id": 999, "body": "x"}), "post not found")
 	refused(call("create_comment", map[string]any{"post_id": created.ID, "body": ""}), "body must not be empty")
+
+	// Tool calls land in the audit log with the status REST would have given.
+	seen := map[string]bool{}
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) && !seen["mcp:create_comment 422"]; time.Sleep(100 * time.Millisecond) {
+		for _, item := range alice.do("GET", "/api/v1/admin/audit?limit=100", nil).want(t, 200, "").items() {
+			e := item.(map[string]any)
+			seen[fmt.Sprintf("%v %v", e["action"], e["status"])] = true
+		}
+	}
+	for _, want := range []string{"mcp:create_post 200", "mcp:create_post 403", "mcp:create_post 404", "mcp:create_comment 200", "mcp:create_comment 422"} {
+		if !seen[want] {
+			t.Errorf("audit log has no %q entry; it has %v", want, seen)
+		}
+	}
 }
