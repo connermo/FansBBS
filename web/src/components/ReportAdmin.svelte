@@ -1,5 +1,6 @@
 <script>
   import { untrack } from 'svelte'
+  import Select from './Select.svelte'
   import { api } from '../lib/api.js'
   import { link } from '../lib/router.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
@@ -48,12 +49,16 @@
 </script>
 
 <div class="filter">
-  <select class="input" aria-label="举报状态" bind:value={status}>
-    <option value="open">待处理</option>
-    <option value="resolved">已处理</option>
-    <option value="dismissed">已驳回</option>
-    <option value="all">全部</option>
-  </select>
+  <Select
+    label="举报状态"
+    bind:value={status}
+    options={[
+      { value: 'open', label: '待处理' },
+      { value: 'resolved', label: '已处理' },
+      { value: 'dismissed', label: '已驳回' },
+      { value: 'all', label: '全部' },
+    ]}
+  />
   <span class="muted">关闭举报不会改动被举报的内容；需要删除时，打开帖子后删除。</span>
 </div>
 
@@ -106,10 +111,6 @@
     gap: 12px;
     margin-bottom: 12px;
     font-size: 13px;
-  }
-
-  .filter .input {
-    width: auto;
   }
 
   ul {

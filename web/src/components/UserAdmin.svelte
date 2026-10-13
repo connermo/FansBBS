@@ -1,5 +1,6 @@
 <script>
   import { api } from '../lib/api.js'
+  import Select from './Select.svelte'
   import { link, userPath } from '../lib/router.svelte.js'
   import { session } from '../lib/session.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
@@ -69,37 +70,33 @@
         </div>
         <div class="muted">{user.email} · {fullTime(user.created_at).slice(0, 10)} 注册</div>
       </div>
-      <select
-        class="input role"
-        aria-label="{user.display_name} 的角色"
-        value={user.role}
-        disabled={user.id === session.user?.id}
-        title={user.id === session.user?.id ? '不能修改自己的角色' : ''}
-        onchange={(event) => change(user, { role: event.currentTarget.value }, '角色已修改')}
-      >
-        {#each Object.entries(roles) as [value, label]}
-          <option {value}>{label}</option>
-        {/each}
-      </select>
+      <span class="role">
+        <Select
+          label="{user.display_name} 的角色"
+          value={user.role}
+          options={Object.entries(roles).map(([value, label]) => ({ value, label }))}
+          disabled={user.id === session.user?.id}
+          title={user.id === session.user?.id ? '不能修改自己的角色' : ''}
+          onchange={(role) => change(user, { role }, '角色已修改')}
+        />
+      </span>
       {#if muted(user)}
         <button class="btn small" onclick={() => change(user, { mute_days: 0 }, '已解除禁言')}>解除禁言</button>
       {:else}
-        <select
-          class="input mute"
-          aria-label="禁言 {user.display_name}"
-          value=""
-          onchange={(event) => {
-            const days = Number(event.currentTarget.value)
-            event.currentTarget.value = ''
-            if (days) change(user, { mute_days: days }, `已禁言 ${days} 天`)
-          }}
-        >
-          <option value="">禁言…</option>
-          <option value="1">1 天</option>
-          <option value="7">7 天</option>
-          <option value="30">30 天</option>
-          <option value="3650">长期</option>
-        </select>
+        <span class="mute">
+          <Select
+            label="禁言 {user.display_name}"
+            action
+            placeholder="禁言…"
+            options={[
+              { value: 1, label: '1 天' },
+              { value: 7, label: '7 天' },
+              { value: 30, label: '30 天' },
+              { value: 3650, label: '长期' },
+            ]}
+            onchange={(days) => change(user, { mute_days: days }, `已禁言 ${days} 天`)}
+          />
+        </span>
       {/if}
     </li>
   {/each}
@@ -169,9 +166,8 @@
 
   .role,
   .mute {
-    width: auto;
-    height: 30px;
-    padding: 0 8px;
+    flex: none;
+    width: 104px;
     font-size: 13px;
   }
 

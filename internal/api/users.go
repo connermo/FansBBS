@@ -15,6 +15,7 @@ type updateMeInput struct {
 	Body struct {
 		DisplayName *string `json:"display_name,omitempty" minLength:"1" maxLength:"64"`
 		Bio         *string `json:"bio,omitempty" maxLength:"500"`
+		AvatarURL   *string `json:"avatar_url,omitempty" maxLength:"100" doc:"The path of an image from POST /api/v1/uploads. Empty goes back to the generated picture."`
 	}
 }
 
@@ -50,54 +51,12 @@ type updateUserInput struct {
 	}
 }
 
-type adminTokensOutput struct {
-	Body struct {
-		Items      []store.OwnedToken `json:"items"`
-		NextCursor string             `json:"next_cursor,omitempty"`
-	}
-}
-
-type auditInput struct {
-	PageInput
-	TokenID int64 `query:"token_id" minimum:"1" doc:"Only calls made with this token."`
-}
-
-type tokenCallsInput struct {
-	PageInput
-	ID int64 `path:"id"`
-}
-
-type auditOutput struct {
-	Body struct {
-		Items      []store.AuditEntry `json:"items"`
-		NextCursor string             `json:"next_cursor,omitempty"`
-	}
-}
-
-func (s *Server) listAudit(ctx context.Context, f store.AuditFilter, page PageInput) (*auditOutput, error) {
-	before, err := decodeCursor(page.Cursor)
-	if err != nil {
-		return nil, err
-	}
-	entries, err := s.store.ListAudit(ctx, f, before, page.Limit+1)
-	if err != nil {
-		return nil, storeError(ctx, err, "token")
-	}
-	out := &auditOutput{}
-	if len(entries) > page.Limit {
-		entries = entries[:page.Limit]
-		out.Body.NextCursor = encodeCursor(entries[len(entries)-1].ID)
-	}
-	out.Body.Items = entries
-	return out, nil
-}
-
 func (s *Server) registerUsers(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "update-me",
 		Method:      http.MethodPatch,
 		Path:        "/api/v1/me",
-		Summary:     "Change your display name or bio",
+		Summary:     "Change your display name, bio or picture",
 		Tags:        []string{"me"},
 		Security:    bearerAuth,
 	}, func(ctx context.Context, in *updateMeInput) (*userOutput, error) {
@@ -113,7 +72,14 @@ func (s *Server) registerUsers(api huma.API) {
 			}
 			name = &trimmed
 		}
-		user, err := s.store.UpdateProfile(ctx, p.User.ID, name, in.Body.Bio)
+		if in.Body.AvatarURL != nil {
+			if err := s.checkAvatar(ctx, *in.Body.AvatarURL); err != nil {
+				return nil, err
+			}
+		}
+		user, err := s.store.UpdateProfile(ctx, p.User.ID, store.ProfilePatch{
+			DisplayName: name, Bio: in.Body.Bio, AvatarURL: in.Body.AvatarURL,
+		})
 		if err != nil {
 			return nil, storeError(ctx, err, "user")
 		}
@@ -191,83 +157,5 @@ func (s *Server) registerUsers(api huma.API) {
 			return nil, storeError(ctx, err, "user")
 		}
 		return &userOutput{Body: *user}, nil
-	})
-}
-
-func (s *Server) registerAudit(api huma.API) {
-	huma.Register(api, huma.Operation{
-		OperationID: "list-token-calls",
-		Method:      http.MethodGet,
-		Path:        "/api/v1/tokens/{id}/calls",
-		Summary:     "Calls made with one of your agent tokens, newest first",
-		Tags:        []string{"tokens"},
-		Security:    bearerAuth,
-	}, func(ctx context.Context, in *tokenCallsInput) (*auditOutput, error) {
-		p, err := requireHuman(ctx)
-		if err != nil {
-			return nil, err
-		}
-		// Filtering by owner as well keeps other users' tokens out of reach.
-		return s.listAudit(ctx, store.AuditFilter{TokenID: in.ID, OwnerID: p.User.ID}, in.PageInput)
-	})
-
-	huma.Register(api, huma.Operation{
-		OperationID: "list-all-agent-tokens",
-		Method:      http.MethodGet,
-		Path:        "/api/v1/admin/tokens",
-		Summary:     "Every user's agent tokens (administrators)",
-		Tags:        []string{"administration"},
-		Security:    bearerAuth,
-	}, func(ctx context.Context, in *PageInput) (*adminTokensOutput, error) {
-		if err := requireAdmin(ctx); err != nil {
-			return nil, err
-		}
-		before, err := decodeCursor(in.Cursor)
-		if err != nil {
-			return nil, err
-		}
-		tokens, err := s.store.ListAllAgentTokens(ctx, before, in.Limit+1)
-		if err != nil {
-			return nil, storeError(ctx, err, "token")
-		}
-		out := &adminTokensOutput{}
-		if len(tokens) > in.Limit {
-			tokens = tokens[:in.Limit]
-			out.Body.NextCursor = encodeCursor(tokens[len(tokens)-1].ID)
-		}
-		out.Body.Items = tokens
-		return out, nil
-	})
-
-	huma.Register(api, huma.Operation{
-		OperationID:   "ban-agent-token",
-		Method:        http.MethodDelete,
-		Path:          "/api/v1/admin/tokens/{id}",
-		Summary:       "Revoke any user's agent token (administrators)",
-		Tags:          []string{"administration"},
-		Security:      bearerAuth,
-		DefaultStatus: http.StatusNoContent,
-	}, func(ctx context.Context, in *tokenIDInput) (*struct{}, error) {
-		if err := requireAdmin(ctx); err != nil {
-			return nil, err
-		}
-		if err := s.store.BanAgentToken(ctx, in.ID); err != nil {
-			return nil, storeError(ctx, err, "token")
-		}
-		return nil, nil
-	})
-
-	huma.Register(api, huma.Operation{
-		OperationID: "list-audit-log",
-		Method:      http.MethodGet,
-		Path:        "/api/v1/admin/audit",
-		Summary:     "Calls made with agent tokens, newest first (administrators)",
-		Tags:        []string{"administration"},
-		Security:    bearerAuth,
-	}, func(ctx context.Context, in *auditInput) (*auditOutput, error) {
-		if err := requireAdmin(ctx); err != nil {
-			return nil, err
-		}
-		return s.listAudit(ctx, store.AuditFilter{TokenID: in.TokenID}, in.PageInput)
 	})
 }

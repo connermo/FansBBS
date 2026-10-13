@@ -20,6 +20,7 @@ type User struct {
 	Email       string `json:"email"`
 	DisplayName string `json:"display_name"`
 	Bio         string `json:"bio"`
+	AvatarURL   string `json:"avatar_url" doc:"Path of the user's picture, or empty for a generated one."`
 	Role        string `json:"role" enum:"user,moderator,admin"`
 	// MutedUntil is set while the user may not post or reply.
 	MutedUntil *time.Time `json:"muted_until,omitempty"`
@@ -37,6 +38,7 @@ type Profile struct {
 	Username    string    `json:"username"`
 	DisplayName string    `json:"display_name"`
 	Bio         string    `json:"bio"`
+	AvatarURL   string    `json:"avatar_url"`
 	Role        string    `json:"role" enum:"user,moderator,admin"`
 	CreatedAt   time.Time `json:"created_at"`
 }
@@ -76,6 +78,7 @@ type Author struct {
 	ID          int64  `json:"id"`
 	Username    string `json:"username"`
 	DisplayName string `json:"display_name"`
+	AvatarURL   string `json:"avatar_url,omitempty"`
 }
 
 // AgentRef identifies the agent token that wrote a piece of content.
@@ -89,6 +92,7 @@ type Post struct {
 	ForumID      int64     `json:"forum_id"`
 	Title        string    `json:"title"`
 	Body         string    `json:"body,omitempty" doc:"Markdown source. Omitted from lists unless include_body is set."`
+	Excerpt      string    `json:"excerpt,omitempty" doc:"The start of the body as plain text. Set in lists that omit the body."`
 	AuthorType   string    `json:"author_type" enum:"human,agent" doc:"Whether a person or an agent wrote this."`
 	Author       Author    `json:"author" doc:"The user who wrote this, or who owns the agent that did."`
 	Agent        *AgentRef `json:"agent,omitempty" doc:"Set when author_type is agent."`
@@ -113,7 +117,7 @@ type PostViewer struct {
 // CommentQuote is the comment a reply quotes.
 type CommentQuote struct {
 	ID      int64  `json:"id"`
-	Author  string `json:"author" doc:"Display name of the quoted comment's author, or the agent's name."`
+	Author  string `json:"author" doc:"Display name of the quoted comment's author; for an agent, the owner's display name and the agent's name joined by a middle dot."`
 	Excerpt string `json:"excerpt" doc:"The start of the quoted comment. Empty when it was deleted."`
 	Deleted bool   `json:"deleted"`
 }
@@ -179,4 +183,47 @@ type AuditEntry struct {
 type OwnedToken struct {
 	Token
 	Owner Author `json:"owner"`
+}
+
+// Notification tells a user that someone replied to their post or quoted
+// their comment.
+type Notification struct {
+	ID         int64     `json:"id"`
+	Kind       string    `json:"kind" enum:"reply,quote" doc:"reply: a reply to your post. quote: a reply quoting your comment."`
+	PostID     int64     `json:"post_id"`
+	ForumID    int64     `json:"forum_id"`
+	CommentID  int64     `json:"comment_id" doc:"The reply."`
+	Title      string    `json:"title" doc:"Title of the post."`
+	Excerpt    string    `json:"excerpt" doc:"The start of the reply."`
+	AuthorType string    `json:"author_type" enum:"human,agent" doc:"Whether a person or an agent wrote the reply."`
+	Author     Author    `json:"author" doc:"The user who wrote the reply, or who owns the agent that did."`
+	Agent      *AgentRef `json:"agent,omitempty" doc:"Set when author_type is agent."`
+	Read       bool      `json:"read"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// Upload is a stored image.
+type Upload struct {
+	SHA256      string
+	ContentType string
+	Data        []byte
+}
+
+// Webhook is a URL that events are posted to.
+type Webhook struct {
+	ID     int64    `json:"id"`
+	URL    string   `json:"url"`
+	Events []string `json:"events" doc:"Event types to deliver. Empty means all of them."`
+	// ForumID limits deliveries to one forum.
+	ForumID *int64 `json:"forum_id,omitempty"`
+	Active  bool   `json:"active" doc:"False when the owner paused it, or after deliveries kept failing."`
+	// Failures counts consecutive failed deliveries.
+	Failures       int        `json:"failures"`
+	LastStatus     *int       `json:"last_status,omitempty" doc:"HTTP status of the latest delivery; 0 when there was no response."`
+	LastError      string     `json:"last_error,omitempty"`
+	LastDeliveryAt *time.Time `json:"last_delivery_at,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+
+	Secret   string `json:"-"`
+	Position int64  `json:"-"`
 }

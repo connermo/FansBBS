@@ -1,5 +1,5 @@
 <script>
-  import { api } from '../lib/api.js'
+  import { api, download } from '../lib/api.js'
   import { forums, loadForums } from '../lib/feed.svelte.js'
   import Dialog from './Dialog.svelte'
   import { toast } from '../lib/ui.svelte.js'
@@ -52,6 +52,19 @@
       removing.error = err.message
     } finally {
       removing.busy = false
+    }
+  }
+
+  let exporting = $state(null)
+
+  async function exportForum(forum) {
+    exporting = forum.id
+    try {
+      await download(`/api/v1/forums/${forum.id}/export`, `${forum.slug}.zip`)
+    } catch (err) {
+      toast(err.message)
+    } finally {
+      exporting = null
     }
   }
 
@@ -158,6 +171,9 @@
                 {#if forum.description}<span>{forum.description}</span>{/if}
               </div>
             </div>
+            <button class="btn small" disabled={exporting === forum.id} title="把这个版块的帖子打包成 Markdown 文件下载" onclick={() => exportForum(forum)}>
+              {exporting === forum.id ? '导出中…' : '导出'}
+            </button>
             <button class="btn small" onclick={() => edit(forum)}>编辑</button>
     <button class="btn small" onclick={() => (removing = { open: true, forum, busy: false, error: '' })}>删除</button>
           {/if}

@@ -1,8 +1,11 @@
 <script>
-  import { untrack } from 'svelte'
-  import Dialog from './Dialog.svelte'
-  import Markdown from './Markdown.svelte'
-  import { api } from '../lib/api.js'
+  // Writing a new post or editing one, in the reading pane's place. The list
+  // beside it shows the title as it is typed.
+  import ImagePlus from '@lucide/svelte/icons/image-plus'
+  import Select from './Select.svelte'
+  import X from '@lucide/svelte/icons/x'
+  import { onDestroy, untrack, tick } from 'svelte'
+  import { api, uploadImage } from '../lib/api.js'
   import { forums, postAdded, postChanged } from '../lib/feed.svelte.js'
   import { route, navigate, postHref } from '../lib/router.svelte.js'
   import { composer, toast } from '../lib/ui.svelte.js'
@@ -22,45 +25,175 @@
 
   // An unfinished new post is kept in the browser, so it survives closing
   // the dialog or the page; it is cleared once published.
-  let draft = $state(storedDraft())
+  function openedDraft() {
+    const saved = storedDraft()
+    if ((!saved.title && !saved.body) || !forums.items.some((f) => f.id === saved.forumId)) {
+      saved.forumId = route.forumId ?? forums.items[0]?.id ?? null
+    }
+    return saved
+  }
+
+  // This component is made anew each time the editor opens, so what is being
+  // edited does not change under it.
+  const post = composer.post
+  let draft = $state(openedDraft())
   let saveTimer
+  // Not state: it is read while the component is being taken down, where
+  // state still shows its earlier value.
+  let published = false
+
+  function saveDraft() {
+    clearTimeout(saveTimer)
+    if (post) return
+    try {
+      if (!published && (draft.title || draft.body)) {
+        localStorage.setItem(draftKey, JSON.stringify({ forumId: draft.forumId, title: draft.title, body: draft.body, key: draft.key }))
+      } else {
+        localStorage.removeItem(draftKey)
+      }
+    } catch {
+      // The draft then lasts until the page is closed.
+    }
+  }
 
   $effect(() => {
-    const snapshot = JSON.stringify({ forumId: draft.forumId, title: draft.title, body: draft.body, key: draft.key })
+    draft.forumId, draft.title, draft.body, draft.key
     clearTimeout(saveTimer)
-    saveTimer = setTimeout(() => {
-      try {
-        if (draft.title || draft.body) localStorage.setItem(draftKey, snapshot)
-        else localStorage.removeItem(draftKey)
-      } catch {
-        // The draft then lasts until the page is closed.
-      }
-    }, 500)
+    saveTimer = setTimeout(saveDraft, 500)
   })
-  let editing = $state({ title: '', body: '' })
-  let preview = $state(false)
+
+  // Closing the editor keeps what was typed in the last moment, and clears
+  // the stored draft once it has been published.
+  onDestroy(saveDraft)
+  let editing = $state({ title: post?.title ?? '', body: post?.body ?? '' })
+
+  const modeKey = 'fansbbs.editor'
+
+  function storedMode() {
+    try {
+      return localStorage.getItem(modeKey) === 'markdown' ? 'markdown' : 'rich'
+    } catch {
+      return 'rich'
+    }
+  }
+
+  // 'rich' edits the post as it will look, 'markdown' edits the source.
+  let mode = $state(storedMode())
+  // The rich editor is fetched the first time it is shown.
+  let richModule = $state()
+  let rich = $state()
+
+  function setMode(next) {
+    mode = next
+    try {
+      localStorage.setItem(modeKey, next)
+    } catch {
+      // The choice then lasts until the page is closed.
+    }
+  }
+
+  $effect(() => {
+    if (mode === 'rich') richModule ??= import('./RichEditor.svelte')
+  })
   let busy = $state(false)
   let error = $state('')
 
-  const post = $derived(composer.post)
   const form = $derived(post ? editing : draft)
 
   $effect(() => {
-    if (!composer.open) return
-    untrack(() => {
-      preview = false
-      error = ''
-      if (post) {
-        editing = { title: post.title, body: post.body }
-      } else if ((!draft.title && !draft.body) || !forums.items.some((f) => f.id === draft.forumId)) {
-        draft.forumId = route.forumId ?? forums.items[0]?.id ?? null
-      }
-    })
+    composer.title = form.title
   })
+
+  const dirty = $derived(!!post && (editing.title !== post.title || editing.body !== post.body))
+
+  function close() {
+    if (dirty && !window.confirm('放弃对这篇帖子的修改？')) return
+    composer.open = false
+  }
+
+  let titleBox = $state()
+
+  // The title grows with its text instead of scrolling.
+  $effect(() => {
+    form.title
+    if (!titleBox) return
+    titleBox.style.height = 'auto'
+    titleBox.style.height = titleBox.scrollHeight + 'px'
+  })
+
+  $effect(() => {
+    if (!post) untrack(() => titleBox?.focus())
+  })
+
+  function titleKey(event) {
+    if (event.key !== 'Enter' || event.isComposing) return
+    event.preventDefault()
+    if (mode === 'rich') rich?.focus()
+    else bodyBox?.focus()
+  }
+
+  let bodyBox = $state()
+  let picker = $state()
+  let uploading = $state(0)
+
+  // Uploads the images and puts each where the cursor is. A placeholder holds
+  // the place meanwhile, so that typing on does not move it.
+  async function insertImages(files) {
+    const images = [...files].filter((f) => f.type.startsWith('image/'))
+    if (images.length === 0) return
+    error = ''
+    for (const file of images) {
+      const alt = file.name.replace(/\.[^.]*$/, '').replace(/[\[\]]/g, '')
+      if (mode === 'rich') {
+        uploading++
+        try {
+          const saved = await uploadImage(file)
+          rich?.insertImage(saved.path, alt)
+        } catch (err) {
+          error = err.message
+        } finally {
+          uploading--
+        }
+        continue
+      }
+      const mark = `![上传中 ${crypto.randomUUID().slice(0, 8)}…]()`
+      const at = bodyBox?.selectionStart ?? form.body.length
+      const before = form.body.slice(0, at)
+      const lead = before && !before.endsWith('\n') ? '\n' : ''
+      form.body = before + lead + mark + '\n' + form.body.slice(bodyBox?.selectionEnd ?? at)
+      await tick()
+      const cursor = (before + lead + mark).length + 1
+      bodyBox?.setSelectionRange(cursor, cursor)
+      uploading++
+      try {
+        const saved = await uploadImage(file)
+        form.body = form.body.replace(mark, `![${alt}](${saved.path})`)
+      } catch (err) {
+        form.body = form.body.replace(mark + '\n', '').replace(mark, '')
+        error = err.message
+      } finally {
+        uploading--
+      }
+    }
+  }
+
+  function pasted(event) {
+    const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'))
+    if (files.length === 0) return
+    event.preventDefault()
+    insertImages(files)
+  }
+
+  function dropped(event) {
+    const files = [...(event.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith('image/'))
+    if (files.length === 0) return
+    event.preventDefault()
+    insertImages(files)
+  }
 
   async function submit(event) {
     event.preventDefault()
-    if (busy) return
+    if (busy || uploading || !form.title.trim() || !form.body.trim()) return
     busy = true
     error = ''
     try {
@@ -73,11 +206,17 @@
         toast('已保存')
       } else {
         // The key makes a retry after a lost response return the same post.
-        const saved = await api('POST', '/api/v1/posts', {
-          body: { forum_id: draft.forumId, ...fields },
-          idempotencyKey: draft.key,
-        })
-        draft = blank()
+        const create = () =>
+          api('POST', '/api/v1/posts', { body: { forum_id: draft.forumId, ...fields }, idempotencyKey: draft.key })
+        let saved = await create()
+        // A key that was already used returns the post it made back then.
+        // That is not this text, so this is sent again as a new post.
+        if (saved.title !== fields.title || saved.body !== fields.body) {
+          draft.key = crypto.randomUUID()
+          saved = await create()
+        }
+        published = true
+        saveDraft()
         postAdded(saved)
         composer.open = false
         // Stay on the current list if the new post shows up in it.
@@ -92,122 +231,227 @@
   }
 </script>
 
-<Dialog bind:open={composer.open} title={post ? '编辑帖子' : '发帖'} wide>
-  {#if !post && forums.items.length === 0}
-    <p class="muted">还没有可以发帖的版块。</p>
-  {:else}
-    <form onsubmit={submit}>
-      {#if !post}
-        <label class="field">
-          <span>版块</span>
-          <select class="input" bind:value={draft.forumId} required>
-            {#each forums.items as forum (forum.id)}
-              <option value={forum.id}>{forum.name}</option>
-            {/each}
-          </select>
-        </label>
-      {/if}
-
-      <label class="field">
-        <span>标题</span>
-        <input class="input" bind:value={form.title} required maxlength="200" />
-      </label>
-
-      <div class="tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={!preview} class:on={!preview} onclick={() => (preview = false)}>编辑</button>
-        <button type="button" role="tab" aria-selected={preview} class:on={preview} onclick={() => (preview = true)}>预览</button>
-        <span class="hint">{post ? '正文使用 Markdown' : '正文使用 Markdown，草稿自动保存在本机'}</span>
+<section class="pane editor" aria-label={post ? '编辑帖子' : '发帖'}>
+  <form onsubmit={submit}>
+    <div class="bar">
+      <button class="icon-btn" type="button" aria-label="取消" title={post ? '取消编辑' : '关闭，草稿会保留'} onclick={close}><X size={20} /></button>
+      <span class="spacer"></span>
+      <div class="modes" role="tablist" aria-label="编辑方式">
+        <button type="button" role="tab" aria-selected={mode === 'rich'} class:on={mode === 'rich'} onclick={() => setMode('rich')}>所见即所得</button>
+        <button type="button" role="tab" aria-selected={mode === 'markdown'} class:on={mode === 'markdown'} onclick={() => setMode('markdown')}>Markdown</button>
       </div>
-
-      {#if preview}
-        <div class="preview" role="tabpanel">
-          {#if form.body.trim()}
-            <Markdown source={form.body} />
-          {:else}
-            <p class="muted">还没有内容。</p>
-          {/if}
-        </div>
-      {:else}
-        <textarea
-          class="input body"
-          role="tabpanel"
-          aria-label="正文"
-          bind:value={form.body}
-          required
-          maxlength="100000"
-          placeholder="正文会按标题和段落切分后进入知识库，写清楚小标题有助于被检索到。"
-        ></textarea>
-      {/if}
-
-      {#if error}
-        <p class="error-text" role="alert">{error}</p>
-      {/if}
-
-      <div class="actions">
-        <button class="btn" type="button" onclick={() => (composer.open = false)}>取消</button>
-        <button class="btn primary" disabled={busy || !form.title.trim() || !form.body.trim()}>
-          {busy ? '提交中…' : post ? '保存' : '发布'}
+      {#if mode === 'markdown'}
+        <button class="icon-btn" type="button" aria-label="插入图片" title={uploading ? '上传中…' : '插入图片，也可以直接粘贴或拖入'} aria-disabled={uploading > 0} onclick={() => uploading || picker.click()}>
+          <ImagePlus size={19} />
         </button>
+      {/if}
+      <input
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+        multiple
+        hidden
+        bind:this={picker}
+        onchange={(event) => {
+          insertImages(event.currentTarget.files)
+          event.currentTarget.value = ''
+        }}
+      />
+      <button class="btn primary small" disabled={busy || uploading > 0 || !form.title.trim() || !form.body.trim() || (!post && draft.forumId === null)}>
+        {busy ? '提交中…' : uploading ? '上传中…' : post ? '保存' : '发布'}
+      </button>
+    </div>
+
+    <div class="scroll">
+      <div class="content">
+        <p class="dateline">
+          {#if post}
+            正在编辑
+          {:else if forums.items.length === 0}
+            还没有可以发帖的版块
+          {:else}
+            <span>发布到</span>
+            <Select small label="版块" bind:value={draft.forumId} options={forums.items.map((f) => ({ value: f.id, label: f.name }))} />
+            <span>· 草稿自动保存在本机</span>
+          {/if}
+        </p>
+        <textarea
+          class="title"
+          aria-label="标题"
+          placeholder="标题"
+          rows="1"
+          maxlength="200"
+          bind:this={titleBox}
+          bind:value={form.title}
+          onkeydown={titleKey}
+        ></textarea>
+
+        {#if error}
+          <p class="error-text" role="alert">{error}</p>
+        {/if}
+
+        {#if mode === 'rich'}
+          {#await richModule}
+            {#each [96, 100, 88, 60] as width}
+              <span class="skeleton" style:width="{width}%" style:height="15px"></span>
+            {/each}
+          {:then module}
+            {#if module}
+              <module.default
+                bind:this={rich}
+                bind:value={form.body}
+                onfiles={insertImages}
+                onpick={() => picker.click()}
+                {uploading}
+                placeholder="正文。长文可以用工具栏的 H2、H3 分出小标题。"
+              />
+            {/if}
+          {:catch}
+            <p class="error-text" role="alert">编辑器加载失败，请改用 Markdown 模式。</p>
+          {/await}
+        {:else}
+          <textarea
+            class="source"
+            aria-label="正文"
+            bind:this={bodyBox}
+            bind:value={form.body}
+            onpaste={pasted}
+            ondrop={dropped}
+            maxlength="100000"
+            placeholder="正文，使用 Markdown。长文可以用 ## 分出小标题。"
+          ></textarea>
+        {/if}
       </div>
-    </form>
-  {/if}
-</Dialog>
+    </div>
+  </form>
+</section>
 
 <style>
-  .tabs {
+  /* The same frame as the reading pane, so switching between them is still. */
+  .pane,
+  form {
     display: flex;
-    align-items: center;
-    gap: 4px;
-    margin-bottom: 8px;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
   }
 
-  .tabs button {
-    padding: 4px 12px;
+  .pane {
+    background: var(--bg);
+  }
+
+  form {
+    flex: 1;
+  }
+
+  .bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: 56px;
+    padding: 0 16px 0 12px;
+  }
+
+  .spacer {
+    flex: 1;
+  }
+
+  .modes {
+    display: flex;
+    padding: 2px;
+    border-radius: var(--radius);
+    background: var(--tint);
+  }
+
+  .modes button {
+    height: 26px;
+    padding: 0 10px;
     border: 0;
     border-radius: 6px;
     background: none;
     color: var(--muted);
+    font-size: 13px;
     cursor: pointer;
   }
 
-  .tabs button.on {
-    background: var(--accent-soft);
-    color: var(--accent-strong);
-    font-weight: 600;
+  .modes button.on {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
   }
 
-  .hint {
-    margin-left: auto;
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .content {
+    max-width: 740px;
+    margin: 0 auto;
+    padding: 4px 40px 28px;
+  }
+
+  .content :global(.markdown) {
+    color: #46464a;
+    font-size: 17px;
+    line-height: 1.8;
+  }
+
+  .content > .skeleton {
+    display: block;
+    margin-bottom: 16px;
+  }
+
+  .dateline {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    line-height: 1.2;
   }
 
-  .body,
-  .preview {
-    height: min(46vh, 420px);
-  }
-
-  .body {
-    font-family: var(--mono);
-    font-size: 13px;
+  textarea {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: none;
     resize: none;
   }
 
-  .preview {
-    padding: 10px 14px;
-    overflow-y: auto;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+  .title {
+    margin-bottom: 14px;
+    overflow: hidden;
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+  }
+
+  .title::placeholder,
+  .source::placeholder {
+    color: #b5b3ae;
+  }
+
+  .source {
+    min-height: 60vh;
+    font: 14px/1.7 var(--mono);
+    field-sizing: content;
   }
 
   .error-text {
-    margin-top: 10px;
+    margin-bottom: 12px;
   }
 
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 16px;
+  @media (max-width: 767px) {
+    .content {
+      padding-right: 20px;
+      padding-left: 20px;
+    }
   }
 </style>

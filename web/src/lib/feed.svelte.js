@@ -124,7 +124,7 @@ export function postAdded(post) {
     source.kind === 'all' ||
     (source.kind === 'forum' && source.forumId === post.forum_id) ||
     (source.kind === 'user' && source.username.toLowerCase() === post.author.username.toLowerCase())
-  if (!fits) return
+  if (!fits || feed.items.some((p) => p.id === post.id)) return
   // Below the pinned posts, which stay on top.
   const at = source.kind === 'forum' ? feed.items.findLastIndex((p) => p.pinned) + 1 : 0
   feed.items.splice(at, 0, { ...post, body: undefined })
@@ -147,7 +147,7 @@ export function postRemoved(id) {
 }
 
 // Unread post counts per forum, for the logged-in visitor.
-export const unread = $state({ forums: {}, total: 0 })
+export const unread = $state({ forums: {}, total: 0, notifications: 0 })
 
 let countsLoading = false
 let countsStale = false
@@ -159,6 +159,7 @@ export async function loadUnread() {
     const counts = await api('GET', '/api/v1/me/unread')
     unread.forums = Object.fromEntries(counts.forums.map((f) => [f.forum_id, f.count]))
     unread.total = counts.total
+    unread.notifications = counts.notifications ?? 0
   } catch {
     // The badges are a convenience; the lists still work without them.
   } finally {
@@ -170,6 +171,7 @@ export async function loadUnread() {
 export function clearUnread() {
   unread.forums = {}
   unread.total = 0
+  unread.notifications = 0
 }
 
 // The post most recently marked read from this page.

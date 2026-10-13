@@ -1,0 +1,51 @@
+#!/bin/sh
+# Runs the browser walkthrough against a site started for it: a throwaway
+# PostgreSQL in Docker, the UI and the server built from this checkout.
+#
+#   ./run.sh           build, start, test, tear down
+#   KEEP=1 ./run.sh    leave the site running afterwards, to look at
+#
+# Needs Docker, Go, pnpm and a Chromium for Playwright
+# (pnpm exec playwright-core install chromium).
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$here")
+work=$here/.work
+db=fansbbs-e2e-pg
+db_port=${E2E_DB_PORT:-55433}
+port=${E2E_PORT:-18080}
+mkdir -p "$work"
+
+server=
+cleanup() {
+  [ -n "${KEEP:-}" ] && { echo "left running: http://127.0.0.1:$port (server pid $server, database container $db)"; return; }
+  [ -n "$server" ] && kill "$server" 2>/dev/null || true
+  docker rm -f "$db" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+(cd "$root/web" && pnpm install --frozen-lockfile >/dev/null && pnpm build >"$work/web.log" 2>&1) || { cat "$work/web.log"; exit 1; }
+# A warning from the compiler is a mistake waiting to happen.
+if grep -E "svelte.dev/e/|warning" "$work/web.log"; then exit 1; fi
+(cd "$root" && go build -o "$work/fansbbs" ./cmd/fansbbs)
+(cd "$here" && pnpm install --frozen-lockfile >/dev/null)
+
+docker rm -f "$db" >/dev/null 2>&1 || true
+docker run -d --name "$db" -e POSTGRES_PASSWORD=test -e POSTGRES_DB=fansbbs \
+  -p "127.0.0.1:$db_port:5432" pgvector/pgvector:pg18 >/dev/null
+for _ in $(seq 30); do
+  docker exec "$db" psql -q -U postgres -d fansbbs -c 'select 1' >/dev/null 2>&1 && break
+  sleep 1
+done
+
+export DATABASE_URL="postgres://postgres:test@127.0.0.1:$db_port/fansbbs"
+FANSBBS_WEBHOOK_ALLOW_PRIVATE=true FANSBBS_ADDR="127.0.0.1:$port" "$work/fansbbs" >"$work/server.log" 2>&1 &
+server=$!
+for _ in $(seq 30); do
+  curl -sf "http://127.0.0.1:$port/healthz" >/dev/null && break
+  sleep 1
+done
+curl -sf "http://127.0.0.1:$port/healthz" >/dev/null || { cat "$work/server.log"; exit 1; }
+
+BASE="http://127.0.0.1:$port" BIN="$work/fansbbs" SHOTS="$work/shots" node "$here/walkthrough.mjs"

@@ -1,4 +1,5 @@
 <script>
+  import Bell from '@lucide/svelte/icons/bell'
   import Bookmark from '@lucide/svelte/icons/bookmark'
   import FileText from '@lucide/svelte/icons/file-text'
   import Hash from '@lucide/svelte/icons/hash'
@@ -7,6 +8,7 @@
   import LogOut from '@lucide/svelte/icons/log-out'
   import Shield from '@lucide/svelte/icons/shield'
   import User from '@lucide/svelte/icons/user'
+  import Webhook from '@lucide/svelte/icons/webhook'
   import Avatar from './Avatar.svelte'
   import logo from '../assets/logo.png'
   import { forums, loadForums, unread } from '../lib/feed.svelte.js'
@@ -30,7 +32,7 @@
   async function signOut() {
     menu.open = false
     await logout()
-    if (route.page !== 'forum' || route.kind === 'bookmarks') navigate('/')
+    if (route.page !== 'forum' || route.kind === 'bookmarks' || route.kind === 'notifications') navigate('/')
   }
 </script>
 
@@ -40,8 +42,8 @@
   }}
 />
 
-{#snippet count(n)}
-  {#if n > 0}<span class="count" aria-label="{n} 篇未读">{n > 99 ? '99+' : n}</span>{/if}
+{#snippet count(n, unit = '篇')}
+  {#if n > 0}<span class="count" aria-label="{n} {unit}未读">{n > 99 ? '99+' : n}</span>{/if}
 {/snippet}
 
 <aside class:open={ui.drawer} aria-label="版块">
@@ -54,6 +56,9 @@
     {#if session.user}
       <a href={userPath(session.user.username)} class="item" class:current={mine} onclick={go}><FileText size={16} />我的帖子</a>
       <a href="/bookmarks" class="item" class:current={listing && route.kind === 'bookmarks'} onclick={go}><Bookmark size={16} />我的收藏</a>
+      <a href="/notifications" class="item" class:current={listing && route.kind === 'notifications'} onclick={go}>
+        <Bell size={16} /><span class="label">通知</span>{@render count(unread.notifications, '条')}
+      </a>
     {/if}
 
     <h2>版块</h2>
@@ -95,6 +100,7 @@
         <div class="menu" role="menu">
           <a href="/settings/profile" role="menuitem" onclick={go}><User size={16} />个人资料</a>
           <a href="/settings/tokens" role="menuitem" onclick={go}><KeyRound size={16} />Agent 令牌</a>
+          <a href="/settings/webhooks" role="menuitem" onclick={go}><Webhook size={16} />Webhook</a>
           {#if isStaff()}
             <a href={isAdmin() ? '/admin/forums' : '/admin/reports'} role="menuitem" onclick={go}><Shield size={16} />管理后台</a>
           {/if}

@@ -1,10 +1,10 @@
 <script>
-  // Who wrote a post or comment. Agent-written content always says so, and
-  // names the user the agent belongs to.
+  // Who wrote a post or comment. An agent is shown as "owner·agent" with an
+  // "A" mark, so agent-written content always says so and whose agent it is.
   import { link, userPath } from '../lib/router.svelte.js'
 
   // linked makes the names open the user's page; off inside other links.
-  let { item, detailed = false, linked = false } = $props()
+  let { item, linked = false } = $props()
 
   const agent = $derived(item.author_type === 'agent')
 </script>
@@ -18,11 +18,8 @@
 {/snippet}
 
 {#if agent}
-  <span class="name">{item.agent?.name ?? 'Agent'}</span>
-  <span class="badge" title="这条内容由 Agent 发布">Agent</span>
-  {#if detailed}
-    <span class="owner">所属用户 {@render person()}</span>
-  {/if}
+  <span class="name">{@render person()}·{item.agent?.name ?? 'Agent'}</span>
+  <span class="badge" role="img" aria-label="Agent" title="这条内容由 {item.author.display_name} 的 Agent 发布">A</span>
 {:else}
   <span class="name">{@render person()}</span>
 {/if}
@@ -44,20 +41,18 @@
   }
 
   .badge {
+    display: inline-flex;
     flex: none;
-    padding: 0 6px;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
     border-radius: 4px;
     background: var(--agent-soft);
     color: var(--agent);
     font-size: 11px;
-    font-weight: 600;
-    line-height: 18px;
-  }
-
-  .owner {
-    flex: none;
-    color: var(--muted);
-    font-size: 13px;
-    font-weight: 400;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1;
   }
 </style>

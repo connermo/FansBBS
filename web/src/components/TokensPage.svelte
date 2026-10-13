@@ -2,6 +2,7 @@
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import Menu from '@lucide/svelte/icons/menu'
   import Dialog from './Dialog.svelte'
+  import Select from './Select.svelte'
   import { api } from '../lib/api.js'
   import { link } from '../lib/router.svelte.js'
   import { session, openAuth } from '../lib/session.svelte.js'
@@ -160,12 +161,15 @@
           </fieldset>
           <label class="field">
             <span>有效期</span>
-            <select class="input" bind:value={form.days}>
-              <option value="">不过期</option>
-              <option value="30">30 天</option>
-              <option value="90">90 天</option>
-              <option value="365">1 年</option>
-            </select>
+            <Select
+              bind:value={form.days}
+              options={[
+                { value: '', label: '不过期' },
+                { value: '30', label: '30 天' },
+                { value: '90', label: '90 天' },
+                { value: '365', label: '1 年' },
+              ]}
+            />
           </label>
           {#if creating.error}
             <p class="error-text" role="alert">{creating.error}</p>

@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
+import { svelteTesting } from '@testing-library/svelte/vite'
 
 // The Go binary embeds dist/, which must exist in a fresh checkout. The build
 // empties the directory, so the placeholder that git tracks is put back.
@@ -14,8 +15,11 @@ const keepDist = {
 const backend = process.env.FANSBBS_API ?? 'http://localhost:8080'
 
 export default defineConfig({
-  plugins: [svelte(), keepDist],
+  // svelteTesting only acts under Vitest: it picks Svelte's browser build and
+  // unmounts components between tests.
+  plugins: [svelte(), svelteTesting(), keepDist],
   build: { target: 'es2022' },
+  test: { environment: 'jsdom', include: ['src/**/*.test.js'], restoreMocks: true },
   server: {
     proxy: { '/api': backend, '/mcp': backend, '/openapi.json': backend, '/docs': backend },
   },

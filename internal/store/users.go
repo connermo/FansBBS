@@ -8,11 +8,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const userColumns = `id, username, email, display_name, bio, role, muted_until, created_at`
+const userColumns = `id, username, email, display_name, bio, avatar_url, role, muted_until, created_at`
 
 func scanUser(row pgx.Row) (*User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.DisplayName, &u.Bio, &u.Role, &u.MutedUntil, &u.CreatedAt)
+	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.DisplayName, &u.Bio, &u.AvatarURL, &u.Role, &u.MutedUntil, &u.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -44,7 +44,7 @@ func (s *Store) UserForLogin(ctx context.Context, login string) (*User, string, 
 	err := s.pool.QueryRow(ctx,
 		`SELECT `+userColumns+`, password_hash FROM users
 		 WHERE lower(username) = lower($1) OR lower(email) = lower($1)`, login).
-		Scan(&u.ID, &u.Username, &u.Email, &u.DisplayName, &u.Bio, &u.Role, &u.MutedUntil, &u.CreatedAt, &hash)
+		Scan(&u.ID, &u.Username, &u.Email, &u.DisplayName, &u.Bio, &u.AvatarURL, &u.Role, &u.MutedUntil, &u.CreatedAt, &hash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, "", ErrNotFound
 	}
@@ -62,100 +62,72 @@ func (s *Store) SetUserRole(ctx context.Context, username, role string) (*User, 
 
 const tokenColumns = `id, kind, name, token_prefix, scopes, expires_at, revoked_at, last_used_at, created_at`
 
-func scanToken(row pgx.Row) (*Token, error) {
-	var t Token
-	err := row.Scan(&t.ID, &t.Kind, &t.Name, &t.Prefix, &t.Scopes, &t.ExpiresAt, &t.RevokedAt, &t.LastUsedAt, &t.CreatedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &t, nil
-}
-
-type NewToken struct {
-	UserID    int64
-	Kind      string
-	Name      string
-	Hash      string
-	Prefix    string
-	Scopes    []string
-	ExpiresAt *time.Time
-}
-
-func (s *Store) CreateToken(ctx context.Context, t NewToken) (*Token, error) {
-	if t.Scopes == nil {
-		t.Scopes = []string{}
-	}
-	return scanToken(s.pool.QueryRow(ctx,
-		`INSERT INTO tokens (user_id, kind, name, token_hash, token_prefix, scopes, expires_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING `+tokenColumns,
-		t.UserID, t.Kind, t.Name, t.Hash, t.Prefix, t.Scopes, t.ExpiresAt))
-}
-
 // lastUsedGranularity bounds how often a token's last_used_at is rewritten,
 // so that a busy token does not cause a write on every request.
 const lastUsedGranularity = time.Minute
 
-// Authenticate resolves a token hash to its session. Revoked and expired
-// tokens are reported as ErrNotFound.
-func (s *Store) Authenticate(ctx context.Context, tokenHash string) (*Session, error) {
-	var sess Session
-	var lastUsed *time.Time
-	u := &sess.User
+// ProfilePatch changes what is set; nil fields stay as they are.
+type ProfilePatch struct {
+	DisplayName *string
+	Bio         *string
+	AvatarURL   *string
+}
+
+func (s *Store) UpdateProfile(ctx context.Context, userID int64, p ProfilePatch) (*User, error) {
+	return scanUser(s.pool.QueryRow(ctx,
+		`UPDATE users SET display_name = COALESCE($2, display_name), bio = COALESCE($3, bio),
+		        avatar_url = COALESCE($4, avatar_url)
+		 WHERE id = $1 RETURNING `+userColumns, userID, p.DisplayName, p.Bio, p.AvatarURL))
+}
+
+func (s *Store) GetProfile(ctx context.Context, username string) (*Profile, error) {
+	var p Profile
 	err := s.pool.QueryRow(ctx,
-		`SELECT t.id, t.kind, t.name, t.scopes, t.last_used_at,
-		        u.id, u.username, u.email, u.display_name, u.bio, u.role, u.muted_until, u.created_at
-		 FROM tokens t JOIN users u ON u.id = t.user_id
-		 WHERE t.token_hash = $1 AND t.revoked_at IS NULL
-		   AND (t.expires_at IS NULL OR t.expires_at > now())`, tokenHash).
-		Scan(&sess.TokenID, &sess.Kind, &sess.Name, &sess.Scopes, &lastUsed,
-			&u.ID, &u.Username, &u.Email, &u.DisplayName, &u.Bio, &u.Role, &u.MutedUntil, &u.CreatedAt)
+		`SELECT id, username, display_name, bio, avatar_url, role, created_at FROM users WHERE lower(username) = lower($1)`,
+		username).Scan(&p.ID, &p.Username, &p.DisplayName, &p.Bio, &p.AvatarURL, &p.Role, &p.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	if lastUsed == nil || time.Since(*lastUsed) > lastUsedGranularity {
-		if _, err := s.pool.Exec(ctx, `UPDATE tokens SET last_used_at = now() WHERE id = $1`, sess.TokenID); err != nil {
-			return nil, err
-		}
-	}
-	return &sess, nil
+	return &p, nil
 }
 
-// ListAgentTokens returns the user's agent tokens, newest first, including
-// revoked ones so that the owner can see their history.
-func (s *Store) ListAgentTokens(ctx context.Context, userID int64) ([]Token, error) {
+// ListUsers returns users whose username, display name or email contains
+// query (all users when it is empty), newest first, with IDs below before.
+func (s *Store) ListUsers(ctx context.Context, query string, before int64, limit int) ([]User, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT `+tokenColumns+` FROM tokens WHERE user_id = $1 AND kind = 'agent' ORDER BY id DESC`, userID)
+		`SELECT `+userColumns+` FROM users
+		 WHERE ($1 = '' OR strpos(lower(username), lower($1)) > 0 OR strpos(lower(display_name), lower($1)) > 0
+		        OR strpos(lower(email), lower($1)) > 0)
+		   AND ($2::bigint = 0 OR id < $2)
+		 ORDER BY id DESC LIMIT $3`, query, before, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	tokens := []Token{}
+	users := []User{}
 	for rows.Next() {
-		t, err := scanToken(rows)
+		u, err := scanUser(rows)
 		if err != nil {
 			return nil, err
 		}
-		tokens = append(tokens, *t)
+		users = append(users, *u)
 	}
-	return tokens, rows.Err()
+	return users, rows.Err()
 }
 
-// RevokeToken revokes one of the user's tokens. Revoking twice is not an error.
-func (s *Store) RevokeToken(ctx context.Context, userID, tokenID int64) error {
-	tag, err := s.pool.Exec(ctx,
-		`UPDATE tokens SET revoked_at = COALESCE(revoked_at, now()) WHERE id = $1 AND user_id = $2`,
-		tokenID, userID)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return nil
+type UserPatch struct {
+	Role *string
+	// SetMute changes the mute; MutedUntil nil then lifts it.
+	SetMute    bool
+	MutedUntil *time.Time
+}
+
+func (s *Store) UpdateUser(ctx context.Context, id int64, p UserPatch) (*User, error) {
+	return scanUser(s.pool.QueryRow(ctx,
+		`UPDATE users SET role = COALESCE($2, role),
+		        muted_until = CASE WHEN $3 THEN $4::timestamptz ELSE muted_until END
+		 WHERE id = $1 RETURNING `+userColumns, id, p.Role, p.SetMute, p.MutedUntil))
 }

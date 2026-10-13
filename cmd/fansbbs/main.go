@@ -84,6 +84,8 @@ func serve(ctx context.Context, st *store.Store) error {
 		TrustProxy:    os.Getenv("FANSBBS_TRUST_PROXY") == "true",
 		SessionTTL:    time.Duration(envInt("FANSBBS_SESSION_DAYS", 30)) * 24 * time.Hour,
 		PublicURL:     os.Getenv("FANSBBS_PUBLIC_URL"),
+
+		WebhookAllowPrivate: os.Getenv("FANSBBS_WEBHOOK_ALLOW_PRIVATE") == "true",
 	}
 
 	// The web UI is compiled in when it was built before the binary.

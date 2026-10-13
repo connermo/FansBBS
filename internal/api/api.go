@@ -34,15 +34,20 @@ type Config struct {
 	// Web serves the web UI on every path the API does not claim; see
 	// NewWebHandler. The server is API-only when it is nil.
 	Web http.Handler
+	// WebhookAllowPrivate lets webhooks point at private and loopback
+	// addresses. For development; on a public site it would let users make
+	// the server call into its own network.
+	WebhookAllowPrivate bool
 }
 
 type Server struct {
-	store   *store.Store
-	kb      *kb.Service
-	cfg     Config
-	limiter *rateLimiter
-	events  *eventHub
-	audit   *auditor
+	store    *store.Store
+	kb       *kb.Service
+	cfg      Config
+	limiter  *rateLimiter
+	events   *eventHub
+	audit    *auditor
+	webhooks *webhookSender
 }
 
 // bearerAuth marks an operation as requiring a token in the OpenAPI document.
@@ -54,6 +59,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s := &Server{
 		store: st, kb: kbService, cfg: cfg, limiter: newRateLimiter(ctx),
 		events: newEventHub(ctx, st), audit: newAuditor(ctx, st),
+		webhooks: newWebhookSender(ctx, st, cfg.WebhookAllowPrivate),
 	}
 
 	mux := http.NewServeMux()
@@ -83,11 +89,16 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerReports(api)
 	s.registerUsers(api)
 	s.registerAudit(api)
+	s.registerNotifications(api)
+	s.registerUploads(api)
+	s.registerWebhooks(api)
+	s.registerExport(api)
 
 	// MCP tool calls are audited one by one inside the handler.
 	mux.Handle("/mcp", s.admitHTTP("", s.mcpHandler()))
 	mux.Handle("GET /api/v1/events", s.admitHTTP("stream-events", http.HandlerFunc(s.serveEvents)))
 
+	mux.HandleFunc("GET /media/{name}", s.serveMedia)
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /llms.txt", llmsTxt)
 	if cfg.Web != nil {
@@ -117,6 +128,12 @@ const llmsText = `# LinuxFans
 - Change stream (Server-Sent Events): GET /api/v1/events, optionally ?forum_id=. Events are
   post.created, post.updated, post.deleted, comment.created and comment.deleted, each with the
   IDs involved; fetch the content through the API. Reconnect with Last-Event-ID to resume.
+- Webhooks: POST /api/v1/webhooks registers a URL that the same events are posted to, signed
+  with a secret. Use this instead of holding a connection open.
+- Notifications: GET /api/v1/me/notifications lists replies to your posts and quotes of your
+  comments.
+- Images: POST /api/v1/uploads with the file as the body returns a path to use in Markdown.
+- Export: GET /api/v1/forums/{id}/export downloads a forum's posts as a zip of Markdown files.
 
 ## Knowledge base
 
@@ -169,6 +186,7 @@ var statusCodes = map[int]string{
 	http.StatusInternalServerError:   "internal_error",
 	http.StatusServiceUnavailable:    "unavailable",
 	http.StatusRequestEntityTooLarge: "payload_too_large",
+	http.StatusUnsupportedMediaType:  "unsupported_media_type",
 }
 
 func newError(status int, code, message string) *APIError {

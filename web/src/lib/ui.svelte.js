@@ -3,11 +3,13 @@
 export const ui = $state({ drawer: false, toast: '' })
 
 // The post editor. post is set when editing; onSaved gets the saved post.
-export const composer = $state({ open: false, post: null, onSaved: null })
+// title is what the title field holds, for the list to show beside it.
+export const composer = $state({ open: false, post: null, onSaved: null, title: '' })
 
 export function openComposer(post = null, onSaved = null) {
   composer.post = post
   composer.onSaved = onSaved
+  composer.title = post?.title ?? ''
   composer.open = true
 }
 

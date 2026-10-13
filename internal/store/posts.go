@@ -1,0 +1,356 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// insertEvent appends to the change stream. It runs inside the transaction
+// that makes the change, so the two cannot disagree.
+const insertEvent = `INSERT INTO events (type, forum_id, post_id, comment_id) VALUES ($1, $2, $3, $4)`
+
+// markRead records that the user has seen the post as it now stands.
+const markRead = `INSERT INTO post_reads (user_id, post_id) VALUES ($1, $2)
+	ON CONFLICT (user_id, post_id) DO UPDATE SET read_at = now()`
+
+// Posts and comments are selected with their author and, when present, the agent token so
+// that every post and comment carries who wrote it and on whose behalf.
+const postSelect = `SELECT p.id, p.forum_id, p.title, p.body_md, p.comment_count, p.like_count, p.pinned, p.featured,
+	p.created_at, p.updated_at, p.last_activity_at, p.kb_status,
+	u.id, u.username, u.display_name, u.avatar_url, t.id, t.name
+	FROM posts p JOIN users u ON u.id = p.author_id LEFT JOIN tokens t ON t.id = p.agent_token_id`
+
+func agentRef(id *int64, name *string) (string, *AgentRef) {
+	if id == nil {
+		return AuthorHuman, nil
+	}
+	ref := &AgentRef{ID: *id}
+	if name != nil {
+		ref.Name = *name
+	}
+	return AuthorAgent, ref
+}
+
+func scanPost(row pgx.Row) (*Post, error) {
+	var p Post
+	var agentID *int64
+	var agentName *string
+	err := row.Scan(&p.ID, &p.ForumID, &p.Title, &p.Body, &p.CommentCount, &p.LikeCount, &p.Pinned, &p.Featured,
+		&p.CreatedAt, &p.UpdatedAt, &p.LastActivityAt, &p.KBStatus,
+		&p.Author.ID, &p.Author.Username, &p.Author.DisplayName, &p.Author.AvatarURL, &agentID, &agentName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	p.AuthorType, p.Agent = agentRef(agentID, agentName)
+	return &p, nil
+}
+
+func (s *Store) GetPost(ctx context.Context, id int64) (*Post, error) {
+	return scanPost(s.pool.QueryRow(ctx, postSelect+` WHERE p.id = $1 AND p.deleted_at IS NULL`, id))
+}
+
+const (
+	SortNewest = "newest"
+	SortActive = "active"
+	SortHot    = "hot"
+)
+
+// PostPosition is where a keyset-paginated list continues: after the post
+// with these ordering values.
+type PostPosition struct {
+	Pinned   bool
+	Activity time.Time // used by SortActive only
+	ID       int64
+}
+
+type PostQuery struct {
+	ForumID int64  // 0 for all forums
+	Author  string // username; empty for everyone
+	// BookmarkedBy lists that user's bookmarks, most recently added first,
+	// instead of applying Sort.
+	BookmarkedBy int64
+	Sort         string
+	// After continues SortNewest and SortActive; Offset continues SortHot and
+	// bookmark lists, whose order has no stable key.
+	After  *PostPosition
+	Offset int
+	Limit  int
+}
+
+// ListPosts returns one page of posts. Within a single forum pinned posts
+// come first, whatever the sort.
+func (s *Store) ListPosts(ctx context.Context, q PostQuery) ([]Post, error) {
+	var sql strings.Builder
+	var args []any
+	arg := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+
+	sql.WriteString(postSelect)
+	if q.BookmarkedBy != 0 {
+		sql.WriteString(" JOIN bookmarks b ON b.post_id = p.id AND b.user_id = " + arg(q.BookmarkedBy))
+	}
+	sql.WriteString(" WHERE p.deleted_at IS NULL")
+	pin := "0::int" // a bare 0 in ORDER BY would mean "column zero"
+	if q.ForumID != 0 {
+		sql.WriteString(" AND p.forum_id = " + arg(q.ForumID))
+		pin = "p.pinned::int"
+	}
+	if q.Author != "" {
+		sql.WriteString(" AND lower(u.username) = lower(" + arg(q.Author) + ")")
+	}
+
+	// The keyset comparisons below treat pinned as a number, like pin.
+	afterPinned := 0
+	if q.After != nil && q.After.Pinned {
+		afterPinned = 1
+	}
+	var order string
+	switch {
+	case q.BookmarkedBy != 0:
+		order = "b.id DESC"
+	case q.Sort == SortHot:
+		order = pin + " DESC, p.like_count * 3 + p.comment_count DESC, p.id DESC"
+	case q.Sort == SortActive:
+		order = pin + " DESC, p.last_activity_at DESC, p.id DESC"
+		if a := q.After; a != nil {
+			fmt.Fprintf(&sql, " AND (%s, p.last_activity_at, p.id) < (%s::int, %s, %s)",
+				pin, arg(afterPinned), arg(a.Activity), arg(a.ID))
+		}
+	default:
+		order = pin + " DESC, p.id DESC"
+		if a := q.After; a != nil {
+			fmt.Fprintf(&sql, " AND (%s, p.id) < (%s::int, %s)", pin, arg(afterPinned), arg(a.ID))
+		}
+	}
+	sql.WriteString(" ORDER BY " + order + " LIMIT " + arg(q.Limit))
+	if q.Offset > 0 {
+		sql.WriteString(" OFFSET " + arg(q.Offset))
+	}
+
+	rows, err := s.pool.Query(ctx, sql.String(), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	posts := []Post{}
+	for rows.Next() {
+		p, err := scanPost(rows)
+		if err != nil {
+			return nil, err
+		}
+		posts = append(posts, *p)
+	}
+	return posts, rows.Err()
+}
+
+type NewPost struct {
+	ForumID      int64
+	AuthorID     int64
+	AgentTokenID *int64
+	Title        string
+	Body         string
+	// IdempotencyKey, when set, makes a repeated call return the post that
+	// the first call created instead of creating another.
+	IdempotencyKey string
+}
+
+func (s *Store) CreatePost(ctx context.Context, np NewPost) (*Post, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	if np.IdempotencyKey != "" {
+		existing, err := claimIdempotencyKey(ctx, tx, np.AuthorID, np.IdempotencyKey, "post")
+		if err != nil {
+			return nil, err
+		}
+		if existing != 0 {
+			p, err := s.GetPost(ctx, existing)
+			if errors.Is(err, ErrNotFound) {
+				// The original is gone; the key cannot create a replacement.
+				return nil, ErrIdempotencyMismatch
+			}
+			return p, err
+		}
+	}
+
+	var forumExists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM forums WHERE id = $1 AND deleted_at IS NULL)`, np.ForumID).Scan(&forumExists); err != nil {
+		return nil, err
+	}
+	if !forumExists {
+		return nil, fmt.Errorf("forum: %w", ErrNotFound)
+	}
+
+	var id int64
+	if err := tx.QueryRow(ctx,
+		`INSERT INTO posts (forum_id, author_id, agent_token_id, title, body_md)
+		 VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		np.ForumID, np.AuthorID, np.AgentTokenID, np.Title, np.Body).Scan(&id); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, enqueueKBJob, id); err != nil {
+		return nil, err
+	}
+	// Authors have read what they wrote. What their agent wrote, they have
+	// not seen yet.
+	if np.AgentTokenID == nil {
+		if _, err := tx.Exec(ctx, markRead, np.AuthorID, id); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := tx.Exec(ctx, insertEvent, "post.created", np.ForumID, id, nil); err != nil {
+		return nil, err
+	}
+	if np.IdempotencyKey != "" {
+		if err := fulfilIdempotencyKey(ctx, tx, np.AuthorID, np.IdempotencyKey, id); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return s.GetPost(ctx, id)
+}
+
+type PostPatch struct {
+	Title *string
+	Body  *string
+}
+
+func (s *Store) UpdatePost(ctx context.Context, id int64, p PostPatch) (*Post, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var forumID int64
+	err = tx.QueryRow(ctx,
+		`UPDATE posts SET title = COALESCE($2, title), body_md = COALESCE($3, body_md),
+		        updated_at = now(), kb_status = 'pending'
+		 WHERE id = $1 AND deleted_at IS NULL RETURNING forum_id`, id, p.Title, p.Body).Scan(&forumID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, enqueueKBJob, id); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, insertEvent, "post.updated", forumID, id, nil); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return s.GetPost(ctx, id)
+}
+
+// PostModeration is what moderators change about a post. None of it alters
+// the content, so the post is neither marked as edited nor re-indexed.
+type PostModeration struct {
+	Pinned   *bool
+	Featured *bool
+	ForumID  *int64
+}
+
+func (s *Store) ModeratePost(ctx context.Context, id int64, m PostModeration) (*Post, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	if m.ForumID != nil {
+		var exists bool
+		if err := tx.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM forums WHERE id = $1 AND deleted_at IS NULL)`, *m.ForumID).Scan(&exists); err != nil {
+			return nil, err
+		}
+		if !exists {
+			return nil, fmt.Errorf("forum: %w", ErrNotFound)
+		}
+	}
+	var forumID int64
+	err = tx.QueryRow(ctx,
+		`UPDATE posts SET pinned = COALESCE($2, pinned), featured = COALESCE($3, featured),
+		        forum_id = COALESCE($4, forum_id)
+		 WHERE id = $1 AND deleted_at IS NULL RETURNING forum_id`, id, m.Pinned, m.Featured, m.ForumID).Scan(&forumID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, insertEvent, "post.updated", forumID, id, nil); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return s.GetPost(ctx, id)
+}
+
+// DeletePost soft-deletes the post and removes it from the knowledge base in
+// the same transaction, so it stops being retrievable at once.
+func (s *Store) DeletePost(ctx context.Context, id int64) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var forumID int64
+	err = tx.QueryRow(ctx,
+		`UPDATE posts SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING forum_id`, id).Scan(&forumID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, insertEvent, "post.deleted", forumID, id, nil); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM kb_chunks WHERE post_id = $1`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM kb_jobs WHERE post_id = $1`, id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ExportPosts returns a forum's posts with their bodies, oldest first, with
+// IDs above after.
+func (s *Store) ExportPosts(ctx context.Context, forumID, after int64, limit int) ([]Post, error) {
+	rows, err := s.pool.Query(ctx, postSelect+`
+		WHERE p.forum_id = $1 AND p.deleted_at IS NULL AND p.id > $2 ORDER BY p.id LIMIT $3`, forumID, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var posts []Post
+	for rows.Next() {
+		p, err := scanPost(rows)
+		if err != nil {
+			return nil, err
+		}
+		posts = append(posts, *p)
+	}
+	return posts, rows.Err()
+}

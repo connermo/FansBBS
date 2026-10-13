@@ -1,17 +1,26 @@
 <script>
+  import { untrack } from 'svelte'
   import AuthDialog from './components/AuthDialog.svelte'
   import Composer from './components/Composer.svelte'
   import ForumColumn from './components/ForumColumn.svelte'
+  import NotificationColumn from './components/NotificationColumn.svelte'
   import PostColumn from './components/PostColumn.svelte'
   import PostPane from './components/PostPane.svelte'
   import ProfilePage from './components/ProfilePage.svelte'
   import ReportDialog from './components/ReportDialog.svelte'
   import AdminPage from './components/AdminPage.svelte'
   import TokensPage from './components/TokensPage.svelte'
+  import WebhooksPage from './components/WebhooksPage.svelte'
   import { loadForums, loadUnread, clearUnread } from './lib/feed.svelte.js'
   import { route, link } from './lib/router.svelte.js'
   import { session, restoreSession } from './lib/session.svelte.js'
-  import { ui } from './lib/ui.svelte.js'
+  import { ui, composer } from './lib/ui.svelte.js'
+
+  // Going anywhere else puts the editor away. A new post's draft is kept.
+  $effect(() => {
+    route.page, route.kind, route.forumId, route.postId, route.username, route.q
+    untrack(() => (composer.open = false))
+  })
 
   restoreSession()
   loadForums()
@@ -83,17 +92,29 @@
      narrow screen only the deepest column the URL names is shown. -->
 <div
   class="app"
-  class:reading={route.postId !== null}
+  class:reading={route.postId !== null || composer.open}
   class:dragging
   style:--side="{widths.side}px"
   style:--list="{widths.list}px"
 >
   <ForumColumn />
   {#if route.page === 'forum'}
-    <PostColumn />
-    <PostPane />
+    {#if route.kind === 'notifications'}
+      <NotificationColumn />
+    {:else}
+      <PostColumn />
+    {/if}
+    <!-- The post stays loaded underneath while it is being edited. -->
+    <PostPane hidden={composer.open} />
+    {#if composer.open}
+      {#key composer.post?.id}
+        <Composer />
+      {/key}
+    {/if}
   {:else if route.page === 'tokens'}
     <TokensPage />
+  {:else if route.page === 'webhooks'}
+    <WebhooksPage />
   {:else if route.page === 'profile'}
     <ProfilePage />
   {:else if route.page === 'admin'}
@@ -132,7 +153,6 @@
 </div>
 
 <AuthDialog />
-<Composer />
 <ReportDialog />
 
 {#if ui.toast}

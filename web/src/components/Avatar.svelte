@@ -10,6 +10,8 @@
 
 {#if agent}
   <span class="avatar agent" style:width="{size}px" style:height="{size}px" style:font-size="{size * 0.34}px" aria-hidden="true">AI</span>
+{:else if who.avatar_url}
+  <img class="avatar" src={who.avatar_url} alt="" width={size} height={size} />
 {:else}
   <span
     class="avatar"
@@ -32,6 +34,11 @@
     font-weight: 600;
     line-height: 1;
     user-select: none;
+  }
+
+  img {
+    background: var(--tint);
+    object-fit: cover;
   }
 
   .agent {

@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { route, navigate, link, forumPath, userPath, searchPath, listHref, postHref } from './router.svelte.js'
+
+const at = (path) => {
+  navigate(path)
+  return { ...route }
+}
+
+describe('router', () => {
+  beforeEach(() => navigate('/'))
+
+  it.each([
+    ['/', { page: 'forum', kind: 'all', postId: null }],
+    ['/p/7', { page: 'forum', kind: 'all', postId: 7 }],
+    ['/f/3', { page: 'forum', kind: 'forum', forumId: 3, postId: null }],
+    ['/f/3/p/7', { page: 'forum', kind: 'forum', forumId: 3, postId: 7 }],
+    ['/u/alice_1', { page: 'forum', kind: 'user', username: 'alice_1' }],
+    ['/u/alice_1/p/9', { kind: 'user', username: 'alice_1', postId: 9 }],
+    ['/bookmarks', { kind: 'bookmarks' }],
+    ['/notifications/p/4', { kind: 'notifications', postId: 4 }],
+    ['/search?q=%E5%86%85%E6%A0%B8%20', { kind: 'search', q: '内核' }],
+    ['/search/p/2?q=rcu', { kind: 'search', q: 'rcu', postId: 2 }],
+    ['/settings/profile', { page: 'profile' }],
+    ['/settings/tokens', { page: 'tokens' }],
+    ['/settings/webhooks', { page: 'webhooks' }],
+    ['/admin/users', { page: 'admin', tab: 'users' }],
+  ])('%s', (path, expected) => {
+    expect(at(path)).toMatchObject(expected)
+  })
+
+  it.each(['/nowhere', '/f/0', '/f/abc', '/f/3/extra', '/u/ab', '/admin/secrets', '/admin', '/settings/tokens/p/3', '/p/0'])(
+    '%s is not a page',
+    (path) => {
+      expect(at(path).page).toBe('notfound')
+    },
+  )
+
+  it('navigates through history, so that back works', () => {
+    navigate('/f/3')
+    navigate('/f/3/p/7')
+    expect(location.pathname).toBe('/f/3/p/7')
+    const before = history.length
+    navigate('/f/3/p/8', { replace: true })
+    expect(history.length).toBe(before)
+    expect(route.postId).toBe(8)
+  })
+
+  it('follows the browser going back', async () => {
+    navigate('/f/3')
+    navigate('/bookmarks')
+    history.back()
+    await new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+    expect(route).toMatchObject({ kind: 'forum', forumId: 3 })
+  })
+
+  it('builds list and post links for the list being looked at', () => {
+    expect([listHref(), postHref(5)]).toEqual(['/', '/p/5'])
+    navigate('/f/3/p/7')
+    expect([listHref(), postHref(5)]).toEqual(['/f/3', '/f/3/p/5'])
+    navigate('/u/alice')
+    expect([listHref(), postHref(5)]).toEqual(['/u/alice', '/u/alice/p/5'])
+    navigate('/notifications')
+    expect([listHref(), postHref(5)]).toEqual(['/notifications', '/notifications/p/5'])
+    navigate('/search?q=a b')
+    expect([listHref(), postHref(5)]).toEqual(['/search?q=a%20b', '/search/p/5?q=a%20b'])
+  })
+
+  it('builds paths', () => {
+    expect([forumPath(null), forumPath(4), userPath('bob'), searchPath('内核 rcu')]).toEqual([
+      '/',
+      '/f/4',
+      '/u/bob',
+      '/search?q=%E5%86%85%E6%A0%B8%20rcu',
+    ])
+  })
+
+  it('takes plain clicks on links and leaves modified ones to the browser', () => {
+    const a = document.createElement('a')
+    a.setAttribute('href', '/f/9')
+    a.addEventListener('click', link)
+    document.body.append(a)
+
+    const modified = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })
+    a.dispatchEvent(modified)
+    expect(modified.defaultPrevented).toBe(false)
+    expect(route.forumId).toBeNull()
+
+    const plain = new MouseEvent('click', { bubbles: true, cancelable: true })
+    a.dispatchEvent(plain)
+    expect(plain.defaultPrevented).toBe(true)
+    expect(route.forumId).toBe(9)
+    a.remove()
+  })
+})

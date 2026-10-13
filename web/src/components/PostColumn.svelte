@@ -16,7 +16,7 @@
   import { forums, feed, prefs, sorts, setSort, sortable, loadFeed, loadMore, unread, markAllRead } from '../lib/feed.svelte.js'
   import { route, link, navigate, postHref, searchPath } from '../lib/router.svelte.js'
   import { session, requireLogin, openAuth } from '../lib/session.svelte.js'
-  import { ui, openComposer, toast } from '../lib/ui.svelte.js'
+  import { ui, composer, openComposer, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
   let scroller = $state()
@@ -54,6 +54,8 @@
         return '全部版块'
     }
   })
+  // A new post being written is shown at the top of the list.
+  const drafting = $derived(composer.open && !composer.post)
   const needsLogin = $derived(route.kind === 'bookmarks' && !session.user)
   const missing = $derived(feed.error?.status === 404 || noSuchUser)
   const unreadHere = $derived(route.kind === 'forum' ? (unread.forums[route.forumId] ?? 0) : route.kind === 'all' ? unread.total : 0)
@@ -198,39 +200,63 @@
         </div>
       {/if}
 
-      {#if feed.items.length > 0}
+      {#if feed.items.length > 0 || drafting}
         <ul>
+          {#if drafting}
+            <li>
+              <div class="card current draft" aria-current="page">
+                {#if session.user}<Avatar user={session.user} size={40} />{/if}
+                <span class="text">
+                  <span class="meta">
+                    <span class="author">{session.user?.display_name}</span>
+                    <span>正在撰写</span>
+                  </span>
+                  <span class="words">
+                    <span class="title" class:untitled={!composer.title.trim()}>
+                      <span class="tag">草稿</span>{composer.title.trim() || '无标题'}
+                    </span>
+                  </span>
+                </span>
+              </div>
+            </li>
+          {/if}
           {#each feed.items as post (post.id)}
             <li>
               <a
                 href={postHref(post.id)}
-                class:current={route.postId === post.id}
+                class:current={route.postId === post.id && !drafting}
                 class:unread={post.viewer?.unread}
                 class:read={post.viewer && !post.viewer.unread}
                 aria-current={route.postId === post.id ? 'page' : undefined}
                 onclick={link}
               >
-                <span class="meta">
-                  <span class="author"><Byline item={post} /></span>
-                  {#if post.like_count > 0}
-                    <span class="stat" aria-label="{post.like_count} 赞" title="{post.like_count} 赞"><ThumbsUp size={12} />{post.like_count}</span>
-                  {/if}
-                  {#if post.comment_count > 0}
-                    <span class="stat" aria-label="{post.comment_count} 回复" title="{post.comment_count} 条回复">
-                      <MessageSquare size={12} />{post.comment_count}
+                <Avatar item={post} size={40} />
+                <span class="text">
+                  <span class="meta">
+                    <span class="author">
+                      <Byline item={post} />
                     </span>
-                  {/if}
-                  <time datetime={post.created_at} title={fullTime(post.created_at)}>
-                    {relativeTime(prefs.sort === 'active' && sortable(route.kind) && post.last_activity_at ? post.last_activity_at : post.created_at)}
-                  </time>
+                    {#if post.like_count > 0}
+                      <span class="stat" aria-label="{post.like_count} 赞" title="{post.like_count} 赞"><ThumbsUp size={12} />{post.like_count}</span>
+                    {/if}
+                    {#if post.comment_count > 0}
+                      <span class="stat" aria-label="{post.comment_count} 回复" title="{post.comment_count} 条回复">
+                        <MessageSquare size={12} />{post.comment_count}
+                      </span>
+                    {/if}
+                    <time datetime={post.created_at} title={fullTime(post.created_at)}>
+                      {relativeTime(prefs.sort === 'active' && sortable(route.kind) && post.last_activity_at ? post.last_activity_at : post.created_at)}
+                    </time>
+                  </span>
+                  <span class="words">
+                    <span class="title">
+                      {#if post.pinned && route.kind === 'forum'}<span class="tag"><Pin size={11} />置顶</span>{/if}
+                      {#if post.featured}<span class="tag featured">精华</span>{/if}
+                      {composer.open && composer.post?.id === post.id ? composer.title.trim() || post.title : post.title}
+                    </span>
+                    {#if post.excerpt}<span class="excerpt">{post.excerpt}</span>{/if}
+                  </span>
                 </span>
-                <span class="title">
-                  {#if post.viewer?.unread}<span class="dot" aria-label="未读"></span>{/if}
-                  {#if post.pinned && route.kind === 'forum'}<span class="tag"><Pin size={11} />置顶</span>{/if}
-                  {#if post.featured}<span class="tag featured">精华</span>{/if}
-                  {post.title}
-                </span>
-                {#if post.excerpt}<span class="excerpt">{post.excerpt}</span>{/if}
               </a>
             </li>
           {/each}
@@ -251,7 +277,7 @@
           <p>{feed.error.message}</p>
           <button class="btn" onclick={loadMore}>重试</button>
         </div>
-      {:else if feed.items.length === 0}
+      {:else if feed.items.length === 0 && !drafting}
         <div class="state">
           {#if route.kind === 'search'}
             <p>{route.q ? '没有找到相关的帖子，换个说法试试。' : '输入关键词或一句话来搜索。'}</p>
@@ -425,14 +451,22 @@
 
   ul {
     margin: 0;
-    padding: 0 12px;
+    padding: 0;
     list-style: none;
   }
 
-  li a {
-    display: block;
-    padding: 12px 12px 13px;
-    border-radius: 10px;
+  /* Rows run the full width of the column, with a faint etched line between
+     them: one pixel dark, one pixel light under it. */
+  li + li {
+    border-top: 1px solid rgb(0 0 0 / 7%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 75%);
+  }
+
+  li a,
+  .card {
+    display: flex;
+    gap: 12px;
+    padding: 14px 24px 15px;
     color: var(--text);
     text-decoration: none;
   }
@@ -441,42 +475,44 @@
     background: rgb(0 0 0 / 3%);
   }
 
-  li a.current {
+  li a.current,
+  .card.current {
     background: var(--selected);
   }
 
-  .title {
-    display: -webkit-box;
+  .text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .words {
+    display: block;
+  }
+
+  /* One line each for the title and the start of the text, so every post
+     takes the same room. */
+  .title,
+  .excerpt {
+    display: block;
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .title {
     font-size: 15px;
-    /* Always two lines high, so every post takes the same room. */
-    height: 2.8em;
-    font-weight: 500;
-    line-height: 1.4;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    line-height: 21px;
   }
 
-  /* Unread posts stand out by weight and a dot; read ones recede. */
+  /* Weight alone tells unread from read: the colour stays the same. */
   .unread .title {
-    font-weight: 700;
+    font-weight: 600;
   }
 
-  .read .title {
+  .untitled {
     color: var(--muted);
-    font-weight: 400;
   }
 
-  .dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    margin-right: 4px;
-    border-radius: 50%;
-    background: var(--accent);
-    vertical-align: 1px;
-  }
 
   .tag {
     display: inline-block;
@@ -497,14 +533,10 @@
   }
 
   .excerpt {
-    display: -webkit-box;
-    margin-top: 4px;
-    overflow: hidden;
+    margin-top: 2px;
     color: var(--muted);
     font-size: 13px;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    line-height: 20px;
   }
 
   .meta {
@@ -514,6 +546,11 @@
     margin-bottom: 3px;
     color: var(--muted);
     font-size: 12px;
+  }
+
+  /* Quieter than the title, which is what the eye should land on. */
+  .meta .author {
+    font-size: 13px;
   }
 
   .author {
@@ -543,8 +580,8 @@
   .placeholder {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 12px 24px;
+    gap: 12px;
+    padding: 18px 24px 19px;
   }
 
   .end {

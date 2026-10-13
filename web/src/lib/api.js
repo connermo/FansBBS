@@ -17,6 +17,11 @@ const messages = {
   validation_failed: '提交的内容不符合要求',
   payload_too_large: '内容太长了',
   idempotency_key_reused: '这次提交与之前的重复，请刷新后重试',
+  unsupported_media_type: '只能上传 PNG、JPEG、GIF 或 WebP 图片',
+  upload_quota: '今天上传的图片太多了，明天再试',
+  invalid_avatar: '头像必须是上传的图片',
+  invalid_webhook_url: '地址必须是公网可以访问的 http 或 https 地址',
+  webhook_limit: 'Webhook 数量已达上限，请先删除不用的',
 }
 
 export class ApiError extends Error {
@@ -39,30 +44,31 @@ export function handleSessionLost(fn) {
   onSessionLost = fn
 }
 
-export async function api(method, path, { body, query, idempotencyKey } = {}) {
-  let url = path
-  if (query) {
-    const params = new URLSearchParams()
-    for (const [name, value] of Object.entries(query)) {
-      if (value !== undefined && value !== null && value !== '') params.set(name, value)
-    }
-    if (params.size) url += '?' + params
+function target(path, query) {
+  if (!query) return path
+  const params = new URLSearchParams()
+  for (const [name, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== '') params.set(name, value)
   }
-  const headers = { Accept: 'application/json' }
+  return params.size ? path + '?' + params : path
+}
+
+// A request that gets no answer is given up on, so that nothing waits on it
+// for ever. Files get longer, as they take time to travel.
+const patience = 20_000
+const filePatience = 120_000
+
+async function send(method, url, headers, body, timeout = patience) {
   const sent = token
   if (sent) headers.Authorization = 'Bearer ' + sent
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
-  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
-
   let res
   try {
-    res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
-  } catch {
+    res = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(timeout) })
+  } catch (err) {
+    if (err?.name === 'TimeoutError') throw new ApiError(0, 'timeout', '服务器没有响应，请稍后重试')
     throw new ApiError(0, 'network', '无法连接服务器，请检查网络后重试')
   }
-  if (res.ok) {
-    return res.status === 204 || res.status === 202 ? null : res.json()
-  }
+  if (res.ok) return res
 
   let problem = {}
   try {
@@ -76,4 +82,32 @@ export async function api(method, path, { body, query, idempotencyKey } = {}) {
   }
   const message = messages[code] ?? (res.status >= 500 ? '服务器出错了，请稍后重试' : `请求失败（${res.status}）`)
   throw new ApiError(res.status, code, message)
+}
+
+export async function api(method, path, { body, query, idempotencyKey } = {}) {
+  const headers = { Accept: 'application/json' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
+  const res = await send(method, target(path, query), headers, body === undefined ? undefined : JSON.stringify(body))
+  return res.status === 204 || res.status === 202 ? null : res.json()
+}
+
+export const maxImageBytes = 5 * 1024 * 1024
+
+// Uploads an image file and returns where it is served from.
+export async function uploadImage(file) {
+  if (file.size > maxImageBytes) throw new ApiError(413, 'payload_too_large', '图片不能超过 5 MB')
+  const res = await send('POST', '/api/v1/uploads', { Accept: 'application/json', 'Content-Type': 'application/octet-stream' }, file, filePatience)
+  return res.json()
+}
+
+// Fetches a file that needs the session, and hands it to the browser to save.
+export async function download(path, filename) {
+  const res = await send('GET', path, {}, undefined, filePatience)
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }

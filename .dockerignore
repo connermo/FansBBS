@@ -3,3 +3,5 @@ node_modules
 web/dist
 *.md
 docker-compose.yml
+e2e
+Makefile

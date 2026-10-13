@@ -6,10 +6,12 @@
 //   /f/:forum          one forum
 //   /u/:username       one user's posts, with their profile
 //   /bookmarks         the visitor's bookmarks
+//   /notifications     replies to the visitor, in place of the post list
 //   /search?q=         search results
 //
 //   /settings/profile  the visitor's profile
 //   /settings/tokens   agent tokens
+//   /settings/webhooks webhooks
 //   /admin/:tab        forums, users, reports, tokens
 
 const adminTabs = ['forums', 'users', 'reports', 'tokens']
@@ -32,12 +34,14 @@ function parse(path, search) {
     return list({ kind: 'user', username: parts[1] })
   }
   if (parts.length === 1 && parts[0] === 'bookmarks') return list({ kind: 'bookmarks' })
+  if (parts.length === 1 && parts[0] === 'notifications') return list({ kind: 'notifications' })
   if (parts.length === 1 && parts[0] === 'search') {
     return list({ kind: 'search', q: (new URLSearchParams(search).get('q') ?? '').trim() })
   }
   if (postId === null) {
     if (path === '/settings/tokens') return { ...base, page: 'tokens' }
     if (path === '/settings/profile') return { ...base, page: 'profile' }
+    if (path === '/settings/webhooks') return { ...base, page: 'webhooks' }
     if (parts.length === 2 && parts[0] === 'admin' && adminTabs.includes(parts[1])) {
       return { ...base, page: 'admin', tab: parts[1] }
     }
@@ -90,6 +94,8 @@ function listBase() {
       return `/u/${route.username}`
     case 'bookmarks':
       return '/bookmarks'
+    case 'notifications':
+      return '/notifications'
     case 'search':
       return '/search'
     default:

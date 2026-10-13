@@ -153,3 +153,37 @@ func TestHTTPEmbedder(t *testing.T) {
 		t.Errorf("wrong dimension: err = %v, want a dimension error", err)
 	}
 }
+
+func TestHardWrap(t *testing.T) {
+	if got := hardWrap("短", 4); !reflect.DeepEqual(got, []string{"短"}) {
+		t.Fatalf("short line: %q", got)
+	}
+	// Counted in characters, not bytes, so a Chinese line is not cut mid-rune.
+	got := hardWrap("一二三四五六七八九", 4)
+	if want := []string{"一二三四", "五六七八", "九"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("hardWrap = %q, want %q", got, want)
+	}
+	if got := hardWrap("abcdefgh", 4); !reflect.DeepEqual(got, []string{"abcd", "efgh"}) {
+		t.Fatalf("exact multiple: %q", got)
+	}
+}
+
+func TestSplitUnbrokenLine(t *testing.T) {
+	// One line with nowhere to break, such as a minified blob, still ends up
+	// in pieces small enough to embed.
+	chunks := Split(strings.Repeat("字", 3*maxRunes))
+	if len(chunks) < 3 {
+		t.Fatalf("got %d chunks", len(chunks))
+	}
+	total := 0
+	for _, c := range chunks {
+		n := utf8.RuneCountInString(c.Content)
+		if n > maxRunes {
+			t.Fatalf("chunk of %d runes, above %d", n, maxRunes)
+		}
+		total += n
+	}
+	if total != 3*maxRunes {
+		t.Fatalf("pieces hold %d runes, want %d", total, 3*maxRunes)
+	}
+}

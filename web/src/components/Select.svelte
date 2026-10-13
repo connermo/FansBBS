@@ -1,0 +1,241 @@
+<script>
+  // A choice from a short list, in place of the browser's own select: the
+  // list it opens looks the same everywhere and matches the sort menu.
+  import Check from '@lucide/svelte/icons/check'
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
+  import { tick } from 'svelte'
+
+  // options are { value, label }. placeholder is shown when no option has the
+  // value. action makes this a menu of one-off actions: choosing one calls
+  // onchange and leaves nothing selected. small is the compact form used
+  // inside a line of text.
+  let { value = $bindable(), options, label = '', placeholder = '', disabled = false, title = '', small = false, action = false, onchange } = $props()
+
+  let open = $state(false)
+  let button = $state()
+  let list = $state()
+  // Fixed to the window, so that a dialog or a scrolling box does not clip it.
+  let place = $state({ top: 0, left: 0, width: 0, up: false })
+
+  const current = $derived(options.find((o) => o.value === value))
+
+  async function show() {
+    if (disabled) return
+    const box = button.getBoundingClientRect()
+    const room = window.innerHeight - box.bottom
+    const need = Math.min(options.length * 34 + 10, 280)
+    place = {
+      left: box.left,
+      width: box.width,
+      up: room < need && box.top > room,
+      top: room < need && box.top > room ? window.innerHeight - box.top + 4 : box.bottom + 4,
+    }
+    open = true
+    await tick()
+    ;(list?.querySelector('[aria-selected="true"]') ?? list?.querySelector('button'))?.focus()
+  }
+
+  function close(refocus = false) {
+    if (!open) return
+    open = false
+    if (refocus) button?.focus()
+  }
+
+  function choose(option) {
+    close(true)
+    if (option.value === value) return
+    if (!action) value = option.value
+    onchange?.(option.value)
+  }
+
+  function keys(event) {
+    if (!open) return
+    const items = [...list.querySelectorAll('button')]
+    const at = items.indexOf(document.activeElement)
+    if (event.key === 'Escape') {
+      // Not the dialog this may be in.
+      event.preventDefault()
+      event.stopPropagation()
+      close(true)
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      items[(at + step + items.length) % items.length]?.focus()
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      items.at(event.key === 'Home' ? 0 : -1)?.focus()
+    } else if (event.key === 'Tab') {
+      close()
+    }
+  }
+
+  function outside(event) {
+    if (open && !button.contains(event.target) && !list?.contains(event.target)) close()
+  }
+
+  function scrolled(event) {
+    if (open && !list?.contains(event.target)) close()
+  }
+</script>
+
+<svelte:window onpointerdown={outside} onscrollcapture={scrolled} onresize={() => close()} />
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<span class="select" class:small onkeydown={keys}>
+  <button
+    type="button"
+    class="trigger"
+    class:open
+    bind:this={button}
+    aria-haspopup="listbox"
+    aria-expanded={open}
+    aria-label={label ? `${label}：${current?.label ?? placeholder}` : undefined}
+    {disabled}
+    {title}
+    onclick={() => (open ? close() : show())}
+  >
+    <span class="value" class:empty={!current}>{current?.label ?? placeholder}</span>
+    <ChevronDown size={small ? 13 : 15} />
+  </button>
+  {#if open}
+    <div
+      class="menu"
+      role="listbox"
+      aria-label={label || undefined}
+      bind:this={list}
+      style:left="{place.left}px"
+      style:min-width="{Math.max(place.width, 132)}px"
+      style:top={place.up ? 'auto' : place.top + 'px'}
+      style:bottom={place.up ? place.top + 'px' : 'auto'}
+    >
+      {#each options as option (option.value)}
+        <button type="button" role="option" aria-selected={option.value === value} onclick={() => choose(option)}>
+          <span class="check">{#if option.value === value}<Check size={15} />{/if}</span>{option.label}
+        </button>
+      {/each}
+    </div>
+  {/if}
+</span>
+
+<style>
+  .select {
+    display: inline-block;
+    max-width: 100%;
+  }
+
+  .select:not(.small) {
+    width: 100%;
+  }
+
+  /* As wide as the field it is in. */
+  :global(.field) > .select {
+    display: block;
+  }
+
+  .trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    height: 34px;
+    padding: 0 8px 0 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .trigger:hover:not(:disabled) {
+    border-color: #b9b5ad;
+  }
+
+  .trigger.open {
+    border-color: #b9b5ad;
+    background: var(--tint);
+  }
+
+  .trigger:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  .trigger :global(svg) {
+    color: var(--muted);
+  }
+
+  .value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .value.empty {
+    color: var(--muted);
+  }
+
+  .small .trigger {
+    gap: 3px;
+    height: 20px;
+    padding: 0 4px 0 6px;
+    border: 0;
+    border-radius: 5px;
+    background: var(--tint);
+    font-size: inherit;
+    color: var(--text);
+    letter-spacing: 0;
+  }
+
+  .small .trigger.open,
+  .small .trigger:hover:not(:disabled) {
+    background: var(--selected);
+  }
+
+  .menu {
+    position: fixed;
+    z-index: 50;
+    max-height: 280px;
+    padding: 4px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+
+  .menu button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 7px 12px 7px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    cursor: pointer;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .menu button:hover,
+  .menu button:focus-visible {
+    outline: none;
+    background: rgb(0 0 0 / 6%);
+  }
+
+  .menu [aria-selected='true'] {
+    font-weight: 600;
+  }
+
+  .check {
+    display: inline-flex;
+    flex: none;
+    width: 15px;
+    color: var(--accent);
+  }
+</style>
