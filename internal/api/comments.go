@@ -134,7 +134,7 @@ type latestCommentsOutput struct {
 const commentSettle = eventSettle
 
 func (s *Server) latestComments(ctx context.Context, in *latestCommentsInput) (*latestCommentsOutput, error) {
-	q := store.CommentQuery{ForumID: in.ForumID, Limit: in.Limit + 1}
+	q := store.CommentQuery{Viewer: viewerID(ctx), ForumID: in.ForumID, Limit: in.Limit + 1}
 	if in.Order == "oldest" {
 		q.Ascending, q.After, q.Settle = true, in.After, commentSettle
 	} else {

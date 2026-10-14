@@ -71,6 +71,38 @@ func checkIcon(icon string) error {
 	return nil
 }
 
+// forums returns the forums the caller may read, or the one given.
+func (s *Server) forums(ctx context.Context, id int64) ([]store.Forum, error) {
+	var forums []store.Forum
+	if id == 0 {
+		var err error
+		if forums, err = s.store.ListForums(ctx, viewerID(ctx)); err != nil {
+			return nil, storeError(ctx, err, "forum")
+		}
+	} else {
+		forum, err := s.store.GetForum(ctx, id, viewerID(ctx))
+		if err != nil {
+			return nil, storeError(ctx, err, "forum")
+		}
+		forums = []store.Forum{*forum}
+	}
+	// An agent moderates only with the scope for it.
+	if p := currentPrincipal(ctx); p != nil && !p.can(ScopeModerate) {
+		for i := range forums {
+			forums[i].Viewer.Moderator = false
+		}
+	}
+	return forums, nil
+}
+
+func (s *Server) forum(ctx context.Context, id int64) (*forumOutput, error) {
+	forums, err := s.forums(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &forumOutput{Body: forums[0]}, nil
+}
+
 // requireAdmin gates forum management: a human administrator's session.
 func requireAdmin(ctx context.Context) error {
 	p, err := requireHuman(ctx)
@@ -78,7 +110,7 @@ func requireAdmin(ctx context.Context) error {
 		return err
 	}
 	if p.User.Role != store.RoleAdmin {
-		return newError(http.StatusForbidden, "", "only administrators can manage forums")
+		return newError(http.StatusForbidden, "", "only administrators can do this")
 	}
 	return nil
 }
@@ -91,9 +123,9 @@ func (s *Server) registerForums(api huma.API) {
 		Summary:     "List all forums",
 		Tags:        []string{"forums"},
 	}, func(ctx context.Context, _ *struct{}) (*forumListOutput, error) {
-		forums, err := s.store.ListForums(ctx)
+		forums, err := s.forums(ctx, 0)
 		if err != nil {
-			return nil, storeError(ctx, err, "forum")
+			return nil, err
 		}
 		out := &forumListOutput{}
 		out.Body.Items = forums
@@ -107,11 +139,7 @@ func (s *Server) registerForums(api huma.API) {
 		Summary:     "Get a forum",
 		Tags:        []string{"forums"},
 	}, func(ctx context.Context, in *forumIDInput) (*forumOutput, error) {
-		forum, err := s.store.GetForum(ctx, in.ID)
-		if err != nil {
-			return nil, storeError(ctx, err, "forum")
-		}
-		return &forumOutput{Body: *forum}, nil
+		return s.forum(ctx, in.ID)
 	})
 
 	huma.Register(api, huma.Operation{
@@ -137,7 +165,7 @@ func (s *Server) registerForums(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "forum")
 		}
-		return &forumOutput{Body: *forum}, nil
+		return s.forum(ctx, forum.ID)
 	})
 
 	huma.Register(api, huma.Operation{
@@ -168,11 +196,10 @@ func (s *Server) registerForums(api huma.API) {
 				p.ParentID = b.ParentID
 			}
 		}
-		forum, err := s.store.UpdateForum(ctx, in.ID, p)
-		if err != nil {
+		if _, err := s.store.UpdateForum(ctx, in.ID, p); err != nil {
 			return nil, storeError(ctx, err, "forum")
 		}
-		return &forumOutput{Body: *forum}, nil
+		return s.forum(ctx, in.ID)
 	})
 
 	huma.Register(api, huma.Operation{
@@ -197,11 +224,7 @@ func (s *Server) registerForums(api huma.API) {
 		if err := s.store.SetForumModerators(ctx, in.ID, names); err != nil {
 			return nil, storeError(ctx, err, "forum")
 		}
-		forum, err := s.store.GetForum(ctx, in.ID)
-		if err != nil {
-			return nil, storeError(ctx, err, "forum")
-		}
-		return &forumOutput{Body: *forum}, nil
+		return s.forum(ctx, in.ID)
 	})
 
 	huma.Register(api, huma.Operation{

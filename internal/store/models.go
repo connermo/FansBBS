@@ -90,8 +90,17 @@ type Forum struct {
 	Icon        string `json:"icon,omitempty" doc:"An icon name, or empty."`
 	// Moderators are those named for this forum; they also moderate its
 	// sub-forums. Staff moderate every forum without being listed.
-	Moderators []Author  `json:"moderators" doc:"Users named to moderate this forum and its sub-forums. Moderators and administrators by role moderate every forum besides."`
-	CreatedAt  time.Time `json:"created_at"`
+	Moderators []Author `json:"moderators" doc:"Users named to moderate this forum and its sub-forums. Moderators and administrators by role moderate every forum besides."`
+	// EveryoneAccess and GroupAccess say who may do what in the forum.
+	EveryoneAccess string        `json:"everyone_access" enum:"none,read,reply,post" doc:"What every visitor may do; those not signed in can at most read. none makes the forum private to the groups below and its moderators. A sub-forum is also closed to whoever cannot read its parent."`
+	GroupAccess    []GroupAccess `json:"group_access" doc:"Groups given more than everyone."`
+	Viewer         ForumViewer   `json:"viewer" doc:"What the caller may do here."`
+	CreatedAt      time.Time     `json:"created_at"`
+}
+
+type ForumViewer struct {
+	Access    string `json:"access" enum:"read,reply,post" doc:"read: open posts. reply: also reply. post: also publish posts."`
+	Moderator bool   `json:"moderator" doc:"Whether the caller moderates the forum."`
 }
 
 // Author is the public view of the user responsible for a piece of content.
@@ -268,6 +277,7 @@ type Webhook struct {
 	LastDeliveryAt *time.Time `json:"last_delivery_at,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
 
+	UserID   int64  `json:"-"`
 	Secret   string `json:"-"`
 	Position int64  `json:"-"`
 }

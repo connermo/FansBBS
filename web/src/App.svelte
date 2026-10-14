@@ -29,7 +29,6 @@
   })
 
   restoreSession()
-  loadForums()
   loadSite()
 
   // An invite link opens registration with its code, over the front page.
@@ -100,9 +99,12 @@
     resize(column, widths[column] + step)
   }
 
-  // Unread counts belong to whoever is logged in.
+  // Unread counts belong to whoever is logged in, and which forums they may
+  // see and what they may do there too.
   const userId = $derived(session.user?.id)
   $effect(() => {
+    userId
+    untrack(loadForums)
     if (userId) {
       loadUnread()
       loadWatches()

@@ -64,7 +64,7 @@ func (s *Server) searchKB(ctx context.Context, q kbQuery) (*kbSearchBody, error)
 	}
 	q.Limit = min(q.Limit, kbMaxLimit)
 	result, err := s.kb.Search(ctx, q.Query, store.KBFilter{
-		ForumID: q.ForumID, AuthorType: q.AuthorType, Author: q.Author,
+		Viewer: viewerID(ctx), ForumID: q.ForumID, AuthorType: q.AuthorType, Author: q.Author,
 		CreatedAfter: q.CreatedAfter, CreatedBefore: q.CreatedBefore, Tag: q.Tag,
 	}, q.Limit)
 	if err != nil {

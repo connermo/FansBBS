@@ -185,6 +185,9 @@ func (s *Store) KBStats(ctx context.Context) (*KBStats, error) {
 
 // KBFilter narrows a search. Zero values mean no restriction.
 type KBFilter struct {
+	// Viewer is who searches, 0 for someone not signed in: only forums they
+	// may read are searched.
+	Viewer        int64
 	ForumID       int64
 	AuthorType    string
 	Author        string
@@ -204,7 +207,7 @@ type KBHit struct {
 
 // kbSearchSelect is completed with a score expression, an extra condition and an
 // ordering. $1 is the query (vector or tsquery), $2-$6 and $9 the filter, $7 the
-// limit and $8 the lowest score to return.
+// limit, $8 the lowest score to return and $10 the viewer.
 // Deleted posts are excluded here as well as by DeletePost, hidden ones
 // here alone, so that they come back when shown again. Only content
 // the public may read is indexed at all.
@@ -222,6 +225,7 @@ var kbSearchSelect = `SELECT c.id, c.heading, c.content, %s AS score,
 	  AND ($5::timestamptz IS NULL OR p.created_at >= $5)
 	  AND ($6::timestamptz IS NULL OR p.created_at < $6)
 	  AND ($9::text = '' OR ` + hasTag("$9") + `)
+	  AND ` + readable("$10") + `
 	ORDER BY %s LIMIT $7`
 
 const (
@@ -237,7 +241,7 @@ var (
 )
 
 func kbSearch(ctx context.Context, tx pgx.Tx, sql, query string, f KBFilter, limit int, minScore float64) ([]KBHit, error) {
-	rows, err := tx.Query(ctx, sql, query, f.ForumID, f.AuthorType, f.Author, f.CreatedAfter, f.CreatedBefore, limit, minScore, f.Tag)
+	rows, err := tx.Query(ctx, sql, query, f.ForumID, f.AuthorType, f.Author, f.CreatedAfter, f.CreatedBefore, limit, minScore, f.Tag, f.Viewer)
 	if err != nil {
 		return nil, err
 	}

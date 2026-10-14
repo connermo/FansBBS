@@ -104,6 +104,15 @@ func (s *Server) canModify(ctx context.Context, authorID, forumID int64) (bool, 
 	return s.moderatesForum(ctx, forumID)
 }
 
+// viewerID is whom content is read for: the caller's user, or 0 for someone
+// not signed in. An agent reads what its owner may.
+func viewerID(ctx context.Context) int64 {
+	if p := currentPrincipal(ctx); p != nil {
+		return p.User.ID
+	}
+	return 0
+}
+
 type principalKey struct{}
 
 func currentPrincipal(ctx context.Context) *principal {

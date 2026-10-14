@@ -45,11 +45,11 @@ func (s *Server) site(ctx context.Context) (*siteOutput, error) {
 	if err != nil {
 		return nil, storeError(ctx, err, "site")
 	}
-	forums, err := s.store.ListForums(ctx)
+	forums, err := s.forums(ctx, 0)
 	if err != nil {
-		return nil, storeError(ctx, err, "forum")
+		return nil, err
 	}
-	tags, groups, err := s.store.ListTags(ctx)
+	tags, groups, err := s.store.ListTags(ctx, viewerID(ctx))
 	if err != nil {
 		return nil, storeError(ctx, err, "tag")
 	}

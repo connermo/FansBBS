@@ -92,6 +92,9 @@ type PostPosition struct {
 }
 
 type PostQuery struct {
+	// Viewer is who the list is for, 0 for someone not signed in: only
+	// forums they may read are listed.
+	Viewer  int64
 	ForumID int64  // 0 for all forums
 	Author  string // username; empty for everyone
 	Tag     string // tag name; empty for any
@@ -137,6 +140,7 @@ func (s *Store) ListPosts(ctx context.Context, q PostQuery) ([]Post, error) {
 	default:
 		sql.WriteString(" WHERE " + Listed)
 	}
+	sql.WriteString(" AND " + readable(arg(q.Viewer)))
 	pin := globalPin
 	if q.ForumID != 0 {
 		sql.WriteString(" AND " + inForum(arg(q.ForumID)))

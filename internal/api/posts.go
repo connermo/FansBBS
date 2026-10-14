@@ -202,7 +202,7 @@ func (s *Server) listPosts(ctx context.Context, q postListQuery, page PageInput,
 		unreadFor = p.User.ID
 	}
 	sq := store.PostQuery{
-		ForumID: q.ForumID, Author: q.Author, Tag: q.Tag, BookmarkedBy: q.Bookmarks, UnreadFor: unreadFor, Sort: q.Sort,
+		Viewer: viewerID(ctx), ForumID: q.ForumID, Author: q.Author, Tag: q.Tag, BookmarkedBy: q.Bookmarks, UnreadFor: unreadFor, Sort: q.Sort,
 		Since: periodStart(q.Period), After: after, Offset: offset, Limit: page.Limit + 1, // one more tells whether a page follows
 	}
 	// Moderators see hidden posts where they moderate.
@@ -253,6 +253,13 @@ func (s *Server) readablePost(ctx context.Context, id int64) (*store.Post, error
 	if err != nil {
 		return nil, storeError(ctx, err, "post")
 	}
+	// A post in a forum the caller may not read is not there for them.
+	if rank, err := s.forumAccess(ctx, post.ForumID); err != nil || rank < store.AccessRead {
+		if err == nil {
+			err = storeError(ctx, store.ErrNotFound, "post")
+		}
+		return nil, err
+	}
 	if post.Hidden {
 		if p := currentPrincipal(ctx); p == nil || p.User.ID != post.Author.ID {
 			mod, err := s.moderatesForum(ctx, post.ForumID)
@@ -267,6 +274,21 @@ func (s *Server) readablePost(ctx context.Context, id int64) (*store.Post, error
 	return post, nil
 }
 
+// forumAccess is what the caller may do in the forum, as a store.Access
+// level.
+func (s *Server) forumAccess(ctx context.Context, forumID int64) (int, error) {
+	rank, err := s.store.ForumAccess(ctx, viewerID(ctx), forumID)
+	if err != nil {
+		return 0, storeError(ctx, err, "forum")
+	}
+	return rank, nil
+}
+
+var (
+	errNoPosting  = newError(http.StatusForbidden, "forum_restricted", "you may read this forum but not publish posts in it")
+	errNoReplying = newError(http.StatusForbidden, "forum_restricted", "you may read this forum but not reply in it")
+)
+
 var (
 	errPostClosed   = newError(http.StatusForbidden, "post_closed", "the post is closed to new replies")
 	errPostArchived = newError(http.StatusForbidden, "post_archived", "the post is archived and can no longer be changed, replied to or liked")
@@ -276,6 +298,12 @@ var (
 // checkReply says whether the caller may reply to the post.
 func (s *Server) checkReply(ctx context.Context, post *store.Post) error {
 	if mod, err := s.moderatesForum(ctx, post.ForumID); err != nil || mod {
+		return err
+	}
+	if rank, err := s.forumAccess(ctx, post.ForumID); err != nil || rank < store.AccessReply {
+		if err == nil {
+			err = errNoReplying
+		}
 		return err
 	}
 	if post.Archived {
@@ -305,6 +333,14 @@ func (s *Server) createPost(ctx context.Context, forumID int64, title, body stri
 	p, err := requireWriter(ctx)
 	if err != nil {
 		return nil, err
+	}
+	switch rank, err := s.forumAccess(ctx, forumID); {
+	case err != nil:
+		return nil, err
+	case rank == store.AccessNone:
+		return nil, storeError(ctx, store.ErrNotFound, "forum")
+	case rank < store.AccessPost:
+		return nil, errNoPosting
 	}
 	post, err := s.store.CreatePost(ctx, store.NewPost{
 		ForumID: forumID, AuthorID: p.User.ID, AgentTokenID: p.agentTokenID(),
@@ -344,8 +380,8 @@ func (s *Server) registerPosts(api huma.API) {
 		Summary:     "List a forum's posts, newest first",
 		Tags:        []string{"posts"},
 	}, func(ctx context.Context, in *listForumPostsInput) (*postListOutput, error) {
-		if _, err := s.store.GetForum(ctx, in.ID); err != nil {
-			return nil, storeError(ctx, err, "forum")
+		if _, err := s.forums(ctx, in.ID); err != nil {
+			return nil, err
 		}
 		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ID, Sort: in.Sort, Unread: in.Unread, Tag: in.Tag, Period: in.Period}, in.PageInput, in.IncludeBody)
 		if err != nil {

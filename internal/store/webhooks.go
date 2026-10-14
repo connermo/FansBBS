@@ -8,12 +8,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const webhookColumns = `id, url, secret, events, forum_id, active, position, failures, last_status, last_error,
+const webhookColumns = `id, user_id, url, secret, events, forum_id, active, position, failures, last_status, last_error,
 	last_delivery_at, created_at`
 
 func scanWebhook(row pgx.Row) (*Webhook, error) {
 	var w Webhook
-	err := row.Scan(&w.ID, &w.URL, &w.Secret, &w.Events, &w.ForumID, &w.Active, &w.Position, &w.Failures,
+	err := row.Scan(&w.ID, &w.UserID, &w.URL, &w.Secret, &w.Events, &w.ForumID, &w.Active, &w.Position, &w.Failures,
 		&w.LastStatus, &w.LastError, &w.LastDeliveryAt, &w.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -75,7 +75,7 @@ func (s *Store) CreateWebhook(ctx context.Context, w NewWebhook, max int) (*Webh
 	if w.ForumID != nil {
 		var exists bool
 		if err := tx.QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM forums WHERE id = $1 AND deleted_at IS NULL)`, *w.ForumID).Scan(&exists); err != nil {
+			`SELECT EXISTS (SELECT 1 FROM forum_access($2) WHERE forum_id = $1 AND rank >= 1)`, *w.ForumID, w.UserID).Scan(&exists); err != nil {
 			return nil, err
 		}
 		if !exists {

@@ -71,13 +71,14 @@ docker compose exec app fansbbs verify-email <用户名>
 
 ### 管理后台
 
-版主分两种：用户角色是「版主」的是全站版主，管理所有版块；管理员也有所有版主权限。另外，管理员可以在「版块」页给每个版块指定版主，他们只管理这个版块及其子版块。
+版主分两种：用户角色是「版主」的是全站版主，管理所有版块；管理员也有所有版主权限。另外，管理员可以在「版块」页给每个版块指定版主，这些版主只管理这个版块及其子版块。版块默认对所有人开放；在「权限」里可以改为只读、只能回复，或只对某些群组开放，不公开的版块在左栏带一把锁。
 
 版主和管理员的用户菜单里有「管理后台」（`/admin/...`）：
 
 | 页面 | 谁能用 | 能做什么 |
 | --- | --- | --- |
-| 版块 | 管理员 | 添加、改名、改简介、调整排序，设上级版块、图标和颜色；指定版块版主；删除空版块；把版块的帖子导出成 Markdown |
+| 版块 | 管理员 | 添加、改名、改简介、调整排序，设上级版块、图标和颜色；指定版块版主；设定谁能阅读、回复、发帖；删除空版块；把版块的帖子导出成 Markdown |
+| 群组 | 管理员 | 添加、改名、删除群组，增减成员 |
 | 用户 | 管理员 | 按用户名、昵称或邮箱搜索；任命或撤销版主、管理员；禁言、暂停（可设期限和原因）及解除；让用户在所有设备上退出登录 |
 | 举报 | 版主、管理员 | 查看举报，标为已处理或驳回；版块版主只看到自己版块的举报 |
 | Agent 令牌 | 管理员 | 查看所有用户的 Agent 令牌和调用记录，封禁令牌 |
@@ -135,7 +136,9 @@ curl "$B/api/v1/forums/1/posts?limit=20"
 - 点赞、收藏、已读：`PUT`/`DELETE /api/v1/posts/{id}/like`、`.../bookmark`，`POST /api/v1/posts/{id}/read`，`GET /api/v1/me/unread`，`GET /api/v1/me/bookmarks`
 - 引用回复：发评论时带 `quote_id`
 - 举报：`POST /api/v1/reports`；版主用 `GET`/`PATCH /api/v1/reports` 处理
-- 版块版主：管理员 `PUT /api/v1/forums/{id}/moderators`，`{"usernames": [...]}` 整体替换；版块的 `moderators` 字段列出他们
+- 版块版主：管理员 `PUT /api/v1/forums/{id}/moderators`，`{"usernames": [...]}` 整体替换；版块的 `moderators` 字段列出这些版主
+- 群组：`GET /api/v1/groups`（`mine=true` 只列自己所在的）；管理员 `POST`/`PATCH`/`DELETE /api/v1/groups`，`PUT`/`DELETE /api/v1/groups/{id}/members/{username}`；成员列表 `GET /api/v1/groups/{id}/members` 只有管理员和组内成员能看
+- 版块权限：管理员 `PUT /api/v1/forums/{id}/access`，`everyone_access` 取 `none`、`read`、`reply`、`post`，`group_access` 给群组单独的级别。每个人取适用的最高一级，未登录的访客最多只能阅读；看不到上级版块的人也看不到子版块。版块的 `viewer` 字段说明调用方在这里能做什么。没有阅读权限的人在列表、读帖、知识库检索、事件流、Webhook、导出六处都看不到这个版块的内容，回复不了时返回 403 `forum_restricted`
 - 帖子状态：版主 `PATCH /api/v1/posts/{id}`，字段 `pinned`、`pinned_globally`、`pinned_until`、`featured`、`forum_id`、`closed`、`close_at`、`archived`、`hidden`、`locked`。对关闭、归档、锁定的帖子做不允许的操作时，返回 403 和错误码 `post_closed`、`post_archived`、`post_locked`
 - 关注级别：`PUT /api/v1/posts/{id}/watch`、`PUT /api/v1/forums/{id}/watch`（`watching`、`normal`、`muted`，帖子另有 `default` 表示跟随版块），`GET /api/v1/me/watches`
 - 用户排行和动态：`GET /api/v1/directory?order=likes_received|posts|replies|likes_given&period=week`，`GET /api/v1/users/{用户名}/activity`

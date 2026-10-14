@@ -22,8 +22,9 @@ var DirectoryOrders = []string{"posts", "replies", "likes_received", "likes_give
 
 // Directory lists users by what they did since since (zero for all time),
 // most first by order, ties by who joined first. query narrows to usernames
-// and display names containing it. Suspended accounts are left out.
-func (s *Store) Directory(ctx context.Context, since time.Time, order, query string, offset, limit int) ([]DirectoryEntry, error) {
+// and display names containing it. Suspended accounts are left out, and so
+// is content in forums the viewer may not read.
+func (s *Store) Directory(ctx context.Context, viewer int64, since time.Time, order, query string, offset, limit int) ([]DirectoryEntry, error) {
 	switch order {
 	case "posts", "replies", "likes_received", "likes_given":
 	default:
@@ -32,13 +33,13 @@ func (s *Store) Directory(ctx context.Context, since time.Time, order, query str
 	rows, err := s.pool.Query(ctx,
 		`WITH stats AS (
 			SELECT u.id,
-			       (SELECT count(*) FROM posts p WHERE p.author_id = u.id AND `+Listed+` AND p.created_at >= $1) AS posts,
+			       (SELECT count(*) FROM posts p WHERE p.author_id = u.id AND `+Listed+` AND `+readable("$5")+` AND p.created_at >= $1) AS posts,
 			       (SELECT count(*) FROM comments c JOIN posts p ON p.id = c.post_id
-			        WHERE c.author_id = u.id AND c.deleted_at IS NULL AND `+Listed+` AND c.created_at >= $1) AS replies,
+			        WHERE c.author_id = u.id AND c.deleted_at IS NULL AND `+Listed+` AND `+readable("$5")+` AND c.created_at >= $1) AS replies,
 			       (SELECT count(*) FROM post_likes l JOIN posts p ON p.id = l.post_id
-			        WHERE p.author_id = u.id AND `+Listed+` AND l.created_at >= $1)
+			        WHERE p.author_id = u.id AND `+Listed+` AND `+readable("$5")+` AND l.created_at >= $1)
 			     + (SELECT count(*) FROM comment_likes l JOIN comments c ON c.id = l.comment_id JOIN posts p ON p.id = c.post_id
-			        WHERE c.author_id = u.id AND c.deleted_at IS NULL AND `+Listed+` AND l.created_at >= $1) AS likes_received,
+			        WHERE c.author_id = u.id AND c.deleted_at IS NULL AND `+Listed+` AND `+readable("$5")+` AND l.created_at >= $1) AS likes_received,
 			       (SELECT count(*) FROM post_likes l WHERE l.user_id = u.id AND l.created_at >= $1)
 			     + (SELECT count(*) FROM comment_likes l WHERE l.user_id = u.id AND l.created_at >= $1) AS likes_given
 			FROM users u
@@ -48,7 +49,7 @@ func (s *Store) Directory(ctx context.Context, since time.Time, order, query str
 		        s.posts, s.replies, s.likes_received, s.likes_given
 		 FROM stats s JOIN users u ON u.id = s.id
 		 ORDER BY s.`+order+` DESC, u.id
-		 OFFSET $3 LIMIT $4`, since, query, offset, limit)
+		 OFFSET $3 LIMIT $4`, since, query, offset, limit, viewer)
 	if err != nil {
 		return nil, err
 	}
@@ -86,8 +87,8 @@ type ActivityPosition struct {
 }
 
 // UserActivity returns what the user posted and replied, newest first,
-// on posts that are listed.
-func (s *Store) UserActivity(ctx context.Context, username string, after *ActivityPosition, limit int) ([]Activity, error) {
+// on posts that are listed in forums the viewer may read.
+func (s *Store) UserActivity(ctx context.Context, viewer int64, username string, after *ActivityPosition, limit int) ([]Activity, error) {
 	var userID int64
 	err := s.pool.QueryRow(ctx, `SELECT id FROM users WHERE lower(username) = lower($1)`, username).Scan(&userID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -106,15 +107,15 @@ func (s *Store) UserActivity(ctx context.Context, username string, after *Activi
 			SELECT 'post' AS kind, p.id AS item, p.id, p.forum_id, p.title, NULL::bigint AS comment_id, left(p.body_md, 300) AS body,
 			       t.id AS agent_id, t.name AS agent_name, p.created_at
 			FROM posts p LEFT JOIN tokens t ON t.id = p.agent_token_id
-			WHERE p.author_id = $1 AND `+Listed+`
+			WHERE p.author_id = $1 AND `+Listed+` AND `+readable("$6")+`
 			UNION ALL
 			SELECT 'reply', c.id, p.id, p.forum_id, p.title, c.id, left(c.body_md, 300), t.id, t.name, c.created_at
 			FROM comments c JOIN posts p ON p.id = c.post_id LEFT JOIN tokens t ON t.id = c.agent_token_id
-			WHERE c.author_id = $1 AND c.deleted_at IS NULL AND `+Listed+`
+			WHERE c.author_id = $1 AND c.deleted_at IS NULL AND `+Listed+` AND `+readable("$6")+`
 		 ) a
 		 WHERE $2::timestamptz IS NULL OR (a.created_at, a.kind, a.item) < ($2, $3, $4)
 		 ORDER BY a.created_at DESC, a.kind DESC, a.item DESC
-		 LIMIT $5`, userID, at, kind, id, limit)
+		 LIMIT $5`, userID, at, kind, id, limit, viewer)
 	if err != nil {
 		return nil, err
 	}

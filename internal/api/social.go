@@ -129,6 +129,9 @@ func (s *Server) registerSocial(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
+		if _, err := s.readablePost(ctx, in.ID); err != nil {
+			return nil, err
+		}
 		if err := s.store.MarkRead(ctx, p.User.ID, in.ID); err != nil {
 			return nil, storeError(ctx, err, "post")
 		}
@@ -227,6 +230,9 @@ func (s *Server) registerSocial(api huma.API) {
 	}, func(ctx context.Context, in *postIDInput) (*struct{}, error) {
 		p, err := requireAuth(ctx)
 		if err != nil {
+			return nil, err
+		}
+		if _, err := s.readablePost(ctx, in.ID); err != nil {
 			return nil, err
 		}
 		if err := s.store.MarkUnread(ctx, p.User.ID, in.ID); err != nil {

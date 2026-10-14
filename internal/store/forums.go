@@ -21,7 +21,7 @@ var (
 	ErrUnknownUser = errors.New("unknown user")
 )
 
-const forumColumns = `id, slug, name, description, position, parent_id, color, icon, created_at`
+const forumColumns = `id, slug, name, description, position, parent_id, color, icon, everyone_access, created_at`
 
 // inForum is the condition that post p is in the forum given by arg, or in
 // one of its sub-forums.
@@ -35,8 +35,14 @@ func parentOf(alias string) string {
 }
 
 func scanForum(row pgx.Row) (*Forum, error) {
-	f := Forum{Moderators: []Author{}}
-	err := row.Scan(&f.ID, &f.Slug, &f.Name, &f.Description, &f.Position, &f.ParentID, &f.Color, &f.Icon, &f.CreatedAt)
+	return scanForumWith(row)
+}
+
+// scanForumWith scans a row of forumColumns followed by extra columns.
+func scanForumWith(row pgx.Row, extra ...any) (*Forum, error) {
+	f := Forum{Moderators: []Author{}, GroupAccess: []GroupAccess{}}
+	err := row.Scan(append([]any{&f.ID, &f.Slug, &f.Name, &f.Description, &f.Position, &f.ParentID, &f.Color, &f.Icon,
+		&f.EveryoneAccess, &f.CreatedAt}, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -46,33 +52,75 @@ func scanForum(row pgx.Row) (*Forum, error) {
 	return &f, nil
 }
 
-func (s *Store) ListForums(ctx context.Context) ([]Forum, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+forumColumns+` FROM forums WHERE deleted_at IS NULL ORDER BY position, id`)
+// ListForums returns the forums the viewer (0 for someone not signed in)
+// may read, with what they may do in each.
+func (s *Store) ListForums(ctx context.Context, viewer int64) ([]Forum, error) {
+	return s.listForums(ctx, viewer, 0)
+}
+
+// GetForum returns the forum if the viewer may read it.
+func (s *Store) GetForum(ctx context.Context, id, viewer int64) (*Forum, error) {
+	forums, err := s.listForums(ctx, viewer, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(forums) == 0 {
+		return nil, ErrNotFound
+	}
+	return &forums[0], nil
+}
+
+func (s *Store) listForums(ctx context.Context, viewer, id int64) ([]Forum, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+forumColumns+`, a.rank FROM forums f JOIN forum_access($1) a ON a.forum_id = f.id
+		WHERE f.deleted_at IS NULL AND a.rank >= 1 AND ($2::bigint = 0 OR f.id = $2) ORDER BY position, id`, viewer, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	forums := []Forum{}
 	for rows.Next() {
-		f, err := scanForum(rows)
+		var rank int
+		f, err := scanForumWith(rows, &rank)
 		if err != nil {
 			return nil, err
 		}
+		f.Viewer = ForumViewer{Access: AccessNames[min(rank, AccessPost)], Moderator: rank == AccessModerate}
 		forums = append(forums, *f)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	if err := s.fillGroupAccess(ctx, forums); err != nil {
+		return nil, err
+	}
 	return forums, s.fillModerators(ctx, forums)
 }
 
-func (s *Store) GetForum(ctx context.Context, id int64) (*Forum, error) {
-	f, err := scanForum(s.pool.QueryRow(ctx, `SELECT `+forumColumns+` FROM forums WHERE id = $1 AND deleted_at IS NULL`, id))
-	if err != nil {
-		return nil, err
+// fillGroupAccess adds what each forum gives to groups.
+func (s *Store) fillGroupAccess(ctx context.Context, forums []Forum) error {
+	ids := make([]int64, len(forums))
+	at := make(map[int64]int, len(forums))
+	for i, f := range forums {
+		ids[i] = f.ID
+		at[f.ID] = i
 	}
-	forums := []Forum{*f}
-	return &forums[0], s.fillModerators(ctx, forums)
+	rows, err := s.pool.Query(ctx,
+		`SELECT a.forum_id, g.id, g.name, a.level FROM forum_group_access a JOIN groups g ON g.id = a.group_id
+		 WHERE a.forum_id = ANY($1) ORDER BY lower(g.name)`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var forumID int64
+		var g GroupAccess
+		if err := rows.Scan(&forumID, &g.GroupID, &g.GroupName, &g.Level); err != nil {
+			return err
+		}
+		f := &forums[at[forumID]]
+		f.GroupAccess = append(f.GroupAccess, g)
+	}
+	return rows.Err()
 }
 
 // fillModerators adds each forum's named moderators, in the order they were
@@ -238,10 +286,7 @@ func (s *Store) UpdateForum(ctx context.Context, id int64, p ForumPatch) (*Forum
 	if err != nil {
 		return nil, err
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, err
-	}
-	return s.GetForum(ctx, f.ID)
+	return f, tx.Commit(ctx)
 }
 
 // DeleteForum removes an empty forum. Its slug is freed for reuse.

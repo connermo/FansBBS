@@ -1,5 +1,6 @@
 <script>
   import ForumAdmin from './ForumAdmin.svelte'
+  import GroupAdmin from './GroupAdmin.svelte'
   import Page from './Page.svelte'
   import ReportAdmin from './ReportAdmin.svelte'
   import SiteAdmin from './SiteAdmin.svelte'
@@ -12,6 +13,7 @@
   const tabs = [
     ['forums', '版块', true],
     ['users', '用户', true],
+    ['groups', '群组', true],
     ['reports', '举报', false],
     ['tokens', 'Agent 令牌', true],
     ['site', '站点', true],
@@ -41,6 +43,8 @@
       <ForumAdmin />
     {:else if route.tab === 'users'}
       <UserAdmin />
+    {:else if route.tab === 'groups'}
+      <GroupAdmin />
     {:else if route.tab === 'reports'}
       <ReportAdmin />
     {:else if route.tab === 'site'}

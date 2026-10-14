@@ -85,7 +85,7 @@ func (s *Server) registerTags(api huma.API) {
 		Description: "Each tag with how many posts carry it. List a tag's posts with GET /api/v1/posts?tag=.",
 		Tags:        []string{"tags"},
 	}, func(ctx context.Context, _ *struct{}) (*tagsOutput, error) {
-		tags, groups, err := s.store.ListTags(ctx)
+		tags, groups, err := s.store.ListTags(ctx, viewerID(ctx))
 		if err != nil {
 			return nil, storeError(ctx, err, "tag")
 		}

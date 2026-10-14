@@ -11,6 +11,7 @@
   import { composer, toast } from '../lib/ui.svelte.js'
   import { tags, loadTags } from '../lib/tags.svelte.js'
   import { forumTree, forumLabel } from '../lib/forums.js'
+  import { forumAccess } from '../lib/session.svelte.js'
 
   loadTags()
   const maxTags = 5
@@ -20,6 +21,9 @@
   )
 
   const draftKey = 'fansbbs.draft'
+  // The forums the visitor may publish in.
+  const postable = () => forums.items.filter((f) => forumAccess(f.id) === 'post')
+
   const blank = () => ({ forumId: null, title: '', body: '', tags: [], key: crypto.randomUUID() })
 
   function storedDraft() {
@@ -38,8 +42,8 @@
   // the dialog or the page; it is cleared once published.
   function openedDraft() {
     const saved = storedDraft()
-    if ((!saved.title && !saved.body) || !forums.items.some((f) => f.id === saved.forumId)) {
-      saved.forumId = route.forumId ?? forums.items[0]?.id ?? null
+    if ((!saved.title && !saved.body) || !postable().some((f) => f.id === saved.forumId)) {
+      saved.forumId = postable().find((f) => f.id === route.forumId)?.id ?? postable()[0]?.id ?? null
     }
     return saved
   }
@@ -48,6 +52,13 @@
   // edited does not change under it.
   const post = composer.post
   let draft = $state(openedDraft())
+  // The forums may still be loading for someone who just logged in: once
+  // they are there, a draft without a forum gets one.
+  $effect(() => {
+    if (draft.forumId !== null || post) return
+    const choice = postable().find((f) => f.id === route.forumId) ?? postable()[0]
+    if (choice) draft.forumId = choice.id
+  })
   let saveTimer
   // Not state: it is read while the component is being taken down, where
   // state still shows its earlier value.
@@ -277,11 +288,13 @@
         <p class="dateline">
           {#if post}
             正在编辑
-          {:else if forums.items.length === 0}
+          {:else if postable().length === 0}
             还没有可以发帖的版块
           {:else}
             <span>发布到</span>
-            <Select small label="版块" bind:value={draft.forumId} options={forumTree(forums.items).map(({ forum }) => ({ value: forum.id, label: forumLabel(forum, forums.items) }))} />
+            <Select small label="版块" bind:value={draft.forumId} options={forumTree(forums.items)
+              .filter(({ forum }) => forumAccess(forum.id) === 'post')
+              .map(({ forum }) => ({ value: forum.id, label: forumLabel(forum, forums.items) }))} />
             <span>· 草稿自动保存在本机</span>
           {/if}
         </p>

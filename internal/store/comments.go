@@ -63,6 +63,7 @@ func (s *Store) GetComment(ctx context.Context, id int64) (*Comment, error) {
 
 // CommentQuery selects comments across posts, on posts that are listed.
 type CommentQuery struct {
+	Viewer  int64 // as in PostQuery
 	ForumID int64 // 0 for all forums
 	// QuoteID keeps the replies to that comment.
 	QuoteID int64
@@ -83,13 +84,13 @@ func (s *Store) ListCommentsAcross(ctx context.Context, q CommentQuery) ([]Comme
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+commentColumns+`, p.id, p.forum_id, p.title `+commentJoins+`
 		JOIN posts p ON p.id = c.post_id
-		WHERE c.deleted_at IS NULL AND `+Listed+`
+		WHERE c.deleted_at IS NULL AND `+Listed+` AND `+readable("$7")+`
 		  AND ($1::bigint = 0 OR `+inForum("$1")+`)
 		  AND ($2::bigint = 0 OR c.quote_id = $2)
 		  AND (c.id `+cmp+` $3 OR NOT $5 AND $3::bigint = 0)
 		  AND (NOT $5 OR c.created_at < clock_timestamp() - $6::interval)
 		ORDER BY c.id `+order+` LIMIT $4`,
-		q.ForumID, q.QuoteID, from, q.Limit, q.Ascending, q.Settle)
+		q.ForumID, q.QuoteID, from, q.Limit, q.Ascending, q.Settle, q.Viewer)
 	if err != nil {
 		return nil, err
 	}

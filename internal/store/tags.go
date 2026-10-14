@@ -48,11 +48,14 @@ func hasTag(arg string) string {
 	return `EXISTS (SELECT 1 FROM post_tags pt JOIN tags tg ON tg.id = pt.tag_id WHERE pt.post_id = p.id AND lower(tg.name) = lower(` + arg + `))`
 }
 
-func (s *Store) ListTags(ctx context.Context) ([]Tag, []TagGroup, error) {
+// ListTags returns every tag and group. Posts are counted in the forums the
+// viewer may read.
+func (s *Store) ListTags(ctx context.Context, viewer int64) ([]Tag, []TagGroup, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT tg.id, tg.name, tg.description, tg.group_id,
-		        (SELECT count(*) FROM post_tags pt JOIN posts p ON p.id = pt.post_id WHERE pt.tag_id = tg.id AND `+Listed+`)
-		 FROM tags tg ORDER BY lower(tg.name)`)
+		        (SELECT count(*) FROM post_tags pt JOIN posts p ON p.id = pt.post_id
+		         WHERE pt.tag_id = tg.id AND `+Listed+` AND `+readable("$1")+`)
+		 FROM tags tg ORDER BY lower(tg.name)`, viewer)
 	if err != nil {
 		return nil, nil, err
 	}

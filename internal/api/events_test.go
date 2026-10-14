@@ -21,8 +21,17 @@ type stream struct {
 
 func openStream(t *testing.T, base, query, lastEventID string) *stream {
 	t.Helper()
+	return openStreamAs(t, client{t: t, base: base}, query, lastEventID)
+}
+
+// openStreamAs opens the stream with the client's token, if it has one.
+func openStreamAs(t *testing.T, c client, query, lastEventID string) *stream {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	req, _ := http.NewRequestWithContext(ctx, "GET", base+"/api/v1/events"+query, nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", c.base+"/api/v1/events"+query, nil)
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	if lastEventID != "" {
 		req.Header.Set("Last-Event-ID", lastEventID)
 	}

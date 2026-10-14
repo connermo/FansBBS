@@ -120,6 +120,65 @@
     }
   }
 
+  // Who may read, reply and post: everyone at one level, some groups at
+  // their own.
+  const everyoneLevels = [
+    { value: 'post', label: '所有人可以发帖和回复' },
+    { value: 'reply', label: '所有人可以回复，不能发帖' },
+    { value: 'read', label: '所有人只能阅读' },
+    { value: 'none', label: '不公开，只有下面的群组和版主能看到' },
+  ]
+  const groupLevels = [
+    { value: 'read', label: '可以阅读' },
+    { value: 'reply', label: '可以回复' },
+    { value: 'post', label: '可以发帖' },
+  ]
+  const levelNames = { none: '不公开', read: '只读', reply: '可回复', post: '可发帖' }
+  let access = $state({ open: false, forum: null, everyone: 'post', groups: [], all: [], busy: false, error: '' })
+
+  async function editAccess(forum) {
+    access = {
+      open: true,
+      forum,
+      everyone: forum.everyone_access,
+      groups: forum.group_access.map((g) => ({ group_id: g.group_id, level: g.level })),
+      all: [],
+      busy: false,
+      error: '',
+    }
+    try {
+      access.all = (await api('GET', '/api/v1/groups')).items
+    } catch (err) {
+      access.error = err.message
+    }
+  }
+
+  const groupName = (id) => access.all.find((g) => g.id === id)?.name ?? `#${id}`
+
+  async function saveAccess() {
+    access.busy = true
+    access.error = ''
+    try {
+      await api('PUT', `/api/v1/forums/${access.forum.id}/access`, {
+        body: { everyone_access: access.everyone, group_access: access.groups },
+      })
+      access.open = false
+      toast('权限已更新')
+      await loadForums()
+    } catch (err) {
+      access.error = err.message
+    } finally {
+      access.busy = false
+    }
+  }
+
+  // One line that says who may do what, for the list.
+  function accessSummary(forum) {
+    if (forum.everyone_access === 'post' && forum.group_access.length === 0) return ''
+    const groups = forum.group_access.map((g) => `${g.group_name}${levelNames[g.level]}`)
+    return [`所有人${levelNames[forum.everyone_access]}`, ...groups].join('，')
+  }
+
   let exporting = $state(null)
 
   async function exportForum(forum) {
@@ -280,12 +339,14 @@
                 <span>排序 {forum.position}</span>
                 {#if forum.description}<span>{forum.description}</span>{/if}
                 {#if forum.moderators.length}<span>版主 {forum.moderators.map((m) => m.display_name).join('、')}</span>{/if}
+                {#if accessSummary(forum)}<span>权限：{accessSummary(forum)}</span>{/if}
               </div>
             </div>
             <button class="btn small" disabled={exporting === forum.id} title="把这个版块的帖子打包成 Markdown 文件下载" onclick={() => exportForum(forum)}>
               {exporting === forum.id ? '导出中…' : '导出'}
             </button>
             <button class="btn small" onclick={() => nameModerators(forum)}>版主</button>
+            <button class="btn small" onclick={() => editAccess(forum)}>权限</button>
             <button class="btn small" onclick={() => edit(forum)}>编辑</button>
             <button class="btn small" onclick={() => (removing = { open: true, forum, busy: false, error: '' })}>删除</button>
           {/if}
@@ -321,6 +382,53 @@
   </div>
 </Dialog>
 
+<Dialog bind:open={access.open} title="「{access.forum?.name}」的权限" wide>
+  <p class="muted">每个人的权限取下面适用的最高一级。未登录的访客最多只能阅读。版主和管理员不受限制。{access.forum?.parent_id
+      ? '看不到上级版块的人也看不到这个子版块。'
+      : ''}</p>
+  <div class="field">
+    <span>所有人</span>
+    <Select label="所有人的权限" bind:value={access.everyone} options={everyoneLevels} />
+  </div>
+  <div class="field">
+    <span>群组</span>
+    {#if access.groups.length === 0}
+      <p class="muted">没有单独给群组的权限。</p>
+    {:else}
+      <ul class="names">
+        {#each access.groups as entry, i (entry.group_id)}
+          <li>
+            <span>{groupName(entry.group_id)}</span>
+            <span class="level">
+              <Select small label="{groupName(entry.group_id)} 的权限" bind:value={entry.level} options={groupLevels} />
+              <button class="btn plain small" aria-label="移除 {groupName(entry.group_id)}" onclick={() => access.groups.splice(i, 1)}>移除</button>
+            </span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if access.all.some((g) => !access.groups.some((e) => e.group_id === g.id))}
+      <Select
+        small
+        action
+        label="添加群组"
+        placeholder="+ 添加群组"
+        options={access.all.filter((g) => !access.groups.some((e) => e.group_id === g.id)).map((g) => ({ value: g.id, label: g.name }))}
+        onchange={(id) => access.groups.push({ group_id: id, level: 'post' })}
+      />
+    {:else if access.all.length === 0}
+      <p class="muted">还没有群组，可以在「群组」页创建。</p>
+    {/if}
+  </div>
+  {#if access.error}
+    <p class="error-text" role="alert">{access.error}</p>
+  {/if}
+  <div class="actions end">
+    <button class="btn" onclick={() => (access.open = false)}>取消</button>
+    <button class="btn primary" disabled={access.busy} onclick={saveAccess}>{access.busy ? '保存中…' : '保存'}</button>
+  </div>
+</Dialog>
+
 <Dialog bind:open={removing.open} title="删除版块">
   <p>确定删除「{removing.forum?.name}」吗？只有空版块可以删除；版块里还有帖子时，请先把帖子移走或删除。</p>
   {#if removing.error}
@@ -343,6 +451,12 @@
     justify-content: space-between;
     padding: 4px 0;
     border: 0;
+  }
+
+  .level {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
 
   .add {

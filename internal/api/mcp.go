@@ -192,9 +192,9 @@ func (s *Server) mcpHandler() http.Handler {
 		Description: "List the forums (boards) of the site.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ mcpNoArgs) (*forumListBody, error) {
-		forums, err := s.store.ListForums(ctx)
+		forums, err := s.forums(ctx, 0)
 		if err != nil {
-			return nil, storeError(ctx, err, "forum")
+			return nil, err
 		}
 		return &forumListBody{Items: forums}, nil
 	})

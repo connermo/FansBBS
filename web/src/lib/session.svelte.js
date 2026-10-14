@@ -182,15 +182,21 @@ export async function confirmEmail(token) {
   return user
 }
 
-// Mirrors the server's rule: staff moderate every forum; others, the
-// forums they are named for and those forums' sub-forums.
+// Staff moderate every forum; others, as the server says in each forum's
+// viewer, the forums they are named for and those forums' sub-forums.
 export function moderatesForum(forumId, list = forums.items) {
-  const user = session.user
-  if (!user) return false
-  if (isStaff()) return true
+  if (!session.user) return false
+  return isStaff() || !!list.find((f) => f.id === forumId)?.viewer?.moderator
+}
+
+// What the visitor may do in a forum: read, reply or post. Someone not
+// signed in is told what signing in would give, so that replying leads
+// them to log in. An unknown forum is left to the server.
+export function forumAccess(forumId, list = forums.items) {
   const forum = list.find((f) => f.id === forumId)
-  const parent = forum?.parent_id && list.find((f) => f.id === forum.parent_id)
-  return [forum, parent].some((f) => f?.moderators?.some((m) => m.id === user.id))
+  if (!forum) return 'post'
+  if (!session.user) return forum.everyone_access === 'none' ? 'read' : forum.everyone_access
+  return forum.viewer.access
 }
 
 // Whether the visitor moderates any forum at all.
@@ -207,7 +213,8 @@ export function canModify(authorId, forumId) {
 // What a post's state leaves open to the visitor, as the server enforces it:
 // moderators are held to none of it.
 export function canReply(post) {
-  return moderatesForum(post.forum_id) || (!post.closed && !post.archived)
+  if (moderatesForum(post.forum_id)) return true
+  return forumAccess(post.forum_id) !== 'read' && !post.closed && !post.archived
 }
 
 export function canChangePost(post) {

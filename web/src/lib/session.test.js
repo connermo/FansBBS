@@ -16,6 +16,7 @@ const {
   canModify,
   moderatesForum,
   moderatesAny,
+  forumAccess,
   updateUser,
   resendVerification,
   changeEmail,
@@ -120,14 +121,17 @@ describe('session', () => {
 
   it('knows which forums a moderator named for some of them moderates', async () => {
     const forums = [
-      { id: 1, moderators: [{ id: 1 }] },
-      { id: 2, parent_id: 1, moderators: [] },
-      { id: 3, moderators: [{ id: 9 }] },
+      { id: 1, everyone_access: 'post', viewer: { access: 'post', moderator: true } },
+      { id: 2, everyone_access: 'reply', viewer: { access: 'post', moderator: true } },
+      { id: 3, everyone_access: 'none', viewer: { access: 'read', moderator: false } },
     ]
     expect(moderatesAny(forums)).toBe(false)
+    // Signed out, the forum's own level stands for what logging in gives.
+    expect([1, 2, 3, 99].map((id) => forumAccess(id, forums))).toEqual(['post', 'reply', 'read', 'post'])
     api.mockResolvedValueOnce({ token: 't', user: alice })
     await login('alice', 'pw')
     expect([1, 2, 3].map((id) => moderatesForum(id, forums))).toEqual([true, true, false])
+    expect([1, 2, 3].map((id) => forumAccess(id, forums))).toEqual(['post', 'post', 'read'])
     expect(moderatesAny(forums)).toBe(true)
     expect(moderatesAny(forums.slice(2))).toBe(false)
   })

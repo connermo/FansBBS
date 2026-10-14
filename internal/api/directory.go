@@ -53,7 +53,7 @@ func (s *Server) directory(ctx context.Context, in *directoryInput) (*directoryO
 			return nil, errInvalidCursor
 		}
 	}
-	entries, err := s.store.Directory(ctx, periodStart(in.Period), in.Order, strings.TrimSpace(in.Query), offset, in.Limit+1)
+	entries, err := s.store.Directory(ctx, viewerID(ctx), periodStart(in.Period), in.Order, strings.TrimSpace(in.Query), offset, in.Limit+1)
 	if err != nil {
 		return nil, storeError(ctx, err, "user")
 	}
@@ -84,7 +84,7 @@ func (s *Server) activity(ctx context.Context, username string, page PageInput) 
 		}
 		after = &store.ActivityPosition{At: time.UnixMicro(micros), Kind: parts[1], ID: id}
 	}
-	items, err := s.store.UserActivity(ctx, username, after, page.Limit+1)
+	items, err := s.store.UserActivity(ctx, viewerID(ctx), username, after, page.Limit+1)
 	if err != nil {
 		return nil, storeError(ctx, err, "user")
 	}

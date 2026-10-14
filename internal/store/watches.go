@@ -41,7 +41,7 @@ func (s *Store) SetPostWatch(ctx context.Context, userID, postID int64, level st
 
 // SetForumWatch sets how the user follows the forum; normal removes the row.
 func (s *Store) SetForumWatch(ctx context.Context, userID, forumID int64, level string) error {
-	if _, err := s.GetForum(ctx, forumID); err != nil {
+	if _, err := s.GetForum(ctx, forumID, userID); err != nil {
 		return err
 	}
 	sql := `INSERT INTO forum_watches (user_id, forum_id, level) VALUES ($1, $2, $3)

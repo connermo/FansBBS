@@ -175,7 +175,9 @@
   <h2>{post.comment_count} 条回复</h2>
 
   {#if !canReply(post)}
-    <p class="closed">{post.archived ? '这篇帖子已归档，不能再回复。' : '这篇帖子已关闭，不能再回复。'}</p>
+    <p class="closed">
+      {post.archived ? '这篇帖子已归档，不能再回复。' : post.closed ? '这篇帖子已关闭，不能再回复。' : '这个版块只能阅读，你不能在这里回复。'}
+    </p>
   {:else}
     <form
       class="reply"

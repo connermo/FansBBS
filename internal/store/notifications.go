@@ -7,13 +7,15 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Notifications about content that has since been deleted are not shown.
+// Notifications about content that has since been deleted are not shown,
+// nor those about forums the user can no longer read.
 const (
 	notificationFrom = ` FROM notifications n
 	JOIN posts p ON p.id = n.post_id AND p.deleted_at IS NULL
 	LEFT JOIN comments c ON c.id = n.comment_id`
-	notificationLive = ` (n.comment_id IS NULL OR c.deleted_at IS NULL)`
 )
+
+var notificationLive = ` (n.comment_id IS NULL OR c.deleted_at IS NULL) AND ` + readable("n.user_id")
 
 // ListNotifications returns the user's notifications, newest first, with IDs
 // below before. Who caused one is its actor, or for older rows the reply's
@@ -115,7 +117,7 @@ func (s *Store) TakeMailable(ctx context.Context, delay time.Duration, limit int
 		 JOIN users a ON a.id = COALESCE(n.actor_id, c.author_id)
 		 LEFT JOIN tokens t ON t.id = CASE WHEN n.kind = 'like' THEN NULL WHEN n.comment_id IS NOT NULL THEN c.agent_token_id ELSE p.agent_token_id END
 		 JOIN users r ON r.id = n.user_id
-		 WHERE n.read_at IS NULL AND (n.comment_id IS NULL OR c.deleted_at IS NULL)
+		 WHERE n.read_at IS NULL AND`+notificationLive+`
 		   AND n.kind = ANY(r.mail_kinds) AND r.email_verified_at IS NOT NULL
 		   AND (r.suspended_at IS NULL OR r.suspended_until <= now())
 		 ORDER BY n.user_id, n.id`, delay, limit)

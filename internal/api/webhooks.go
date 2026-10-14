@@ -355,8 +355,16 @@ func (d *webhookSender) work(ctx context.Context, hook *store.Webhook) {
 		}
 		return // the lease runs out and the webhook is picked up again
 	}
+	// A webhook gets what its owner may read.
+	readable, err := d.store.ReadableForums(ctx, hook.UserID)
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.Error("webhooks: read access", "err", err)
+		}
+		return
+	}
 	for _, e := range events {
-		wanted := (hook.ForumID == nil || *hook.ForumID == e.ForumID) &&
+		wanted := (hook.ForumID == nil || *hook.ForumID == e.ForumID) && readable[e.ForumID] &&
 			(len(hook.Events) == 0 || slices.Contains(hook.Events, e.Type))
 		if wanted {
 			status, err := d.send(ctx, hook, e)

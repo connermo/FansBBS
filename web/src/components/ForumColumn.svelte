@@ -4,6 +4,7 @@
   import FileText from '@lucide/svelte/icons/file-text'
   import KeyRound from '@lucide/svelte/icons/key-round'
   import LayoutList from '@lucide/svelte/icons/layout-list'
+  import Lock from '@lucide/svelte/icons/lock'
   import LogIn from '@lucide/svelte/icons/log-in'
   import LogOut from '@lucide/svelte/icons/log-out'
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close'
@@ -119,7 +120,9 @@
           {:else}
             <span class="icon" style:color={forum.color || null}><Icon size={depth ? 14 : 16} /></span>
           {/if}<span class="label">{forum.name}</span
-          >{@render count(unreadIn(forum, forums.items, unread.forums))}
+          >{#if forum.everyone_access === 'none'}<span class="private" title="不公开的版块"><Lock size={12} /></span>{/if}{@render count(
+            unreadIn(forum, forums.items, unread.forums),
+          )}
         </a>
       {/each}
     {/if}
@@ -264,6 +267,11 @@
   .item.sub {
     padding-left: 26px;
     font-size: 13px;
+  }
+
+  .private {
+    display: inline-flex;
+    flex: none;
   }
 
   .count {
@@ -438,6 +446,7 @@
     }
 
     .collapsed .note,
+    .collapsed .private,
     .collapsed .guest {
       display: none;
     }

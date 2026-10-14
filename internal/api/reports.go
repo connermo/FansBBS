@@ -58,6 +58,18 @@ func (s *Server) registerReports(api huma.API) {
 		if (b.PostID == nil) == (b.CommentID == nil) {
 			return nil, newError(http.StatusUnprocessableEntity, "", "give exactly one of post_id and comment_id")
 		}
+		// What the reporter cannot read is not there to report.
+		postID := b.PostID
+		if b.CommentID != nil {
+			comment, err := s.store.GetComment(ctx, *b.CommentID)
+			if err != nil {
+				return nil, storeError(ctx, err, "reported content")
+			}
+			postID = &comment.PostID
+		}
+		if _, err := s.readablePost(ctx, *postID); err != nil {
+			return nil, err
+		}
 		id, err := s.store.CreateReport(ctx, p.User.ID, b.PostID, b.CommentID, b.Reason)
 		if err != nil {
 			return nil, storeError(ctx, err, "reported content")

@@ -25,6 +25,9 @@ const (
 	auditRetention  = 90 * 24 * time.Hour
 	pruneInterval   = time.Hour
 	eventReplayPage = 500
+	// eventAccessCheck is how often a stream looks again at which forums
+	// its caller may read, so that a change of access takes effect.
+	eventAccessCheck = 30 * time.Second
 )
 
 // eventHub fans the change stream out to connected clients. One loop reads
@@ -194,8 +197,23 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprint(w, "retry: 3000\n\n")
 
+	// Only events in forums the caller may read go out.
+	ctx := r.Context()
+	viewer := viewerID(ctx)
+	var readable map[int64]bool
+	var checked time.Time
 	send := func(e store.Event) error {
 		if forumID != 0 && e.ForumID != forumID {
+			return nil
+		}
+		if time.Since(checked) > eventAccessCheck {
+			var err error
+			if readable, err = s.store.ReadableForums(ctx, viewer); err != nil {
+				return err
+			}
+			checked = time.Now()
+		}
+		if !readable[e.ForumID] {
 			return nil
 		}
 		data, _ := json.Marshal(e)
@@ -204,7 +222,6 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Catch up from the database to where the live feed takes over.
-	ctx := r.Context()
 	for cursor >= 0 && cursor < position {
 		events, err := s.store.EventsAfter(ctx, cursor, 0, eventReplayPage)
 		if err != nil || len(events) == 0 {

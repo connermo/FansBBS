@@ -36,10 +36,11 @@ func (s *Server) registerExport(api huma.API) {
 		if _, err := requireAuth(ctx); err != nil {
 			return nil, err
 		}
-		forum, err := s.store.GetForum(ctx, in.ID)
+		forums, err := s.forums(ctx, in.ID)
 		if err != nil {
-			return nil, storeError(ctx, err, "forum")
+			return nil, err
 		}
+		forum := &forums[0]
 		return &huma.StreamResponse{Body: func(hctx huma.Context) {
 			// A large forum takes longer than the usual write timeout.
 			_, w := humago.Unwrap(hctx)
