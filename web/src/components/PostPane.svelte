@@ -304,12 +304,16 @@
       {/if}
     </div>
   {:else if !post}
+    <!-- Laid out as the post will be, so that nothing jumps when it comes. -->
+    <div class="bar">
+      <a class="icon-btn" href={listHref()} aria-label="返回列表" title="关闭" onclick={link}><X size={20} /></a>
+    </div>
     <div class="scroll" aria-busy="true" aria-label="加载中">
-      <div class="content">
-        <span class="skeleton" style:width="70%" style:height="26px"></span>
-        <span class="skeleton" style:width="30%" style:height="14px"></span>
+      <div class="content loading">
+        <span class="skeleton title"></span>
+        <span class="skeleton who"></span>
         {#each [96, 100, 88, 93, 60] as width}
-          <span class="skeleton" style:width="{width}%" style:height="15px"></span>
+          <span class="skeleton line" style:width="{width}%"></span>
         {/each}
       </div>
     </div>
@@ -556,9 +560,30 @@
     line-height: 1.8;
   }
 
-  .content > .skeleton {
+  /* Each placeholder takes the room of what it stands for: the title's
+     line, the byline with its margins, lines of the body. */
+  .loading .skeleton {
     display: block;
-    margin-bottom: 16px;
+  }
+
+  .loading .title {
+    width: 70%;
+    height: 30px;
+    margin: 5px 0;
+  }
+
+  .loading .who {
+    width: 30%;
+    height: 24px;
+    margin: 12px 0 40px;
+    border-radius: 12px;
+  }
+
+  /* A line of the body is 31 pixels high; margins between blocks would
+     fold together. */
+  .loading .line {
+    height: 16px;
+    margin-bottom: 15px;
   }
 
   h1 {

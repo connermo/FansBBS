@@ -174,11 +174,16 @@
       <a class="btn plain" href="/messages" onclick={link}>返回私信</a>
     </div>
   {:else if !conv}
+    <!-- Laid out as the conversation will be. -->
+    <div class="bar">
+      <a class="icon-btn" href="/messages" aria-label="返回私信" title="关闭" onclick={link}><X size={20} /></a>
+    </div>
     <div class="scroll" aria-busy="true" aria-label="加载中">
-      <div class="content">
-        <span class="skeleton" style:width="60%" style:height="26px"></span>
-        {#each [90, 70, 85] as width}
-          <span class="skeleton" style:width="{width}%" style:height="15px"></span>
+      <div class="content loading">
+        <span class="skeleton title"></span>
+        <span class="skeleton people-line"></span>
+        {#each [3, 2, 3] as lines}
+          <span class="skeleton message" style:height="{56 + lines * 14}px"></span>
         {/each}
       </div>
     </div>
@@ -352,9 +357,25 @@
     padding: 4px 40px 40px;
   }
 
-  .content > .skeleton {
+  .loading .skeleton {
     display: block;
-    margin-bottom: 16px;
+  }
+
+  .loading .title {
+    width: 60%;
+    height: 28px;
+    margin: 3.5px 0;
+  }
+
+  .loading .people-line {
+    width: 35%;
+    height: 14px;
+    margin: 10px 0 30px;
+  }
+
+  .loading .message {
+    margin-bottom: 10px;
+    border-radius: var(--radius);
   }
 
   h1 {
