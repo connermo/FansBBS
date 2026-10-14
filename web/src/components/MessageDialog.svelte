@@ -3,7 +3,8 @@
   import { untrack } from 'svelte'
   import Dialog from './Dialog.svelte'
   import Select from './Select.svelte'
-  import { splitNames, errorText } from './ConversationPane.svelte'
+  import UserPicker from './UserPicker.svelte'
+  import { errorText } from './ConversationPane.svelte'
   import { api } from '../lib/api.js'
   import { navigate } from '../lib/router.svelte.js'
   import { messaging, toast, messagesChanged } from '../lib/ui.svelte.js'
@@ -13,7 +14,7 @@
   let groups = $state([])
 
   function blank(to = []) {
-    return { names: to.join(' '), groupIds: [], title: '', body: '', key: crypto.randomUUID(), busy: false, error: '' }
+    return { to: to.map((username) => ({ username, display_name: '' })), groupIds: [], title: '', body: '', key: crypto.randomUUID(), busy: false, error: '' }
   }
 
   $effect(() => {
@@ -35,7 +36,7 @@
     form.error = ''
     try {
       const conv = await api('POST', '/api/v1/messages', {
-        body: { title: form.title.trim(), body: form.body, usernames: splitNames(form.names), group_ids: form.groupIds },
+        body: { title: form.title.trim(), body: form.body, usernames: form.to.map((u) => u.username), group_ids: form.groupIds },
         idempotencyKey: form.key,
       })
       messaging.open = false
@@ -49,15 +50,24 @@
     }
   }
 
-  const ready = $derived(form.title.trim() && form.body.trim() && (splitNames(form.names).length || form.groupIds.length))
+  const ready = $derived(form.title.trim() && form.body.trim() && (form.to.length || form.groupIds.length))
 </script>
 
 <Dialog bind:open={messaging.open} title="写私信" wide>
   <form onsubmit={send}>
-    <label class="field">
-      <span>发给（用户名，多个用空格或逗号分开）</span>
-      <input class="input" bind:value={form.names} placeholder="例如 alice bob" autocapitalize="none" />
-    </label>
+    <div class="field">
+      <span>发给</span>
+      {#if form.to.length}
+        <div class="chips">
+          {#each form.to as user, i (user.username)}
+            <span class="chip">{user.display_name || '@' + user.username}<button type="button" aria-label="移除 {user.username}" onclick={() => form.to.splice(i, 1)}
+                ><X size={12} /></button
+              ></span>
+          {/each}
+        </div>
+      {/if}
+      <UserPicker label="收件人" exclude={form.to.map((u) => u.username)} onpick={(user) => form.to.push(user)} />
+    </div>
     {#if groups.length}
       <div class="field">
         <span>也可以发给群组（群组里的成员都能看到和回复）</span>

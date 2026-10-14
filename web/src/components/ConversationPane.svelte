@@ -10,6 +10,7 @@
   import Dialog from './Dialog.svelte'
   import Markdown from './Markdown.svelte'
   import Select from './Select.svelte'
+  import UserPicker from './UserPicker.svelte'
   import { api } from '../lib/api.js'
   import { loadUnread } from '../lib/feed.svelte.js'
   import { route, link, navigate } from '../lib/router.svelte.js'
@@ -23,7 +24,7 @@
   let error = $state(null)
   let msgs = $state({ items: [], cursor: '', done: false, loading: false })
   let reply = $state({ body: '', key: crypto.randomUUID(), busy: false, error: '' })
-  let adding = $state({ open: false, names: '', groupIds: [], groups: [], busy: false, error: '' })
+  let adding = $state({ open: false, people: [], groupIds: [], groups: [], busy: false, error: '' })
   let leaving = $state({ open: false, busy: false })
   let scroller = $state()
   let generation = 0
@@ -106,7 +107,7 @@
   }
 
   async function openAdding() {
-    adding = { open: true, names: '', groupIds: [], groups: [], busy: false, error: '' }
+    adding = { open: true, people: [], groupIds: [], groups: [], busy: false, error: '' }
     try {
       adding.groups = (await api('GET', '/api/v1/groups')).items
     } catch {
@@ -119,7 +120,7 @@
     adding.error = ''
     try {
       conv = await api('POST', `/api/v1/messages/${conv.id}/participants`, {
-        body: { usernames: splitNames(adding.names), group_ids: adding.groupIds },
+        body: { usernames: adding.people.map((u) => u.username), group_ids: adding.groupIds },
       })
       adding.open = false
       toast('已加入对话')
@@ -149,11 +150,6 @@
 </script>
 
 <script module>
-  // Usernames typed with spaces, commas or @ between them.
-  export function splitNames(text) {
-    return [...new Set(text.split(/[\s,，、]+/).map((n) => n.replace(/^@/, '')).filter(Boolean))]
-  }
-
   export function errorText(err) {
     switch (err.code) {
       case 'unknown_user':
@@ -259,10 +255,23 @@
 
 <Dialog bind:open={adding.open} title="添加成员">
   <p class="muted">加入的人能看到整个对话，包括之前的消息。</p>
-  <label class="field">
-    <span>用户名（多个用空格或逗号分开）</span>
-    <input class="input" bind:value={adding.names} placeholder="例如 alice bob" autocapitalize="none" />
-  </label>
+  <div class="field">
+    <span>用户</span>
+    {#if adding.people.length}
+      <div class="chips">
+        {#each adding.people as user, i (user.username)}
+          <span class="chip">{user.display_name || '@' + user.username}<button type="button" aria-label="移除 {user.username}" onclick={() => adding.people.splice(i, 1)}
+              ><X size={12} /></button
+            ></span>
+        {/each}
+      </div>
+    {/if}
+    <UserPicker
+      label="要加入的用户"
+      exclude={[...adding.people.map((u) => u.username), ...(conv?.users.map((u) => u.username) ?? [])]}
+      onpick={(user) => adding.people.push(user)}
+    />
+  </div>
   {#if adding.groups.length}
     <div class="field">
       <span>群组</span>
@@ -290,7 +299,7 @@
   {/if}
   <div class="actions">
     <button class="btn" onclick={() => (adding.open = false)}>取消</button>
-    <button class="btn primary" disabled={adding.busy || (!splitNames(adding.names).length && !adding.groupIds.length)} onclick={addParticipants}>
+    <button class="btn primary" disabled={adding.busy || (!adding.people.length && !adding.groupIds.length)} onclick={addParticipants}>
       {adding.busy ? '请稍候…' : '添加'}
     </button>
   </div>

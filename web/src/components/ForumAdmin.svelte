@@ -3,6 +3,7 @@
   import { forums, loadForums } from '../lib/feed.svelte.js'
   import Dialog from './Dialog.svelte'
   import Select from './Select.svelte'
+  import UserPicker from './UserPicker.svelte'
   import { toast } from '../lib/ui.svelte.js'
   import { forumTree, forumIcons, iconOf } from '../lib/forums.js'
 
@@ -98,11 +99,9 @@
     naming = { open: true, forum, names: forum.moderators.map((m) => m.username), adding: '', busy: false, error: '' }
   }
 
-  function addModerator(event) {
-    event.preventDefault()
-    const name = naming.adding.trim().replace(/^@/, '')
+  function addModerator(user) {
+    const name = user.username
     if (name && !naming.names.some((n) => n.toLowerCase() === name.toLowerCase())) naming.names.push(name)
-    naming.adding = ''
   }
 
   async function saveModerators() {
@@ -369,10 +368,9 @@
   {:else}
     <p class="muted">还没有指定版主。</p>
   {/if}
-  <form class="add" onsubmit={addModerator}>
-    <input class="input" bind:value={naming.adding} placeholder="用户名" aria-label="添加版主的用户名" autocapitalize="none" />
-    <button class="btn" disabled={!naming.adding.trim()}>添加</button>
-  </form>
+  <div class="add">
+    <UserPicker label="添加版主的用户名" exclude={naming.names} onpick={addModerator} />
+  </div>
   {#if naming.error}
     <p class="error-text" role="alert">{naming.error}</p>
   {/if}
@@ -461,11 +459,7 @@
 
   .add {
     display: flex;
-    gap: 8px;
-  }
-
-  .add .input {
-    flex: 1;
+    flex-direction: column;
   }
 
   li.sub {

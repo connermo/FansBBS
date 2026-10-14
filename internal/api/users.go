@@ -76,10 +76,15 @@ type updateUserInput struct {
 	}
 }
 
-// checkUsername refuses the names closed accounts are given.
+// checkUsername refuses the names closed accounts are given, and names
+// that are paths of the API.
 func checkUsername(name string) error {
 	if strings.HasPrefix(strings.ToLower(name), "deleted_") {
 		return newError(http.StatusUnprocessableEntity, "username_reserved", "usernames starting with deleted_ are kept for closed accounts")
+	}
+	// /api/v1/users/search is a path of its own.
+	if strings.EqualFold(name, "search") {
+		return newError(http.StatusUnprocessableEntity, "username_reserved", "this username is reserved")
 	}
 	return nil
 }
@@ -267,4 +272,41 @@ func (s *Server) checkPassword(ctx context.Context, userID int64, password strin
 		return newError(http.StatusForbidden, "wrong_password", "the password is not right")
 	}
 	return nil
+}
+
+type searchUsersInput struct {
+	Query string `query:"q" minLength:"1" maxLength:"64" doc:"Part of a username or display name."`
+	Limit int    `query:"limit" minimum:"1" maximum:"20" default:"8"`
+}
+
+type searchUsersOutput struct {
+	Body struct {
+		Items []store.Author `json:"items"`
+	}
+}
+
+// registerUserSearch lets anyone signed in find people to add or write to,
+// by what they start typing.
+func (s *Server) registerUserSearch(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID: "search-users",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/users/search",
+		Summary:     "Find users by part of their name",
+		Description: "For picking someone while typing: an exact username first, then usernames starting with the text, then the rest. " +
+			"Closed and suspended accounts are left out.",
+		Tags:     []string{"users"},
+		Security: bearerAuth,
+	}, func(ctx context.Context, in *searchUsersInput) (*searchUsersOutput, error) {
+		if _, err := requireAuth(ctx); err != nil {
+			return nil, err
+		}
+		items, err := s.store.SearchUsers(ctx, strings.TrimSpace(strings.TrimPrefix(in.Query, "@")), in.Limit)
+		if err != nil {
+			return nil, storeError(ctx, err, "user")
+		}
+		out := &searchUsersOutput{}
+		out.Body.Items = items
+		return out, nil
+	})
 }

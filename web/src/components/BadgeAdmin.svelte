@@ -2,6 +2,7 @@
   import Award from '@lucide/svelte/icons/award'
   import Dialog from './Dialog.svelte'
   import Select from './Select.svelte'
+  import UserPicker from './UserPicker.svelte'
   import { api } from '../lib/api.js'
   import { toast } from '../lib/ui.svelte.js'
 
@@ -172,7 +173,7 @@
   <form onsubmit={grant}>
     <label class="field">
       <span>用户名</span>
-      <input class="input" bind:value={granting.username} required autocapitalize="none" aria-label="勋章的用户名" />
+      <UserPicker label="勋章的用户名" clear={false} bind:value={granting.username} />
     </label>
     {#if !granting.revoke}
       <label class="field">

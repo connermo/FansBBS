@@ -187,3 +187,29 @@ func (s *Store) UserByName(ctx context.Context, username string) (*User, error) 
 func (s *Store) GetUser(ctx context.Context, id int64) (*User, error) {
 	return scanUser(s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1`, id))
 }
+
+// SearchUsers finds open accounts whose username or display name contains
+// query: an exact username first, then usernames starting with it, then the
+// rest, each by username.
+func (s *Store) SearchUsers(ctx context.Context, query string, limit int) ([]Author, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT id, username, display_name, avatar_url FROM users
+		 WHERE anonymized_at IS NULL AND (suspended_at IS NULL OR suspended_until <= now())
+		   AND (strpos(lower(username), lower($1)) > 0 OR strpos(lower(display_name), lower($1)) > 0)
+		 ORDER BY lower(username) = lower($1) DESC, starts_with(lower(username), lower($1)) DESC,
+		          starts_with(lower(display_name), lower($1)) DESC, lower(username)
+		 LIMIT $2`, query, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Author{}
+	for rows.Next() {
+		var a Author
+		if err := rows.Scan(&a.ID, &a.Username, &a.DisplayName, &a.AvatarURL); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}

@@ -2,6 +2,7 @@
   import { api } from '../lib/api.js'
   import { loadForums } from '../lib/feed.svelte.js'
   import Dialog from './Dialog.svelte'
+  import UserPicker from './UserPicker.svelte'
   import { toast } from '../lib/ui.svelte.js'
 
   let groups = $state({ items: [], loading: true, error: null })
@@ -71,14 +72,11 @@
     }
   }
 
-  async function addMember(event) {
-    event.preventDefault()
-    const username = editing.adding.trim().replace(/^@/, '')
-    if (!username) return
+  async function addMember(user) {
+    const username = user.username
     editing.error = ''
     try {
       await api('PUT', `/api/v1/groups/${editing.group.id}/members/${encodeURIComponent(username)}`)
-      editing.adding = ''
       editing.members = (await api('GET', `/api/v1/groups/${editing.group.id}/members`)).items
       load()
     } catch (err) {
@@ -185,10 +183,9 @@
         {/each}
       </ul>
     {/if}
-    <form class="add" onsubmit={addMember}>
-      <input class="input" bind:value={editing.adding} placeholder="用户名" aria-label="添加成员的用户名" autocapitalize="none" />
-      <button class="btn" disabled={!editing.adding.trim()}>添加成员</button>
-    </form>
+    <div class="add">
+      <UserPicker label="添加成员的用户名" placeholder="输入用户名或昵称，选中即加入" exclude={editing.members?.map((m) => m.username) ?? []} onpick={addMember} />
+    </div>
     {#if editing.error}
       <p class="error-text" role="alert">{editing.error}</p>
     {/if}
@@ -280,11 +277,7 @@
 
   .add {
     display: flex;
-    gap: 8px;
-  }
-
-  .add .input {
-    flex: 1;
+    flex-direction: column;
   }
 
   .actions {
