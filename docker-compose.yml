@@ -39,20 +39,49 @@ services:
       - ollama
     restart: on-failure
 
+  # Shared by the app instances: rate limits, the content version that
+  # tells them when cached answers go stale, and costly results.
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Several instances behind the proxy below. Any number works: they share
+  # the database and Redis, and background work (indexing, mail, webhooks)
+  # is claimed through the database so that each job runs once.
   app:
     build: .
     environment:
       DATABASE_URL: postgres://fansbbs:${POSTGRES_PASSWORD:-fansbbs}@db:5432/fansbbs
+      FANSBBS_REDIS_URL: redis://redis:6379/0
+      FANSBBS_TRUST_PROXY: "true"
       FANSBBS_EMBEDDING_URL: http://ollama:11434/v1
       FANSBBS_EMBEDDING_MODEL: bge-m3
       FANSBBS_PUBLIC_URL: ${FANSBBS_PUBLIC_URL:-}
       FANSBBS_MAIL_URL: ${FANSBBS_MAIL_URL:-}
       FANSBBS_MAIL_FROM: ${FANSBBS_MAIL_FROM:-}
-    ports:
-      - "${FANSBBS_PORT:-8080}:8080"
+    deploy:
+      replicas: ${FANSBBS_INSTANCES:-2}
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  proxy:
+    image: nginx:alpine
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "${FANSBBS_PORT:-8080}:8080"
+    depends_on:
+      - app
     restart: unless-stopped
 
 volumes:

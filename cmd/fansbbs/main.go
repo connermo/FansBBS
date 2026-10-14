@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"git.cocotask.com/connermo/fansbbs/internal/api"
+	"git.cocotask.com/connermo/fansbbs/internal/cache"
 	"git.cocotask.com/connermo/fansbbs/internal/kb"
 	"git.cocotask.com/connermo/fansbbs/internal/mail"
 	"git.cocotask.com/connermo/fansbbs/internal/store"
@@ -106,6 +107,19 @@ func serve(ctx context.Context, st *store.Store) error {
 
 		WebhookAllowPrivate: os.Getenv("FANSBBS_WEBHOOK_ALLOW_PRIVATE") == "true",
 		NotifyMailDelay:     time.Duration(envInt("FANSBBS_NOTIFY_MAIL_DELAY_SECONDS", 600)) * time.Second,
+		ResponseCacheTTL:    time.Duration(envInt("FANSBBS_CACHE_SECONDS", 5)) * time.Second,
+		RankingTTL:          time.Duration(envInt("FANSBBS_RANKING_CACHE_SECONDS", 60)) * time.Second,
+	}
+
+	// With Redis, instances share rate limits and caches; without, each
+	// keeps its own, which suits a single instance.
+	shared, err := cache.Open(ctx, os.Getenv("FANSBBS_REDIS_URL"))
+	if err != nil {
+		return fmt.Errorf("connect to redis: %w", err)
+	}
+	cfg.Cache = shared
+	if os.Getenv("FANSBBS_REDIS_URL") == "" {
+		slog.Info("FANSBBS_REDIS_URL is not set; rate limits and caches are kept per instance")
 	}
 
 	// Without mail, addresses are taken as given.

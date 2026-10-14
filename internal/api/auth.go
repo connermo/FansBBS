@@ -8,12 +8,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -218,7 +218,7 @@ func (s *Server) admit(ctx context.Context, authorization, clientIP string) admi
 	if p != nil {
 		key, limit = "token:"+strconv.FormatInt(p.TokenID, 10), s.cfg.AuthRateLimit
 	}
-	remaining, reset, ok := s.limiter.allow(key, limit)
+	remaining, reset, ok := s.allow(ctx, key, limit)
 	adm := admission{principal: p, headers: map[string]string{
 		"X-RateLimit-Limit":     strconv.Itoa(limit),
 		"X-RateLimit-Remaining": strconv.Itoa(remaining),
@@ -263,8 +263,14 @@ func (s *Server) authMiddleware(api huma.API) func(huma.Context, func(huma.Conte
 		}
 		if adm.principal != nil {
 			ctx = huma.WithValue(ctx, principalKey{}, adm.principal)
+		} else if s.serveCached(ctx, next) {
+			return
 		}
 		next(ctx)
+		// Any write may change what visitors are shown.
+		if m := ctx.Method(); m != http.MethodGet && m != http.MethodHead && ctx.Status() < 400 {
+			s.contentChanged(ctx.Context())
+		}
 		s.audit.record(adm.principal, action, ctx.Status())
 	}
 }
@@ -295,55 +301,17 @@ func (s *Server) admitHTTP(action string, next http.Handler) http.Handler {
 	})
 }
 
-// rateLimiter is a fixed-window counter per key. It lives in process memory,
-// so with several instances each one enforces the limit separately.
-type rateLimiter struct {
-	mu      sync.Mutex
-	windows map[string]*rateWindow
-}
-
-type rateWindow struct {
-	count int
-	reset time.Time
-}
-
+// rateWindowLength is the window rate limits count requests in.
 const rateWindowLength = time.Minute
 
-func newRateLimiter(ctx context.Context) *rateLimiter {
-	l := &rateLimiter{windows: map[string]*rateWindow{}}
-	go func() {
-		ticker := time.NewTicker(rateWindowLength)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case now := <-ticker.C:
-				l.mu.Lock()
-				for key, w := range l.windows {
-					if now.After(w.reset) {
-						delete(l.windows, key)
-					}
-				}
-				l.mu.Unlock()
-			}
-		}
-	}()
-	return l
-}
-
-func (l *rateLimiter) allow(key string, limit int) (remaining int, reset time.Time, ok bool) {
-	now := time.Now()
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	w := l.windows[key]
-	if w == nil || now.After(w.reset) {
-		w = &rateWindow{reset: now.Add(rateWindowLength)}
-		l.windows[key] = w
+// allow counts a request against key's limit for the current window, in the
+// cache every instance shares. If the cache cannot be reached the request
+// is let through: a rate limit is not worth an outage.
+func (s *Server) allow(ctx context.Context, key string, limit int) (remaining int, reset time.Time, ok bool) {
+	n, left, err := s.cache.Incr(ctx, "rate:"+key, rateWindowLength)
+	if err != nil {
+		slog.WarnContext(ctx, "rate limit: count", "err", err)
+		return limit, time.Now().Add(rateWindowLength), true
 	}
-	if w.count >= limit {
-		return 0, w.reset, false
-	}
-	w.count++
-	return limit - w.count, w.reset, true
+	return max(0, limit-int(n)), time.Now().Add(left), n <= int64(limit)
 }

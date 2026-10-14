@@ -3,6 +3,9 @@ package api
 import (
 	"context"
 	"testing"
+	"time"
+
+	"git.cocotask.com/connermo/fansbbs/internal/cache"
 )
 
 func TestClientIP(t *testing.T) {
@@ -28,27 +31,21 @@ func TestClientIP(t *testing.T) {
 	}
 }
 
-func TestRateLimiterWindows(t *testing.T) {
-	l := newRateLimiter(context.Background())
+func TestRateLimits(t *testing.T) {
+	s := &Server{cache: cache.NewMemory(context.Background())}
+	ctx := context.Background()
 	for i, want := range []int{2, 1, 0} {
-		remaining, _, ok := l.allow("a", 3)
+		remaining, _, ok := s.allow(ctx, "a", 3)
 		if !ok || remaining != want {
 			t.Fatalf("call %d: remaining %d ok %v, want %d true", i+1, remaining, ok, want)
 		}
 	}
-	if _, reset, ok := l.allow("a", 3); ok || reset.IsZero() {
+	if _, reset, ok := s.allow(ctx, "a", 3); ok || time.Until(reset) <= 0 {
 		t.Fatalf("fourth call allowed, or no reset time: %v %v", ok, reset)
 	}
 	// Keys are counted apart.
-	if _, _, ok := l.allow("b", 3); !ok {
+	if _, _, ok := s.allow(ctx, "b", 3); !ok {
 		t.Fatal("another key was refused")
-	}
-	// A window that has run out starts afresh.
-	l.mu.Lock()
-	l.windows["a"].reset = l.windows["a"].reset.Add(-2 * rateWindowLength)
-	l.mu.Unlock()
-	if remaining, _, ok := l.allow("a", 3); !ok || remaining != 2 {
-		t.Fatalf("after the window: remaining %d ok %v", remaining, ok)
 	}
 }
 

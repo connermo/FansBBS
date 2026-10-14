@@ -19,6 +19,10 @@ curl http://localhost:8080/healthz
 
 服务启动时自动执行数据库迁移。端口和数据库密码可用环境变量 `FANSBBS_PORT`、`POSTGRES_PASSWORD` 覆盖。
 
+默认起两个应用实例，前面是 nginx（`deploy/nginx.conf`），实例之间通过 Redis 共享限流计数和缓存。实例数用 `FANSBBS_INSTANCES` 指定，运行中也可以 `docker compose up -d --scale app=4` 增减，nginx 会自动发现新实例。索引、发信、Webhook 等后台任务经数据库认领，多实例下每项只执行一次。
+
+未登录访客的读取请求（帖子列表、帖子、回复、版块、标签、用户排行等）在实例内存里缓存：内容没变时直接返回，任何一次写入都会让所有实例的缓存立即失效；与写入无关的变化（入库状态、定时关闭、置顶到期）最多晚 `FANSBBS_CACHE_SECONDS` 秒出现。响应头 `X-Cache` 显示是否命中。登录用户的请求不走这层缓存。用户排行另在 Redis 里缓存 `FANSBBS_RANKING_CACHE_SECONDS` 秒，对所有人生效。
+
 首次启动会下载 BGE-M3 向量化模型（约 1.2GB）。下载完成前服务照常可用：帖子排队等待入库，检索暂时只按关键词匹配。
 
 注册的用户默认是普通用户。第一个管理员需要在命令行指定：
@@ -297,7 +301,12 @@ claude mcp add --transport http fansbbs http://localhost:8080/mcp --header "Auth
 | `FANSBBS_EMBEDDING_API_KEY` | 空 | 调用云端 embedding 接口时的密钥 |
 | `FANSBBS_KB_MIN_SIMILARITY` | `0.45` | 向量相似度下限，低于它的片段视为与问题无关。默认值按 BGE-M3 校准，换模型后需要重新调 |
 
-限流计数保存在进程内存里，多实例部署时每个实例各自计数。
+| `FANSBBS_REDIS_URL` | 空 | Redis 地址，如 `redis://redis:6379/0`。设置后各实例共享限流计数、内容版本和用户排行缓存；为空时保存在进程内存里，只适合单实例 |
+| `FANSBBS_CACHE_SECONDS` | `5` | 未登录访客读取结果的最长缓存时间；`0` 关闭 |
+| `FANSBBS_RANKING_CACHE_SECONDS` | `60` | 用户排行的缓存时间；`0` 每次现算 |
+| `FANSBBS_INSTANCES` | `2` | Docker Compose 起几个应用实例 |
+
+数据库连接默认把随机读代价（`random_page_cost`）设为 1.1，适合 SSD 或数据全在内存的情况；可以在 `DATABASE_URL` 里另行指定。
 
 ## 开发
 

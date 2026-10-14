@@ -2,8 +2,13 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -53,9 +58,9 @@ func (s *Server) directory(ctx context.Context, in *directoryInput) (*directoryO
 			return nil, errInvalidCursor
 		}
 	}
-	entries, err := s.store.Directory(ctx, viewerID(ctx), periodStart(in.Period), in.Order, strings.TrimSpace(in.Query), offset, in.Limit+1)
+	entries, err := s.rankings(ctx, in, offset)
 	if err != nil {
-		return nil, storeError(ctx, err, "user")
+		return nil, err
 	}
 	out := &directoryOutput{}
 	if len(entries) > in.Limit {
@@ -64,6 +69,56 @@ func (s *Server) directory(ctx context.Context, in *directoryInput) (*directoryO
 	}
 	out.Body.Items = entries
 	return out, nil
+}
+
+// rankings returns a page of the directory, from the cache every instance
+// shares when it was counted lately for someone who may read the same
+// forums. Only one count of a page runs at a time in an instance.
+func (s *Server) rankings(ctx context.Context, in *directoryInput, offset int) ([]store.DirectoryEntry, error) {
+	count := func(ctx context.Context) ([]store.DirectoryEntry, error) {
+		return s.store.Directory(ctx, viewerID(ctx), periodStart(in.Period), in.Order, strings.TrimSpace(in.Query), offset, in.Limit+1)
+	}
+	if s.cfg.RankingTTL <= 0 {
+		entries, err := count(ctx)
+		if err != nil {
+			return nil, storeError(ctx, err, "user")
+		}
+		return entries, nil
+	}
+	readable, err := s.store.ReadableForums(ctx, viewerID(ctx))
+	if err != nil {
+		return nil, storeError(ctx, err, "forum")
+	}
+	forums := make([]int64, 0, len(readable))
+	for id := range readable {
+		forums = append(forums, id)
+	}
+	slices.Sort(forums)
+	sum := sha256.Sum256(fmt.Appendf(nil, "%v|%s|%s|%s|%d|%d", forums, in.Period, in.Order, strings.TrimSpace(in.Query), offset, in.Limit))
+	key := "directory:" + hex.EncodeToString(sum[:12])
+
+	if raw, ok, err := s.cache.Get(ctx, key); err == nil && ok {
+		var entries []store.DirectoryEntry
+		if json.Unmarshal(raw, &entries) == nil {
+			return entries, nil
+		}
+	}
+	v, err, _ := s.counting.Do(key, func() (any, error) {
+		entries, err := count(context.WithoutCancel(ctx))
+		if err != nil {
+			return nil, err
+		}
+		if raw, err := json.Marshal(entries); err == nil {
+			if err := s.cache.Set(ctx, key, raw, s.cfg.RankingTTL); err != nil {
+				slog.WarnContext(ctx, "directory: keep", "err", err)
+			}
+		}
+		return entries, nil
+	})
+	if err != nil {
+		return nil, storeError(ctx, err, "user")
+	}
+	return v.([]store.DirectoryEntry), nil
 }
 
 func (s *Server) activity(ctx context.Context, username string, page PageInput) (*activityOutput, error) {

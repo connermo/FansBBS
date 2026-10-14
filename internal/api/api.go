@@ -15,7 +15,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"golang.org/x/sync/singleflight"
 
+	"git.cocotask.com/connermo/fansbbs/internal/cache"
 	"git.cocotask.com/connermo/fansbbs/internal/kb"
 	"git.cocotask.com/connermo/fansbbs/internal/mail"
 	"git.cocotask.com/connermo/fansbbs/internal/store"
@@ -47,13 +49,28 @@ type Config struct {
 	// waiting notifications are looked at. Both have defaults.
 	NotifyMailDelay time.Duration
 	NotifyMailEvery time.Duration
+	// Cache is shared by every instance of the server: rate limits, the
+	// content version and costly results. In memory when nil, which suits
+	// a single instance.
+	Cache cache.Cache
+	// ResponseCacheTTL is how long an answer to a visitor who is not
+	// signed in is handed out again while no content changes. 0 turns it
+	// off.
+	ResponseCacheTTL time.Duration
+	// RankingTTL is how long a page of the user directory is kept in the
+	// shared cache. Counting it reads everything of its period, and a lag
+	// does not matter to it. 0 counts it afresh each time.
+	RankingTTL time.Duration
 }
 
 type Server struct {
-	store    *store.Store
-	kb       *kb.Service
-	cfg      Config
-	limiter  *rateLimiter
+	store     *store.Store
+	kb        *kb.Service
+	cfg       Config
+	cache     cache.Cache
+	responses *responseCache // nil when answers are not kept
+	// counting lets one count of a costly result run at a time.
+	counting singleflight.Group
 	events   *eventHub
 	audit    *auditor
 	webhooks *webhookSender
@@ -63,7 +80,7 @@ type Server struct {
 // bearerAuth marks an operation as requiring a token in the OpenAPI document.
 var bearerAuth = []map[string][]string{{"bearer": {}}}
 
-// New builds the HTTP handler. The limiter's cleanup loop stops when ctx ends.
+// New builds the HTTP handler. Its background work stops when ctx ends.
 func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config) http.Handler {
 	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
 	if cfg.NotifyMailDelay == 0 {
@@ -73,9 +90,15 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 		cfg.NotifyMailEvery = min(time.Minute, cfg.NotifyMailDelay)
 	}
 	s := &Server{
-		store: st, kb: kbService, cfg: cfg, limiter: newRateLimiter(ctx),
+		store: st, kb: kbService, cfg: cfg, cache: cfg.Cache,
 		events: newEventHub(ctx, st), audit: newAuditor(ctx, st),
 		webhooks: newWebhookSender(ctx, st, cfg.WebhookAllowPrivate),
+	}
+	if s.cache == nil {
+		s.cache = cache.NewMemory(ctx)
+	}
+	if cfg.ResponseCacheTTL > 0 {
+		s.responses = newResponseCache(cfg.ResponseCacheTTL)
 	}
 	if cfg.Mail != nil {
 		s.outbox = mail.NewOutbox(st, cfg.Mail)
