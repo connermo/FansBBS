@@ -1,4 +1,5 @@
 <script>
+  import Mail from '@lucide/svelte/icons/mail'
   import Check from '@lucide/svelte/icons/check'
   import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down'
   import CircleCheck from '@lucide/svelte/icons/circle-check'
@@ -37,7 +38,7 @@
   } from '../lib/feed.svelte.js'
   import { route, link, navigate, postHref, searchPath } from '../lib/router.svelte.js'
   import { session, requireLogin, openAuth } from '../lib/session.svelte.js'
-  import { ui, composer, openComposer, toast } from '../lib/ui.svelte.js'
+  import { ui, composer, openComposer, openMessage, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
   let scroller = $state()
@@ -304,6 +305,9 @@
             </div>
             <div class="muted">@{profile.username} · {fullTime(profile.created_at).slice(0, 10)} 加入</div>
             {#if profile.bio}<p class="bio">{profile.bio}</p>{/if}
+            {#if session.user && session.user.id !== profile.id}
+              <button class="btn small message" onclick={() => openMessage([profile.username])}><Mail size={14} />发私信</button>
+            {/if}
           </div>
         </div>
       {/if}
@@ -591,6 +595,10 @@
   .profile .name {
     font-size: 15px;
     font-weight: 600;
+  }
+
+  .message {
+    margin-top: 8px;
   }
 
   .bio {

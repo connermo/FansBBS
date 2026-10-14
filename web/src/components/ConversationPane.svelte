@@ -1,0 +1,483 @@
+<script>
+  import LogOut from '@lucide/svelte/icons/log-out'
+  import Send from '@lucide/svelte/icons/send'
+  import Trash from '@lucide/svelte/icons/trash'
+  import UserPlus from '@lucide/svelte/icons/user-plus'
+  import X from '@lucide/svelte/icons/x'
+  import { untrack } from 'svelte'
+  import Avatar from './Avatar.svelte'
+  import Byline from './Byline.svelte'
+  import Dialog from './Dialog.svelte'
+  import Markdown from './Markdown.svelte'
+  import Select from './Select.svelte'
+  import { api } from '../lib/api.js'
+  import { loadUnread } from '../lib/feed.svelte.js'
+  import { route, link, navigate } from '../lib/router.svelte.js'
+  import { session } from '../lib/session.svelte.js'
+  import { toast, messagesChanged } from '../lib/ui.svelte.js'
+  import { relativeTime, fullTime } from '../lib/time.js'
+
+  // One private conversation, beside the inbox: its messages, oldest first,
+  // and a box to reply in.
+  let conv = $state(null)
+  let error = $state(null)
+  let msgs = $state({ items: [], cursor: '', done: false, loading: false })
+  let reply = $state({ body: '', key: crypto.randomUUID(), busy: false, error: '' })
+  let adding = $state({ open: false, names: '', groupIds: [], groups: [], busy: false, error: '' })
+  let leaving = $state({ open: false, busy: false })
+  let scroller = $state()
+  let generation = 0
+
+  $effect(() => {
+    const id = route.conversationId
+    const user = session.user?.id
+    untrack(() => open(id, user))
+  })
+
+  async function open(id, user) {
+    const mine = ++generation
+    conv = null
+    error = null
+    msgs = { items: [], cursor: '', done: false, loading: false }
+    reply = { body: '', key: crypto.randomUUID(), busy: false, error: '' }
+    if (!id || !user) return
+    try {
+      const loaded = await api('GET', `/api/v1/messages/${id}`)
+      if (mine !== generation) return
+      conv = loaded
+      await loadMore(mine)
+      // Everything up to now has been seen.
+      if (mine === generation && conv.unread_count > 0) {
+        await api('POST', `/api/v1/messages/${id}/read`)
+        loadUnread()
+      }
+    } catch (err) {
+      if (mine === generation) error = err
+    }
+  }
+
+  async function loadMore(mine = generation) {
+    if (msgs.loading || msgs.done) return
+    msgs.loading = true
+    try {
+      const page = await api('GET', `/api/v1/messages/${conv.id}/messages`, { query: { cursor: msgs.cursor, limit: 50 } })
+      if (mine !== generation) return
+      msgs.items.push(...page.items)
+      msgs.cursor = page.next_cursor ?? ''
+      msgs.done = !page.next_cursor
+    } finally {
+      if (mine === generation) msgs.loading = false
+    }
+  }
+
+  async function send() {
+    if (reply.busy || !reply.body.trim()) return
+    reply.busy = true
+    reply.error = ''
+    try {
+      const sent = await api('POST', `/api/v1/messages/${conv.id}/messages`, { body: { body: reply.body }, idempotencyKey: reply.key })
+      // The list may not have reached the end; what was sent goes last.
+      if (msgs.done) msgs.items.push(sent)
+      reply = { body: '', key: crypto.randomUUID(), busy: false, error: '' }
+      messagesChanged()
+      requestAnimationFrame(() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }))
+    } catch (err) {
+      reply.error = err.message
+      reply.busy = false
+    }
+  }
+
+  function replyKey(event) {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault()
+      send()
+    }
+  }
+
+  async function remove(message) {
+    try {
+      await api('DELETE', `/api/v1/messages/${conv.id}/messages/${message.id}`)
+      message.deleted = true
+      message.body = ''
+      messagesChanged()
+    } catch (err) {
+      toast(err.message)
+    }
+  }
+
+  async function openAdding() {
+    adding = { open: true, names: '', groupIds: [], groups: [], busy: false, error: '' }
+    try {
+      adding.groups = (await api('GET', '/api/v1/groups')).items
+    } catch {
+      // Users can still be added.
+    }
+  }
+
+  async function addParticipants() {
+    adding.busy = true
+    adding.error = ''
+    try {
+      conv = await api('POST', `/api/v1/messages/${conv.id}/participants`, {
+        body: { usernames: splitNames(adding.names), group_ids: adding.groupIds },
+      })
+      adding.open = false
+      toast('已加入对话')
+      messagesChanged()
+    } catch (err) {
+      adding.error = errorText(err)
+    } finally {
+      adding.busy = false
+    }
+  }
+
+  async function leave() {
+    leaving.busy = true
+    try {
+      await api('DELETE', `/api/v1/messages/${conv.id}/participants/me`)
+      leaving = { open: false, busy: false }
+      toast('已离开对话')
+      messagesChanged()
+      navigate('/messages')
+    } catch (err) {
+      leaving.busy = false
+      toast(err.message)
+    }
+  }
+
+  const named = $derived(conv?.users.some((u) => u.id === session.user?.id))
+</script>
+
+<script module>
+  // Usernames typed with spaces, commas or @ between them.
+  export function splitNames(text) {
+    return [...new Set(text.split(/[\s,，、]+/).map((n) => n.replace(/^@/, '')).filter(Boolean))]
+  }
+
+  export function errorText(err) {
+    switch (err.code) {
+      case 'unknown_user':
+        return '有用户名不存在，请检查拼写'
+      case 'group_closed':
+        return '这个群组只接受成员的私信'
+      default:
+        return err.message
+    }
+  }
+</script>
+
+<section class="pane" aria-label="对话">
+  {#if !route.conversationId}
+    <div class="guide state">
+      <p>从左侧选择一个对话。</p>
+      <p>私信只有参与对话的人能看到，不会出现在帖子列表、检索、事件流和 Webhook 里。</p>
+    </div>
+  {:else if error}
+    <div class="guide state">
+      <p>{error.status === 404 ? '这个对话不存在，或者你不在其中。' : error.message}</p>
+      <a class="btn plain" href="/messages" onclick={link}>返回私信</a>
+    </div>
+  {:else if !conv}
+    <div class="scroll" aria-busy="true" aria-label="加载中">
+      <div class="content">
+        <span class="skeleton" style:width="60%" style:height="26px"></span>
+        {#each [90, 70, 85] as width}
+          <span class="skeleton" style:width="{width}%" style:height="15px"></span>
+        {/each}
+      </div>
+    </div>
+  {:else}
+    <div class="bar">
+      <a class="icon-btn" href="/messages" aria-label="返回私信" title="关闭" onclick={link}><X size={20} /></a>
+      <span class="spacer"></span>
+      <button class="icon-btn" aria-label="添加成员" title="添加成员" onclick={openAdding}><UserPlus size={19} /></button>
+      {#if named}
+        <button class="icon-btn" aria-label="离开对话" title="离开对话" onclick={() => (leaving = { open: true, busy: false })}><LogOut size={19} /></button>
+      {/if}
+    </div>
+
+    <div class="scroll" bind:this={scroller}>
+      <div class="content">
+        <h1>{conv.title}</h1>
+        <p class="people">
+          {conv.users.map((u) => u.display_name).join('、')}{#each conv.groups as g}<span class="group">{g.name}</span>{/each}
+        </p>
+
+        <ol>
+          {#each msgs.items as message (message.id)}
+            <li class:mine={message.author.id === session.user?.id && message.author_type === 'human'}>
+              <div class="head">
+                <Avatar item={message} size={24} />
+                <Byline item={message} linked />
+                <time datetime={message.created_at} title={fullTime(message.created_at)}>{relativeTime(message.created_at)}</time>
+                {#if message.author.id === session.user?.id && !message.deleted}
+                  <button class="text" aria-label="删除这条私信" onclick={() => remove(message)}><Trash size={13} />删除</button>
+                {/if}
+              </div>
+              {#if message.deleted}
+                <p class="deleted">这条消息已删除。</p>
+              {:else}
+                <Markdown source={message.body} />
+              {/if}
+            </li>
+          {/each}
+        </ol>
+        {#if msgs.loading}
+          <p class="muted" aria-busy="true">加载中…</p>
+        {:else if !msgs.done}
+          <button class="btn small" onclick={() => loadMore()}>加载更多</button>
+        {/if}
+
+        <form
+          class="reply"
+          onsubmit={(event) => {
+            event.preventDefault()
+            send()
+          }}
+        >
+          <textarea
+            class="input"
+            rows="3"
+            maxlength="20000"
+            placeholder="回复这个对话，支持 Markdown"
+            aria-label="私信内容"
+            bind:value={reply.body}
+            onkeydown={replyKey}
+          ></textarea>
+          {#if reply.error}
+            <p class="error-text" role="alert">{reply.error}</p>
+          {/if}
+          <div class="send">
+            <span class="muted">Ctrl+Enter 发送</span>
+            <button class="btn primary small" disabled={reply.busy || !reply.body.trim()}><Send size={14} />{reply.busy ? '发送中…' : '发送'}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  {/if}
+</section>
+
+<Dialog bind:open={adding.open} title="添加成员">
+  <p class="muted">加入的人能看到整个对话，包括之前的消息。</p>
+  <label class="field">
+    <span>用户名（多个用空格或逗号分开）</span>
+    <input class="input" bind:value={adding.names} placeholder="例如 alice bob" autocapitalize="none" />
+  </label>
+  {#if adding.groups.length}
+    <div class="field">
+      <span>群组</span>
+      <div class="chips">
+        {#each adding.groupIds as id, i (id)}
+          <span class="chip">{adding.groups.find((g) => g.id === id)?.name}<button
+              type="button"
+              aria-label="移除群组"
+              onclick={() => adding.groupIds.splice(i, 1)}><X size={12} /></button
+            ></span>
+        {/each}
+        <Select
+          small
+          action
+          label="添加群组"
+          placeholder="+ 群组"
+          options={adding.groups.filter((g) => !adding.groupIds.includes(g.id) && !conv?.groups.some((c) => c.id === g.id)).map((g) => ({ value: g.id, label: g.name }))}
+          onchange={(id) => adding.groupIds.push(id)}
+        />
+      </div>
+    </div>
+  {/if}
+  {#if adding.error}
+    <p class="error-text" role="alert">{adding.error}</p>
+  {/if}
+  <div class="actions">
+    <button class="btn" onclick={() => (adding.open = false)}>取消</button>
+    <button class="btn primary" disabled={adding.busy || (!splitNames(adding.names).length && !adding.groupIds.length)} onclick={addParticipants}>
+      {adding.busy ? '请稍候…' : '添加'}
+    </button>
+  </div>
+</Dialog>
+
+<Dialog bind:open={leaving.open} title="离开对话">
+  <p>离开后你不再收到这个对话的消息，也看不到它。{conv?.groups.length ? '如果你在参与对话的群组里，仍然能通过群组看到。' : ''}</p>
+  <div class="actions">
+    <button class="btn" onclick={() => (leaving.open = false)}>取消</button>
+    <button class="btn danger" disabled={leaving.busy} onclick={leave}>离开</button>
+  </div>
+</Dialog>
+
+<style>
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--bg);
+  }
+
+  .guide {
+    max-width: 420px;
+    margin: 18vh auto 0;
+  }
+
+  .bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    height: 56px;
+    padding: 0 12px;
+  }
+
+  .spacer {
+    flex: 1;
+  }
+
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .content {
+    max-width: 740px;
+    margin: 0 auto;
+    padding: 4px 40px 40px;
+  }
+
+  .content > .skeleton {
+    display: block;
+    margin-bottom: 16px;
+  }
+
+  h1 {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .people {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0 28px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .group {
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--tint);
+  }
+
+  ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  li.mine {
+    background: var(--accent-soft);
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+
+  .head time {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .text {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .text:hover {
+    color: var(--danger);
+  }
+
+  .deleted {
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  .reply {
+    margin-top: 20px;
+  }
+
+  .reply textarea {
+    width: 100%;
+    resize: vertical;
+  }
+
+  .send {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+    font-size: 12px;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 4px 1px 10px;
+    border-radius: 999px;
+    background: var(--tint);
+    font-size: 13px;
+  }
+
+  .chip button {
+    display: inline-flex;
+    padding: 2px;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+  }
+
+  @media (max-width: 767px) {
+    .content {
+      padding: 4px 16px 32px;
+    }
+  }
+</style>

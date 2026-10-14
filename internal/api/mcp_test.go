@@ -114,6 +114,29 @@ func TestMCPWrite(t *testing.T) {
 	refused(call("create_comment", map[string]any{"post_id": 999, "body": "x"}), "post not found")
 	refused(call("create_comment", map[string]any{"post_id": created.ID, "body": ""}), "body must not be empty")
 
+	// Private messages need the messages scope, which nothing else implies.
+	register(t, anon, "bob")
+	refused(call("list_messages", map[string]any{}), "messages scope")
+	refused(call("send_message", map[string]any{"title": "t", "usernames": []string{"bob"}, "body": "x"}), "messages scope")
+	messenger, _ := agentToken(t, alice, "pm-bot", "messages")
+	pm := connect(messenger)
+	started := decode[struct {
+		ConversationID int64 `json:"conversation_id"`
+	}](t, pm("send_message", map[string]any{"title": "编译问题", "usernames": []string{"bob"}, "body": "你用的哪个版本？"}).StructuredContent)
+	pm("send_message", map[string]any{"conversation_id": started.ConversationID, "body": "补充一句"})
+	read := decode[struct {
+		Conversation store.Conversation
+		Items        []store.Message
+	}](t, pm("read_messages", map[string]any{"conversation_id": started.ConversationID}).StructuredContent)
+	if read.Conversation.Title != "编译问题" || len(read.Items) != 2 || read.Items[0].AuthorType != store.AuthorAgent {
+		t.Errorf("read_messages = %+v", read)
+	}
+	inbox := decode[struct{ Items []store.Conversation }](t, pm("list_messages", map[string]any{}).StructuredContent)
+	if len(inbox.Items) != 1 || inbox.Items[0].MessageCount != 2 {
+		t.Errorf("list_messages = %+v", inbox)
+	}
+	refused(pm("read_messages", map[string]any{"conversation_id": 999}), "conversation not found")
+
 	// Tool calls land in the audit log with the status REST would have given.
 	seen := map[string]bool{}
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) && !seen["mcp:create_comment 422"]; time.Sleep(100 * time.Millisecond) {

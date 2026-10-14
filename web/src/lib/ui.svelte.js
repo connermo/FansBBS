@@ -33,6 +33,21 @@ export function openComposer(post = null, onSaved = null) {
   composer.open = true
 }
 
+// The dialog that starts a private conversation, with whom it is to.
+export const messaging = $state({ open: false, to: [] })
+
+export function openMessage(to = []) {
+  messaging.to = to
+  messaging.open = true
+}
+
+// Bumped when a conversation changes, so that the inbox loads again.
+export const messages = $state({ version: 0 })
+
+export function messagesChanged() {
+  messages.version++
+}
+
 // The report dialog. Exactly one of postId and commentId is set.
 export const reporting = $state({ open: false, postId: null, commentId: null })
 

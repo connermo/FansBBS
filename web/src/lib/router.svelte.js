@@ -10,6 +10,7 @@
 //   /users             the user directory
 //   /bookmarks         the visitor's bookmarks
 //   /notifications     replies to the visitor, in place of the post list
+//   /messages          private conversations; /messages/:id opens one beside
 //   /search?q=         search results
 //
 //   /verify-email?token=   opened from the link in a confirmation mail
@@ -26,7 +27,7 @@ const adminTabs = ['forums', 'users', 'groups', 'reports', 'tokens', 'site']
 function parse(path, search) {
   const parts = path.split('/').filter(Boolean)
   const id = (s) => (/^[1-9]\d{0,17}$/.test(s) ? Number(s) : null)
-  const base = { page: 'forum', kind: 'all', forumId: null, username: null, tag: '', q: '', postId: null, tab: '', token: '' }
+  const base = { page: 'forum', kind: 'all', forumId: null, username: null, tag: '', q: '', postId: null, tab: '', token: '', conversationId: null }
 
   let postId = null
   if (parts.length >= 2 && parts.at(-2) === 'p' && id(parts.at(-1))) {
@@ -46,6 +47,9 @@ function parse(path, search) {
   }
   if (parts.length === 1 && parts[0] === 'bookmarks') return list({ kind: 'bookmarks' })
   if (parts.length === 1 && parts[0] === 'notifications') return list({ kind: 'notifications' })
+  if (postId === null && parts[0] === 'messages' && (parts.length === 1 || (parts.length === 2 && id(parts[1])))) {
+    return { ...base, kind: 'messages', conversationId: parts[1] ? id(parts[1]) : null }
+  }
   if (parts.length === 1 && parts[0] === 'search') {
     return list({ kind: 'search', q: (new URLSearchParams(search).get('q') ?? '').trim() })
   }

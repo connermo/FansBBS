@@ -25,6 +25,9 @@ const (
 	ScopeRead     = "read"
 	ScopeWrite    = "write"
 	ScopeModerate = "moderate"
+	// ScopeMessages lets an agent read and send its owner's private
+	// messages. No other scope reaches them.
+	ScopeMessages = "messages"
 )
 
 const tokenPrefix = "fbs_"

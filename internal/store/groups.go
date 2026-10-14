@@ -56,13 +56,14 @@ type Group struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	MemberCount int    `json:"member_count"`
+	Messageable bool   `json:"messageable" doc:"Anyone may send the group a private message; otherwise only its members and staff."`
 }
 
-const groupSelect = `SELECT g.id, g.name, g.description, (SELECT count(*) FROM group_members m WHERE m.group_id = g.id) FROM groups g`
+const groupSelect = `SELECT g.id, g.name, g.description, (SELECT count(*) FROM group_members m WHERE m.group_id = g.id), g.messageable FROM groups g`
 
 func scanGroup(row pgx.Row) (*Group, error) {
 	var g Group
-	err := row.Scan(&g.ID, &g.Name, &g.Description, &g.MemberCount)
+	err := row.Scan(&g.ID, &g.Name, &g.Description, &g.MemberCount, &g.Messageable)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -97,9 +98,10 @@ func (s *Store) GetGroup(ctx context.Context, id int64) (*Group, error) {
 	return scanGroup(s.pool.QueryRow(ctx, groupSelect+` WHERE g.id = $1`, id))
 }
 
-func (s *Store) CreateGroup(ctx context.Context, name, description string) (*Group, error) {
+func (s *Store) CreateGroup(ctx context.Context, name, description string, messageable bool) (*Group, error) {
 	var id int64
-	err := s.pool.QueryRow(ctx, `INSERT INTO groups (name, description) VALUES ($1, $2) RETURNING id`, name, description).Scan(&id)
+	err := s.pool.QueryRow(ctx, `INSERT INTO groups (name, description, messageable) VALUES ($1, $2, $3) RETURNING id`,
+		name, description, messageable).Scan(&id)
 	if _, ok := uniqueViolation(err); ok {
 		return nil, &ConflictError{Field: "name"}
 	}
@@ -109,9 +111,10 @@ func (s *Store) CreateGroup(ctx context.Context, name, description string) (*Gro
 	return s.GetGroup(ctx, id)
 }
 
-func (s *Store) UpdateGroup(ctx context.Context, id int64, name, description *string) (*Group, error) {
+func (s *Store) UpdateGroup(ctx context.Context, id int64, name, description *string, messageable *bool) (*Group, error) {
 	tag, err := s.pool.Exec(ctx,
-		`UPDATE groups SET name = COALESCE($2, name), description = COALESCE($3, description) WHERE id = $1`, id, name, description)
+		`UPDATE groups SET name = COALESCE($2, name), description = COALESCE($3, description),
+		        messageable = COALESCE($4, messageable) WHERE id = $1`, id, name, description, messageable)
 	if _, ok := uniqueViolation(err); ok {
 		return nil, &ConflictError{Field: "name"}
 	}

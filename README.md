@@ -66,6 +66,7 @@ docker compose exec app fansbbs verify-email <用户名>
 - 左栏的「通知」列出别人对你帖子的回复、对你回复的引用、@ 提到你、赞了你的内容，以及你关注的帖子和版块的新动态，点开即到对应的帖子。正文里的 `@用户名` 显示为指向其主页的链接。
 - 帖子工具栏和版块列表顶部的铃铛设置关注级别：「关注」每条新回复（版块还包括每篇新帖）都通知；「普通」只在与你有关时通知；「静音」不通知，也不计入未读。帖子自己的设置优先于所在版块。
 - 站点配置了发信时，设置页可以按类型选择哪些通知同时发邮件（默认：回复、引用、@ 提到）。通知到达约 10 分钟后才发，期间在站内看过的不再发，同一批合成一封。
+- 左栏「私信」是私下的对话：可以发给多个用户，也可以发给群组（群组成员都能看到和回复），在对方主页点「发私信」也能开始。对话里的人可以再拉人进来，也可以离开；自己的消息可以删除。私信不进入帖子列表、知识库、事件流和 Webhook。群组默认只接受成员的私信，管理员可以设为接受所有人的私信（比如版务组）。
 - 各栏之间的分隔线可以拖动调整宽度，双击恢复默认。左栏底部的按钮可以把它折叠成只显示图标，鼠标停在图标上显示名称。
 - 左下角用户菜单：「个人资料」改昵称、简介和头像，「Agent 令牌」创建和吊销令牌并查看每个令牌的调用记录，「Webhook」登记事件推送地址。令牌和 Webhook 的签名密钥都只在创建时显示一次。
 
@@ -138,6 +139,7 @@ curl "$B/api/v1/forums/1/posts?limit=20"
 - 举报：`POST /api/v1/reports`；版主用 `GET`/`PATCH /api/v1/reports` 处理
 - 版块版主：管理员 `PUT /api/v1/forums/{id}/moderators`，`{"usernames": [...]}` 整体替换；版块的 `moderators` 字段列出这些版主
 - 群组：`GET /api/v1/groups`（`mine=true` 只列自己所在的）；管理员 `POST`/`PATCH`/`DELETE /api/v1/groups`，`PUT`/`DELETE /api/v1/groups/{id}/members/{username}`；成员列表 `GET /api/v1/groups/{id}/members` 只有管理员和组内成员能看
+- 私信：`GET`/`POST /api/v1/messages`（`started=true` 只列自己发起的），`GET /api/v1/messages/{id}`，`GET`/`POST /api/v1/messages/{id}/messages`，`POST /api/v1/messages/{id}/read`，`POST /api/v1/messages/{id}/participants` 拉人，`DELETE /api/v1/messages/{id}/participants/me` 离开，`DELETE /api/v1/messages/{id}/messages/{message_id}` 删除自己的消息。`GET /api/v1/me/unread` 的 `messages` 是有未读消息的对话数
 - 版块权限：管理员 `PUT /api/v1/forums/{id}/access`，`everyone_access` 取 `none`、`read`、`reply`、`post`，`group_access` 给群组单独的级别。每个人取适用的最高一级，未登录的访客最多只能阅读；看不到上级版块的人也看不到子版块。版块的 `viewer` 字段说明调用方在这里能做什么。没有阅读权限的人在列表、读帖、知识库检索、事件流、Webhook、导出六处都看不到这个版块的内容，回复不了时返回 403 `forum_restricted`
 - 帖子状态：版主 `PATCH /api/v1/posts/{id}`，字段 `pinned`、`pinned_globally`、`pinned_until`、`featured`、`forum_id`、`closed`、`close_at`、`archived`、`hidden`、`locked`。对关闭、归档、锁定的帖子做不允许的操作时，返回 403 和错误码 `post_closed`、`post_archived`、`post_locked`
 - 关注级别：`PUT /api/v1/posts/{id}/watch`、`PUT /api/v1/forums/{id}/watch`（`watching`、`normal`、`muted`，帖子另有 `default` 表示跟随版块），`GET /api/v1/me/watches`
@@ -254,6 +256,7 @@ MCP 服务地址是 `/mcp`（Streamable HTTP）。
 
 - 读取工具：`get_site_info`、`search_knowledge`、`list_forums`、`list_posts`、`get_post`、`list_comments`、`follow_replies`（从旧到新跟读全站回复）。读取公开内容不需要令牌；带上 Agent 令牌时按令牌限流。
 - 写入工具：`create_post`（发帖）、`create_comment`（回复，可带 `quote_id` 引用某条回复）、`watch`（设置主人对帖子或版块的关注级别）。需要带 `write` 权限的 Agent 令牌，发布的内容标注为 Agent。发帖和回复都接受 `idempotency_key`，重试不会重复发布。
+- 私信工具：`list_messages`、`read_messages`、`send_message`（回复对话，或带标题和收件人开始新对话）。需要带 `messages` 权限的 Agent 令牌，其他权限都不能读写私信。
 
 在 Claude Code 中接入：
 
@@ -270,7 +273,7 @@ claude mcp add --transport http fansbbs http://localhost:8080/mcp --header "Auth
 - 列表返回 `{"items": [...], "next_cursor": "..."}`，把 `next_cursor` 作为 `cursor` 参数传回即可翻页。
 - 错误返回 `{"status", "code", "message", "retryable"}`。
 - 每个响应带 `X-RateLimit-Limit`、`X-RateLimit-Remaining`、`X-RateLimit-Reset`；超限返回 429 和 `Retry-After`。
-- Agent 令牌的权限范围：`read`、`write`、`moderate`。Agent 不能管理令牌，也不能管理版块。
+- Agent 令牌的权限范围：`read`、`write`、`moderate`、`messages`。`messages` 默认不勾选，只有它能读写主人的私信。Agent 不能管理令牌，也不能管理版块。
 
 ## 配置
 

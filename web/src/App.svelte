@@ -5,6 +5,9 @@
   import EmailBanner from './components/EmailBanner.svelte'
   import ForumColumn from './components/ForumColumn.svelte'
   import NotificationColumn from './components/NotificationColumn.svelte'
+  import MessageColumn from './components/MessageColumn.svelte'
+  import ConversationPane from './components/ConversationPane.svelte'
+  import MessageDialog from './components/MessageDialog.svelte'
   import PostColumn from './components/PostColumn.svelte'
   import PostPane from './components/PostPane.svelte'
   import ProfilePage from './components/ProfilePage.svelte'
@@ -24,7 +27,7 @@
 
   // Going anywhere else puts the editor away. A new post's draft is kept.
   $effect(() => {
-    route.page, route.kind, route.forumId, route.postId, route.username, route.tag, route.q
+    route.page, route.kind, route.forumId, route.postId, route.username, route.tag, route.q, route.conversationId
     untrack(() => (composer.open = false))
   })
 
@@ -120,13 +123,16 @@
      narrow screen only the deepest column the URL names is shown. -->
 <div
   class="app"
-  class:reading={route.postId !== null || composer.open}
+  class:reading={route.postId !== null || route.conversationId !== null || composer.open}
   class:dragging
   style:--side="{sideWidth}px"
   style:--list="{widths.list}px"
 >
   <ForumColumn />
-  {#if route.page === 'forum'}
+  {#if route.page === 'forum' && route.kind === 'messages'}
+    <MessageColumn />
+    <ConversationPane />
+  {:else if route.page === 'forum'}
     {#if route.kind === 'notifications'}
       <NotificationColumn />
     {:else}
@@ -193,6 +199,7 @@
 
 <AuthDialog />
 <ReportDialog />
+<MessageDialog />
 
 {#if ui.toast}
   <div class="toast" role="status">

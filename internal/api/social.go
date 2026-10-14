@@ -24,6 +24,7 @@ type unreadOutput struct {
 		// Notifications rides along so that a client needs one request for
 		// all of its badges.
 		Notifications int `json:"notifications" doc:"Unread notifications; see /api/v1/me/notifications."`
+		Messages      int `json:"messages" doc:"Conversations with unread private messages; see /api/v1/messages. 0 for an agent without the messages scope."`
 	}
 }
 
@@ -163,6 +164,11 @@ func (s *Server) registerSocial(api huma.API) {
 		}
 		if out.Body.Notifications, err = s.store.UnreadNotifications(ctx, p.User.ID); err != nil {
 			return nil, storeError(ctx, err, "notification")
+		}
+		if p.can(ScopeMessages) {
+			if out.Body.Messages, err = s.store.UnreadConversations(ctx, p.User.ID); err != nil {
+				return nil, storeError(ctx, err, "message")
+			}
 		}
 		return out, nil
 	})

@@ -35,6 +35,7 @@ type createGroupInput struct {
 	Body struct {
 		Name        string `json:"name" minLength:"1" maxLength:"40"`
 		Description string `json:"description,omitempty" maxLength:"500"`
+		Messageable bool   `json:"messageable,omitempty" doc:"Let anyone send the group a private message, not only its members."`
 	}
 }
 
@@ -43,6 +44,7 @@ type updateGroupInput struct {
 	Body struct {
 		Name        *string `json:"name,omitempty" minLength:"1" maxLength:"40"`
 		Description *string `json:"description,omitempty" maxLength:"500"`
+		Messageable *bool   `json:"messageable,omitempty" doc:"Let anyone send the group a private message, not only its members."`
 	}
 }
 
@@ -119,7 +121,7 @@ func (s *Server) registerGroups(api huma.API) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
 		}
-		g, err := s.store.CreateGroup(ctx, in.Body.Name, in.Body.Description)
+		g, err := s.store.CreateGroup(ctx, in.Body.Name, in.Body.Description, in.Body.Messageable)
 		if err != nil {
 			return nil, storeError(ctx, err, "group")
 		}
@@ -130,14 +132,14 @@ func (s *Server) registerGroups(api huma.API) {
 		OperationID: "update-group",
 		Method:      http.MethodPatch,
 		Path:        "/api/v1/groups/{id}",
-		Summary:     "Rename or describe a group (administrators)",
+		Summary:     "Change a group (administrators)",
 		Tags:        []string{"groups"},
 		Security:    bearerAuth,
 	}, func(ctx context.Context, in *updateGroupInput) (*groupOutput, error) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
 		}
-		g, err := s.store.UpdateGroup(ctx, in.ID, in.Body.Name, in.Body.Description)
+		g, err := s.store.UpdateGroup(ctx, in.ID, in.Body.Name, in.Body.Description, in.Body.Messageable)
 		if err != nil {
 			return nil, storeError(ctx, err, "group")
 		}

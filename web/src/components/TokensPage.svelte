@@ -9,11 +9,11 @@
   import { ui, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
-  const scopeNames = { read: '读取', write: '发帖和回复', moderate: '管理他人内容' }
+  const scopeNames = { read: '读取', write: '发帖和回复', moderate: '管理他人内容', messages: '读写你的私信' }
   const mcpUrl = location.origin + '/mcp'
 
   let list = $state({ items: [], loading: false, error: null })
-  let form = $state({ name: '', read: true, write: true, moderate: false, days: '' })
+  let form = $state({ name: '', read: true, write: true, moderate: false, messages: false, days: '' })
   let creating = $state({ busy: false, error: '' })
   // The secret of the token just created. The server shows it only once.
   let created = $state(null)
@@ -65,7 +65,7 @@
   async function create(event) {
     event.preventDefault()
     if (creating.busy) return
-    const scopes = ['read', 'write', 'moderate'].filter((s) => form[s] && (s !== 'moderate' || staff))
+    const scopes = ['read', 'write', 'moderate', 'messages'].filter((s) => form[s] && (s !== 'moderate' || staff))
     creating = { busy: true, error: '' }
     try {
       const token = await api('POST', '/api/v1/tokens', {
@@ -159,6 +159,9 @@
             {#if staff}
               <label><input type="checkbox" bind:checked={form.moderate} /> {scopeNames.moderate}</label>
             {/if}
+            <label title="默认不勾选：只有勾选了它，Agent 才能看到和发送你的私信"
+              ><input type="checkbox" bind:checked={form.messages} /> {scopeNames.messages}（默认关闭）</label
+            >
           </fieldset>
           <label class="field">
             <span>有效期</span>
@@ -175,7 +178,7 @@
           {#if creating.error}
             <p class="error-text" role="alert">{creating.error}</p>
           {/if}
-          <button class="btn primary" disabled={creating.busy || !form.name.trim() || !(form.read || form.write || (staff && form.moderate))}>
+          <button class="btn primary" disabled={creating.busy || !form.name.trim() || !(form.read || form.write || form.messages || (staff && form.moderate))}>
             {creating.busy ? '创建中…' : '创建令牌'}
           </button>
         </form>

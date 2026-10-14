@@ -114,6 +114,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerWatches(api)
 	s.registerTags(api)
 	s.registerGroups(api)
+	s.registerMessages(api)
 	s.registerDirectory(api)
 	s.registerReports(api)
 	s.registerUsers(api)
@@ -263,6 +264,8 @@ func storeError(ctx context.Context, err error, what string) error {
 	case errors.Is(err, store.ErrInvalidParent):
 		return newError(http.StatusUnprocessableEntity, "invalid_parent",
 			"forums nest one level deep: the parent must be a top-level forum other than this one, and a forum with sub-forums cannot go under another")
+	case errors.Is(err, store.ErrGroupClosed):
+		return newError(http.StatusForbidden, "group_closed", "that group takes private messages only from its members")
 	case errors.Is(err, store.ErrUnknownGroup):
 		return newError(http.StatusUnprocessableEntity, "unknown_group", "a group given does not exist")
 	case errors.Is(err, store.ErrUnknownUser):

@@ -5,7 +5,7 @@
   import { toast } from '../lib/ui.svelte.js'
 
   let groups = $state({ items: [], loading: true, error: null })
-  let form = $state({ name: '', description: '', busy: false, error: '' })
+  let form = $state({ name: '', description: '', messageable: false, busy: false, error: '' })
   // The group being edited, with its members once they are loaded.
   let editing = $state(null)
   let editOpen = $state(false)
@@ -30,8 +30,8 @@
     form.busy = true
     form.error = ''
     try {
-      await api('POST', '/api/v1/groups', { body: { name: form.name.trim(), description: form.description.trim() } })
-      form = { name: '', description: '', busy: false, error: '' }
+      await api('POST', '/api/v1/groups', { body: { name: form.name.trim(), description: form.description.trim(), messageable: form.messageable } })
+      form = { name: '', description: '', messageable: false, busy: false, error: '' }
       toast('群组已创建')
       await load()
     } catch (err) {
@@ -42,7 +42,7 @@
   }
 
   async function open(group) {
-    editing = { group, name: group.name, description: group.description, members: null, adding: '', busy: false, error: '' }
+    editing = { group, name: group.name, description: group.description, messageable: group.messageable, members: null, adding: '', busy: false, error: '' }
     editOpen = true
     try {
       const members = (await api('GET', `/api/v1/groups/${group.id}/members`)).items
@@ -57,7 +57,7 @@
     editing.error = ''
     try {
       await api('PATCH', `/api/v1/groups/${editing.group.id}`, {
-        body: { name: editing.name.trim(), description: editing.description.trim() },
+        body: { name: editing.name.trim(), description: editing.description.trim(), messageable: editing.messageable },
       })
       editOpen = false
       toast('已保存')
@@ -126,6 +126,7 @@
     <span>简介（可选）</span>
     <input class="input" bind:value={form.description} maxlength="500" />
   </label>
+  <label class="check"><input type="checkbox" bind:checked={form.messageable} /> 任何人都可以给这个群组发私信（否则只有成员可以）</label>
   {#if form.error}
     <p class="error-text" role="alert">{form.error}</p>
   {/if}
@@ -147,6 +148,7 @@
           <div class="name">{group.name}</div>
           <div class="detail">
             <span>{group.member_count} 名成员</span>
+            {#if group.messageable}<span>接受所有人的私信</span>{/if}
             {#if group.description}<span>{group.description}</span>{/if}
           </div>
         </div>
@@ -167,6 +169,7 @@
       <span>简介</span>
       <input class="input" bind:value={editing.description} maxlength="500" />
     </label>
+    <label class="check"><input type="checkbox" bind:checked={editing.messageable} /> 任何人都可以给这个群组发私信</label>
     <h3>成员</h3>
     {#if editing.members === null}
       <p class="muted" aria-busy="true">加载中…</p>
@@ -191,7 +194,7 @@
     {/if}
     <div class="actions end">
       <button class="btn" onclick={() => (editOpen = false)}>关闭</button>
-      <button class="btn primary" disabled={editing.busy || !editing.name.trim()} onclick={save}>{editing.busy ? '保存中…' : '保存名称和简介'}</button>
+      <button class="btn primary" disabled={editing.busy || !editing.name.trim()} onclick={save}>{editing.busy ? '保存中…' : '保存设置'}</button>
     </div>
   {/if}
 </Dialog>
@@ -224,6 +227,14 @@
 
   .create {
     max-width: 420px;
+  }
+
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0 14px;
+    font-size: 14px;
   }
 
   ul {
