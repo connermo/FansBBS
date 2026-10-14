@@ -1,4 +1,5 @@
 <script>
+  import Award from '@lucide/svelte/icons/award'
   import Mail from '@lucide/svelte/icons/mail'
   import Check from '@lucide/svelte/icons/check'
   import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down'
@@ -47,6 +48,9 @@
   // The list the visitor searched from, to return to when the search is cleared.
   let beforeSearch = $state('/')
   let profile = $state(null)
+  // The badges of the user whose page this is, best first.
+  let badges = $state([])
+  const tierNames = { gold: '金', silver: '银', bronze: '铜' }
   let noSuchUser = $state(false)
 
   const forum = $derived(forums.items.find((f) => f.id === route.forumId))
@@ -149,8 +153,17 @@
   $effect(() => {
     const username = route.kind === 'user' ? route.username : null
     profile = null
+    badges = []
     noSuchUser = false
     if (!username) return
+    api('GET', `/api/v1/users/${username}/badges`).then(
+      (loaded) => {
+        if (route.username === username) badges = loaded.items
+      },
+      () => {
+        // The page reads well enough without them.
+      },
+    )
     api('GET', `/api/v1/users/${username}`).then(
       (loaded) => {
         if (route.username === username) profile = loaded
@@ -305,6 +318,15 @@
             </div>
             <div class="muted">@{profile.username} · {fullTime(profile.created_at).slice(0, 10)} 加入</div>
             {#if profile.bio}<p class="bio">{profile.bio}</p>{/if}
+            {#if badges.length}
+              <div class="badges" aria-label="勋章">
+                {#each badges as badge (badge.id)}
+                  <span class="badge {badge.tier}" title="{tierNames[badge.tier]}牌勋章：{badge.description}{badge.reason ? `（${badge.reason}）` : ''}"
+                    ><Award size={12} />{badge.name}</span
+                  >
+                {/each}
+              </div>
+            {/if}
             {#if session.user && session.user.id !== profile.id}
               <button class="btn small message" onclick={() => openMessage([profile.username])}><Mail size={14} />发私信</button>
             {/if}
@@ -599,6 +621,38 @@
 
   .message {
     margin-top: 8px;
+  }
+
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 8px;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .badge.gold {
+    background: #fbefd5;
+    color: #7a5200;
+  }
+
+  .badge.silver {
+    background: #e9ecef;
+    color: #495057;
+  }
+
+  .badge.bronze {
+    background: #f6e3d4;
+    color: #8a4b1f;
   }
 
   .bio {

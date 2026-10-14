@@ -61,6 +61,9 @@ type Config struct {
 	// shared cache. Counting it reads everything of its period, and a lag
 	// does not matter to it. 0 counts it afresh each time.
 	RankingTTL time.Duration
+	// BadgeEvery is how often badges are given by their rules; 10 minutes
+	// when 0.
+	BadgeEvery time.Duration
 }
 
 type Server struct {
@@ -94,6 +97,10 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 		events: newEventHub(ctx, st), audit: newAuditor(ctx, st),
 		webhooks: newWebhookSender(ctx, st, cfg.WebhookAllowPrivate),
 	}
+	if s.cfg.BadgeEvery == 0 {
+		s.cfg.BadgeEvery = 10 * time.Minute
+	}
+	go s.giveBadges(ctx)
 	if s.cache == nil {
 		s.cache = cache.NewMemory(ctx)
 	}
@@ -142,6 +149,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerReports(api)
 	s.registerUsers(api)
 	s.registerClosing(api)
+	s.registerBadges(api)
 	s.registerAudit(api)
 	s.registerNotifications(api)
 	s.registerUploads(api)
