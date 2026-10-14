@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -13,22 +14,31 @@ import (
 var ErrInvalidQuote = errors.New("quoted comment is not on this post")
 
 // A comment also carries the start of the comment it quotes, if any.
-const commentSelect = `SELECT c.id, c.post_id, c.body_md, c.like_count, c.created_at, c.updated_at,
+const (
+	commentColumns = `c.id, c.post_id, c.body_md, c.like_count, c.created_at, c.updated_at,
 	u.id, u.username, u.display_name, u.avatar_url, t.id, t.name,
-	q.id, CASE WHEN qt.id IS NULL THEN qu.display_name ELSE qu.display_name || '·' || qt.name END, left(q.body_md, 160), q.deleted_at IS NOT NULL
-	FROM comments c JOIN users u ON u.id = c.author_id LEFT JOIN tokens t ON t.id = c.agent_token_id
+	q.id, CASE WHEN qt.id IS NULL THEN qu.display_name ELSE qu.display_name || '·' || qt.name END, left(q.body_md, 160), q.deleted_at IS NOT NULL`
+	commentJoins = `FROM comments c JOIN users u ON u.id = c.author_id LEFT JOIN tokens t ON t.id = c.agent_token_id
 	LEFT JOIN comments q ON q.id = c.quote_id
 	LEFT JOIN users qu ON qu.id = q.author_id
 	LEFT JOIN tokens qt ON qt.id = q.agent_token_id`
+	commentSelect = `SELECT ` + commentColumns + `
+	` + commentJoins
+)
 
 func scanComment(row pgx.Row) (*Comment, error) {
+	return scanCommentWith(row)
+}
+
+// scanCommentWith scans a row of commentSelect followed by extra columns.
+func scanCommentWith(row pgx.Row, extra ...any) (*Comment, error) {
 	var c Comment
 	var agentID, quoteID *int64
 	var agentName, quoteAuthor, quoteExcerpt *string
 	var quoteDeleted *bool
-	err := row.Scan(&c.ID, &c.PostID, &c.Body, &c.LikeCount, &c.CreatedAt, &c.UpdatedAt,
+	err := row.Scan(append([]any{&c.ID, &c.PostID, &c.Body, &c.LikeCount, &c.CreatedAt, &c.UpdatedAt,
 		&c.Author.ID, &c.Author.Username, &c.Author.DisplayName, &c.Author.AvatarURL, &agentID, &agentName,
-		&quoteID, &quoteAuthor, &quoteExcerpt, &quoteDeleted)
+		&quoteID, &quoteAuthor, &quoteExcerpt, &quoteDeleted}, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -49,6 +59,73 @@ func (s *Store) GetComment(ctx context.Context, id int64) (*Comment, error) {
 	return scanComment(s.pool.QueryRow(ctx, commentSelect+`
 		JOIN posts p ON p.id = c.post_id
 		WHERE c.id = $1 AND c.deleted_at IS NULL AND p.deleted_at IS NULL`, id))
+}
+
+// CommentQuery selects comments across posts, on posts that are listed.
+type CommentQuery struct {
+	ForumID int64 // 0 for all forums
+	// QuoteID keeps the replies to that comment.
+	QuoteID int64
+	// After continues oldest first, holding back comments younger than
+	// Settle so that one committed late is not skipped. Before continues
+	// newest first. With neither, the list starts from the newest.
+	After, Before int64
+	Ascending     bool
+	Settle        time.Duration
+	Limit         int
+}
+
+// ListCommentsAcross returns comments by q, each with its post named.
+func (s *Store) ListCommentsAcross(ctx context.Context, q CommentQuery) ([]Comment, error) {
+	order, cmp, from := "DESC", "<", q.Before
+	if q.Ascending {
+		order, cmp, from = "ASC", ">", q.After
+	}
+	rows, err := s.pool.Query(ctx, `SELECT `+commentColumns+`, p.id, p.forum_id, p.title `+commentJoins+`
+		JOIN posts p ON p.id = c.post_id
+		WHERE c.deleted_at IS NULL AND `+Listed+`
+		  AND ($1::bigint = 0 OR p.forum_id = $1)
+		  AND ($2::bigint = 0 OR c.quote_id = $2)
+		  AND (c.id `+cmp+` $3 OR NOT $5 AND $3::bigint = 0)
+		  AND (NOT $5 OR c.created_at < clock_timestamp() - $6::interval)
+		ORDER BY c.id `+order+` LIMIT $4`,
+		q.ForumID, q.QuoteID, from, q.Limit, q.Ascending, q.Settle)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	comments := []Comment{}
+	for rows.Next() {
+		post := &CommentPost{}
+		c, err := scanCommentWith(rows, &post.ID, &post.ForumID, &post.Title)
+		if err != nil {
+			return nil, err
+		}
+		c.Post = post
+		comments = append(comments, *c)
+	}
+	return comments, rows.Err()
+}
+
+// ListReplies returns up to limit comments quoting the comment, oldest
+// first, with IDs above after.
+func (s *Store) ListReplies(ctx context.Context, commentID, after int64, limit int) ([]Comment, error) {
+	rows, err := s.pool.Query(ctx, commentSelect+`
+		WHERE c.quote_id = $1 AND c.deleted_at IS NULL AND c.id > $2
+		ORDER BY c.id LIMIT $3`, commentID, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	comments := []Comment{}
+	for rows.Next() {
+		c, err := scanComment(rows)
+		if err != nil {
+			return nil, err
+		}
+		comments = append(comments, *c)
+	}
+	return comments, rows.Err()
 }
 
 // ListComments returns up to limit comments of a post, oldest first, with IDs

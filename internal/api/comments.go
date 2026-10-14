@@ -106,6 +106,95 @@ type createCommentInput struct {
 	}
 }
 
+type latestCommentsInput struct {
+	PageInput
+	ForumID int64  `query:"forum_id" minimum:"1" doc:"Only replies in this forum."`
+	Order   string `query:"order" enum:"newest,oldest" default:"newest" doc:"newest: the latest replies first, paged back with cursor. oldest: replies after the ID in after, oldest first, for following along."`
+	After   int64  `query:"after" minimum:"0" doc:"With order=oldest: return replies with IDs above this. Start with 0, then pass next_after."`
+}
+
+type latestCommentsOutput struct {
+	Body struct {
+		Items      []store.Comment `json:"items"`
+		NextCursor string          `json:"next_cursor,omitempty" doc:"With order=newest: pass as cursor for older replies. Absent on the last page."`
+		NextAfter  *int64          `json:"next_after,omitempty" doc:"With order=oldest: pass as after next time. Equal to after when nothing new has arrived."`
+	}
+}
+
+// commentSettle holds the newest replies back from the oldest-first list
+// for a moment: IDs are handed out before commit, and a reply committed
+// late must not surface behind a reader that has already moved past it.
+const commentSettle = eventSettle
+
+func (s *Server) latestComments(ctx context.Context, in *latestCommentsInput) (*latestCommentsOutput, error) {
+	q := store.CommentQuery{ForumID: in.ForumID, Limit: in.Limit + 1}
+	if in.Order == "oldest" {
+		q.Ascending, q.After, q.Settle = true, in.After, commentSettle
+	} else {
+		before, err := decodeCursor(in.Cursor)
+		if err != nil {
+			return nil, err
+		}
+		q.Before = before
+	}
+	comments, err := s.store.ListCommentsAcross(ctx, q)
+	if err != nil {
+		return nil, storeError(ctx, err, "comment")
+	}
+	out := &latestCommentsOutput{}
+	more := len(comments) > in.Limit
+	if more {
+		comments = comments[:in.Limit]
+	}
+	if q.Ascending {
+		next := in.After
+		if len(comments) > 0 {
+			next = comments[len(comments)-1].ID
+		}
+		out.Body.NextAfter = &next
+	} else if more {
+		out.Body.NextCursor = encodeCursor(comments[len(comments)-1].ID)
+	}
+	if p := currentPrincipal(ctx); p != nil {
+		if err := s.store.FillCommentViewer(ctx, p.User.ID, comments); err != nil {
+			return nil, storeError(ctx, err, "comment")
+		}
+	}
+	out.Body.Items = comments
+	return out, nil
+}
+
+// commentReplies lists the replies that quote a comment, oldest first.
+func (s *Server) commentReplies(ctx context.Context, commentID int64, page PageInput) (*commentListBody, error) {
+	comment, err := s.store.GetComment(ctx, commentID)
+	if err != nil {
+		return nil, storeError(ctx, err, "comment")
+	}
+	if _, err := s.readablePost(ctx, comment.PostID); err != nil {
+		return nil, err
+	}
+	after, err := decodeCursor(page.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	comments, err := s.store.ListReplies(ctx, commentID, after, page.Limit+1)
+	if err != nil {
+		return nil, storeError(ctx, err, "comment")
+	}
+	out := &commentListBody{}
+	if len(comments) > page.Limit {
+		comments = comments[:page.Limit]
+		out.NextCursor = encodeCursor(comments[len(comments)-1].ID)
+	}
+	if p := currentPrincipal(ctx); p != nil {
+		if err := s.store.FillCommentViewer(ctx, p.User.ID, comments); err != nil {
+			return nil, storeError(ctx, err, "comment")
+		}
+	}
+	out.Items = comments
+	return out, nil
+}
+
 type commentIDInput struct {
 	ID int64 `path:"id"`
 }
@@ -117,7 +206,39 @@ type updateCommentInput struct {
 	}
 }
 
+type commentRepliesInput struct {
+	PageInput
+	ID int64 `path:"id"`
+}
+
 func (s *Server) registerComments(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID: "list-latest-comments",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/comments",
+		Summary:     "Replies across all posts",
+		Description: "The site's latest replies, each with its post named. To follow every reply without missing or repeating one, " +
+			"use order=oldest: start with after=0 (or the newest ID you know) and pass next_after back each time. " +
+			"Replies on hidden or deleted posts, and deleted replies, are left out.",
+		Tags: []string{"comments"},
+	}, func(ctx context.Context, in *latestCommentsInput) (*latestCommentsOutput, error) {
+		return s.latestComments(ctx, in)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-comment-replies",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/comments/{id}/replies",
+		Summary:     "Replies that quote a comment, oldest first",
+		Tags:        []string{"comments"},
+	}, func(ctx context.Context, in *commentRepliesInput) (*commentListOutput, error) {
+		body, err := s.commentReplies(ctx, in.ID, in.PageInput)
+		if err != nil {
+			return nil, err
+		}
+		return &commentListOutput{Body: *body}, nil
+	})
+
 	huma.Register(api, huma.Operation{
 		OperationID: "list-comments",
 		Method:      http.MethodGet,

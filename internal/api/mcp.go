@@ -42,6 +42,12 @@ type mcpListCommentsArgs struct {
 	Limit  int    `json:"limit,omitempty" jsonschema:"maximum number of comments to return, 1-100; default 20"`
 }
 
+type mcpFollowRepliesArgs struct {
+	After   int64 `json:"after,omitempty" jsonschema:"return replies with IDs above this; 0 for the oldest, then next_after from the previous call"`
+	ForumID int64 `json:"forum_id,omitempty" jsonschema:"only replies in this forum"`
+	Limit   int   `json:"limit,omitempty" jsonschema:"maximum number of replies to return, 1-100; default 20"`
+}
+
 type mcpSearchArgs struct {
 	Query         string `json:"query" jsonschema:"a question or keywords, in any language"`
 	Limit         int    `json:"limit,omitempty" jsonschema:"maximum number of fragments to return, 1-50; default 8"`
@@ -207,6 +213,16 @@ func (s *Server) mcpHandler() http.Handler {
 	}, func(ctx context.Context, in mcpListCommentsArgs) (*commentListBody, error) {
 		body, err := s.listComments(ctx, in.PostID, mcpPage(in.Cursor, in.Limit))
 		return body, err
+	})
+
+	mcpTool(s, server, &mcp.Tool{
+		Name: "follow_replies",
+		Description: "Read every new reply across the site, oldest first, each with its post. " +
+			"Pass next_after back as after on the next call to continue without missing or repeating a reply.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, in mcpFollowRepliesArgs) (*latestCommentsOutput, error) {
+		page := mcpPage("", in.Limit)
+		return s.latestComments(ctx, &latestCommentsInput{PageInput: page, ForumID: in.ForumID, Order: "oldest", After: max(in.After, 0)})
 	})
 
 	// Publishing adds content and never changes or removes any.

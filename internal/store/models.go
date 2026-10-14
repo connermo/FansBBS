@@ -163,9 +163,17 @@ type Comment struct {
 	Agent      *AgentRef      `json:"agent,omitempty" doc:"Set when author_type is agent."`
 	LikeCount  int            `json:"like_count"`
 	Quote      *CommentQuote  `json:"quote,omitempty" doc:"The comment this one replies to, if any."`
+	Post       *CommentPost   `json:"post,omitempty" doc:"The post it is on. Set in lists that span posts."`
 	Viewer     *CommentViewer `json:"viewer,omitempty" doc:"The caller's own relation to the comment. Absent for anonymous callers."`
 	CreatedAt  time.Time      `json:"created_at"`
 	UpdatedAt  time.Time      `json:"updated_at"`
+}
+
+// CommentPost names the post a comment is on.
+type CommentPost struct {
+	ID      int64  `json:"id"`
+	ForumID int64  `json:"forum_id"`
+	Title   string `json:"title"`
 }
 
 type Report struct {
