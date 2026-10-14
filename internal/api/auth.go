@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -117,6 +118,15 @@ func requireWriter(ctx context.Context) (*principal, error) {
 	return p, nil
 }
 
+// errSuspended is the answer to any request by a suspended account.
+func errSuspended(reason string) *APIError {
+	msg := "this account is suspended"
+	if reason != "" {
+		msg += ": " + reason
+	}
+	return newError(http.StatusForbidden, "account_suspended", msg)
+}
+
 // requireHuman rejects agent tokens: account and token management is for the
 // person, so that an agent can never widen its own access.
 func requireHuman(ctx context.Context) (*principal, error) {
@@ -150,6 +160,9 @@ func (s *Server) admit(ctx context.Context, authorization, clientIP string) admi
 		sess, err := s.store.Authenticate(ctx, hashToken(strings.TrimSpace(plain)))
 		if errors.Is(err, store.ErrNotFound) {
 			return admission{err: newError(http.StatusUnauthorized, "", "token is invalid, expired or revoked")}
+		}
+		if errors.Is(err, store.ErrSuspended) {
+			return admission{err: errSuspended("")}
 		}
 		if err != nil {
 			return admission{err: newError(http.StatusInternalServerError, "", "internal error")}
@@ -197,7 +210,10 @@ func (s *Server) authMiddleware(api huma.API) func(huma.Context, func(huma.Conte
 		}
 		action := ctx.Operation().OperationID
 		if adm.err != nil {
-			huma.WriteErr(api, ctx, adm.err.Status, adm.err.Message)
+			// Written directly, so that the error keeps its code.
+			ctx.SetStatus(adm.err.Status)
+			ctx.SetHeader("Content-Type", "application/json")
+			json.NewEncoder(ctx.BodyWriter()).Encode(adm.err)
 			s.audit.record(adm.principal, action, adm.err.Status)
 			return
 		}

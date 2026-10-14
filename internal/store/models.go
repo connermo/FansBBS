@@ -27,7 +27,11 @@ type User struct {
 	Role          string `json:"role" enum:"user,moderator,admin"`
 	// MutedUntil is set while the user may not post or reply.
 	MutedUntil *time.Time `json:"muted_until,omitempty"`
-	CreatedAt  time.Time  `json:"created_at"`
+	// SuspendedAt is set while the account is barred from the site
+	// altogether: it cannot log in and its tokens do not work.
+	SuspendedAt   *time.Time `json:"suspended_at,omitempty"`
+	SuspendReason string     `json:"suspend_reason,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
 }
 
 // Muted reports whether the user is currently barred from writing.

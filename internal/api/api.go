@@ -92,6 +92,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerAuth(api)
 	s.registerEmail(api)
 	s.registerPassword(api)
+	s.registerSite(api)
 	s.registerTokens(api)
 	s.registerForums(api)
 	s.registerPosts(api)
@@ -247,6 +248,8 @@ func storeError(ctx context.Context, err error, what string) error {
 	case errors.Is(err, store.ErrIdempotencyMismatch):
 		return newError(http.StatusConflict, "idempotency_key_reused",
 			"this Idempotency-Key was already used for a different or deleted resource")
+	case errors.Is(err, store.ErrInvalidInvite):
+		return newError(http.StatusForbidden, "invalid_invite", "the invite is unknown, revoked, expired or used up")
 	case errors.As(err, &conflict):
 		return newError(http.StatusConflict, conflict.Field+"_taken", conflict.Error())
 	case errors.Is(err, context.Canceled):

@@ -15,8 +15,9 @@
   import ResetPasswordPage from './components/ResetPasswordPage.svelte'
   import WebhooksPage from './components/WebhooksPage.svelte'
   import { loadForums, loadUnread, clearUnread } from './lib/feed.svelte.js'
-  import { route, link } from './lib/router.svelte.js'
-  import { session, restoreSession } from './lib/session.svelte.js'
+  import { route, link, navigate } from './lib/router.svelte.js'
+  import { session, restoreSession, openAuth } from './lib/session.svelte.js'
+  import { loadSite } from './lib/site.svelte.js'
   import { ui, composer } from './lib/ui.svelte.js'
 
   // Going anywhere else puts the editor away. A new post's draft is kept.
@@ -27,6 +28,17 @@
 
   restoreSession()
   loadForums()
+  loadSite()
+
+  // An invite link opens registration with its code, over the front page.
+  $effect(() => {
+    if (route.page !== 'register') return
+    const invite = route.token
+    untrack(() => {
+      navigate('/', { replace: true })
+      if (!session.user) openAuth('register', null, invite)
+    })
+  })
 
   // Column widths, dragged at the dividers and kept for the next visit.
   const defaults = { side: 220, list: 350 }

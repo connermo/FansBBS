@@ -27,6 +27,8 @@ describe('router', () => {
     ['/verify-email?token=abc-_1', { page: 'verify', token: 'abc-_1' }],
     ['/verify-email', { page: 'verify', token: '' }],
     ['/reset-password?token=t1', { page: 'reset', token: 't1' }],
+    ['/register?invite=c1', { page: 'register', token: 'c1' }],
+    ['/admin/site', { page: 'admin', tab: 'site' }],
   ])('%s', (path, expected) => {
     expect(at(path)).toMatchObject(expected)
   })

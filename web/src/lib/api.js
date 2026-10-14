@@ -27,6 +27,9 @@ const messages = {
   invalid_link: '链接无效、已用过或已过期，请重新发送验证邮件',
   already_verified: '邮箱已经验证过了',
   no_mail: '这个站点没有配置邮件服务，请联系管理员',
+  account_suspended: '这个账号已被暂停使用',
+  invite_required: '本站需要邀请才能注册，请使用邀请链接',
+  invalid_invite: '邀请链接无效、已撤销、已过期或已用完',
 }
 
 export class ApiError extends Error {

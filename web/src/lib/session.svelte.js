@@ -6,8 +6,8 @@ const storageKey = 'fansbbs.session'
 export const session = $state({ user: null, pendingEmail: '' })
 
 // The login dialog. `then` is what the visitor was trying to do when asked to
-// log in; it runs once they have.
-export const authDialog = $state({ open: false, mode: 'login', then: null })
+// log in; it runs once they have. invite is the code from an invite link.
+export const authDialog = $state({ open: false, mode: 'login', then: null, invite: '' })
 
 function save(token, user) {
   setToken(token)
@@ -115,9 +115,10 @@ export async function logout() {
   clear()
 }
 
-export function openAuth(mode = 'login', then = null) {
+export function openAuth(mode = 'login', then = null, invite = '') {
   authDialog.mode = mode
   authDialog.then = then
+  authDialog.invite = invite
   authDialog.open = true
 }
 

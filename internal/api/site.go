@@ -1,0 +1,208 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"git.cocotask.com/connermo/fansbbs/internal/store"
+)
+
+// Site-wide settings, and the invites that admit people when registration
+// is closed to the public.
+
+type siteOutput struct {
+	Body struct {
+		Registration string `json:"registration" enum:"open,invite" doc:"open: anyone may register. invite: only with an invite code."`
+		// Mail tells clients whether addresses are confirmed by mail.
+		Mail bool `json:"mail" doc:"Whether the site sends mail: confirmation links, password resets."`
+	}
+}
+
+type updateSiteInput struct {
+	Body struct {
+		Registration *string `json:"registration,omitempty" enum:"open,invite"`
+	}
+}
+
+type createInviteInput struct {
+	Body struct {
+		Note          string `json:"note,omitempty" maxLength:"200" doc:"Who or what the invite is for; shown only to administrators."`
+		MaxUses       int    `json:"max_uses,omitempty" minimum:"0" maximum:"10000" default:"1" doc:"How many accounts the link may create. 0 for no limit."`
+		ExpiresInDays int    `json:"expires_in_days,omitempty" minimum:"0" maximum:"365" doc:"Days until the link stops working. 0 for never."`
+	}
+}
+
+type createInviteOutput struct {
+	Body struct {
+		store.Invite
+		Code string `json:"code" doc:"The invite code. Shown once."`
+		Link string `json:"link" doc:"A registration link carrying the code."`
+	}
+}
+
+type inviteListOutput struct {
+	Body struct {
+		Items []store.Invite `json:"items"`
+	}
+}
+
+type inviteIDInput struct {
+	ID int64 `path:"id"`
+}
+
+type checkInviteInput struct {
+	Code string `query:"code" minLength:"1" maxLength:"100"`
+}
+
+type checkInviteOutput struct {
+	Body struct {
+		Usable bool `json:"usable"`
+	}
+}
+
+const invitePath = "/register"
+
+// registration is the current registration setting.
+func (s *Server) registration(ctx context.Context) (string, error) {
+	return s.store.Setting(ctx, store.SettingRegistration, store.RegistrationOpen)
+}
+
+func (s *Server) registerSite(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID: "get-site",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/site",
+		Summary:     "How the site is set up",
+		Tags:        []string{"site"},
+	}, func(ctx context.Context, _ *struct{}) (*siteOutput, error) {
+		registration, err := s.registration(ctx)
+		if err != nil {
+			return nil, storeError(ctx, err, "site")
+		}
+		out := &siteOutput{}
+		out.Body.Registration = registration
+		out.Body.Mail = s.outbox != nil
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "update-site",
+		Method:      http.MethodPatch,
+		Path:        "/api/v1/site",
+		Summary:     "Change site settings (administrators)",
+		Tags:        []string{"site"},
+		Security:    bearerAuth,
+	}, func(ctx context.Context, in *updateSiteInput) (*siteOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		if in.Body.Registration != nil {
+			if err := s.store.SetSetting(ctx, store.SettingRegistration, *in.Body.Registration); err != nil {
+				return nil, storeError(ctx, err, "site")
+			}
+		}
+		registration, err := s.registration(ctx)
+		if err != nil {
+			return nil, storeError(ctx, err, "site")
+		}
+		out := &siteOutput{}
+		out.Body.Registration = registration
+		out.Body.Mail = s.outbox != nil
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "create-invite",
+		Method:        http.MethodPost,
+		Path:          "/api/v1/invites",
+		Summary:       "Make an invite link (administrators)",
+		Description:   "The code is returned once; only a hash is kept. A link works while it is not revoked, expired or used up.",
+		Tags:          []string{"site"},
+		Security:      bearerAuth,
+		DefaultStatus: http.StatusCreated,
+	}, func(ctx context.Context, in *createInviteInput) (*createInviteOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		code, hash, err := newLinkToken()
+		if err != nil {
+			return nil, storeError(ctx, err, "invite")
+		}
+		n := store.NewInvite{
+			Hash: hash, Prefix: code[:8], CreatedBy: currentPrincipal(ctx).User.ID,
+			Note: strings.TrimSpace(in.Body.Note), MaxUses: in.Body.MaxUses,
+		}
+		if in.Body.ExpiresInDays > 0 {
+			expires := time.Now().AddDate(0, 0, in.Body.ExpiresInDays)
+			n.ExpiresAt = &expires
+		}
+		invite, err := s.store.CreateInvite(ctx, n)
+		if err != nil {
+			return nil, storeError(ctx, err, "invite")
+		}
+		out := &createInviteOutput{}
+		out.Body.Invite = *invite
+		out.Body.Code = code
+		out.Body.Link = s.cfg.PublicURL + invitePath + "?invite=" + code
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-invites",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/invites",
+		Summary:     "List invites (administrators)",
+		Tags:        []string{"site"},
+		Security:    bearerAuth,
+	}, func(ctx context.Context, _ *struct{}) (*inviteListOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		invites, err := s.store.ListInvites(ctx)
+		if err != nil {
+			return nil, storeError(ctx, err, "invite")
+		}
+		out := &inviteListOutput{}
+		out.Body.Items = invites
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "revoke-invite",
+		Method:        http.MethodDelete,
+		Path:          "/api/v1/invites/{id}",
+		Summary:       "Revoke an invite (administrators)",
+		Tags:          []string{"site"},
+		Security:      bearerAuth,
+		DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *inviteIDInput) (*struct{}, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		if err := s.store.RevokeInvite(ctx, in.ID); err != nil {
+			return nil, storeError(ctx, err, "invite")
+		}
+		return nil, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "check-invite",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/invites/check",
+		Summary:     "Whether an invite code can still be used",
+		Description: "For a registration form to tell before it is filled in.",
+		Tags:        []string{"site"},
+	}, func(ctx context.Context, in *checkInviteInput) (*checkInviteOutput, error) {
+		ok, err := s.store.InviteUsable(ctx, hashToken(strings.TrimSpace(in.Code)))
+		if err != nil {
+			return nil, storeError(ctx, err, "invite")
+		}
+		out := &checkInviteOutput{}
+		out.Body.Usable = ok
+		return out, nil
+	})
+}

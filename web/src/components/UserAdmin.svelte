@@ -1,5 +1,6 @@
 <script>
   import { api } from '../lib/api.js'
+  import Dialog from './Dialog.svelte'
   import Select from './Select.svelte'
   import { link, userPath } from '../lib/router.svelte.js'
   import { session } from '../lib/session.svelte.js'
@@ -32,6 +33,24 @@
   }
 
   const muted = (user) => user.muted_until && new Date(user.muted_until) > new Date()
+
+  let suspending = $state({ open: false, user: null, reason: '', busy: false, error: '' })
+
+  async function suspend() {
+    suspending.busy = true
+    suspending.error = ''
+    try {
+      const saved = await api('PATCH', `/api/v1/users/${suspending.user.id}`, { body: { suspended: true, suspend_reason: suspending.reason.trim() } })
+      const i = list.items.findIndex((u) => u.id === saved.id)
+      if (i >= 0) list.items[i] = saved
+      suspending.open = false
+      toast('账号已暂停')
+    } catch (err) {
+      suspending.error = err.message
+    } finally {
+      suspending.busy = false
+    }
+  }
 
   async function change(user, body, done) {
     try {
@@ -68,11 +87,17 @@
           <span class="muted">@{user.username}</span>
           {#if muted(user)}<span class="tag">禁言至 {fullTime(user.muted_until)}</span>{/if}
           {#if !user.email_verified}<span class="tag">邮箱未验证</span>{/if}
+          {#if user.suspended_at}<span class="tag">已暂停{user.suspend_reason ? `：${user.suspend_reason}` : ''}</span>{/if}
         </div>
         <div class="muted">{user.email} · {fullTime(user.created_at).slice(0, 10)} 注册</div>
       </div>
       {#if !user.email_verified}
         <button class="btn small" onclick={() => change(user, { email_verified: true }, '已标记为已验证')}>标记已验证</button>
+      {/if}
+      {#if user.suspended_at}
+        <button class="btn small" onclick={() => change(user, { suspended: false }, '已恢复账号')}>恢复账号</button>
+      {:else if user.id !== session.user?.id}
+        <button class="btn small" onclick={() => (suspending = { open: true, user, reason: '', busy: false, error: '' })}>暂停</button>
       {/if}
       <span class="role">
         <Select
@@ -116,7 +141,29 @@
   <button class="btn more" onclick={() => load(false)}>加载更多</button>
 {/if}
 
+<Dialog bind:open={suspending.open} title="暂停账号">
+  <p>暂停「{suspending.user?.display_name}」后，这个账号不能登录，它的 Agent 令牌立即失效；已发布的内容保留。随时可以恢复。</p>
+  <label class="field">
+    <span>原因（会在对方尝试登录时显示，可留空）</span>
+    <input class="input" bind:value={suspending.reason} maxlength="500" />
+  </label>
+  {#if suspending.error}
+    <p class="error-text" role="alert">{suspending.error}</p>
+  {/if}
+  <div class="actions">
+    <button class="btn" onclick={() => (suspending.open = false)}>取消</button>
+    <button class="btn danger" disabled={suspending.busy} onclick={suspend}>{suspending.busy ? '处理中…' : '暂停'}</button>
+  </div>
+</Dialog>
+
 <style>
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+  }
+
   .search {
     display: flex;
     gap: 8px;

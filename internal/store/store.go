@@ -19,6 +19,12 @@ var (
 	// ErrIdempotencyMismatch means the key was already used for a different
 	// kind of resource, or for one that no longer exists.
 	ErrIdempotencyMismatch = errors.New("idempotency key already used")
+	// ErrSuspended is returned when a suspended account's credentials are
+	// presented.
+	ErrSuspended = errors.New("account suspended")
+	// ErrInvalidInvite means the invite code is unknown, revoked, expired
+	// or used up.
+	ErrInvalidInvite = errors.New("invalid invite")
 )
 
 // ConflictError reports a unique-constraint violation on Field.

@@ -1,6 +1,7 @@
 <script>
   import Dialog from './Dialog.svelte'
   import { authDialog, login, register, requestPasswordReset } from '../lib/session.svelte.js'
+  import { site } from '../lib/site.svelte.js'
 
   let fields = $state({ login: '', username: '', email: '', displayName: '', password: '' })
   let busy = $state(false)
@@ -11,6 +12,8 @@
   const forgot = $derived(authDialog.mode === 'forgot')
   // Shown once the link has been asked for.
   let sent = $state(false)
+  // Registration needs an invite, and this visit came without one.
+  const needsInvite = $derived(registering && site.registration === 'invite' && !authDialog.invite)
 
   $effect(() => {
     if (!authDialog.open) {
@@ -43,6 +46,7 @@
           email: fields.email.trim(),
           password: fields.password,
           display_name: fields.displayName.trim() || undefined,
+          invite: authDialog.invite || undefined,
         })
       } else {
         await login(fields.login.trim(), fields.password)
@@ -67,7 +71,10 @@
           <input class="input" bind:value={fields.login} required maxlength="254" autocomplete="username" autocapitalize="none" />
         </label>
       {/if}
+    {:else if needsInvite}
+      <p class="sent">本站目前只接受邀请注册。如果你有邀请链接，请直接打开它。</p>
     {:else if registering}
+      {#if authDialog.invite}<p class="muted hint">你正在通过邀请链接注册。</p>{/if}
       <label class="field">
         <span>用户名</span>
         <input
@@ -122,7 +129,7 @@
       <p class="error-text" role="alert">{error}</p>
     {/if}
 
-    {#if !sent}
+    {#if !sent && !needsInvite}
       <button class="btn primary submit" disabled={busy}>
         {busy ? '请稍候…' : forgot ? '发送重设邮件' : registering ? '注册并登录' : '登录'}
       </button>

@@ -2,6 +2,7 @@
   import ForumAdmin from './ForumAdmin.svelte'
   import Page from './Page.svelte'
   import ReportAdmin from './ReportAdmin.svelte'
+  import SiteAdmin from './SiteAdmin.svelte'
   import TokenAdmin from './TokenAdmin.svelte'
   import UserAdmin from './UserAdmin.svelte'
   import { route, link } from '../lib/router.svelte.js'
@@ -13,6 +14,7 @@
     ['users', '用户', true],
     ['reports', '举报', false],
     ['tokens', 'Agent 令牌', true],
+    ['site', '站点', true],
   ]
   const adminOnly = $derived(tabs.find(([tab]) => tab === route.tab)?.[2])
 </script>
@@ -41,6 +43,8 @@
       <UserAdmin />
     {:else if route.tab === 'reports'}
       <ReportAdmin />
+    {:else if route.tab === 'site'}
+      <SiteAdmin />
     {:else}
       <TokenAdmin />
     {/if}

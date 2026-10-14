@@ -49,6 +49,8 @@ type updateUserInput struct {
 		Role          *string `json:"role,omitempty" enum:"user,moderator,admin"`
 		MuteDays      *int    `json:"mute_days,omitempty" minimum:"0" maximum:"3650" doc:"Bar the user from posting and replying for this many days. 0 lifts the mute."`
 		EmailVerified *bool   `json:"email_verified,omitempty" doc:"true marks the user's email address confirmed without the link. false is ignored: a confirmed address is not taken back."`
+		Suspended     *bool   `json:"suspended,omitempty" doc:"true bars the account from the site: it cannot log in and its tokens stop working. false lifts the suspension."`
+		SuspendReason string  `json:"suspend_reason,omitempty" maxLength:"500" doc:"Shown to the account when it tries to log in."`
 	}
 }
 
@@ -133,7 +135,7 @@ func (s *Server) registerUsers(api huma.API) {
 		OperationID: "update-user",
 		Method:      http.MethodPatch,
 		Path:        "/api/v1/users/{id}",
-		Summary:     "Change a user's role, mute them or confirm their email (administrators)",
+		Summary:     "Change a user's role, mute or suspend them, or confirm their email (administrators)",
 		Tags:        []string{"users"},
 		Security:    bearerAuth,
 	}, func(ctx context.Context, in *updateUserInput) (*userOutput, error) {
@@ -145,7 +147,13 @@ func (s *Server) registerUsers(api huma.API) {
 		if in.ID == currentPrincipal(ctx).User.ID && in.Body.Role != nil && *in.Body.Role != store.RoleAdmin {
 			return nil, newError(http.StatusUnprocessableEntity, "own_role", "you cannot remove your own administrator role")
 		}
+		if in.ID == currentPrincipal(ctx).User.ID && in.Body.Suspended != nil && *in.Body.Suspended {
+			return nil, newError(http.StatusUnprocessableEntity, "own_role", "you cannot suspend yourself")
+		}
 		patch := store.UserPatch{Role: in.Body.Role, VerifyEmail: in.Body.EmailVerified != nil && *in.Body.EmailVerified}
+		if in.Body.Suspended != nil {
+			patch.SetSuspended, patch.Suspended, patch.SuspendReason = true, *in.Body.Suspended, strings.TrimSpace(in.Body.SuspendReason)
+		}
 		if days := in.Body.MuteDays; days != nil {
 			patch.SetMute = true
 			if *days > 0 {

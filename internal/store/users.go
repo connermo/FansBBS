@@ -8,11 +8,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const userColumns = `id, username, email, email_verified_at IS NOT NULL, display_name, bio, avatar_url, role, muted_until, created_at`
+const userColumns = `id, username, email, email_verified_at IS NOT NULL, display_name, bio, avatar_url, role, muted_until, suspended_at, suspend_reason, created_at`
 
 // fields are where a row of userColumns is scanned to, in order.
 func (u *User) fields() []any {
-	return []any{&u.ID, &u.Username, &u.Email, &u.EmailVerified, &u.DisplayName, &u.Bio, &u.AvatarURL, &u.Role, &u.MutedUntil, &u.CreatedAt}
+	return []any{&u.ID, &u.Username, &u.Email, &u.EmailVerified, &u.DisplayName, &u.Bio, &u.AvatarURL, &u.Role, &u.MutedUntil, &u.SuspendedAt, &u.SuspendReason, &u.CreatedAt}
 }
 
 func scanUser(row pgx.Row) (*User, error) {
@@ -27,20 +27,47 @@ func scanUser(row pgx.Row) (*User, error) {
 	return &u, nil
 }
 
-// CreateUser adds an account. Its email address counts as confirmed when
-// verified is set, as on a site that sends no mail.
-func (s *Store) CreateUser(ctx context.Context, username, email, displayName, passwordHash string, verified bool) (*User, error) {
-	u, err := scanUser(s.pool.QueryRow(ctx,
+type NewUser struct {
+	Username, Email, DisplayName, PasswordHash string
+	// Verified marks the address confirmed from the start, as on a site that
+	// sends no mail.
+	Verified bool
+	// InviteHash is the invite the registration comes with, if any. The
+	// invite is spent along with creating the account.
+	InviteHash string
+}
+
+// CreateUser adds an account.
+func (s *Store) CreateUser(ctx context.Context, n NewUser) (*User, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if n.InviteHash != "" {
+		tag, err := tx.Exec(ctx,
+			`UPDATE invites SET uses = uses + 1 WHERE code_hash = $1 AND `+inviteUsable, n.InviteHash)
+		if err != nil {
+			return nil, err
+		}
+		if tag.RowsAffected() == 0 {
+			return nil, ErrInvalidInvite
+		}
+	}
+	u, err := scanUser(tx.QueryRow(ctx,
 		`INSERT INTO users (username, email, display_name, password_hash, email_verified_at)
 		 VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END) RETURNING `+userColumns,
-		username, email, displayName, passwordHash, verified))
+		n.Username, n.Email, n.DisplayName, n.PasswordHash, n.Verified))
 	if constraint, ok := uniqueViolation(err); ok {
 		if constraint == "users_email_key" {
 			return nil, &ConflictError{Field: "email"}
 		}
 		return nil, &ConflictError{Field: "username"}
 	}
-	return u, err
+	if err != nil {
+		return nil, err
+	}
+	return u, tx.Commit(ctx)
 }
 
 // UserForLogin finds a user by username or email and returns the stored
@@ -132,12 +159,18 @@ type UserPatch struct {
 	MutedUntil *time.Time
 	// VerifyEmail marks the address confirmed.
 	VerifyEmail bool
+	// SetSuspended changes the suspension; Suspended false then lifts it.
+	SetSuspended  bool
+	Suspended     bool
+	SuspendReason string
 }
 
 func (s *Store) UpdateUser(ctx context.Context, id int64, p UserPatch) (*User, error) {
 	return scanUser(s.pool.QueryRow(ctx,
 		`UPDATE users SET role = COALESCE($2, role),
 		        muted_until = CASE WHEN $3 THEN $4::timestamptz ELSE muted_until END,
-		        email_verified_at = CASE WHEN $5 THEN COALESCE(email_verified_at, now()) ELSE email_verified_at END
-		 WHERE id = $1 RETURNING `+userColumns, id, p.Role, p.SetMute, p.MutedUntil, p.VerifyEmail))
+		        email_verified_at = CASE WHEN $5 THEN COALESCE(email_verified_at, now()) ELSE email_verified_at END,
+		        suspended_at = CASE WHEN NOT $6 THEN suspended_at WHEN $7 THEN COALESCE(suspended_at, now()) END,
+		        suspend_reason = CASE WHEN NOT $6 THEN suspend_reason WHEN $7 THEN $8 ELSE '' END
+		 WHERE id = $1 RETURNING `+userColumns, id, p.Role, p.SetMute, p.MutedUntil, p.VerifyEmail, p.SetSuspended, p.Suspended, p.SuspendReason))
 }

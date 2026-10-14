@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -46,6 +47,7 @@ type registerInput struct {
 		Email       string `json:"email" format:"email" maxLength:"254"`
 		Password    string `json:"password" minLength:"8" maxLength:"72"`
 		DisplayName string `json:"display_name,omitempty" maxLength:"64" doc:"Shown next to content. Defaults to the username."`
+		Invite      string `json:"invite,omitempty" maxLength:"100" doc:"An invite code. Required when the site's registration setting is invite."`
 	}
 }
 
@@ -80,15 +82,31 @@ func (s *Server) registerAuth(api huma.API) {
 		Tags:          []string{"auth"},
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *registerInput) (*sessionOutput, error) {
+		registration, err := s.registration(ctx)
+		if err != nil {
+			return nil, storeError(ctx, err, "site")
+		}
+		invite := strings.TrimSpace(in.Body.Invite)
+		if registration == store.RegistrationInvite && invite == "" {
+			return nil, newError(http.StatusForbidden, "invite_required", "this site registers by invitation only; use an invite link")
+		}
 		hash, err := bcrypt.GenerateFromPassword([]byte(in.Body.Password), bcrypt.DefaultCost)
 		if err != nil {
 			return nil, storeError(ctx, err, "user")
 		}
-		displayName := in.Body.DisplayName
-		if displayName == "" {
-			displayName = in.Body.Username
+		n := store.NewUser{
+			Username: in.Body.Username, Email: in.Body.Email, DisplayName: in.Body.DisplayName,
+			PasswordHash: string(hash), Verified: s.outbox == nil,
 		}
-		user, err := s.store.CreateUser(ctx, in.Body.Username, in.Body.Email, displayName, string(hash), s.outbox == nil)
+		if n.DisplayName == "" {
+			n.DisplayName = in.Body.Username
+		}
+		// An invite given on an open site is still checked and spent: the
+		// link was handed out for a reason.
+		if invite != "" {
+			n.InviteHash = hashToken(invite)
+		}
+		user, err := s.store.CreateUser(ctx, n)
 		if err != nil {
 			return nil, storeError(ctx, err, "user")
 		}
@@ -112,6 +130,9 @@ func (s *Server) registerAuth(api huma.API) {
 		}
 		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Body.Password)) != nil || user == nil {
 			return nil, newError(http.StatusUnauthorized, "invalid_credentials", "wrong login or password")
+		}
+		if user.SuspendedAt != nil {
+			return nil, errSuspended(user.SuspendReason)
 		}
 		return s.newSession(ctx, user)
 	})

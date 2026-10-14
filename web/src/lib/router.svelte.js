@@ -11,13 +11,14 @@
 //
 //   /verify-email?token=   opened from the link in a confirmation mail
 //   /reset-password?token= opened from the link in a password reset mail
+//   /register?invite=      an invite link: opens registration with the code
 //
 //   /settings/profile  the visitor's profile
 //   /settings/tokens   agent tokens
 //   /settings/webhooks webhooks
 //   /admin/:tab        forums, users, reports, tokens
 
-const adminTabs = ['forums', 'users', 'reports', 'tokens']
+const adminTabs = ['forums', 'users', 'reports', 'tokens', 'site']
 
 function parse(path, search) {
   const parts = path.split('/').filter(Boolean)
@@ -44,6 +45,7 @@ function parse(path, search) {
   if (postId === null) {
     if (path === '/verify-email') return { ...base, page: 'verify', token: new URLSearchParams(search).get('token') ?? '' }
     if (path === '/reset-password') return { ...base, page: 'reset', token: new URLSearchParams(search).get('token') ?? '' }
+    if (path === '/register') return { ...base, page: 'register', token: new URLSearchParams(search).get('invite') ?? '' }
     if (path === '/settings/tokens') return { ...base, page: 'tokens' }
     if (path === '/settings/profile') return { ...base, page: 'profile' }
     if (path === '/settings/webhooks') return { ...base, page: 'webhooks' }
