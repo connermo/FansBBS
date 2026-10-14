@@ -51,6 +51,13 @@ type updateForumInput struct {
 	}
 }
 
+type setModeratorsInput struct {
+	ID   int64 `path:"id"`
+	Body struct {
+		Usernames []string `json:"usernames" maxItems:"50" doc:"Everyone who is to moderate the forum and its sub-forums; those left out stop. Empty for none."`
+	}
+}
+
 // forumIcons are the icons a forum may show; the web UI has each of them.
 var forumIcons = []string{
 	"", "hash", "terminal", "cpu", "monitor", "code", "server", "book", "message-circle", "wrench",
@@ -162,6 +169,35 @@ func (s *Server) registerForums(api huma.API) {
 			}
 		}
 		forum, err := s.store.UpdateForum(ctx, in.ID, p)
+		if err != nil {
+			return nil, storeError(ctx, err, "forum")
+		}
+		return &forumOutput{Body: *forum}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "set-forum-moderators",
+		Method:      http.MethodPut,
+		Path:        "/api/v1/forums/{id}/moderators",
+		Summary:     "Name a forum's moderators (administrators)",
+		Description: "Moderators of a forum may pin, close, hide, lock and move its posts, edit and delete what is written in it, " +
+			"and handle reports about it, in its sub-forums too. Moderators and administrators by role may do so in every forum.",
+		Tags:     []string{"forums"},
+		Security: bearerAuth,
+	}, func(ctx context.Context, in *setModeratorsInput) (*forumOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		var names []string
+		for _, n := range in.Body.Usernames {
+			if !slices.ContainsFunc(names, func(m string) bool { return strings.EqualFold(m, n) }) {
+				names = append(names, n)
+			}
+		}
+		if err := s.store.SetForumModerators(ctx, in.ID, names); err != nil {
+			return nil, storeError(ctx, err, "forum")
+		}
+		forum, err := s.store.GetForum(ctx, in.ID)
 		if err != nil {
 			return nil, storeError(ctx, err, "forum")
 		}

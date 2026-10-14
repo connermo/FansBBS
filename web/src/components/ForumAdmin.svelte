@@ -91,6 +91,35 @@
     }
   }
 
+  // The moderators being chosen for a forum, saved all at once.
+  let naming = $state({ open: false, forum: null, names: [], adding: '', busy: false, error: '' })
+
+  function nameModerators(forum) {
+    naming = { open: true, forum, names: forum.moderators.map((m) => m.username), adding: '', busy: false, error: '' }
+  }
+
+  function addModerator(event) {
+    event.preventDefault()
+    const name = naming.adding.trim().replace(/^@/, '')
+    if (name && !naming.names.some((n) => n.toLowerCase() === name.toLowerCase())) naming.names.push(name)
+    naming.adding = ''
+  }
+
+  async function saveModerators() {
+    naming.busy = true
+    naming.error = ''
+    try {
+      await api('PUT', `/api/v1/forums/${naming.forum.id}/moderators`, { body: { usernames: naming.names } })
+      naming.open = false
+      toast('版主已更新')
+      await loadForums()
+    } catch (err) {
+      naming.error = err.status === 422 ? '有用户名不存在，请检查拼写' : err.message
+    } finally {
+      naming.busy = false
+    }
+  }
+
   let exporting = $state(null)
 
   async function exportForum(forum) {
@@ -250,18 +279,47 @@
                 <code>{forum.slug}</code>
                 <span>排序 {forum.position}</span>
                 {#if forum.description}<span>{forum.description}</span>{/if}
+                {#if forum.moderators.length}<span>版主 {forum.moderators.map((m) => m.display_name).join('、')}</span>{/if}
               </div>
             </div>
             <button class="btn small" disabled={exporting === forum.id} title="把这个版块的帖子打包成 Markdown 文件下载" onclick={() => exportForum(forum)}>
               {exporting === forum.id ? '导出中…' : '导出'}
             </button>
+            <button class="btn small" onclick={() => nameModerators(forum)}>版主</button>
             <button class="btn small" onclick={() => edit(forum)}>编辑</button>
-    <button class="btn small" onclick={() => (removing = { open: true, forum, busy: false, error: '' })}>删除</button>
+            <button class="btn small" onclick={() => (removing = { open: true, forum, busy: false, error: '' })}>删除</button>
           {/if}
         </li>
       {/each}
     </ul>
   {/if}
+
+<Dialog bind:open={naming.open} title="「{naming.forum?.name}」的版主">
+  <p class="muted">版主可以置顶、关闭、隐藏、锁定和移动这个版块{naming.forum?.parent_id ? '' : '及其子版块'}的帖子，编辑或删除其中的内容，并处理相关举报。管理员和全站版主本来就管理所有版块，不用列在这里。</p>
+  {#if naming.names.length}
+    <ul class="names">
+      {#each naming.names as name, i (name)}
+        <li>
+          <span>@{name}</span>
+          <button class="btn plain small" aria-label="移除 {name}" onclick={() => naming.names.splice(i, 1)}>移除</button>
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <p class="muted">还没有指定版主。</p>
+  {/if}
+  <form class="add" onsubmit={addModerator}>
+    <input class="input" bind:value={naming.adding} placeholder="用户名" aria-label="添加版主的用户名" autocapitalize="none" />
+    <button class="btn" disabled={!naming.adding.trim()}>添加</button>
+  </form>
+  {#if naming.error}
+    <p class="error-text" role="alert">{naming.error}</p>
+  {/if}
+  <div class="actions end">
+    <button class="btn" onclick={() => (naming.open = false)}>取消</button>
+    <button class="btn primary" disabled={naming.busy} onclick={saveModerators}>{naming.busy ? '保存中…' : '保存'}</button>
+  </div>
+</Dialog>
 
 <Dialog bind:open={removing.open} title="删除版块">
   <p>确定删除「{removing.forum?.name}」吗？只有空版块可以删除；版块里还有帖子时，请先把帖子移走或删除。</p>
@@ -275,6 +333,27 @@
 </Dialog>
 
 <style>
+  .names {
+    margin: 0 0 12px;
+  }
+
+  .names li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 0;
+    border: 0;
+  }
+
+  .add {
+    display: flex;
+    gap: 8px;
+  }
+
+  .add .input {
+    flex: 1;
+  }
+
   li.sub {
     padding-left: 24px;
   }

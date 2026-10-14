@@ -77,8 +77,10 @@
   const subtitle = $derived.by(() => {
     if (unreadHere > 0) return `${unreadHere} 篇未读`
     switch (route.kind) {
-      case 'forum':
-        return forum?.description || '版块'
+      case 'forum': {
+        const mods = forum?.moderators?.map((m) => m.display_name).join('、')
+        return [forum?.description || '版块', mods && `版主 ${mods}`].filter(Boolean).join(' · ')
+      }
       case 'bookmarks':
         return '你收藏的帖子'
       case 'user':

@@ -30,7 +30,7 @@
   import { api } from '../lib/api.js'
   import { forums, feed, postChanged, postRemoved, markRead, markUnread, loadUnread } from '../lib/feed.svelte.js'
   import { route, navigate, link, listHref, postHref } from '../lib/router.svelte.js'
-  import { session, requireLogin, canModify, canChangePost, isStaff } from '../lib/session.svelte.js'
+  import { session, requireLogin, canModify, canChangePost, isStaff, moderatesForum } from '../lib/session.svelte.js'
   import { openComposer, openReport, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
   import { tagPath } from '../lib/tags.svelte.js'
@@ -356,7 +356,7 @@
         </button>
         {#if menu}
           <div class="menu" role="menu">
-            {#if isStaff() && canModify(post.author.id)}
+            {#if moderatesForum(post.forum_id)}
               {#if post.pinned}
                 <button role="menuitem" onclick={() => moderate({ pinned: false }, '已取消置顶')}><Pin size={15} />取消置顶</button>
               {:else}
@@ -411,7 +411,7 @@
             {#if post.updated_at !== post.created_at}
               <span title={fullTime(post.updated_at)}>· 编辑于 {relativeTime(post.updated_at)}</span>
             {/if}
-            {#if canModify(post.author.id) && kbLabels[post.kb_status]}
+            {#if canModify(post.author.id, post.forum_id) && kbLabels[post.kb_status]}
               <span class="kb" class:failed={post.kb_status === 'failed'}>· {kbLabels[post.kb_status]}</span>
             {/if}
           </span>
@@ -462,7 +462,7 @@
 <Dialog bind:open={pinning.open} title="置顶帖子">
   <div class="field">
     <span>范围</span>
-    <Select label="置顶范围" bind:value={pinning.scope} options={pinScopes} />
+    <Select label="置顶范围" bind:value={pinning.scope} options={isStaff() ? pinScopes : pinScopes.slice(0, 1)} />
   </div>
   <div class="field">
     <span>期限</span>
@@ -489,7 +489,9 @@
 <Dialog bind:open={moving.open} title="移动帖子">
   <label class="field">
     <span>移动到版块</span>
-    <Select bind:value={moving.forumId} options={forumTree(forums.items).map(({ forum }) => ({ value: forum.id, label: forumLabel(forum, forums.items) }))} />
+    <Select bind:value={moving.forumId} options={forumTree(forums.items)
+        .filter(({ forum }) => moderatesForum(forum.id))
+        .map(({ forum }) => ({ value: forum.id, label: forumLabel(forum, forums.items) }))} />
   </label>
   <div class="actions">
     <button class="btn" onclick={() => (moving.open = false)}>取消</button>

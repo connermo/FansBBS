@@ -90,7 +90,7 @@ type updatePostInput struct {
 		Body           *string   `json:"body,omitempty" minLength:"1" maxLength:"100000" doc:"Markdown source."`
 		Tags           *[]string `json:"tags,omitempty" maxItems:"5" doc:"Replace the post's tags with these existing ones. Not counted as an edit of the content."`
 		Pinned         *bool     `json:"pinned,omitempty" doc:"Moderators only. false also ends a global pin."`
-		PinnedGlobally *bool     `json:"pinned_globally,omitempty" doc:"First in the list of all forums too. Moderators only. true also pins the post in its forum."`
+		PinnedGlobally *bool     `json:"pinned_globally,omitempty" doc:"First in the list of all forums too. true is for site-wide moderators and administrators only, and also pins the post in its forum."`
 		PinnedUntil    *string   `json:"pinned_until,omitempty" doc:"RFC 3339 time at which the pin ends by itself; empty for no end. Moderators only."`
 		Featured       *bool     `json:"featured,omitempty" doc:"Moderators only."`
 		ForumID        *int64    `json:"forum_id,omitempty" minimum:"1" doc:"Move the post to another forum. Moderators only."`
@@ -201,12 +201,17 @@ func (s *Server) listPosts(ctx context.Context, q postListQuery, page PageInput,
 		}
 		unreadFor = p.User.ID
 	}
-	// One extra row tells whether another page follows.
-	posts, err := s.store.ListPosts(ctx, store.PostQuery{
+	sq := store.PostQuery{
 		ForumID: q.ForumID, Author: q.Author, Tag: q.Tag, BookmarkedBy: q.Bookmarks, UnreadFor: unreadFor, Sort: q.Sort,
-		WithHidden: currentPrincipal(ctx).moderates(), Since: periodStart(q.Period),
-		After: after, Offset: offset, Limit: page.Limit + 1,
-	})
+		Since: periodStart(q.Period), After: after, Offset: offset, Limit: page.Limit + 1, // one more tells whether a page follows
+	}
+	// Moderators see hidden posts where they moderate.
+	if p := currentPrincipal(ctx); p.moderates() {
+		sq.WithHidden = true
+	} else if p != nil && p.can(ScopeModerate) {
+		sq.ModeratorID = p.User.ID
+	}
+	posts, err := s.store.ListPosts(ctx, sq)
 	if err != nil {
 		return nil, storeError(ctx, err, "post")
 	}
@@ -249,9 +254,14 @@ func (s *Server) readablePost(ctx context.Context, id int64) (*store.Post, error
 		return nil, storeError(ctx, err, "post")
 	}
 	if post.Hidden {
-		p := currentPrincipal(ctx)
-		if p == nil || p.User.ID != post.Author.ID && !p.moderates() {
-			return nil, storeError(ctx, store.ErrNotFound, "post")
+		if p := currentPrincipal(ctx); p == nil || p.User.ID != post.Author.ID {
+			mod, err := s.moderatesForum(ctx, post.ForumID)
+			if err != nil {
+				return nil, err
+			}
+			if !mod {
+				return nil, storeError(ctx, store.ErrNotFound, "post")
+			}
 		}
 	}
 	return post, nil
@@ -264,9 +274,9 @@ var (
 )
 
 // checkReply says whether the caller may reply to the post.
-func checkReply(ctx context.Context, post *store.Post) error {
-	if currentPrincipal(ctx).moderates() {
-		return nil
+func (s *Server) checkReply(ctx context.Context, post *store.Post) error {
+	if mod, err := s.moderatesForum(ctx, post.ForumID); err != nil || mod {
+		return err
 	}
 	if post.Archived {
 		return errPostArchived
@@ -413,7 +423,7 @@ func (s *Server) registerPosts(api huma.API) {
 			}
 		}
 		if moderates {
-			if err := requireStaff(ctx); err != nil {
+			if err := s.authorizeModeration(ctx, in.ID, b.ForumID, b.PinnedGlobally != nil && *b.PinnedGlobally); err != nil {
 				return nil, err
 			}
 			m := store.PostModeration{
@@ -467,21 +477,55 @@ func (s *Server) registerPosts(api huma.API) {
 
 var errNotYours = newError(http.StatusForbidden, "", "you can only change your own content")
 
-// authorizePost checks that the caller may edit or delete the post.
-func (s *Server) authorizePost(ctx context.Context, postID int64) error {
-	p, err := requireAuth(ctx)
-	if err != nil {
+var errNotModerator = newError(http.StatusForbidden, "", "only moderators of the forum can do this")
+
+// authorizeModeration checks that the caller may change the post's state:
+// a moderator of its forum, and of the forum it moves to. Pinning across all
+// forums is for staff.
+func (s *Server) authorizeModeration(ctx context.Context, postID int64, moveTo *int64, global bool) error {
+	if _, err := requireScope(ctx, ScopeModerate); err != nil {
 		return err
 	}
 	post, err := s.readablePost(ctx, postID)
 	if err != nil {
 		return err
 	}
-	if !p.canModify(post.Author.ID) {
-		return errNotYours
+	forums := []int64{post.ForumID}
+	if moveTo != nil {
+		forums = append(forums, *moveTo)
 	}
-	if p.moderates() {
-		return nil
+	for _, id := range forums {
+		mod, err := s.moderatesForum(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !mod {
+			return errNotModerator
+		}
+	}
+	if global && !currentPrincipal(ctx).moderates() {
+		return newError(http.StatusForbidden, "", "only site-wide moderators and administrators can pin across all forums")
+	}
+	return nil
+}
+
+// authorizePost checks that the caller may edit or delete the post.
+func (s *Server) authorizePost(ctx context.Context, postID int64) error {
+	if _, err := requireAuth(ctx); err != nil {
+		return err
+	}
+	post, err := s.readablePost(ctx, postID)
+	if err != nil {
+		return err
+	}
+	if ok, err := s.canModify(ctx, post.Author.ID, post.ForumID); err != nil || !ok {
+		if err == nil {
+			err = errNotYours
+		}
+		return err
+	}
+	if mod, err := s.moderatesForum(ctx, post.ForumID); err != nil || mod {
+		return err
 	}
 	if post.Archived {
 		return errPostArchived

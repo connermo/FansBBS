@@ -77,7 +77,8 @@ func (s *Server) registerReports(api huma.API) {
 		Tags:        []string{"moderation"},
 		Security:    bearerAuth,
 	}, func(ctx context.Context, in *listReportsInput) (*reportListOutput, error) {
-		if err := requireStaff(ctx); err != nil {
+		forums, err := s.reportForums(ctx)
+		if err != nil {
 			return nil, err
 		}
 		before, err := decodeCursor(in.Cursor)
@@ -88,7 +89,7 @@ func (s *Server) registerReports(api huma.API) {
 		if status == "all" {
 			status = ""
 		}
-		reports, err := s.store.ListReports(ctx, status, before, in.Limit+1)
+		reports, err := s.store.ListReports(ctx, status, forums, before, in.Limit+1)
 		if err != nil {
 			return nil, storeError(ctx, err, "report")
 		}
@@ -110,13 +111,43 @@ func (s *Server) registerReports(api huma.API) {
 		Tags:        []string{"moderation"},
 		Security:    bearerAuth,
 	}, func(ctx context.Context, in *updateReportInput) (*reportOutput, error) {
-		if err := requireStaff(ctx); err != nil {
+		if _, err := requireScope(ctx, ScopeModerate); err != nil {
 			return nil, err
 		}
-		report, err := s.store.ResolveReport(ctx, in.ID, in.Body.Status, currentPrincipal(ctx).User.ID)
+		report, err := s.store.GetReport(ctx, in.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "report")
+		}
+		if mod, err := s.moderatesForum(ctx, report.ForumID); err != nil || !mod {
+			if err == nil {
+				err = errNotModerator
+			}
+			return nil, err
+		}
+		report, err = s.store.ResolveReport(ctx, in.ID, in.Body.Status, currentPrincipal(ctx).User.ID)
 		if err != nil {
 			return nil, storeError(ctx, err, "report")
 		}
 		return &reportOutput{Body: *report}, nil
 	})
+}
+
+// reportForums is where the caller handles reports: nil for everywhere, for
+// staff, or the forums they are named to moderate.
+func (s *Server) reportForums(ctx context.Context) ([]int64, error) {
+	p, err := requireScope(ctx, ScopeModerate)
+	if err != nil {
+		return nil, err
+	}
+	if p.isStaff() {
+		return nil, nil
+	}
+	forums, err := s.store.ModeratedForums(ctx, p.User.ID)
+	if err != nil {
+		return nil, storeError(ctx, err, "forum")
+	}
+	if len(forums) == 0 {
+		return nil, newError(http.StatusForbidden, "", "only moderators and administrators can do this")
+	}
+	return forums, nil
 }

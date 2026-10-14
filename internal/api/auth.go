@@ -69,19 +69,39 @@ func (p *principal) isStaff() bool {
 	return p.User.Role == store.RoleModerator || p.User.Role == store.RoleAdmin
 }
 
-// moderates reports whether p acts as a moderator: staff, with the
-// moderation scope if an agent.
+// moderates reports whether p acts as a moderator everywhere: staff, with
+// the moderation scope if an agent.
 func (p *principal) moderates() bool {
 	return p != nil && p.isStaff() && p.can(ScopeModerate)
 }
 
-// canModify reports whether p may edit or delete content written by authorID:
-// its author with write access, or a moderator with moderation access.
-func (p *principal) canModify(authorID int64) bool {
-	if p.User.ID == authorID && p.can(ScopeWrite) {
-		return true
+// moderatesForum reports whether the caller acts as a moderator of the
+// forum: staff everywhere, or someone named for the forum or the one it sits
+// under. Agents need the moderation scope.
+func (s *Server) moderatesForum(ctx context.Context, forumID int64) (bool, error) {
+	p := currentPrincipal(ctx)
+	if p == nil || !p.can(ScopeModerate) {
+		return false, nil
 	}
-	return p.moderates()
+	if p.isStaff() {
+		return true, nil
+	}
+	ok, err := s.store.ModeratesForum(ctx, p.User.ID, forumID)
+	if err != nil {
+		return false, storeError(ctx, err, "forum")
+	}
+	return ok, nil
+}
+
+// canModify reports whether the caller may edit or delete content written by
+// authorID in the forum: its author with write access, or a moderator of the
+// forum with moderation access.
+func (s *Server) canModify(ctx context.Context, authorID, forumID int64) (bool, error) {
+	p := currentPrincipal(ctx)
+	if p != nil && p.User.ID == authorID && p.can(ScopeWrite) {
+		return true, nil
+	}
+	return s.moderatesForum(ctx, forumID)
 }
 
 type principalKey struct{}

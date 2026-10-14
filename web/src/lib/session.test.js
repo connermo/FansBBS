@@ -14,6 +14,8 @@ const {
   isStaff,
   isAdmin,
   canModify,
+  moderatesForum,
+  moderatesAny,
   updateUser,
   resendVerification,
   changeEmail,
@@ -114,6 +116,20 @@ describe('session', () => {
       await login('alice', 'pw')
       expect([canModify(1), canModify(2), isStaff(), isAdmin()]).toEqual([own, others, staff, admin])
     }
+  })
+
+  it('knows which forums a moderator named for some of them moderates', async () => {
+    const forums = [
+      { id: 1, moderators: [{ id: 1 }] },
+      { id: 2, parent_id: 1, moderators: [] },
+      { id: 3, moderators: [{ id: 9 }] },
+    ]
+    expect(moderatesAny(forums)).toBe(false)
+    api.mockResolvedValueOnce({ token: 't', user: alice })
+    await login('alice', 'pw')
+    expect([1, 2, 3].map((id) => moderatesForum(id, forums))).toEqual([true, true, false])
+    expect(moderatesAny(forums)).toBe(true)
+    expect(moderatesAny(forums.slice(2))).toBe(false)
   })
 
   it('learns of an address change waiting to be confirmed', async () => {

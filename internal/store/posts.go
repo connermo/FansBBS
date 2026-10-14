@@ -102,9 +102,11 @@ type PostQuery struct {
 	BookmarkedBy int64
 	// UnreadFor keeps only posts that user has not read.
 	UnreadFor int64
-	// WithHidden includes hidden posts, for moderators.
-	WithHidden bool
-	Sort       string
+	// WithHidden includes hidden posts, for staff; ModeratorID includes
+	// those in the forums that user is named to moderate.
+	WithHidden  bool
+	ModeratorID int64
+	Sort        string
 	// After continues SortNewest and SortActive; Offset continues SortHot and
 	// bookmark lists, whose order has no stable key.
 	After  *PostPosition
@@ -127,9 +129,12 @@ func (s *Store) ListPosts(ctx context.Context, q PostQuery) ([]Post, error) {
 	if q.BookmarkedBy != 0 {
 		sql.WriteString(" JOIN bookmarks b ON b.post_id = p.id AND b.user_id = " + arg(q.BookmarkedBy))
 	}
-	if q.WithHidden {
+	switch {
+	case q.WithHidden:
 		sql.WriteString(" WHERE p.deleted_at IS NULL")
-	} else {
+	case q.ModeratorID != 0:
+		sql.WriteString(" WHERE p.deleted_at IS NULL AND (p.hidden_at IS NULL OR p.forum_id IN " + moderatedBy(arg(q.ModeratorID)) + ")")
+	default:
 		sql.WriteString(" WHERE " + Listed)
 	}
 	pin := globalPin

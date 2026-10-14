@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -15,6 +16,9 @@ var (
 	// named: it is itself, is a sub-forum, or the forum has sub-forums of
 	// its own. Forums nest one level deep.
 	ErrInvalidParent = errors.New("invalid parent forum")
+	// ErrUnknownUser is returned when a username given does not belong to
+	// anyone.
+	ErrUnknownUser = errors.New("unknown user")
 )
 
 const forumColumns = `id, slug, name, description, position, parent_id, color, icon, created_at`
@@ -31,7 +35,7 @@ func parentOf(alias string) string {
 }
 
 func scanForum(row pgx.Row) (*Forum, error) {
-	var f Forum
+	f := Forum{Moderators: []Author{}}
 	err := row.Scan(&f.ID, &f.Slug, &f.Name, &f.Description, &f.Position, &f.ParentID, &f.Color, &f.Icon, &f.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -56,11 +60,104 @@ func (s *Store) ListForums(ctx context.Context) ([]Forum, error) {
 		}
 		forums = append(forums, *f)
 	}
-	return forums, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return forums, s.fillModerators(ctx, forums)
 }
 
 func (s *Store) GetForum(ctx context.Context, id int64) (*Forum, error) {
-	return scanForum(s.pool.QueryRow(ctx, `SELECT `+forumColumns+` FROM forums WHERE id = $1 AND deleted_at IS NULL`, id))
+	f, err := scanForum(s.pool.QueryRow(ctx, `SELECT `+forumColumns+` FROM forums WHERE id = $1 AND deleted_at IS NULL`, id))
+	if err != nil {
+		return nil, err
+	}
+	forums := []Forum{*f}
+	return &forums[0], s.fillModerators(ctx, forums)
+}
+
+// fillModerators adds each forum's named moderators, in the order they were
+// named.
+func (s *Store) fillModerators(ctx context.Context, forums []Forum) error {
+	ids := make([]int64, len(forums))
+	at := make(map[int64]int, len(forums))
+	for i, f := range forums {
+		ids[i] = f.ID
+		at[f.ID] = i
+	}
+	rows, err := s.pool.Query(ctx,
+		`SELECT m.forum_id, u.id, u.username, u.display_name, u.avatar_url
+		 FROM forum_moderators m JOIN users u ON u.id = m.user_id
+		 WHERE m.forum_id = ANY($1) ORDER BY m.created_at, u.id`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var forumID int64
+		var a Author
+		if err := rows.Scan(&forumID, &a.ID, &a.Username, &a.DisplayName, &a.AvatarURL); err != nil {
+			return err
+		}
+		f := &forums[at[forumID]]
+		f.Moderators = append(f.Moderators, a)
+	}
+	return rows.Err()
+}
+
+// SetForumModerators names the forum's moderators, replacing those named
+// before.
+func (s *Store) SetForumModerators(ctx context.Context, forumID int64, usernames []string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM forums WHERE id = $1 AND deleted_at IS NULL)`, forumID).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("forum: %w", ErrNotFound)
+	}
+	var ids []int64
+	if err := tx.QueryRow(ctx,
+		`SELECT COALESCE(array_agg(id), '{}') FROM users WHERE lower(username) = ANY(SELECT lower(n) FROM unnest($1::text[]) n)`,
+		usernames).Scan(&ids); err != nil {
+		return err
+	}
+	if len(ids) != len(usernames) {
+		return ErrUnknownUser
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM forum_moderators WHERE forum_id = $1 AND user_id <> ALL($2)`, forumID, ids); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO forum_moderators (forum_id, user_id) SELECT $1, unnest($2::bigint[]) ON CONFLICT DO NOTHING`, forumID, ids); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// moderatedBy is the set of forums the user given by arg is named to
+// moderate: those named for, and their sub-forums.
+func moderatedBy(arg string) string {
+	return `(SELECT f.id FROM forums f JOIN forum_moderators m ON m.forum_id = f.id OR m.forum_id = f.parent_id WHERE m.user_id = ` + arg + `)`
+}
+
+// ModeratedForums returns the forums the user is named to moderate,
+// sub-forums included. Their role is not considered.
+func (s *Store) ModeratedForums(ctx context.Context, userID int64) ([]int64, error) {
+	var ids []int64
+	err := s.pool.QueryRow(ctx, `SELECT COALESCE(array_agg(DISTINCT id), '{}') FROM `+moderatedBy("$1")+` x`, userID).Scan(&ids)
+	return ids, err
+}
+
+// ModeratesForum reports whether the user is named to moderate the forum or
+// the forum it sits under.
+func (s *Store) ModeratesForum(ctx context.Context, userID, forumID int64) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT $2::bigint IN `+moderatedBy("$1"), userID, forumID).Scan(&ok)
+	return ok, err
 }
 
 type NewForum struct {
@@ -141,7 +238,10 @@ func (s *Store) UpdateForum(ctx context.Context, id int64, p ForumPatch) (*Forum
 	if err != nil {
 		return nil, err
 	}
-	return f, tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return s.GetForum(ctx, f.ID)
 }
 
 // DeleteForum removes an empty forum. Its slug is freed for reuse.

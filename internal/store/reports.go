@@ -68,11 +68,13 @@ func scanReport(row pgx.Row) (*Report, error) {
 }
 
 // ListReports returns reports with the given status (empty for all), newest
-// first, with IDs below before.
-func (s *Store) ListReports(ctx context.Context, status string, before int64, limit int) ([]Report, error) {
+// first, with IDs below before. forums, unless nil, keeps those about posts
+// in them.
+func (s *Store) ListReports(ctx context.Context, status string, forums []int64, before int64, limit int) ([]Report, error) {
 	rows, err := s.pool.Query(ctx, reportSelect+`
 		WHERE ($1::text = '' OR r.status = $1) AND ($2::bigint = 0 OR r.id < $2)
-		ORDER BY r.id DESC LIMIT $3`, status, before, limit)
+		  AND ($4::bigint[] IS NULL OR p.forum_id = ANY($4))
+		ORDER BY r.id DESC LIMIT $3`, status, before, limit, forums)
 	if err != nil {
 		return nil, err
 	}

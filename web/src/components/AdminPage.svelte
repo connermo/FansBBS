@@ -6,7 +6,7 @@
   import TokenAdmin from './TokenAdmin.svelte'
   import UserAdmin from './UserAdmin.svelte'
   import { route, link } from '../lib/router.svelte.js'
-  import { session, openAuth, isAdmin, isStaff } from '../lib/session.svelte.js'
+  import { session, openAuth, isAdmin, moderatesAny } from '../lib/session.svelte.js'
 
   // Moderators handle reports; the rest is for administrators.
   const tabs = [
@@ -25,7 +25,7 @@
       <p>请先登录管理员或版主账号。</p>
       <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
     </div>
-  {:else if !isStaff()}
+  {:else if !moderatesAny()}
     <div class="state"><p>只有管理员和版主可以进入管理后台。</p></div>
   {:else}
     <nav aria-label="管理后台">

@@ -15,7 +15,7 @@
   import logo from '../assets/logo.png'
   import { forums, loadForums, unread, setFilter } from '../lib/feed.svelte.js'
   import { route, link, navigate, forumPath, userPath } from '../lib/router.svelte.js'
-  import { session, openAuth, logout, isAdmin, isStaff } from '../lib/session.svelte.js'
+  import { session, openAuth, logout, isAdmin, moderatesAny } from '../lib/session.svelte.js'
   import { ui } from '../lib/ui.svelte.js'
 
   let menu = $state()
@@ -119,7 +119,7 @@
           <a href="/settings/profile" role="menuitem" onclick={go}><User size={16} />个人资料</a>
           <a href="/settings/tokens" role="menuitem" onclick={go}><KeyRound size={16} />Agent 令牌</a>
           <a href="/settings/webhooks" role="menuitem" onclick={go}><Webhook size={16} />Webhook</a>
-          {#if isStaff()}
+          {#if moderatesAny()}
             <a href={isAdmin() ? '/admin/forums' : '/admin/reports'} role="menuitem" onclick={go}><Shield size={16} />管理后台</a>
           {/if}
           <button type="button" role="menuitem" onclick={signOut}><LogOut size={16} />退出登录</button>

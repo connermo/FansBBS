@@ -80,15 +80,18 @@ type Session struct {
 }
 
 type Forum struct {
-	ID          int64     `json:"id"`
-	Slug        string    `json:"slug"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	Position    int       `json:"position"`
-	ParentID    *int64    `json:"parent_id,omitempty" doc:"The forum this one sits under. Its posts also show in the parent's list."`
-	Color       string    `json:"color,omitempty" doc:"A colour as #rrggbb, or empty."`
-	Icon        string    `json:"icon,omitempty" doc:"An icon name, or empty."`
-	CreatedAt   time.Time `json:"created_at"`
+	ID          int64  `json:"id"`
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Position    int    `json:"position"`
+	ParentID    *int64 `json:"parent_id,omitempty" doc:"The forum this one sits under. Its posts also show in the parent's list."`
+	Color       string `json:"color,omitempty" doc:"A colour as #rrggbb, or empty."`
+	Icon        string `json:"icon,omitempty" doc:"An icon name, or empty."`
+	// Moderators are those named for this forum; they also moderate its
+	// sub-forums. Staff moderate every forum without being listed.
+	Moderators []Author  `json:"moderators" doc:"Users named to moderate this forum and its sub-forums. Moderators and administrators by role moderate every forum besides."`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 // Author is the public view of the user responsible for a piece of content.

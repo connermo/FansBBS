@@ -5,7 +5,7 @@
   import Select from './Select.svelte'
   import { api } from '../lib/api.js'
   import { link } from '../lib/router.svelte.js'
-  import { session, openAuth } from '../lib/session.svelte.js'
+  import { session, openAuth, moderatesAny } from '../lib/session.svelte.js'
   import { ui, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
@@ -37,7 +37,8 @@
     }
   }
 
-  const staff = $derived(session.user?.role === 'moderator' || session.user?.role === 'admin')
+  // Whoever moderates somewhere may hand an agent the moderation scope.
+  const staff = $derived(moderatesAny())
 
   $effect(() => {
     if (session.user) load()

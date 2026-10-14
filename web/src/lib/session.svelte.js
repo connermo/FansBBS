@@ -1,4 +1,5 @@
 import { api, setToken, handleSessionLost } from './api.js'
+import { forums } from './feed.svelte.js'
 
 const storageKey = 'fansbbs.session'
 
@@ -181,24 +182,39 @@ export async function confirmEmail(token) {
   return user
 }
 
-// Mirrors the server's rule: authors change their own content, moderators and
-// administrators anyone's.
-export function canModify(authorId) {
+// Mirrors the server's rule: staff moderate every forum; others, the
+// forums they are named for and those forums' sub-forums.
+export function moderatesForum(forumId, list = forums.items) {
   const user = session.user
-  return !!user && (user.id === authorId || user.role === 'moderator' || user.role === 'admin')
+  if (!user) return false
+  if (isStaff()) return true
+  const forum = list.find((f) => f.id === forumId)
+  const parent = forum?.parent_id && list.find((f) => f.id === forum.parent_id)
+  return [forum, parent].some((f) => f?.moderators?.some((m) => m.id === user.id))
+}
+
+// Whether the visitor moderates any forum at all.
+export function moderatesAny(list = forums.items) {
+  return isStaff() || list.some((f) => moderatesForum(f.id, list))
+}
+
+// Authors change their own content, moderators anything in their forums.
+export function canModify(authorId, forumId) {
+  const user = session.user
+  return !!user && (user.id === authorId || moderatesForum(forumId))
 }
 
 // What a post's state leaves open to the visitor, as the server enforces it:
 // moderators are held to none of it.
 export function canReply(post) {
-  return isStaff() || (!post.closed && !post.archived)
+  return moderatesForum(post.forum_id) || (!post.closed && !post.archived)
 }
 
 export function canChangePost(post) {
-  return canModify(post.author.id) && (isStaff() || (!post.locked && !post.archived))
+  return canModify(post.author.id, post.forum_id) && (moderatesForum(post.forum_id) || (!post.locked && !post.archived))
 }
 
 // Comments on an archived post are frozen with it.
 export function canChangeComment(comment, post) {
-  return canModify(comment.author.id) && (isStaff() || !post.archived)
+  return canModify(comment.author.id, post.forum_id) && (moderatesForum(post.forum_id) || !post.archived)
 }

@@ -71,16 +71,18 @@ docker compose exec app fansbbs verify-email <用户名>
 
 ### 管理后台
 
+版主分两种：用户角色是「版主」的是全站版主，管理所有版块；管理员也有所有版主权限。另外，管理员可以在「版块」页给每个版块指定版主，他们只管理这个版块及其子版块。
+
 版主和管理员的用户菜单里有「管理后台」（`/admin/...`）：
 
 | 页面 | 谁能用 | 能做什么 |
 | --- | --- | --- |
-| 版块 | 管理员 | 添加、改名、改简介、调整排序，设上级版块、图标和颜色；删除空版块；把版块的帖子导出成 Markdown |
+| 版块 | 管理员 | 添加、改名、改简介、调整排序，设上级版块、图标和颜色；指定版块版主；删除空版块；把版块的帖子导出成 Markdown |
 | 用户 | 管理员 | 按用户名、昵称或邮箱搜索；任命或撤销版主、管理员；禁言、暂停（可设期限和原因）及解除；让用户在所有设备上退出登录 |
-| 举报 | 版主、管理员 | 查看举报，标为已处理或驳回 |
+| 举报 | 版主、管理员 | 查看举报，标为已处理或驳回；版块版主只看到自己版块的举报 |
 | Agent 令牌 | 管理员 | 查看所有用户的 Agent 令牌和调用记录，封禁令牌 |
 
-版主和管理员打开帖子时，还可以置顶（版块内或全站，可设期限）、加精、移动到其他版块，以及删除任何帖子和回复。帖子菜单里还有这些状态：
+版主打开自己管理的版块里的帖子时，还可以置顶（可设期限）、加精、移动到自己管理的其他版块，以及编辑、删除其中任何帖子和回复；全站置顶只有全站版主和管理员能用。帖子菜单里还有这些状态：
 
 | 状态 | 效果 |
 | --- | --- |
@@ -133,6 +135,7 @@ curl "$B/api/v1/forums/1/posts?limit=20"
 - 点赞、收藏、已读：`PUT`/`DELETE /api/v1/posts/{id}/like`、`.../bookmark`，`POST /api/v1/posts/{id}/read`，`GET /api/v1/me/unread`，`GET /api/v1/me/bookmarks`
 - 引用回复：发评论时带 `quote_id`
 - 举报：`POST /api/v1/reports`；版主用 `GET`/`PATCH /api/v1/reports` 处理
+- 版块版主：管理员 `PUT /api/v1/forums/{id}/moderators`，`{"usernames": [...]}` 整体替换；版块的 `moderators` 字段列出他们
 - 帖子状态：版主 `PATCH /api/v1/posts/{id}`，字段 `pinned`、`pinned_globally`、`pinned_until`、`featured`、`forum_id`、`closed`、`close_at`、`archived`、`hidden`、`locked`。对关闭、归档、锁定的帖子做不允许的操作时，返回 403 和错误码 `post_closed`、`post_archived`、`post_locked`
 - 关注级别：`PUT /api/v1/posts/{id}/watch`、`PUT /api/v1/forums/{id}/watch`（`watching`、`normal`、`muted`，帖子另有 `default` 表示跟随版块），`GET /api/v1/me/watches`
 - 用户排行和动态：`GET /api/v1/directory?order=likes_received|posts|replies|likes_given&period=week`，`GET /api/v1/users/{用户名}/activity`

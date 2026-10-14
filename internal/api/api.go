@@ -262,6 +262,8 @@ func storeError(ctx context.Context, err error, what string) error {
 	case errors.Is(err, store.ErrInvalidParent):
 		return newError(http.StatusUnprocessableEntity, "invalid_parent",
 			"forums nest one level deep: the parent must be a top-level forum other than this one, and a forum with sub-forums cannot go under another")
+	case errors.Is(err, store.ErrUnknownUser):
+		return newError(http.StatusUnprocessableEntity, "unknown_user", "a username given does not belong to anyone")
 	case errors.Is(err, store.ErrInvalidQuote):
 		return newError(http.StatusUnprocessableEntity, "invalid_quote", "quote_id must be a comment on the same post")
 	case errors.Is(err, store.ErrIdempotencyMismatch):

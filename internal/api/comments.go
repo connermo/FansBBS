@@ -44,7 +44,7 @@ func (s *Server) createComment(ctx context.Context, postID int64, body string, q
 	if err != nil {
 		return nil, err
 	}
-	if err := checkReply(ctx, post); err != nil {
+	if err := s.checkReply(ctx, post); err != nil {
 		return nil, err
 	}
 	comment, err := s.store.CreateComment(ctx, store.NewComment{
@@ -58,23 +58,30 @@ func (s *Server) createComment(ctx context.Context, postID int64, body string, q
 }
 
 func (s *Server) authorizeComment(ctx context.Context, commentID int64) error {
-	p, err := requireAuth(ctx)
-	if err != nil {
+	if _, err := requireAuth(ctx); err != nil {
 		return err
 	}
 	comment, err := s.store.GetComment(ctx, commentID)
 	if err != nil {
 		return storeError(ctx, err, "comment")
 	}
-	if !p.canModify(comment.Author.ID) {
-		return errNotYours
-	}
 	post, err := s.readablePost(ctx, comment.PostID)
 	if err != nil {
 		return err
 	}
-	if post.Archived && !p.moderates() {
-		return errPostArchived
+	if ok, err := s.canModify(ctx, comment.Author.ID, post.ForumID); err != nil || !ok {
+		if err == nil {
+			err = errNotYours
+		}
+		return err
+	}
+	if post.Archived {
+		if mod, err := s.moderatesForum(ctx, post.ForumID); err != nil || !mod {
+			if err == nil {
+				err = errPostArchived
+			}
+			return err
+		}
 	}
 	return nil
 }

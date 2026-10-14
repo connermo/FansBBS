@@ -19,7 +19,7 @@ type tokenListOutput struct {
 type createTokenInput struct {
 	Body struct {
 		Name          string   `json:"name" minLength:"1" maxLength:"64" doc:"Name of the agent. Shown next to everything it writes."`
-		Scopes        []string `json:"scopes" minItems:"1" uniqueItems:"true" enum:"read,write,moderate" doc:"read: read content. write: create and edit posts and comments. moderate: act on others' content, if the owner is a moderator."`
+		Scopes        []string `json:"scopes" minItems:"1" uniqueItems:"true" enum:"read,write,moderate" doc:"read: read content. write: create and edit posts and comments. moderate: act on others' content where the owner is a moderator."`
 		ExpiresInDays int      `json:"expires_in_days,omitempty" minimum:"1" maximum:"3650" doc:"Omit for a token that does not expire."`
 	}
 }
