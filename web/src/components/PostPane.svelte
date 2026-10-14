@@ -33,6 +33,7 @@
   import { session, requireLogin, canModify, canChangePost, isStaff } from '../lib/session.svelte.js'
   import { openComposer, openReport, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
+  import { tagPath } from '../lib/tags.svelte.js'
 
   const kbLabels = { pending: '知识库：入库中', indexed: '知识库：已入库', failed: '知识库：入库失败' }
 
@@ -423,6 +424,11 @@
           {#if post.locked}<span class="tag state">已锁定</span>{/if}
           {#if post.hidden}<span class="tag hidden">已隐藏</span>{/if}
         </div>
+        {#if post.tags?.length}
+          <div class="post-tags" aria-label="标签">
+            {#each post.tags as name}<a href={tagPath(name)} onclick={link}>#{name}</a>{/each}
+          </div>
+        {/if}
         <Markdown source={post.body} />
 
         <div class="actions-row">
@@ -585,6 +591,27 @@
   .tag.featured {
     background: #fbefd5;
     color: #7a5200;
+  }
+
+  .post-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: -28px 0 32px;
+  }
+
+  .post-tags a {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--tint);
+    color: var(--muted);
+    font-size: 13px;
+    text-decoration: none;
+  }
+
+  .post-tags a:hover {
+    background: var(--selected);
+    color: var(--text);
   }
 
   .tag.state {

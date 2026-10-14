@@ -33,6 +33,7 @@ type listPostsInput struct {
 	Sort        string `query:"sort" enum:"newest,active,hot" default:"newest" doc:"newest: by publication. active: by latest reply. hot: by likes and replies. Within one forum, pinned posts come first."`
 	IncludeBody bool   `query:"include_body" doc:"Include each post's Markdown body. Off by default to keep lists small."`
 	Unread      bool   `query:"unread" doc:"Only posts you have not read. Needs a token."`
+	Tag         string `query:"tag" maxLength:"30" doc:"Only posts carrying this tag."`
 }
 
 type listForumPostsInput struct {
@@ -41,6 +42,7 @@ type listForumPostsInput struct {
 	Sort        string `query:"sort" enum:"newest,active,hot" default:"newest" doc:"newest: by publication. active: by latest reply. hot: by likes and replies. Pinned posts come first."`
 	IncludeBody bool   `query:"include_body" doc:"Include each post's Markdown body. Off by default to keep lists small."`
 	Unread      bool   `query:"unread" doc:"Only posts you have not read. Needs a token."`
+	Tag         string `query:"tag" maxLength:"30" doc:"Only posts carrying this tag."`
 }
 
 type postIDInput struct {
@@ -52,7 +54,8 @@ type createPostInput struct {
 	Body           struct {
 		ForumID int64  `json:"forum_id" minimum:"1"`
 		Title   string `json:"title" minLength:"1" maxLength:"200"`
-		Body    string `json:"body" minLength:"1" maxLength:"100000" doc:"Markdown source."`
+		Body    string   `json:"body" minLength:"1" maxLength:"100000" doc:"Markdown source."`
+		Tags    []string `json:"tags,omitempty" maxItems:"5" doc:"Names of existing tags to put on the post."`
 	}
 }
 
@@ -61,6 +64,7 @@ type updatePostInput struct {
 	Body struct {
 		Title          *string `json:"title,omitempty" minLength:"1" maxLength:"200"`
 		Body           *string `json:"body,omitempty" minLength:"1" maxLength:"100000" doc:"Markdown source."`
+		Tags           *[]string `json:"tags,omitempty" maxItems:"5" doc:"Replace the post's tags with these existing ones. Not counted as an edit of the content."`
 		Pinned         *bool   `json:"pinned,omitempty" doc:"Moderators only. false also ends a global pin."`
 		PinnedGlobally *bool   `json:"pinned_globally,omitempty" doc:"First in the list of all forums too. Moderators only. true also pins the post in its forum."`
 		PinnedUntil    *string `json:"pinned_until,omitempty" doc:"RFC 3339 time at which the pin ends by itself; empty for no end. Moderators only."`
@@ -98,6 +102,7 @@ type postListQuery struct {
 	Bookmarks int64
 	// Unread keeps only posts the caller has not read.
 	Unread bool
+	Tag    string
 }
 
 // Post list cursors carry what the ordering needs to continue: the last
@@ -173,7 +178,7 @@ func (s *Server) listPosts(ctx context.Context, q postListQuery, page PageInput,
 	}
 	// One extra row tells whether another page follows.
 	posts, err := s.store.ListPosts(ctx, store.PostQuery{
-		ForumID: q.ForumID, Author: q.Author, BookmarkedBy: q.Bookmarks, UnreadFor: unreadFor, Sort: q.Sort,
+		ForumID: q.ForumID, Author: q.Author, Tag: q.Tag, BookmarkedBy: q.Bookmarks, UnreadFor: unreadFor, Sort: q.Sort,
 		WithHidden: currentPrincipal(ctx).moderates(),
 		After:      after, Offset: offset, Limit: page.Limit + 1,
 	})
@@ -261,14 +266,14 @@ func (s *Server) getPost(ctx context.Context, id int64) (*store.Post, error) {
 
 // createPost and createComment serve both the REST endpoints and the MCP
 // tools. Content written with an agent token is recorded as the agent's.
-func (s *Server) createPost(ctx context.Context, forumID int64, title, body, idempotencyKey string) (*store.Post, error) {
+func (s *Server) createPost(ctx context.Context, forumID int64, title, body string, tags []string, idempotencyKey string) (*store.Post, error) {
 	p, err := requireWriter(ctx)
 	if err != nil {
 		return nil, err
 	}
 	post, err := s.store.CreatePost(ctx, store.NewPost{
 		ForumID: forumID, AuthorID: p.User.ID, AgentTokenID: p.agentTokenID(),
-		Title: title, Body: body, IdempotencyKey: idempotencyKey,
+		Title: title, Body: body, Tags: tags, IdempotencyKey: idempotencyKey,
 	})
 	if err != nil {
 		return nil, storeError(ctx, err, "forum")
@@ -290,7 +295,7 @@ func (s *Server) registerPosts(api huma.API) {
 		Summary:     "List posts across forums, newest first",
 		Tags:        []string{"posts"},
 	}, func(ctx context.Context, in *listPostsInput) (*postListOutput, error) {
-		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ForumID, Author: in.Author, Sort: in.Sort, Unread: in.Unread}, in.PageInput, in.IncludeBody)
+		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ForumID, Author: in.Author, Sort: in.Sort, Unread: in.Unread, Tag: in.Tag}, in.PageInput, in.IncludeBody)
 		if err != nil {
 			return nil, err
 		}
@@ -307,7 +312,7 @@ func (s *Server) registerPosts(api huma.API) {
 		if _, err := s.store.GetForum(ctx, in.ID); err != nil {
 			return nil, storeError(ctx, err, "forum")
 		}
-		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ID, Sort: in.Sort, Unread: in.Unread}, in.PageInput, in.IncludeBody)
+		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ID, Sort: in.Sort, Unread: in.Unread, Tag: in.Tag}, in.PageInput, in.IncludeBody)
 		if err != nil {
 			return nil, err
 		}
@@ -337,7 +342,7 @@ func (s *Server) registerPosts(api huma.API) {
 		Security:      bearerAuth,
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *createPostInput) (*postOutput, error) {
-		post, err := s.createPost(ctx, in.Body.ForumID, in.Body.Title, in.Body.Body, in.IdempotencyKey)
+		post, err := s.createPost(ctx, in.Body.ForumID, in.Body.Title, in.Body.Body, in.Body.Tags, in.IdempotencyKey)
 		if err != nil {
 			return nil, err
 		}
@@ -355,7 +360,7 @@ func (s *Server) registerPosts(api huma.API) {
 		Security: bearerAuth,
 	}, func(ctx context.Context, in *updatePostInput) (*postOutput, error) {
 		b := in.Body
-		edits := b.Title != nil || b.Body != nil
+		edits := b.Title != nil || b.Body != nil || b.Tags != nil
 		moderates := b.Pinned != nil || b.PinnedGlobally != nil || b.PinnedUntil != nil || b.Featured != nil || b.ForumID != nil ||
 			b.Closed != nil || b.CloseAt != nil || b.Archived != nil || b.Hidden != nil || b.Locked != nil
 		// Everything is authorized before anything is changed.
@@ -384,10 +389,12 @@ func (s *Server) registerPosts(api huma.API) {
 			}
 		}
 		if edits {
-			if _, err := s.store.UpdatePost(ctx, in.ID, store.PostPatch{Title: b.Title, Body: b.Body}); err != nil {
+			if _, err := s.store.UpdatePost(ctx, in.ID, store.PostPatch{Title: b.Title, Body: b.Body, Tags: b.Tags}); err != nil {
 				return nil, storeError(ctx, err, "post")
 			}
-			s.kb.Wake()
+			if b.Title != nil || b.Body != nil {
+				s.kb.Wake()
+			}
 		}
 		post, err := s.getPost(ctx, in.ID)
 		if err != nil {

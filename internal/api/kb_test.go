@@ -135,6 +135,16 @@ func TestKnowledgeBase(t *testing.T) {
 		t.Errorf("command search returned the unrelated post: %v", res.postIDs())
 	}
 
+	// By tag.
+	alice.do("POST", "/api/v1/tags", map[string]any{"name": "树莓派"}).want(t, 201, "")
+	alice.do("PATCH", fmt.Sprintf("/api/v1/posts/%d", pi), map[string]any{"tags": []string{"树莓派"}}).want(t, 200, "")
+	if res := search(t, anon, map[string]any{"query": "uname", "tag": "树莓派"}); !res.has(pi) {
+		t.Errorf("tag filter lost post %d", pi)
+	}
+	if res := search(t, anon, map[string]any{"query": "主题", "tag": "树莓派"}); res.has(gnome) {
+		t.Errorf("tag filter leaked post %d", gnome)
+	}
+
 	// Filters.
 	if res := search(t, anon, map[string]any{"query": "uname", "forum_id": desktop}); res.has(pi) {
 		t.Errorf("forum filter leaked post %d", pi)

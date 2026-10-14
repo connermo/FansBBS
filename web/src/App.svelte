@@ -14,6 +14,7 @@
   import VerifyEmailPage from './components/VerifyEmailPage.svelte'
   import ResetPasswordPage from './components/ResetPasswordPage.svelte'
   import WebhooksPage from './components/WebhooksPage.svelte'
+  import TagsPage from './components/TagsPage.svelte'
   import { loadForums, loadUnread, loadWatches, clearUnread } from './lib/feed.svelte.js'
   import { route, link, navigate } from './lib/router.svelte.js'
   import { session, restoreSession, openAuth } from './lib/session.svelte.js'
@@ -22,7 +23,7 @@
 
   // Going anywhere else puts the editor away. A new post's draft is kept.
   $effect(() => {
-    route.page, route.kind, route.forumId, route.postId, route.username, route.q
+    route.page, route.kind, route.forumId, route.postId, route.username, route.tag, route.q
     untrack(() => (composer.open = false))
   })
 
@@ -132,6 +133,8 @@
         <Composer />
       {/key}
     {/if}
+  {:else if route.page === 'tags'}
+    <TagsPage />
   {:else if route.page === 'tokens'}
     <TokensPage />
   {:else if route.page === 'webhooks'}

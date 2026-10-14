@@ -13,6 +13,7 @@
   import Avatar from './Avatar.svelte'
   import Byline from './Byline.svelte'
   import WatchMenu from './WatchMenu.svelte'
+  import { tags, loadTags } from '../lib/tags.svelte.js'
   import { api } from '../lib/api.js'
   import {
     forums,
@@ -44,6 +45,9 @@
   let noSuchUser = $state(false)
 
   const forum = $derived(forums.items.find((f) => f.id === route.forumId))
+  $effect(() => {
+    if (route.kind === 'tag') loadTags()
+  })
   const forumLevels = [
     ['watching', '关注', '每篇新帖和每条回复都通知你'],
     ['normal', '普通', '只在有人回复你、引用或提到你时通知'],
@@ -56,6 +60,7 @@
       bookmarks: '我的收藏',
       search: '搜索结果',
       user: profile ? `${profile.display_name} 的帖子` : '用户的帖子',
+      tag: '#' + route.tag,
     }[route.kind],
   )
   // One line under the title, always there so the header keeps its height.
@@ -68,6 +73,8 @@
         return '你收藏的帖子'
       case 'user':
         return '@' + route.username
+      case 'tag':
+        return tags.items.find((t) => t.name.toLowerCase() === route.tag.toLowerCase())?.description || '标签'
       case 'search':
         if (!route.q) return '搜索帖子和知识库'
         return feed.loading || feed.error ? `“${route.q}”` : `“${route.q}” 找到 ${feed.items.length} 篇帖子`
@@ -86,7 +93,7 @@
   // What the list shows. Logging in or out reloads it, because each post
   // carries the visitor's own state.
   const key = $derived(
-    [route.kind, route.forumId, route.username, route.q, sortable(route.kind) ? prefs.sort : '', onlyUnread, session.user?.id ?? 0].join('|'),
+    [route.kind, route.forumId, route.username, route.tag, route.q, sortable(route.kind) ? prefs.sort : '', onlyUnread, session.user?.id ?? 0].join('|'),
   )
 
   $effect(() => {
@@ -99,6 +106,7 @@
           kind: route.kind,
           forumId: route.forumId,
           username: route.username,
+          tag: route.tag,
           q: route.q,
           sort: prefs.sort,
           unread: onlyUnread,
@@ -326,6 +334,9 @@
                       {composer.open && composer.post?.id === post.id ? composer.title.trim() || post.title : post.title}
                     </span>
                     {#if post.excerpt}<span class="excerpt">{post.excerpt}</span>{/if}
+                    {#if post.tags?.length}
+                      <span class="tags">{#each post.tags as name}<span>#{name}</span>{/each}</span>
+                    {/if}
                   </span>
                 </span>
               </a>
@@ -621,6 +632,15 @@
     font-weight: 600;
     line-height: 18px;
     vertical-align: 1px;
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 12px;
   }
 
   .tag.state {

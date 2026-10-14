@@ -190,6 +190,7 @@ type KBFilter struct {
 	Author        string
 	CreatedAfter  *time.Time
 	CreatedBefore *time.Time
+	Tag           string
 }
 
 // KBHit is one matching fragment and the post it comes from.
@@ -202,12 +203,12 @@ type KBHit struct {
 }
 
 // kbSearchSelect is completed with a score expression, an extra condition and an
-// ordering. $1 is the query (vector or tsquery), $2-$6 the filter, $7 the
+// ordering. $1 is the query (vector or tsquery), $2-$6 and $9 the filter, $7 the
 // limit and $8 the lowest score to return.
 // Deleted posts are excluded here as well as by DeletePost, hidden ones
 // here alone, so that they come back when shown again. Only content
 // the public may read is indexed at all.
-const kbSearchSelect = `SELECT c.id, c.heading, c.content, %s AS score,
+var kbSearchSelect = `SELECT c.id, c.heading, c.content, %s AS score,
 	p.id, p.forum_id, p.title, p.comment_count, p.created_at, p.updated_at, p.kb_status,
 	u.id, u.username, u.display_name, t.id, t.name
 	FROM kb_chunks c
@@ -220,6 +221,7 @@ const kbSearchSelect = `SELECT c.id, c.heading, c.content, %s AS score,
 	  AND ($4::text = '' OR lower(u.username) = lower($4))
 	  AND ($5::timestamptz IS NULL OR p.created_at >= $5)
 	  AND ($6::timestamptz IS NULL OR p.created_at < $6)
+	  AND ($9::text = '' OR `+hasTag("$9")+`)
 	ORDER BY %s LIMIT $7`
 
 const (
@@ -235,7 +237,7 @@ var (
 )
 
 func kbSearch(ctx context.Context, tx pgx.Tx, sql, query string, f KBFilter, limit int, minScore float64) ([]KBHit, error) {
-	rows, err := tx.Query(ctx, sql, query, f.ForumID, f.AuthorType, f.Author, f.CreatedAfter, f.CreatedBefore, limit, minScore)
+	rows, err := tx.Query(ctx, sql, query, f.ForumID, f.AuthorType, f.Author, f.CreatedAfter, f.CreatedBefore, limit, minScore, f.Tag)
 	if err != nil {
 		return nil, err
 	}

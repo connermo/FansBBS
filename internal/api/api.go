@@ -112,6 +112,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerKB(api)
 	s.registerSocial(api)
 	s.registerWatches(api)
+	s.registerTags(api)
 	s.registerReports(api)
 	s.registerUsers(api)
 	s.registerAudit(api)
@@ -251,6 +252,7 @@ func init() {
 // for not-found messages.
 func storeError(ctx context.Context, err error, what string) error {
 	var conflict *store.ConflictError
+	var tagErr *store.TagError
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return newError(http.StatusNotFound, "", what+" not found")
@@ -265,6 +267,12 @@ func storeError(ctx context.Context, err error, what string) error {
 		return newError(http.StatusForbidden, "invalid_invite", "the invite is unknown, revoked, expired or used up")
 	case errors.Is(err, store.ErrTooSoon):
 		return newError(http.StatusTooManyRequests, "too_soon", "the username was changed less than 7 days ago")
+	case errors.As(err, &tagErr):
+		code := "unknown_tag"
+		if tagErr.Reason == "one_per_group" {
+			code = "tag_group_conflict"
+		}
+		return newError(http.StatusUnprocessableEntity, code, tagErr.Error())
 	case errors.As(err, &conflict):
 		return newError(http.StatusConflict, conflict.Field+"_taken", conflict.Error())
 	case errors.Is(err, context.Canceled):

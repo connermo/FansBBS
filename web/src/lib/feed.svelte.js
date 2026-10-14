@@ -65,7 +65,7 @@ export function setFilter(filter) {
 export const feed = $state({ key: undefined, source: null, items: [], cursor: '', done: false, loading: false, error: null })
 
 // Only forum and all-posts lists can be sorted; the others have one order.
-export const sortable = (kind) => kind === 'all' || kind === 'forum'
+export const sortable = (kind) => kind === 'all' || kind === 'forum' || kind === 'tag'
 
 // Bumped on every reset, so that a response for a list the visitor has
 // already left is dropped.
@@ -86,6 +86,8 @@ async function fetchPage(source, cursor) {
       return api('GET', `/api/v1/forums/${source.forumId}/posts`, { query: { ...page, sort: source.sort, unread } })
     case 'user':
       return api('GET', '/api/v1/posts', { query: { ...page, author: source.username } })
+    case 'tag':
+      return api('GET', '/api/v1/posts', { query: { ...page, tag: source.tag, sort: source.sort, unread } })
     case 'bookmarks':
       return api('GET', '/api/v1/me/bookmarks', { query: page })
     case 'search': {
@@ -144,7 +146,8 @@ export function postAdded(post) {
   const fits =
     source.kind === 'all' ||
     (source.kind === 'forum' && source.forumId === post.forum_id) ||
-    (source.kind === 'user' && source.username.toLowerCase() === post.author.username.toLowerCase())
+    (source.kind === 'user' && source.username.toLowerCase() === post.author.username.toLowerCase()) ||
+    (source.kind === 'tag' && post.tags?.some((t) => t.toLowerCase() === source.tag.toLowerCase()))
   if (!fits || feed.items.some((p) => p.id === post.id)) return
   // Below the pinned posts, which stay on top.
   const at = source.kind === 'forum' ? feed.items.findLastIndex((p) => p.pinned) + 1 : 0

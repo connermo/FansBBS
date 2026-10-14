@@ -45,6 +45,7 @@ type kbQuery struct {
 	Author        string
 	CreatedAfter  *time.Time
 	CreatedBefore *time.Time
+	Tag           string
 }
 
 const (
@@ -64,7 +65,7 @@ func (s *Server) searchKB(ctx context.Context, q kbQuery) (*kbSearchBody, error)
 	q.Limit = min(q.Limit, kbMaxLimit)
 	result, err := s.kb.Search(ctx, q.Query, store.KBFilter{
 		ForumID: q.ForumID, AuthorType: q.AuthorType, Author: q.Author,
-		CreatedAfter: q.CreatedAfter, CreatedBefore: q.CreatedBefore,
+		CreatedAfter: q.CreatedAfter, CreatedBefore: q.CreatedBefore, Tag: q.Tag,
 	}, q.Limit)
 	if err != nil {
 		return nil, storeError(ctx, err, "search")
@@ -93,6 +94,7 @@ type kbSearchInput struct {
 		Author        string     `json:"author,omitempty" maxLength:"32" doc:"Only posts by this username."`
 		CreatedAfter  *time.Time `json:"created_after,omitempty" doc:"Only posts published at or after this time."`
 		CreatedBefore *time.Time `json:"created_before,omitempty" doc:"Only posts published before this time."`
+		Tag           string     `json:"tag,omitempty" maxLength:"30" doc:"Only posts carrying this tag."`
 	}
 }
 
@@ -130,7 +132,7 @@ func (s *Server) registerKB(api huma.API) {
 		b := in.Body
 		body, err := s.searchKB(ctx, kbQuery{
 			Query: b.Query, Limit: b.Limit, ForumID: b.ForumID, AuthorType: b.AuthorType,
-			Author: b.Author, CreatedAfter: b.CreatedAfter, CreatedBefore: b.CreatedBefore,
+			Author: b.Author, CreatedAfter: b.CreatedAfter, CreatedBefore: b.CreatedBefore, Tag: b.Tag,
 		})
 		if err != nil {
 			return nil, err

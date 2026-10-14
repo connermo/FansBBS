@@ -7,6 +7,7 @@
   import LayoutList from '@lucide/svelte/icons/layout-list'
   import LogOut from '@lucide/svelte/icons/log-out'
   import Shield from '@lucide/svelte/icons/shield'
+  import Tags from '@lucide/svelte/icons/tags'
   import User from '@lucide/svelte/icons/user'
   import Webhook from '@lucide/svelte/icons/webhook'
   import Avatar from './Avatar.svelte'
@@ -64,6 +65,7 @@
     <a href="/" class="item" class:current={listing && route.kind === 'all'} onclick={go}>
       <LayoutList size={16} /><span class="label">所有帖子</span>{@render count(unread.total)}
     </a>
+    <a href="/tags" class="item" class:current={route.page === 'tags' || (listing && route.kind === 'tag')} onclick={go}><Tags size={16} />标签</a>
     {#if session.user}
       <a href={userPath(session.user.username)} class="item" class:current={mine} onclick={go}><FileText size={16} />我的帖子</a>
       <a href="/bookmarks" class="item" class:current={listing && route.kind === 'bookmarks'} onclick={go}><Bookmark size={16} />我的收藏</a>

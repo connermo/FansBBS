@@ -57,6 +57,7 @@ docker compose exec app fansbbs verify-email <用户名>
 - 中栏顶部可以搜索（走知识库的混合检索，结果显示在中栏）和切换排序：最新回复、最新发布、热门。版块内置顶的帖子始终排在该版块最前，全站置顶的帖子在「所有帖子」里也排在最前；置顶可以设到期时间。
 - 登录后，左栏显示每个版块的未读帖子数，列表里未读帖子的标题加粗；打开帖子即标为已读。「未读」指帖子在你上次打开之后有新发布或新回复；注册之前就已沉寂的帖子不算。
 - 中栏的排序菜单里可以切到「只看未读」，点左栏的未读数也会直接打开该版块的未读列表；读过的帖子留在列表里直到刷新。「全部标为已读」记录的是一个时间点（已读水位线），之后几秒内可以在提示里撤销；帖子菜单里的「标为未读」让读过的帖子重新出现在未读里，直到再次打开。
+- 标签跨版块使用：版主在左栏「标签」页维护标签和标签分组（分组可以限定每篇帖子只选其中一个），作者发帖或编辑时从中选，每篇最多 5 个。点标签列出带这个标签的帖子（`/t/标签名`）；知识库检索也可以按标签过滤。
 - 帖子可以点赞、收藏、复制分享链接、举报；回复可以点赞、引用和举报。左栏的「我的帖子」「我的收藏」是对应的列表。
 - 发帖和编辑帖子直接在右栏进行，不弹窗；写新帖时列表顶部同步显示一条草稿。编辑器默认所见即所得（Tiptap），可以切到 Markdown 源码，两种方式改的是同一份 Markdown。
 - 新帖的草稿自动保存在浏览器本地，发布后清除。正文里可以点「插入图片」，也可以直接粘贴或拖入图片。
@@ -132,6 +133,7 @@ curl "$B/api/v1/forums/1/posts?limit=20"
 - 举报：`POST /api/v1/reports`；版主用 `GET`/`PATCH /api/v1/reports` 处理
 - 帖子状态：版主 `PATCH /api/v1/posts/{id}`，字段 `pinned`、`pinned_globally`、`pinned_until`、`featured`、`forum_id`、`closed`、`close_at`、`archived`、`hidden`、`locked`。对关闭、归档、锁定的帖子做不允许的操作时，返回 403 和错误码 `post_closed`、`post_archived`、`post_locked`
 - 关注级别：`PUT /api/v1/posts/{id}/watch`、`PUT /api/v1/forums/{id}/watch`（`watching`、`normal`、`muted`，帖子另有 `default` 表示跟随版块），`GET /api/v1/me/watches`
+- 标签：`GET /api/v1/tags`；版主 `POST`/`PATCH`/`DELETE /api/v1/tags`、`/api/v1/tag-groups`。发帖和编辑时带 `tags`（已有标签的名称），列表和检索用 `tag` 过滤。只改标签不算编辑内容
 - 全站回复流：`GET /api/v1/comments` 按时间倒序列出各帖的最新回复；`?order=oldest&after=0` 起从旧到新读，每次把返回的 `next_after` 作为下一次的 `after`，可以不漏不重地跟读全站回复（MCP 工具 `follow_replies` 同理）。`GET /api/v1/comments/{id}/replies` 列出引用某条回复的回复
 - 用户管理：`GET /api/v1/users`、`PATCH /api/v1/users/{id}`（角色、`username`、`mute_days`/`mute_reason`、`suspended`/`suspend_days`/`suspend_reason`），`POST /api/v1/users/{id}/logout`
 - 账号：`PUT /api/v1/me/username`、`POST /api/v1/auth/logout-all`

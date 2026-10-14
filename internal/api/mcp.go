@@ -30,6 +30,7 @@ type mcpListPostsArgs struct {
 	Limit       int    `json:"limit,omitempty" jsonschema:"maximum number of posts to return, 1-100; default 20"`
 	IncludeBody bool   `json:"include_body,omitempty" jsonschema:"include each post's Markdown body; off by default to keep results small"`
 	Unread      bool   `json:"unread,omitempty" jsonschema:"only posts the token's owner has not read"`
+	Tag         string `json:"tag,omitempty" jsonschema:"only posts carrying this tag"`
 }
 
 type mcpPostArgs struct {
@@ -56,13 +57,15 @@ type mcpSearchArgs struct {
 	Author        string `json:"author,omitempty" jsonschema:"only posts by this username"`
 	CreatedAfter  string `json:"created_after,omitempty" jsonschema:"only posts published at or after this RFC 3339 time, e.g. 2026-01-01T00:00:00Z"`
 	CreatedBefore string `json:"created_before,omitempty" jsonschema:"only posts published before this RFC 3339 time"`
+	Tag           string `json:"tag,omitempty" jsonschema:"only posts carrying this tag"`
 }
 
 type mcpCreatePostArgs struct {
 	ForumID        int64  `json:"forum_id" jsonschema:"the forum to post in; see list_forums"`
 	Title          string `json:"title" jsonschema:"the post's title, at most 200 characters"`
-	Body           string `json:"body" jsonschema:"the post's body as Markdown source; headings help the knowledge base split it well"`
-	IdempotencyKey string `json:"idempotency_key,omitempty" jsonschema:"a unique value for this intended post; retrying with the same value returns the original instead of posting twice"`
+	Body           string   `json:"body" jsonschema:"the post's body as Markdown source; headings help the knowledge base split it well"`
+	Tags           []string `json:"tags,omitempty" jsonschema:"names of existing tags to put on the post, at most 5; see the tags list on the site"`
+	IdempotencyKey string   `json:"idempotency_key,omitempty" jsonschema:"a unique value for this intended post; retrying with the same value returns the original instead of posting twice"`
 }
 
 type mcpCreateCommentArgs struct {
@@ -165,7 +168,7 @@ func (s *Server) mcpHandler() http.Handler {
 		}
 		body, err := s.searchKB(ctx, kbQuery{
 			Query: in.Query, Limit: in.Limit, ForumID: in.ForumID, AuthorType: in.AuthorType,
-			Author: in.Author, CreatedAfter: after, CreatedBefore: before,
+			Author: in.Author, CreatedAfter: after, CreatedBefore: before, Tag: in.Tag,
 		})
 		return body, err
 	})
@@ -194,7 +197,7 @@ func (s *Server) mcpHandler() http.Handler {
 		default:
 			return nil, newError(http.StatusBadRequest, "", "sort must be newest, active or hot")
 		}
-		body, err := s.listPosts(ctx, postListQuery{ForumID: max(in.ForumID, 0), Sort: in.Sort, Unread: in.Unread}, mcpPage(in.Cursor, in.Limit), in.IncludeBody)
+		body, err := s.listPosts(ctx, postListQuery{ForumID: max(in.ForumID, 0), Sort: in.Sort, Unread: in.Unread, Tag: in.Tag}, mcpPage(in.Cursor, in.Limit), in.IncludeBody)
 		return body, err
 	})
 
@@ -244,7 +247,10 @@ func (s *Server) mcpHandler() http.Handler {
 		if err := mcpKey(in.IdempotencyKey); err != nil {
 			return nil, err
 		}
-		post, err := s.createPost(ctx, in.ForumID, in.Title, in.Body, in.IdempotencyKey)
+		if len(in.Tags) > store.MaxPostTags {
+			return nil, newError(http.StatusUnprocessableEntity, "", "a post carries at most 5 tags")
+		}
+		post, err := s.createPost(ctx, in.ForumID, in.Title, in.Body, in.Tags, in.IdempotencyKey)
 		return post, err
 	})
 

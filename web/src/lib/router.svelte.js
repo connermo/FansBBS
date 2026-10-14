@@ -5,6 +5,8 @@
 //   /                  all posts
 //   /f/:forum          one forum
 //   /u/:username       one user's posts, with their profile
+//   /t/:tag            posts carrying a tag
+//   /tags              every tag
 //   /bookmarks         the visitor's bookmarks
 //   /notifications     replies to the visitor, in place of the post list
 //   /search?q=         search results
@@ -23,7 +25,7 @@ const adminTabs = ['forums', 'users', 'reports', 'tokens', 'site']
 function parse(path, search) {
   const parts = path.split('/').filter(Boolean)
   const id = (s) => (/^[1-9]\d{0,17}$/.test(s) ? Number(s) : null)
-  const base = { page: 'forum', kind: 'all', forumId: null, username: null, q: '', postId: null, tab: '', token: '' }
+  const base = { page: 'forum', kind: 'all', forumId: null, username: null, tag: '', q: '', postId: null, tab: '', token: '' }
 
   let postId = null
   if (parts.length >= 2 && parts.at(-2) === 'p' && id(parts.at(-1))) {
@@ -37,6 +39,10 @@ function parse(path, search) {
   if (parts.length === 2 && parts[0] === 'u' && /^[A-Za-z0-9_-]{3,32}$/.test(parts[1])) {
     return list({ kind: 'user', username: parts[1] })
   }
+  if (parts.length === 2 && parts[0] === 't') {
+    const tag = decodeURIComponent(parts[1])
+    if (tag.length <= 30) return list({ kind: 'tag', tag })
+  }
   if (parts.length === 1 && parts[0] === 'bookmarks') return list({ kind: 'bookmarks' })
   if (parts.length === 1 && parts[0] === 'notifications') return list({ kind: 'notifications' })
   if (parts.length === 1 && parts[0] === 'search') {
@@ -46,6 +52,7 @@ function parse(path, search) {
     if (path === '/verify-email') return { ...base, page: 'verify', token: new URLSearchParams(search).get('token') ?? '' }
     if (path === '/reset-password') return { ...base, page: 'reset', token: new URLSearchParams(search).get('token') ?? '' }
     if (path === '/register') return { ...base, page: 'register', token: new URLSearchParams(search).get('invite') ?? '' }
+    if (path === '/tags') return { ...base, page: 'tags' }
     if (path === '/settings/tokens') return { ...base, page: 'tokens' }
     if (path === '/settings/profile') return { ...base, page: 'profile' }
     if (path === '/settings/webhooks') return { ...base, page: 'webhooks' }
@@ -99,6 +106,8 @@ function listBase() {
       return `/f/${route.forumId}`
     case 'user':
       return `/u/${route.username}`
+    case 'tag':
+      return '/t/' + encodeURIComponent(route.tag)
     case 'bookmarks':
       return '/bookmarks'
     case 'notifications':

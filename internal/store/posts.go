@@ -23,6 +23,7 @@ const markRead = `INSERT INTO post_reads (user_id, post_id) VALUES ($1, $2)
 const postSelect = `SELECT p.id, p.forum_id, p.title, p.body_md, p.comment_count, p.like_count,
 	` + forumPin + `::bool, ` + globalPin + `::bool, p.pinned_until, p.featured,
 	p.closed_at IS NOT NULL OR COALESCE(p.close_at <= now(), false), p.close_at, p.archived_at IS NOT NULL, p.hidden_at IS NOT NULL, p.locked_at IS NOT NULL,
+	` + postTags + `,
 	p.created_at, p.updated_at, p.last_activity_at, p.kb_status,
 	u.id, u.username, u.display_name, u.avatar_url, t.id, t.name
 	FROM posts p JOIN users u ON u.id = p.author_id LEFT JOIN tokens t ON t.id = p.agent_token_id`
@@ -55,7 +56,7 @@ func scanPost(row pgx.Row) (*Post, error) {
 	var agentName *string
 	err := row.Scan(&p.ID, &p.ForumID, &p.Title, &p.Body, &p.CommentCount, &p.LikeCount,
 		&p.Pinned, &p.PinnedGlobally, &p.PinnedUntil, &p.Featured,
-		&p.Closed, &p.CloseAt, &p.Archived, &p.Hidden, &p.Locked,
+		&p.Closed, &p.CloseAt, &p.Archived, &p.Hidden, &p.Locked, &p.Tags,
 		&p.CreatedAt, &p.UpdatedAt, &p.LastActivityAt, &p.KBStatus,
 		&p.Author.ID, &p.Author.Username, &p.Author.DisplayName, &p.Author.AvatarURL, &agentID, &agentName)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -89,6 +90,7 @@ type PostPosition struct {
 type PostQuery struct {
 	ForumID int64  // 0 for all forums
 	Author  string // username; empty for everyone
+	Tag     string // tag name; empty for any
 	// BookmarkedBy lists that user's bookmarks, most recently added first,
 	// instead of applying Sort.
 	BookmarkedBy int64
@@ -135,6 +137,9 @@ func (s *Store) ListPosts(ctx context.Context, q PostQuery) ([]Post, error) {
 	}
 	if q.Author != "" {
 		sql.WriteString(" AND lower(u.username) = lower(" + arg(q.Author) + ")")
+	}
+	if q.Tag != "" {
+		sql.WriteString(" AND " + hasTag(arg(q.Tag)))
 	}
 	if q.UnreadFor != 0 {
 		sql.WriteString(" AND EXISTS (SELECT 1 FROM users v WHERE v.id = " + arg(q.UnreadFor) + " AND " + unreadFor("v") + ")")
@@ -190,6 +195,7 @@ type NewPost struct {
 	AgentTokenID *int64
 	Title        string
 	Body         string
+	Tags         []string
 	// IdempotencyKey, when set, makes a repeated call return the post that
 	// the first call created instead of creating another.
 	IdempotencyKey string
@@ -235,6 +241,11 @@ func (s *Store) CreatePost(ctx context.Context, np NewPost) (*Post, error) {
 	if _, err := tx.Exec(ctx, enqueueKBJob, id); err != nil {
 		return nil, err
 	}
+	if len(np.Tags) > 0 {
+		if err := setPostTags(ctx, tx, id, np.Tags); err != nil {
+			return nil, err
+		}
+	}
 	// Authors have read what they wrote. What their agent wrote, they have
 	// not seen yet.
 	if np.AgentTokenID == nil {
@@ -262,6 +273,9 @@ func (s *Store) CreatePost(ctx context.Context, np NewPost) (*Post, error) {
 type PostPatch struct {
 	Title *string
 	Body  *string
+	// Tags, when set, replace the post's tags. Changing only them is not an
+	// edit of the content.
+	Tags *[]string
 }
 
 func (s *Store) UpdatePost(ctx context.Context, id int64, p PostPatch) (*Post, error) {
@@ -271,19 +285,28 @@ func (s *Store) UpdatePost(ctx context.Context, id int64, p PostPatch) (*Post, e
 	}
 	defer tx.Rollback(ctx)
 
+	content := p.Title != nil || p.Body != nil
 	var forumID, authorID int64
 	err = tx.QueryRow(ctx,
 		`UPDATE posts SET title = COALESCE($2, title), body_md = COALESCE($3, body_md),
-		        updated_at = now(), kb_status = 'pending'
-		 WHERE id = $1 AND deleted_at IS NULL RETURNING forum_id, author_id`, id, p.Title, p.Body).Scan(&forumID, &authorID)
+		        updated_at = CASE WHEN $4 THEN now() ELSE updated_at END,
+		        kb_status = CASE WHEN $4 THEN 'pending' ELSE kb_status END
+		 WHERE id = $1 AND deleted_at IS NULL RETURNING forum_id, author_id`, id, p.Title, p.Body, content).Scan(&forumID, &authorID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, enqueueKBJob, id); err != nil {
-		return nil, err
+	if content {
+		if _, err := tx.Exec(ctx, enqueueKBJob, id); err != nil {
+			return nil, err
+		}
+	}
+	if p.Tags != nil {
+		if err := setPostTags(ctx, tx, id, *p.Tags); err != nil {
+			return nil, err
+		}
 	}
 	// Someone newly mentioned in an edit is told; who was already, is not
 	// told again.

@@ -121,3 +121,10 @@ func uniqueViolation(err error) (constraint string, ok bool) {
 	}
 	return "", false
 }
+
+// isForeignKeyViolation reports whether err is a reference to a row that
+// does not exist.
+func isForeignKeyViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503"
+}

@@ -9,14 +9,24 @@
   import { forums, postAdded, postChanged } from '../lib/feed.svelte.js'
   import { route, navigate, postHref } from '../lib/router.svelte.js'
   import { composer, toast } from '../lib/ui.svelte.js'
+  import { tags, loadTags } from '../lib/tags.svelte.js'
+
+  loadTags()
+  const maxTags = 5
+  // The tags not on the post yet, to add from.
+  const tagOptions = $derived(
+    tags.items.filter((t) => !form.tags.some((n) => n.toLowerCase() === t.name.toLowerCase())).map((t) => ({ value: t.name, label: '#' + t.name })),
+  )
 
   const draftKey = 'fansbbs.draft'
-  const blank = () => ({ forumId: null, title: '', body: '', key: crypto.randomUUID() })
+  const blank = () => ({ forumId: null, title: '', body: '', tags: [], key: crypto.randomUUID() })
 
   function storedDraft() {
     try {
       const saved = JSON.parse(localStorage.getItem(draftKey))
-      if (typeof saved?.title === 'string' && typeof saved.body === 'string') return { ...blank(), ...saved }
+      if (typeof saved?.title === 'string' && typeof saved.body === 'string') {
+        return { ...blank(), ...saved, tags: Array.isArray(saved.tags) ? saved.tags : [] }
+      }
     } catch {
       // No usable draft.
     }
@@ -47,7 +57,7 @@
     if (post) return
     try {
       if (!published && (draft.title || draft.body)) {
-        localStorage.setItem(draftKey, JSON.stringify({ forumId: draft.forumId, title: draft.title, body: draft.body, key: draft.key }))
+        localStorage.setItem(draftKey, JSON.stringify({ forumId: draft.forumId, title: draft.title, body: draft.body, tags: draft.tags, key: draft.key }))
       } else {
         localStorage.removeItem(draftKey)
       }
@@ -57,7 +67,7 @@
   }
 
   $effect(() => {
-    draft.forumId, draft.title, draft.body, draft.key
+    draft.forumId, draft.title, draft.body, draft.tags.length, draft.key
     clearTimeout(saveTimer)
     saveTimer = setTimeout(saveDraft, 500)
   })
@@ -65,7 +75,7 @@
   // Closing the editor keeps what was typed in the last moment, and clears
   // the stored draft once it has been published.
   onDestroy(saveDraft)
-  let editing = $state({ title: post?.title ?? '', body: post?.body ?? '' })
+  let editing = $state({ title: post?.title ?? '', body: post?.body ?? '', tags: [...(post?.tags ?? [])] })
 
   const modeKey = 'fansbbs.editor'
 
@@ -104,7 +114,7 @@
     composer.title = form.title
   })
 
-  const dirty = $derived(!!post && (editing.title !== post.title || editing.body !== post.body))
+  const dirty = $derived(!!post && (editing.title !== post.title || editing.body !== post.body || editing.tags.join() !== (post.tags ?? []).join()))
 
   function close() {
     if (dirty && !window.confirm('放弃对这篇帖子的修改？')) return
@@ -197,7 +207,7 @@
     busy = true
     error = ''
     try {
-      const fields = { title: form.title.trim(), body: form.body }
+      const fields = { title: form.title.trim(), body: form.body, tags: form.tags }
       if (post) {
         const saved = await api('PATCH', `/api/v1/posts/${post.id}`, { body: fields })
         postChanged(saved)
@@ -284,6 +294,16 @@
           bind:value={form.title}
           onkeydown={titleKey}
         ></textarea>
+        {#if tags.items.length > 0 || form.tags.length > 0}
+          <div class="tagline" aria-label="标签">
+            {#each form.tags as name}
+              <span class="chip">#{name}<button type="button" aria-label="去掉标签 {name}" onclick={() => (form.tags = form.tags.filter((n) => n !== name))}><X size={12} /></button></span>
+            {/each}
+            {#if form.tags.length < maxTags && tagOptions.length > 0}
+              <span class="add"><Select small action label="添加标签" placeholder="+ 标签" options={tagOptions} onchange={(name) => (form.tags = [...form.tags, name])} /></span>
+            {/if}
+          </div>
+        {/if}
 
         {#if error}
           <p class="error-text" role="alert">{error}</p>
@@ -431,6 +451,44 @@
     font-weight: 800;
     letter-spacing: -0.015em;
     line-height: 1.25;
+  }
+
+  .tagline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: -8px 0 16px;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 4px 1px 8px;
+    border-radius: 999px;
+    background: var(--tint);
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .chip button {
+    display: inline-flex;
+    padding: 2px;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .chip button:hover {
+    background: var(--selected);
+    color: var(--text);
+  }
+
+  .add {
+    font-size: 13px;
   }
 
   .title::placeholder,
