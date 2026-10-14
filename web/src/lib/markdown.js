@@ -45,7 +45,42 @@ const policy = {
 // Posts and comments are untrusted: the Markdown is rendered, then everything
 // that could run script or restyle the page is removed.
 export function renderMarkdown(source) {
-  return purify.sanitize(marked.parse(source ?? ''), policy)
+  return linkMentions(purify.sanitize(marked.parse(source ?? ''), policy))
+}
+
+// @username, as the server finds mentions: not inside a word, an address,
+// a path, a link or code. Each links to the user's page within the site.
+const mention = /(^|[^A-Za-z0-9_@/.-])@([A-Za-z0-9_-]{3,32})(?![A-Za-z0-9_-])/g
+
+function linkMentions(html) {
+  if (!html.includes('@')) return html
+  const root = document.createElement('template')
+  root.innerHTML = html
+  const walker = document.createTreeWalker(root.content, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) => (node.parentElement?.closest('a, code, pre') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  })
+  const texts = []
+  while (walker.nextNode()) texts.push(walker.currentNode)
+  for (const text of texts) {
+    const value = text.nodeValue
+    if (!mention.test(value)) continue
+    mention.lastIndex = 0
+    const parts = document.createDocumentFragment()
+    let at = 0
+    for (const m of value.matchAll(mention)) {
+      const start = m.index + m[1].length
+      parts.append(value.slice(at, start))
+      const a = document.createElement('a')
+      a.href = `/u/${m[2]}`
+      a.dataset.mention = ''
+      a.textContent = `@${m[2]}`
+      parts.append(a)
+      at = start + 1 + m[2].length
+    }
+    parts.append(value.slice(at))
+    text.replaceWith(parts)
+  }
+  return root.innerHTML
 }
 
 let highlighter

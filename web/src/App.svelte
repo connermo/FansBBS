@@ -14,7 +14,7 @@
   import VerifyEmailPage from './components/VerifyEmailPage.svelte'
   import ResetPasswordPage from './components/ResetPasswordPage.svelte'
   import WebhooksPage from './components/WebhooksPage.svelte'
-  import { loadForums, loadUnread, clearUnread } from './lib/feed.svelte.js'
+  import { loadForums, loadUnread, loadWatches, clearUnread } from './lib/feed.svelte.js'
   import { route, link, navigate } from './lib/router.svelte.js'
   import { session, restoreSession, openAuth } from './lib/session.svelte.js'
   import { loadSite } from './lib/site.svelte.js'
@@ -98,8 +98,10 @@
   // Unread counts belong to whoever is logged in.
   const userId = $derived(session.user?.id)
   $effect(() => {
-    if (userId) loadUnread()
-    else clearUnread()
+    if (userId) {
+      loadUnread()
+      loadWatches()
+    } else clearUnread()
   })
 </script>
 

@@ -23,7 +23,8 @@ func (s *Store) FillPostViewer(ctx context.Context, userID int64, posts []Post) 
 		`SELECT p.id,
 		        EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.user_id = u.id),
 		        EXISTS (SELECT 1 FROM bookmarks b WHERE b.post_id = p.id AND b.user_id = u.id),
-		        `+unreadCondition+`
+		        `+unreadCondition+`, `+watchLevel("u.id")+`,
+		        EXISTS (SELECT 1 FROM post_watches w WHERE w.post_id = p.id AND w.user_id = u.id)
 		 FROM posts p JOIN users u ON u.id = $1
 		 WHERE p.id = ANY($2)`, userID, ids)
 	if err != nil {
@@ -34,7 +35,7 @@ func (s *Store) FillPostViewer(ctx context.Context, userID int64, posts []Post) 
 	for rows.Next() {
 		var id int64
 		v := &PostViewer{}
-		if err := rows.Scan(&id, &v.Liked, &v.Bookmarked, &v.Unread); err != nil {
+		if err := rows.Scan(&id, &v.Liked, &v.Bookmarked, &v.Unread, &v.WatchLevel, &v.WatchSet); err != nil {
 			return err
 		}
 		state[id] = v
@@ -52,13 +53,14 @@ func (s *Store) FillPostViewer(ctx context.Context, userID int64, posts []Post) 
 // current state. A post is read when the user opened it since its latest
 // activity, or when that activity is no later than a read mark of theirs
 // ("mark all read") or than their joining: a new member is not handed the
-// whole archive as unread. A post marked unread stays so until opened.
+// whole archive as unread. A post marked unread stays so until opened. A
+// muted post, or one in a muted forum, is never unread.
 func unreadFor(v string) string {
-	return `(EXISTS (SELECT 1 FROM post_reads r WHERE r.post_id = p.id AND r.user_id = ` + v + `.id AND r.marked_unread)
+	return `(` + watchLevel(v+".id") + ` <> 'muted' AND (EXISTS (SELECT 1 FROM post_reads r WHERE r.post_id = p.id AND r.user_id = ` + v + `.id AND r.marked_unread)
 		OR (p.last_activity_at > GREATEST(` + v + `.created_at,
 				(SELECT max(m.read_before) FROM read_marks m WHERE m.user_id = ` + v + `.id AND m.forum_id IN (0, p.forum_id)))
 			AND NOT EXISTS (SELECT 1 FROM post_reads r
-				WHERE r.post_id = p.id AND r.user_id = ` + v + `.id AND r.read_at >= p.last_activity_at)))`
+				WHERE r.post_id = p.id AND r.user_id = ` + v + `.id AND r.read_at >= p.last_activity_at))))`
 }
 
 var unreadCondition = unreadFor("u")
@@ -126,6 +128,20 @@ func (s *Store) setLike(ctx context.Context, live, likes, column, counted string
 			fmt.Sprintf(`UPDATE %s SET like_count = like_count + $2 WHERE id = $1 RETURNING like_count`, counted),
 			id, delta).Scan(&count); err != nil {
 			return 0, err
+		}
+		if on {
+			var err error
+			if counted == "posts" {
+				err = notifyLike(ctx, tx, id, nil, userID)
+			} else {
+				var postID int64
+				if err = tx.QueryRow(ctx, `SELECT post_id FROM comments WHERE id = $1`, id).Scan(&postID); err == nil {
+					err = notifyLike(ctx, tx, postID, &id, userID)
+				}
+			}
+			if err != nil {
+				return 0, err
+			}
 		}
 	}
 	return count, tx.Commit(ctx)

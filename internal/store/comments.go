@@ -139,10 +139,7 @@ func (s *Store) CreateComment(ctx context.Context, nc NewComment) (*Comment, err
 			return nil, err
 		}
 	}
-	if _, err := tx.Exec(ctx, notifyQuoted, nc.PostID, id, nc.QuoteID, nc.AuthorID); err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec(ctx, notifyPostAuthor, nc.PostID, id, nc.QuoteID, nc.AuthorID); err != nil {
+	if err := notifyReply(ctx, tx, nc.PostID, id, nc.QuoteID, nc.AuthorID, nc.Body); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, insertEvent, "comment.created", forumID, nc.PostID, id); err != nil {
@@ -160,13 +157,26 @@ func (s *Store) CreateComment(ctx context.Context, nc NewComment) (*Comment, err
 }
 
 func (s *Store) UpdateComment(ctx context.Context, id int64, body string) (*Comment, error) {
-	tag, err := s.pool.Exec(ctx,
-		`UPDATE comments SET body_md = $2, updated_at = now() WHERE id = $1 AND deleted_at IS NULL`, id, body)
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if tag.RowsAffected() == 0 {
+	defer tx.Rollback(ctx)
+	var postID, authorID int64
+	err = tx.QueryRow(ctx,
+		`UPDATE comments SET body_md = $2, updated_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING post_id, author_id`,
+		id, body).Scan(&postID, &authorID)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := notifyMentions(ctx, tx, postID, &id, authorID, body); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
 	}
 	return s.GetComment(ctx, id)
 }

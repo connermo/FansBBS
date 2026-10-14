@@ -10,8 +10,19 @@
   import { ui, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
-  // Replies to the visitor's posts and quotes of their comments. It takes the
-  // post list's place; choosing one opens its post beside it.
+  // What happened to the visitor's posts and comments, and in what they
+  // follow. It takes the post list's place; choosing one opens its post
+  // beside it.
+  const what = (item) =>
+    ({
+      reply: '回复了你的帖子',
+      quote: '引用了你的回复',
+      mention: item.comment_id ? '在回复中提到了你' : '在帖子中提到了你',
+      like: item.comment_id ? '赞了你的回复' : '赞了你的帖子',
+      watching: '回复了你关注的帖子',
+      new_post: '在你关注的版块发了新帖',
+    })[item.kind] ?? '有新动态'
+
   let list = $state({ items: [], cursor: '', done: false, loading: false, error: null })
   let scroller = $state()
   let generation = 0
@@ -119,7 +130,7 @@
                   <time datetime={item.created_at} title={fullTime(item.created_at)}>{relativeTime(item.created_at)}</time>
                 </span>
                 <span class="what">
-                  {item.kind === 'quote' ? '引用了你的回复' : '回复了你的帖子'}
+                  {what(item)}
                   <span class="title">{item.title}</span>
                 </span>
                 <span class="excerpt">{item.excerpt}</span>
@@ -144,7 +155,7 @@
           <button class="btn" onclick={loadMore}>重试</button>
         </div>
       {:else if list.items.length === 0}
-        <div class="state"><p>还没有通知。有人回复你的帖子或引用你的回复时，会出现在这里。</p></div>
+        <div class="state"><p>还没有通知。有人回复、引用、提到你或赞了你的内容，以及你关注的帖子和版块有新动态时，会出现在这里。</p></div>
       {:else if !list.done}
         <div use:nearEnd></div>
       {/if}

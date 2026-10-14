@@ -19,6 +19,14 @@ describe('renderMarkdown', () => {
     expect([...boxes].every((box) => box.disabled)).toBe(true)
   })
 
+  it('links mentions, but not in addresses, paths or code', () => {
+    const root = dom('@alice 和@bob，邮件 a@carol.com，路径 /x/@dave，`@erin`，@x')
+    const links = [...root.querySelectorAll('a[data-mention]')]
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/u/alice', '/u/bob'])
+    expect(links[0].textContent).toBe('@alice')
+    expect(links[0].hasAttribute('target')).toBe(false)
+  })
+
   it('keeps single line breaks', () => {
     expect(dom('第一行\n第二行').querySelector('br')).not.toBeNull()
   })

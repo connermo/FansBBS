@@ -4,32 +4,26 @@ import (
 	"context"
 )
 
-// A reply notifies the author of the comment it quotes and the author of the
-// post, but never its own author, and nobody twice. Arguments: post, the new
-// comment, the quoted comment (or null), the new comment's author.
+// Notifications about content that has since been deleted are not shown.
 const (
-	notifyQuoted = `INSERT INTO notifications (user_id, kind, post_id, comment_id)
-		SELECT q.author_id, 'quote', $1, $2 FROM comments q WHERE q.id = $3::bigint AND q.author_id <> $4`
-	notifyPostAuthor = `INSERT INTO notifications (user_id, kind, post_id, comment_id)
-		SELECT p.author_id, 'reply', $1, $2 FROM posts p
-		WHERE p.id = $1 AND p.author_id <> $4
-		  AND NOT EXISTS (SELECT 1 FROM comments q WHERE q.id = $3::bigint AND q.author_id = p.author_id)`
+	notificationFrom = ` FROM notifications n
+	JOIN posts p ON p.id = n.post_id AND p.deleted_at IS NULL
+	LEFT JOIN comments c ON c.id = n.comment_id`
+	notificationLive = ` (n.comment_id IS NULL OR c.deleted_at IS NULL)`
 )
 
-// Notifications about content that has since been deleted are not shown.
-const notificationFrom = ` FROM notifications n
-	JOIN comments c ON c.id = n.comment_id AND c.deleted_at IS NULL
-	JOIN posts p ON p.id = n.post_id AND p.deleted_at IS NULL`
-
 // ListNotifications returns the user's notifications, newest first, with IDs
-// below before.
+// below before. Who caused one is its actor, or for older rows the reply's
+// author; the agent is the one that wrote what it points at, except for a
+// like, which is the user's own.
 func (s *Store) ListNotifications(ctx context.Context, userID int64, unreadOnly bool, before int64, limit int) ([]Notification, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT n.id, n.kind, n.post_id, p.forum_id, n.comment_id, p.title, left(c.body_md, 160),
+		`SELECT n.id, n.kind, n.post_id, p.forum_id, n.comment_id, p.title, left(COALESCE(c.body_md, p.body_md), 160),
 		        n.read_at IS NOT NULL, n.created_at, u.id, u.username, u.display_name, u.avatar_url, t.id, t.name`+
 			notificationFrom+`
-		 JOIN users u ON u.id = c.author_id LEFT JOIN tokens t ON t.id = c.agent_token_id
-		 WHERE n.user_id = $1 AND (NOT $2 OR n.read_at IS NULL) AND ($3::bigint = 0 OR n.id < $3)
+		 JOIN users u ON u.id = COALESCE(n.actor_id, c.author_id)
+		 LEFT JOIN tokens t ON t.id = CASE WHEN n.kind = 'like' THEN NULL WHEN n.comment_id IS NOT NULL THEN c.agent_token_id ELSE p.agent_token_id END
+		 WHERE`+notificationLive+` AND n.user_id = $1 AND (NOT $2 OR n.read_at IS NULL) AND ($3::bigint = 0 OR n.id < $3)
 		 ORDER BY n.id DESC LIMIT $4`, userID, unreadOnly, before, limit)
 	if err != nil {
 		return nil, err
@@ -54,7 +48,7 @@ func (s *Store) ListNotifications(ctx context.Context, userID int64, unreadOnly 
 func (s *Store) UnreadNotifications(ctx context.Context, userID int64) (int, error) {
 	var n int
 	err := s.pool.QueryRow(ctx,
-		`SELECT count(*)`+notificationFrom+` WHERE n.user_id = $1 AND n.read_at IS NULL`, userID).Scan(&n)
+		`SELECT count(*)`+notificationFrom+` WHERE`+notificationLive+` AND n.user_id = $1 AND n.read_at IS NULL`, userID).Scan(&n)
 	return n, err
 }
 

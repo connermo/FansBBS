@@ -22,12 +22,13 @@
   import { untrack } from 'svelte'
   import Avatar from './Avatar.svelte'
   import Select from './Select.svelte'
+  import WatchMenu from './WatchMenu.svelte'
   import Byline from './Byline.svelte'
   import CommentSection from './CommentSection.svelte'
   import Dialog from './Dialog.svelte'
   import Markdown from './Markdown.svelte'
   import { api } from '../lib/api.js'
-  import { forums, feed, postChanged, postRemoved, markRead, markUnread } from '../lib/feed.svelte.js'
+  import { forums, feed, postChanged, postRemoved, markRead, markUnread, loadUnread } from '../lib/feed.svelte.js'
   import { route, navigate, link, listHref, postHref } from '../lib/router.svelte.js'
   import { session, requireLogin, canModify, canChangePost, isStaff } from '../lib/session.svelte.js'
   import { openComposer, openReport, toast } from '../lib/ui.svelte.js'
@@ -166,6 +167,26 @@
         toast(err.message)
       }
     })
+  }
+
+  const postLevels = (post) => [
+    ['watching', '关注', '每条新回复都通知你'],
+    ['normal', '普通', '只在有人回复你、引用或提到你时通知'],
+    ['muted', '静音', '不通知，也不计入未读'],
+    ...(post.viewer?.watch_set ? [['default', '跟随版块', '恢复成版块的设置']] : []),
+  ]
+
+  async function watch(level) {
+    const target = post
+    try {
+      await api('PUT', `/api/v1/posts/${target.id}/watch`, { body: { level } })
+      const loaded = await api('GET', `/api/v1/posts/${target.id}`)
+      if (post?.id === target.id) post.viewer = loaded.viewer
+      toast({ watching: '已关注这篇帖子', normal: '已设为普通通知', muted: '已静音这篇帖子', default: '已改为跟随版块' }[level])
+      loadUnread()
+    } catch (err) {
+      toast(err.message)
+    }
   }
 
   async function share() {
@@ -313,6 +334,9 @@
       >
         <Bookmark size={19} fill={post.viewer?.bookmarked ? 'currentColor' : 'none'} />
       </button>
+      {#if post.viewer}
+        <WatchMenu label="关注帖子" level={post.viewer.watch_level} levels={postLevels(post)} onchange={watch} />
+      {/if}
       <button class="icon-btn" aria-label="分享" title="复制链接" onclick={share}><Share size={19} /></button>
       <div class="more">
         <button

@@ -242,6 +242,9 @@ func (s *Store) CreatePost(ctx context.Context, np NewPost) (*Post, error) {
 			return nil, err
 		}
 	}
+	if err := notifyNewPost(ctx, tx, id, np.AuthorID, np.Body); err != nil {
+		return nil, err
+	}
 	if _, err := tx.Exec(ctx, insertEvent, "post.created", np.ForumID, id, nil); err != nil {
 		return nil, err
 	}
@@ -268,11 +271,11 @@ func (s *Store) UpdatePost(ctx context.Context, id int64, p PostPatch) (*Post, e
 	}
 	defer tx.Rollback(ctx)
 
-	var forumID int64
+	var forumID, authorID int64
 	err = tx.QueryRow(ctx,
 		`UPDATE posts SET title = COALESCE($2, title), body_md = COALESCE($3, body_md),
 		        updated_at = now(), kb_status = 'pending'
-		 WHERE id = $1 AND deleted_at IS NULL RETURNING forum_id`, id, p.Title, p.Body).Scan(&forumID)
+		 WHERE id = $1 AND deleted_at IS NULL RETURNING forum_id, author_id`, id, p.Title, p.Body).Scan(&forumID, &authorID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -281,6 +284,13 @@ func (s *Store) UpdatePost(ctx context.Context, id int64, p PostPatch) (*Post, e
 	}
 	if _, err := tx.Exec(ctx, enqueueKBJob, id); err != nil {
 		return nil, err
+	}
+	// Someone newly mentioned in an edit is told; who was already, is not
+	// told again.
+	if p.Body != nil {
+		if err := notifyMentions(ctx, tx, id, nil, authorID, *p.Body); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := tx.Exec(ctx, insertEvent, "post.updated", forumID, id, nil); err != nil {
 		return nil, err

@@ -12,6 +12,7 @@
   import { untrack } from 'svelte'
   import Avatar from './Avatar.svelte'
   import Byline from './Byline.svelte'
+  import WatchMenu from './WatchMenu.svelte'
   import { api } from '../lib/api.js'
   import {
     forums,
@@ -26,6 +27,8 @@
     unread,
     markAllRead,
     undoReadAll,
+    watches,
+    watchForum,
   } from '../lib/feed.svelte.js'
   import { route, link, navigate, postHref, searchPath } from '../lib/router.svelte.js'
   import { session, requireLogin, openAuth } from '../lib/session.svelte.js'
@@ -41,6 +44,11 @@
   let noSuchUser = $state(false)
 
   const forum = $derived(forums.items.find((f) => f.id === route.forumId))
+  const forumLevels = [
+    ['watching', '关注', '每篇新帖和每条回复都通知你'],
+    ['normal', '普通', '只在有人回复你、引用或提到你时通知'],
+    ['muted', '静音', '不通知，帖子也不计入未读'],
+  ]
   const title = $derived(
     {
       all: '所有帖子',
@@ -203,6 +211,21 @@
           </div>
         {/if}
       </div>
+    {/if}
+    {#if route.kind === 'forum' && session.user && forum}
+      <WatchMenu
+        label="关注版块"
+        level={watches.forums[route.forumId] ?? 'normal'}
+        levels={forumLevels}
+        onchange={async (level) => {
+          try {
+            await watchForum(route.forumId, level)
+            toast({ watching: `已关注「${forum.name}」`, normal: `已恢复「${forum.name}」的默认通知`, muted: `已静音「${forum.name}」` }[level])
+          } catch (err) {
+            toast(err.message)
+          }
+        }}
+      />
     {/if}
     {#if unreadHere > 0}
       <button class="icon-btn" aria-label="全部标为已读" title="全部标为已读" onclick={readAll}><CircleCheck size={19} /></button>

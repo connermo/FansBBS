@@ -135,6 +135,11 @@ type PostViewer struct {
 	Liked      bool `json:"liked"`
 	Bookmarked bool `json:"bookmarked"`
 	Unread     bool `json:"unread" doc:"The caller has not opened the post since its last activity."`
+	// WatchLevel is how the caller follows the post, from the post's own
+	// level or else its forum's.
+	WatchLevel string `json:"watch_level" enum:"watching,normal,muted" doc:"How you follow the post."`
+	// WatchSet tells whether the post has a level of its own.
+	WatchSet bool `json:"watch_set" doc:"Whether the level is set on the post itself rather than taken from its forum."`
 }
 
 // CommentQuote is the comment a reply quotes.
@@ -212,14 +217,14 @@ type OwnedToken struct {
 // their comment.
 type Notification struct {
 	ID         int64     `json:"id"`
-	Kind       string    `json:"kind" enum:"reply,quote" doc:"reply: a reply to your post. quote: a reply quoting your comment."`
+	Kind       string    `json:"kind" enum:"reply,quote,mention,like,watching,new_post" doc:"reply: a reply to your post. quote: a reply quoting your comment. mention: you were mentioned with @. like: your post or comment was liked. watching: a reply to a post you watch. new_post: a post in a forum you watch."`
 	PostID     int64     `json:"post_id"`
 	ForumID    int64     `json:"forum_id"`
-	CommentID  int64     `json:"comment_id" doc:"The reply."`
+	CommentID  *int64    `json:"comment_id,omitempty" doc:"The comment it is about. Absent when it is about the post itself."`
 	Title      string    `json:"title" doc:"Title of the post."`
-	Excerpt    string    `json:"excerpt" doc:"The start of the reply."`
-	AuthorType string    `json:"author_type" enum:"human,agent" doc:"Whether a person or an agent wrote the reply."`
-	Author     Author    `json:"author" doc:"The user who wrote the reply, or who owns the agent that did."`
+	Excerpt    string    `json:"excerpt" doc:"The start of the comment, or of the post when there is none."`
+	AuthorType string    `json:"author_type" enum:"human,agent" doc:"Whether a person or an agent wrote what it points at."`
+	Author     Author    `json:"author" doc:"Who caused it: the writer, or who liked. For agent content, the agent's owner."`
 	Agent      *AgentRef `json:"agent,omitempty" doc:"Set when author_type is agent."`
 	Read       bool      `json:"read"`
 	CreatedAt  time.Time `json:"created_at"`

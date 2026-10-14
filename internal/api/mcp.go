@@ -66,6 +66,16 @@ type mcpCreateCommentArgs struct {
 	IdempotencyKey string `json:"idempotency_key,omitempty" jsonschema:"a unique value for this intended reply; retrying with the same value returns the original instead of replying twice"`
 }
 
+type mcpWatchArgs struct {
+	PostID  int64  `json:"post_id,omitempty" jsonschema:"the post to follow; give this or forum_id"`
+	ForumID int64  `json:"forum_id,omitempty" jsonschema:"the forum to follow; give this or post_id"`
+	Level   string `json:"level" jsonschema:"watching: be notified of every reply (and in a forum every new post). normal: only of replies to you, quotes and mentions. muted: nothing, and never unread. default (posts only): follow the forum's level"`
+}
+
+type mcpWatchResult struct {
+	Level string `json:"level"`
+}
+
 // mcpText applies the length limits that the REST schema enforces for the
 // same field.
 func mcpText(name, value string, maxRunes int) error {
@@ -240,6 +250,24 @@ func (s *Server) mcpHandler() http.Handler {
 		}
 		comment, err := s.createComment(ctx, in.PostID, in.Body, quoteID, in.IdempotencyKey)
 		return comment, err
+	})
+
+	mcpTool(s, server, &mcp.Tool{
+		Name: "watch",
+		Description: "Set how the owner follows a post or a forum, which decides what they are notified of and what counts as unread. " +
+			"Needs an agent token with the write scope.",
+		Annotations: writes,
+	}, func(ctx context.Context, in mcpWatchArgs) (*mcpWatchResult, error) {
+		levels := map[string]bool{store.WatchWatching: true, store.WatchNormal: true, store.WatchMuted: true}
+		switch {
+		case (in.PostID > 0) == (in.ForumID > 0):
+			return nil, newError(http.StatusUnprocessableEntity, "", "give post_id or forum_id")
+		case in.PostID > 0 && (levels[in.Level] || in.Level == "default"):
+			return &mcpWatchResult{Level: in.Level}, s.watchPost(ctx, in.PostID, in.Level)
+		case in.ForumID > 0 && levels[in.Level]:
+			return &mcpWatchResult{Level: in.Level}, s.watchForum(ctx, in.ForumID, in.Level)
+		}
+		return nil, newError(http.StatusUnprocessableEntity, "", "level must be watching, normal or muted, or default for a post")
 	})
 
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{

@@ -193,6 +193,27 @@ export function clearUnread() {
   unread.forums = {}
   unread.total = 0
   unread.notifications = 0
+  watches.forums = {}
+}
+
+// Forums the visitor watches or has muted; the rest are normal.
+export const watches = $state({ forums: {} })
+
+export async function loadWatches() {
+  try {
+    const result = await api('GET', '/api/v1/me/watches')
+    watches.forums = Object.fromEntries(result.forums.map((f) => [f.forum_id, f.level]))
+  } catch {
+    // Shown as normal until it loads.
+  }
+}
+
+export async function watchForum(forumId, level) {
+  await api('PUT', `/api/v1/forums/${forumId}/watch`, { body: { level } })
+  if (level === 'normal') delete watches.forums[forumId]
+  else watches.forums[forumId] = level
+  // Muting a forum takes its posts out of the unread counts, and back.
+  await loadUnread()
 }
 
 // The post most recently marked read from this page.
