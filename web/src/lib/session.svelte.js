@@ -123,6 +123,12 @@ export async function logoutEverywhere() {
   return revoked
 }
 
+// Closes the visitor's own account; they are logged out with it.
+export async function closeAccount(password) {
+  await api('POST', '/api/v1/me/close', { body: { password } })
+  clear()
+}
+
 export function openAuth(mode = 'login', then = null, invite = '') {
   authDialog.mode = mode
   authDialog.then = then

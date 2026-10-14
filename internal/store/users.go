@@ -8,11 +8,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const userColumns = `id, username, email, email_verified_at IS NOT NULL, display_name, bio, avatar_url, role, muted_until, mute_reason, suspended_at, suspended_until, suspend_reason, created_at`
+const userColumns = `id, username, email, email_verified_at IS NOT NULL, display_name, bio, avatar_url, role, muted_until, mute_reason, suspended_at, suspended_until, suspend_reason, anonymized_at IS NOT NULL, created_at`
 
 // fields are where a row of userColumns is scanned to, in order.
 func (u *User) fields() []any {
-	return []any{&u.ID, &u.Username, &u.Email, &u.EmailVerified, &u.DisplayName, &u.Bio, &u.AvatarURL, &u.Role, &u.MutedUntil, &u.MuteReason, &u.SuspendedAt, &u.SuspendedUntil, &u.SuspendReason, &u.CreatedAt}
+	return []any{&u.ID, &u.Username, &u.Email, &u.EmailVerified, &u.DisplayName, &u.Bio, &u.AvatarURL, &u.Role, &u.MutedUntil, &u.MuteReason, &u.SuspendedAt, &u.SuspendedUntil, &u.SuspendReason, &u.Anonymized, &u.CreatedAt}
 }
 
 func scanUser(row pgx.Row) (*User, error) {

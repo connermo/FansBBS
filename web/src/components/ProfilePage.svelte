@@ -1,9 +1,10 @@
 <script>
   import Avatar from './Avatar.svelte'
+  import Dialog from './Dialog.svelte'
   import Page from './Page.svelte'
   import { api, uploadImage } from '../lib/api.js'
-  import { link, userPath } from '../lib/router.svelte.js'
-  import { session, openAuth, updateUser, changeEmail, resendVerification, changePassword, changeUsername, logoutEverywhere } from '../lib/session.svelte.js'
+  import { link, navigate, userPath } from '../lib/router.svelte.js'
+  import { session, openAuth, updateUser, changeEmail, resendVerification, changePassword, changeUsername, logoutEverywhere, closeAccount } from '../lib/session.svelte.js'
   import { site } from '../lib/site.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
 
@@ -173,6 +174,24 @@
     }
   }
 
+  let closing = $state({ open: false, password: '', busy: false, error: '' })
+
+  async function close(event) {
+    event.preventDefault()
+    closing.busy = true
+    closing.error = ''
+    try {
+      await closeAccount(closing.password)
+      closing.open = false
+      navigate('/')
+      toast('账号已注销')
+    } catch (err) {
+      closing.error = err.status === 403 ? '密码不对' : err.code === 'last_admin' ? '你是唯一的管理员，请先让别人成为管理员' : err.message
+    } finally {
+      closing.busy = false
+    }
+  }
+
   async function save(event) {
     event.preventDefault()
     if (busy) return
@@ -321,8 +340,33 @@
         <button class="btn" disabled={leaving} onclick={leaveEverywhere}>{leaving ? '请稍候…' : '退出所有设备'}</button>
       </div>
     </section>
+
+    <section class="section" aria-labelledby="close-heading">
+      <h2 id="close-heading">注销账号</h2>
+      <p class="muted">注销后不能恢复。你发过的帖子和回复会保留，但显示为「已注销用户」；昵称、邮箱、头像、密码、Agent 令牌、通知、收藏、关注和 Webhook 都会删除。</p>
+      <div class="actions">
+        <button class="btn danger" onclick={() => (closing = { open: true, password: '', busy: false, error: '' })}>注销账号…</button>
+      </div>
+    </section>
   {/if}
 </Page>
+
+<Dialog bind:open={closing.open} title="注销账号">
+  <form onsubmit={close}>
+    <p>确定注销「{session.user?.display_name}」吗？此操作不能撤销。</p>
+    <label class="field">
+      <span>输入密码确认</span>
+      <input class="input" type="password" bind:value={closing.password} required autocomplete="current-password" />
+    </label>
+    {#if closing.error}
+      <p class="error-text" role="alert">{closing.error}</p>
+    {/if}
+    <div class="actions">
+      <button type="button" class="btn" onclick={() => (closing.open = false)}>取消</button>
+      <button class="btn danger" disabled={closing.busy || !closing.password}>{closing.busy ? '请稍候…' : '注销'}</button>
+    </div>
+  </form>
+</Dialog>
 
 <style>
   form {

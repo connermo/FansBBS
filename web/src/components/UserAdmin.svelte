@@ -86,6 +86,38 @@
     if (action === 'mute' || action === 'suspend') openLimit(action, user)
     else if (action === 'logout') logOut(user)
     else if (action === 'verify') change(user, { email_verified: true }, '已标记为已验证')
+    else if (action === 'close' || action === 'purge' || action === 'merge') {
+      closing = { open: true, kind: action, user, into: '', busy: false, error: '' }
+    }
+  }
+
+  // Closing an account, with or without what it wrote, or folding it into
+  // another.
+  let closing = $state({ open: false, kind: 'close', user: null, into: '', busy: false, error: '' })
+  const closings = {
+    close: { title: '注销账号', verb: '注销' },
+    purge: { title: '删除账号及其内容', verb: '删除' },
+    merge: { title: '合并到其他账号', verb: '合并' },
+  }
+
+  async function closeAccount() {
+    closing.busy = true
+    closing.error = ''
+    const { kind, user } = closing
+    try {
+      if (kind === 'merge') {
+        await api('POST', `/api/v1/users/${user.id}/merge`, { body: { into: closing.into.trim().replace(/^@/, '') } })
+      } else {
+        await api('POST', `/api/v1/users/${user.id}/anonymize`, { body: { delete_content: kind === 'purge' } })
+      }
+      closing.open = false
+      toast({ close: '账号已注销', purge: '账号及其内容已删除', merge: '已合并' }[kind])
+      load(true)
+    } catch (err) {
+      closing.error = err.status === 404 && kind === 'merge' ? `没有用户名为 ${closing.into} 的账号` : err.message
+    } finally {
+      closing.busy = false
+    }
   }
 
   const actions = (user) => [
@@ -93,6 +125,13 @@
     ...(suspended(user) || user.id === session.user?.id ? [] : [{ value: 'suspend', label: '暂停账号…' }]),
     { value: 'logout', label: '退出所有登录' },
     ...(user.email_verified ? [] : [{ value: 'verify', label: '标记邮箱已验证' }]),
+    ...(user.id === session.user?.id || user.role === 'admin'
+      ? []
+      : [
+          { value: 'merge', label: '合并到其他账号…' },
+          { value: 'close', label: '注销账号（保留内容）…' },
+          { value: 'purge', label: '删除账号及其内容…' },
+        ]),
   ]
 
   const until = (time) => (time ? `至 ${fullTime(time).slice(0, 16)}` : '')
@@ -132,6 +171,7 @@
           <span class="muted">@{user.username}</span>
           {#if muted(user)}<span class="tag">禁言{until(user.muted_until)}{user.mute_reason ? `：${user.mute_reason}` : ''}</span>{/if}
           {#if !user.email_verified}<span class="tag">邮箱未验证</span>{/if}
+          {#if user.anonymized}<span class="tag">已注销</span>{/if}
           {#if suspended(user)}<span class="tag">已暂停{until(user.suspended_until)}{user.suspend_reason ? `：${user.suspend_reason}` : ''}</span>{/if}
         </div>
         <div class="muted">{user.email} · {fullTime(user.created_at).slice(0, 10)} 注册</div>
@@ -152,9 +192,9 @@
           onchange={(role) => change(user, { role }, '角色已修改')}
         />
       </span>
-      <span class="act">
+      {#if !user.anonymized}<span class="act">
         <Select label="处理 {user.display_name}" action placeholder="处理…" options={actions(user)} onchange={(action) => act(user, action)} />
-      </span>
+      </span>{/if}
     </li>
   {/each}
 </ul>
@@ -189,6 +229,29 @@
   <div class="actions">
     <button class="btn" onclick={() => (limiting.open = false)}>取消</button>
     <button class="btn danger" disabled={limiting.busy} onclick={limit}>{limiting.busy ? '处理中…' : limits[limiting.kind].verb}</button>
+  </div>
+</Dialog>
+
+<Dialog bind:open={closing.open} title={closings[closing.kind].title}>
+  {#if closing.kind === 'merge'}
+    <p>「{closing.user?.display_name}」的帖子、回复、私信、点赞、收藏、关注、群组、Agent 令牌和 Webhook 都会转到下面的账号，然后注销这个账号。用于同一个人有两个账号的情况。</p>
+    <label class="field">
+      <span>合并到（用户名）</span>
+      <input class="input" bind:value={closing.into} autocapitalize="none" />
+    </label>
+  {:else if closing.kind === 'purge'}
+    <p>注销「{closing.user?.display_name}」，并删除其全部帖子、回复和私信。不能撤销。</p>
+  {:else}
+    <p>注销「{closing.user?.display_name}」。其帖子和回复保留，显示为「已注销用户」；个人信息、令牌和订阅都会删除。不能撤销。</p>
+  {/if}
+  {#if closing.error}
+    <p class="error-text" role="alert">{closing.error}</p>
+  {/if}
+  <div class="actions">
+    <button class="btn" onclick={() => (closing.open = false)}>取消</button>
+    <button class="btn danger" disabled={closing.busy || (closing.kind === 'merge' && !closing.into.trim())} onclick={closeAccount}>
+      {closing.busy ? '处理中…' : closings[closing.kind].verb}
+    </button>
   </div>
 </Dialog>
 

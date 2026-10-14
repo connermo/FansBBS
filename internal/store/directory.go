@@ -52,7 +52,7 @@ func (s *Store) Directory(ctx context.Context, viewer int64, since time.Time, or
 			SELECT u.id, COALESCE(sum(c.posts), 0) AS posts, COALESCE(sum(c.replies), 0) AS replies,
 			       COALESCE(sum(c.likes_received), 0) AS likes_received, COALESCE(sum(c.likes_given), 0) AS likes_given
 			FROM users u LEFT JOIN counts c ON c.id = u.id
-			WHERE (u.suspended_at IS NULL OR u.suspended_until <= now())
+			WHERE (u.suspended_at IS NULL OR u.suspended_until <= now()) AND u.anonymized_at IS NULL
 			  AND ($2 = '' OR strpos(lower(u.username), lower($2)) > 0 OR strpos(lower(u.display_name), lower($2)) > 0)
 			GROUP BY u.id)
 		 SELECT u.id, u.username, u.display_name, u.bio, u.avatar_url, u.role, u.created_at,

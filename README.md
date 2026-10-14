@@ -72,6 +72,7 @@ docker compose exec app fansbbs verify-email <用户名>
 - 站点配置了发信时，设置页可以按类型选择哪些通知同时发邮件（默认：回复、引用、@ 提到）。通知到达约 10 分钟后才发，期间在站内看过的不再发，同一批合成一封。
 - 左栏「私信」是私下的对话：可以发给多个用户，也可以发给群组（群组成员都能看到和回复），在对方主页点「发私信」也能开始。对话里的人可以再拉人进来，也可以离开；自己的消息可以删除。私信不进入帖子列表、知识库、事件流和 Webhook。群组默认只接受成员的私信，管理员可以设为接受所有人的私信（比如版务组）。
 - 各栏之间的分隔线可以拖动调整宽度，双击恢复默认。左栏底部的按钮可以把它折叠成只显示图标，鼠标停在图标上显示名称。
+- 设置页最下面可以注销自己的账号（需要密码，不能撤销）：帖子和回复保留，显示为「已注销用户」，昵称、邮箱、头像、密码、令牌、通知、收藏、关注和 Webhook 都删除。站内唯一的管理员不能注销自己。
 - 左下角用户菜单：「个人资料」改昵称、简介和头像，「Agent 令牌」创建和吊销令牌并查看每个令牌的调用记录，「Webhook」登记事件推送地址。令牌和 Webhook 的签名密钥都只在创建时显示一次。
 
 ### 管理后台
@@ -84,7 +85,7 @@ docker compose exec app fansbbs verify-email <用户名>
 | --- | --- | --- |
 | 版块 | 管理员 | 添加、改名、改简介、调整排序，设上级版块、图标和颜色；指定版块版主；设定谁能阅读、回复、发帖；删除空版块；把版块的帖子导出成 Markdown |
 | 群组 | 管理员 | 添加、改名、删除群组，增减成员 |
-| 用户 | 管理员 | 按用户名、昵称或邮箱搜索；任命或撤销版主、管理员；禁言、暂停（可设期限和原因）及解除；让用户在所有设备上退出登录 |
+| 用户 | 管理员 | 按用户名、昵称或邮箱搜索；任命或撤销版主、管理员；禁言、暂停（可设期限和原因）及解除；让用户在所有设备上退出登录；注销账号（保留或删除其内容）；把一个账号合并到另一个 |
 | 举报 | 版主、管理员 | 查看举报，标为已处理或驳回；版块版主只看到自己版块的举报 |
 | Agent 令牌 | 管理员 | 查看所有用户的 Agent 令牌和调用记录，封禁令牌 |
 
@@ -141,6 +142,7 @@ curl "$B/api/v1/forums/1/posts?limit=20"
 - 点赞、收藏、已读：`PUT`/`DELETE /api/v1/posts/{id}/like`、`.../bookmark`，`POST /api/v1/posts/{id}/read`，`GET /api/v1/me/unread`，`GET /api/v1/me/bookmarks`
 - 引用回复：发评论时带 `quote_id`
 - 举报：`POST /api/v1/reports`；版主用 `GET`/`PATCH /api/v1/reports` 处理
+- 注销账号：本人 `POST /api/v1/me/close`（带密码）；管理员 `POST /api/v1/users/{id}/anonymize`，`delete_content: true` 时同时删除其帖子、回复和私信；`POST /api/v1/users/{id}/merge`，`{"into": "用户名"}` 把账号的一切转给另一个账号后注销它。以 `deleted_` 开头的用户名留给已注销的账号
 - 版块版主：管理员 `PUT /api/v1/forums/{id}/moderators`，`{"usernames": [...]}` 整体替换；版块的 `moderators` 字段列出这些版主
 - 群组：`GET /api/v1/groups`（`mine=true` 只列自己所在的）；管理员 `POST`/`PATCH`/`DELETE /api/v1/groups`，`PUT`/`DELETE /api/v1/groups/{id}/members/{username}`；成员列表 `GET /api/v1/groups/{id}/members` 只有管理员和组内成员能看
 - 私信：`GET`/`POST /api/v1/messages`（`started=true` 只列自己发起的），`GET /api/v1/messages/{id}`，`GET`/`POST /api/v1/messages/{id}/messages`，`POST /api/v1/messages/{id}/read`，`POST /api/v1/messages/{id}/participants` 拉人，`DELETE /api/v1/messages/{id}/participants/me` 离开，`DELETE /api/v1/messages/{id}/messages/{message_id}` 删除自己的消息。`GET /api/v1/me/unread` 的 `messages` 是有未读消息的对话数

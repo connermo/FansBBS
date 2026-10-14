@@ -75,6 +75,14 @@ type updateUserInput struct {
 	}
 }
 
+// checkUsername refuses the names closed accounts are given.
+func checkUsername(name string) error {
+	if strings.HasPrefix(strings.ToLower(name), "deleted_") {
+		return newError(http.StatusUnprocessableEntity, "username_reserved", "usernames starting with deleted_ are kept for closed accounts")
+	}
+	return nil
+}
+
 func (s *Server) registerUsers(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "update-me",
@@ -171,6 +179,11 @@ func (s *Server) registerUsers(api huma.API) {
 		if in.ID == currentPrincipal(ctx).User.ID && in.Body.Suspended != nil && *in.Body.Suspended {
 			return nil, newError(http.StatusUnprocessableEntity, "own_role", "you cannot suspend yourself")
 		}
+		if in.Body.Username != nil {
+			if err := checkUsername(*in.Body.Username); err != nil {
+				return nil, err
+			}
+		}
 		patch := store.UserPatch{Role: in.Body.Role, VerifyEmail: in.Body.EmailVerified != nil && *in.Body.EmailVerified, Username: in.Body.Username}
 		if in.Body.Suspended != nil {
 			patch.SetSuspended, patch.Suspended, patch.SuspendReason = true, *in.Body.Suspended, strings.TrimSpace(in.Body.SuspendReason)
@@ -230,6 +243,9 @@ func (s *Server) registerUsers(api huma.API) {
 			return nil, err
 		}
 		if err := s.checkPassword(ctx, p.User.ID, in.Body.Password); err != nil {
+			return nil, err
+		}
+		if err := checkUsername(in.Body.Username); err != nil {
 			return nil, err
 		}
 		user, err := s.store.RenameSelf(ctx, p.User.ID, in.Body.Username)

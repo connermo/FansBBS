@@ -34,7 +34,9 @@ type User struct {
 	SuspendedAt    *time.Time `json:"suspended_at,omitempty"`
 	SuspendedUntil *time.Time `json:"suspended_until,omitempty"`
 	SuspendReason  string     `json:"suspend_reason,omitempty"`
-	CreatedAt      time.Time  `json:"created_at"`
+	// Anonymized is set once the account was closed.
+	Anonymized bool      `json:"anonymized,omitempty" doc:"The account was closed; what it wrote stays under a name that says nothing of the person."`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 // Muted reports whether the user is currently barred from writing.

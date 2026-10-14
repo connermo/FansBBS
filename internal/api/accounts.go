@@ -106,6 +106,9 @@ func (s *Server) registerAuth(api huma.API) {
 		if invite != "" {
 			n.InviteHash = hashToken(invite)
 		}
+		if err := checkUsername(in.Body.Username); err != nil {
+			return nil, err
+		}
 		user, err := s.store.CreateUser(ctx, n)
 		if err != nil {
 			return nil, storeError(ctx, err, "user")
