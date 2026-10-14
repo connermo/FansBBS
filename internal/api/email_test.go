@@ -184,3 +184,65 @@ func TestNoMailTakesAddressesAsGiven(t *testing.T) {
 		t.Fatalf("change without mail: %v", r.body)
 	}
 }
+
+func TestNotificationMail(t *testing.T) {
+	outbox := newFakeMail()
+	srv, st := newTestServer(t, api.Config{
+		Mail: outbox, PublicURL: "https://bbs.example.com",
+		NotifyMailDelay: 300 * time.Millisecond, NotifyMailEvery: 50 * time.Millisecond,
+	})
+	anon := client{t: t, base: srv.URL}
+	users := map[string]client{}
+	for _, name := range []string{"admin", "alice", "bob"} {
+		users[name] = anon.as(register(t, anon, name))
+		outbox.next(t, name+"@example.com")
+		if _, err := st.VerifyEmailByName(context.Background(), name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.SetUserRole(context.Background(), "admin", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	admin, alice, bob := users["admin"], users["alice"], users["bob"]
+	forum := admin.do("POST", "/api/v1/forums", map[string]any{"slug": "kernel", "name": "内核技术"}).want(t, 201, "").id()
+	post := alice.do("POST", "/api/v1/posts", map[string]any{"forum_id": forum, "title": "求助", "body": "正文"}).want(t, 201, "").id()
+	comments := fmt.Sprintf("/api/v1/posts/%d/comments", post)
+
+	// The defaults: replies, quotes and mentions, not likes.
+	r := alice.do("GET", "/api/v1/me/notification-settings", nil).want(t, 200, "")
+	if fmt.Sprint(r.body["mail"]) != "[reply quote mention]" || r.body["site_sends_mail"] != true {
+		t.Fatalf("settings: %v", r.body)
+	}
+
+	// Unread notifications are gathered into one mail per user.
+	bob.do("POST", comments, map[string]any{"body": "我来回答"}).want(t, 201, "")
+	bob.do("PUT", fmt.Sprintf("/api/v1/posts/%d/like", post), nil).want(t, 200, "")
+	admin.do("POST", comments, map[string]any{"body": "@alice 补充一下"}).want(t, 201, "")
+	m := outbox.next(t, "alice@example.com")
+	if !strings.Contains(m.Subject, "2 条新通知") || !strings.Contains(m.Body, "bob 回复了你的帖子「求助」") ||
+		!strings.Contains(m.Body, "admin 提到了你「求助」") || strings.Contains(m.Body, "赞了") ||
+		!strings.Contains(m.Body, fmt.Sprintf("https://bbs.example.com/f/%d/p/%d", forum, post)) {
+		t.Fatalf("mail: %q\n%s", m.Subject, m.Body)
+	}
+
+	// What was read on the site by then is not mailed.
+	bob.do("POST", comments, map[string]any{"body": "再来"}).want(t, 201, "")
+	alice.do("POST", "/api/v1/me/notifications/read", map[string]any{}).want(t, 204, "")
+	// Turning kinds off and on.
+	alice.do("PUT", "/api/v1/me/notification-settings", map[string]any{"mail": []string{"like", "bogus", "like"}}).want(t, 422, "")
+	r = alice.do("PUT", "/api/v1/me/notification-settings", map[string]any{"mail": []string{"like"}}).want(t, 200, "")
+	if fmt.Sprint(r.body["mail"]) != "[like]" {
+		t.Fatalf("settings: %v", r.body)
+	}
+	bob.do("POST", comments, map[string]any{"body": "第三次"}).want(t, 201, "")
+	admin.do("PUT", fmt.Sprintf("/api/v1/posts/%d/like", post), nil).want(t, 200, "")
+	m = outbox.next(t, "alice@example.com")
+	if m.Subject != "admin 赞了你的帖子「求助」" {
+		t.Fatalf("like mail: %q\n%s", m.Subject, m.Body)
+	}
+	select {
+	case m := <-outbox.sent:
+		t.Fatalf("unexpected mail to %s: %q", m.To, m.Subject)
+	case <-time.After(700 * time.Millisecond):
+	}
+}

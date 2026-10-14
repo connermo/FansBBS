@@ -105,6 +105,7 @@ func serve(ctx context.Context, st *store.Store) error {
 		PublicURL:     os.Getenv("FANSBBS_PUBLIC_URL"),
 
 		WebhookAllowPrivate: os.Getenv("FANSBBS_WEBHOOK_ALLOW_PRIVATE") == "true",
+		NotifyMailDelay:     time.Duration(envInt("FANSBBS_NOTIFY_MAIL_DELAY_SECONDS", 600)) * time.Second,
 	}
 
 	// Without mail, addresses are taken as given.

@@ -42,6 +42,11 @@ type Config struct {
 	// Mail delivers the site's mail. Without it no mail is sent and email
 	// addresses count as confirmed.
 	Mail mail.Sender
+	// NotifyMailDelay is how long a notification waits before it is mailed:
+	// one read on the site by then is not. NotifyMailEvery is how often
+	// waiting notifications are looked at. Both have defaults.
+	NotifyMailDelay time.Duration
+	NotifyMailEvery time.Duration
 }
 
 type Server struct {
@@ -61,6 +66,12 @@ var bearerAuth = []map[string][]string{{"bearer": {}}}
 // New builds the HTTP handler. The limiter's cleanup loop stops when ctx ends.
 func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config) http.Handler {
 	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
+	if cfg.NotifyMailDelay == 0 {
+		cfg.NotifyMailDelay = 10 * time.Minute
+	}
+	if cfg.NotifyMailEvery == 0 {
+		cfg.NotifyMailEvery = min(time.Minute, cfg.NotifyMailDelay)
+	}
 	s := &Server{
 		store: st, kb: kbService, cfg: cfg, limiter: newRateLimiter(ctx),
 		events: newEventHub(ctx, st), audit: newAuditor(ctx, st),
@@ -69,6 +80,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	if cfg.Mail != nil {
 		s.outbox = mail.NewOutbox(st, cfg.Mail)
 		go s.outbox.Run(ctx)
+		go s.mailNotifications(ctx)
 	}
 
 	mux := http.NewServeMux()

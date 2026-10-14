@@ -4,6 +4,7 @@
   import { api, uploadImage } from '../lib/api.js'
   import { link, userPath } from '../lib/router.svelte.js'
   import { session, openAuth, updateUser, changeEmail, resendVerification, changePassword, changeUsername, logoutEverywhere } from '../lib/session.svelte.js'
+  import { site } from '../lib/site.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
 
   let form = $state({ displayName: '', bio: '' })
@@ -119,6 +120,42 @@
       rename.error = err.code === 'too_soon' ? '用户名 7 天内只能更改一次' : err.code === 'username_taken' ? '这个用户名已被占用' : err.message
     } finally {
       rename.busy = false
+    }
+  }
+
+  // Which notifications also come by mail.
+  const mailKinds = [
+    ['reply', '有人回复我的帖子'],
+    ['quote', '有人引用我的回复'],
+    ['mention', '有人 @ 提到我'],
+    ['like', '有人赞了我的帖子或回复'],
+    ['watching', '我关注的帖子有新回复'],
+    ['new_post', '我关注的版块有新帖'],
+  ]
+  let mailing = $state({ kinds: null, busy: false })
+
+  $effect(() => {
+    if (session.user?.id && site.mail) loadMailKinds()
+  })
+
+  async function loadMailKinds() {
+    try {
+      mailing.kinds = (await api('GET', '/api/v1/me/notification-settings')).mail
+    } catch {
+      mailing.kinds = null
+    }
+  }
+
+  async function toggleMailKind(kind, on) {
+    const next = on ? [...mailing.kinds, kind] : mailing.kinds.filter((k) => k !== kind)
+    mailing.busy = true
+    try {
+      mailing.kinds = (await api('PUT', '/api/v1/me/notification-settings', { body: { mail: next } })).mail
+      toast('邮件通知设置已保存')
+    } catch (err) {
+      toast(err.message)
+    } finally {
+      mailing.busy = false
     }
   }
 
@@ -264,6 +301,19 @@
       </div>
     </form>
 
+    {#if site.mail && mailing.kinds}
+      <section class="section" aria-labelledby="mail-heading">
+        <h2 id="mail-heading">邮件通知</h2>
+        <p class="muted">勾选的通知也会发到你的邮箱。通知到达约 10 分钟后才发，期间在站内看过的不再发；同一时间的多条合成一封。</p>
+        {#each mailKinds as [kind, label]}
+          <label class="check">
+            <input type="checkbox" checked={mailing.kinds.includes(kind)} disabled={mailing.busy} onchange={(event) => toggleMailKind(kind, event.currentTarget.checked)} />
+            {label}
+          </label>
+        {/each}
+      </section>
+    {/if}
+
     <section class="section" aria-labelledby="sessions-heading">
       <h2 id="sessions-heading">登录设备</h2>
       <p class="muted">在所有设备上退出登录，包括这里。Agent 令牌不受影响，需要的话在「Agent 令牌」页逐个吊销。</p>
@@ -337,6 +387,17 @@
   .tag.warn {
     background: #fbefd5;
     color: #7a5200;
+  }
+
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+  }
+
+  .check input {
+    accent-color: var(--accent);
   }
 
   .buttons,
