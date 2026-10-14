@@ -26,6 +26,19 @@
   box-sizing: border-box;
 }
 
+/* Scrollbars stay out of sight until the pointer is over what scrolls, and
+   are thin when they show. Their room is kept either way, so nothing moves
+   when they appear. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+*:hover,
+*:focus-within {
+  scrollbar-color: rgb(0 0 0 / 22%) transparent;
+}
+
 html,
 body,
 #app {
