@@ -27,13 +27,16 @@ type siteBody struct {
 }
 
 type siteLimits struct {
-	PostTags     int `json:"post_tags" doc:"Most tags on one post."`
-	TitleLength  int `json:"title_length" doc:"Most characters in a post title."`
-	PostLength   int `json:"post_length" doc:"Most characters in a post body."`
-	ReplyLength  int `json:"reply_length" doc:"Most characters in a reply."`
-	UploadBytes  int `json:"upload_bytes" doc:"Largest image upload."`
-	AnonRequests int `json:"anon_requests_per_minute"`
-	AuthRequests int `json:"auth_requests_per_minute" doc:"Per token."`
+	PostTags    int `json:"post_tags" doc:"Most tags on one post."`
+	TitleLength int `json:"title_length" doc:"Most characters in a post title."`
+	PostLength  int `json:"post_length" doc:"Most characters in a post body."`
+	ReplyLength int `json:"reply_length" doc:"Most characters in a reply."`
+	UploadBytes int `json:"upload_bytes" doc:"Largest image upload."`
+	FileBytes   int `json:"attachment_bytes" doc:"Largest other file sent through POST /api/v1/uploads."`
+	// DirectBytes is 0 when the site has no object storage.
+	DirectBytes  int64 `json:"direct_upload_bytes" doc:"Largest file sent straight to object storage; 0 when the site keeps files in its database."`
+	AnonRequests int   `json:"anon_requests_per_minute"`
+	AuthRequests int   `json:"auth_requests_per_minute" doc:"Per token."`
 }
 
 type siteOutput struct {
@@ -63,7 +66,7 @@ func (s *Server) site(ctx context.Context) (*siteOutput, error) {
 		Forums: forums, Tags: tags, TagGroups: groups,
 		Limits: siteLimits{
 			PostTags: store.MaxPostTags, TitleLength: 200, PostLength: 100000, ReplyLength: 20000,
-			UploadBytes: maxUploadBytes, AnonRequests: s.cfg.AnonRateLimit, AuthRequests: s.cfg.AuthRateLimit,
+			UploadBytes: maxUploadBytes, FileBytes: maxAttachmentBytes, DirectBytes: s.directBytes(), AnonRequests: s.cfg.AnonRateLimit, AuthRequests: s.cfg.AuthRateLimit,
 		},
 	}}, nil
 }
@@ -112,6 +115,15 @@ type checkInviteOutput struct {
 }
 
 const invitePath = "/register"
+
+// directBytes is how large a file may go straight to object storage, or 0
+// without it.
+func (s *Server) directBytes() int64 {
+	if s.blobs == nil {
+		return 0
+	}
+	return s.cfg.DirectUploadBytes
+}
 
 // review is whether new accounts' posts wait for approval.
 func (s *Server) review(ctx context.Context) (string, error) {

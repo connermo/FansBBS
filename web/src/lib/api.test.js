@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, handleSessionLost, maxImageBytes, setToken, uploadImage } from './api.js'
+import { api, ApiError, handleSessionLost, maxImageBytes, setToken, uploadFile, uploadImage } from './api.js'
 
 const reply = (status, body) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -114,6 +114,26 @@ describe('api', () => {
     expect(call.url).toBe('/api/v1/uploads')
     expect(call.headers['Content-Type']).toBe('application/octet-stream')
     expect(call.body).toBe(file)
+  })
+
+  it('attaches a file through the server, or a large one straight to storage', async () => {
+    const small = new File(['日志'], 'dmesg 1.log')
+    fetchMock.mockResolvedValueOnce(reply(201, { path: '/media/a.log' }))
+    expect(await uploadFile(small)).toEqual({ path: '/media/a.log' })
+    expect(sent().url).toBe('/api/v1/uploads?filename=dmesg%201.log')
+
+    const big = { name: 'iso.zip', size: 30 << 20 }
+    await expect(uploadFile(big)).rejects.toThrow('20 MB')
+    await expect(uploadFile(big, 25 << 20)).rejects.toThrow('25 MB')
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(reply(201, { key: 'k1', upload_url: 'https://s3.example.com/put' }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(reply(200, { path: '/media/k1.zip' }))
+    expect(await uploadFile(big, 1 << 30)).toEqual({ path: '/media/k1.zip' })
+    expect(JSON.parse(sent(0).body)).toEqual({ filename: 'iso.zip', size: 30 << 20 })
+    expect([sent(1).url, sent(1).method, sent(1).body]).toEqual(['https://s3.example.com/put', 'PUT', big])
+    expect(sent(2).url).toBe('/api/v1/uploads/direct/k1/complete')
   })
 
   it('refuses an image that is too large without sending it', async () => {

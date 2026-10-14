@@ -8,28 +8,52 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const (
+	StorageDB = "db"
+	StorageS3 = "s3"
+)
+
 type NewUpload struct {
 	UserID       int64
 	AgentTokenID *int64
-	SHA256       string
-	ContentType  string
-	Data         []byte
+	// SHA256 is the content's hash, or for a file sent straight to object
+	// storage a random key of the same form.
+	SHA256      string
+	ContentType string
+	// Filename is kept for files other than images, which are downloaded
+	// under it.
+	Filename string
+	Size     int64
+	// Data is the content when it is kept here; Storage says where it is.
+	Data    []byte
+	Storage string
+	// Pending records a file that is still on its way to object storage.
+	Pending bool
 }
 
-// SaveUpload stores an image. Content that is already stored is kept as it
+// SaveUpload records a file. Content that is already stored is kept as it
 // is, whoever uploaded it first.
 func (s *Store) SaveUpload(ctx context.Context, u NewUpload) error {
+	if u.Storage == "" {
+		u.Storage = StorageDB
+	}
+	if u.Data != nil {
+		u.Size = int64(len(u.Data))
+	}
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO uploads (sha256, user_id, agent_token_id, content_type, size, data)
-		 VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (sha256) DO NOTHING`,
-		u.SHA256, u.UserID, u.AgentTokenID, u.ContentType, len(u.Data), u.Data)
+		`INSERT INTO uploads (sha256, user_id, agent_token_id, content_type, size, data, filename, storage, completed_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $9 THEN NULL ELSE now() END) ON CONFLICT (sha256) DO NOTHING`,
+		u.SHA256, u.UserID, u.AgentTokenID, u.ContentType, u.Size, u.Data, u.Filename, u.Storage, u.Pending)
 	return err
 }
 
+// GetUpload returns a completed upload, with its content when it is kept
+// here.
 func (s *Store) GetUpload(ctx context.Context, sha256 string) (*Upload, error) {
 	u := Upload{SHA256: sha256}
-	err := s.pool.QueryRow(ctx, `SELECT content_type, data FROM uploads WHERE sha256 = $1`, sha256).
-		Scan(&u.ContentType, &u.Data)
+	err := s.pool.QueryRow(ctx,
+		`SELECT content_type, data, filename, storage, size FROM uploads WHERE sha256 = $1 AND completed_at IS NOT NULL`, sha256).
+		Scan(&u.ContentType, &u.Data, &u.Filename, &u.Storage, &u.Size)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -39,10 +63,38 @@ func (s *Store) GetUpload(ctx context.Context, sha256 string) (*Upload, error) {
 	return &u, nil
 }
 
+// PendingUpload returns a file still on its way to object storage, if the
+// user is the one sending it.
+func (s *Store) PendingUpload(ctx context.Context, key string, userID int64) (*Upload, error) {
+	u := Upload{SHA256: key}
+	err := s.pool.QueryRow(ctx,
+		`SELECT content_type, filename, storage, size FROM uploads WHERE sha256 = $1 AND user_id = $2 AND completed_at IS NULL`, key, userID).
+		Scan(&u.ContentType, &u.Filename, &u.Storage, &u.Size)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+// CompleteUpload marks a file sent straight to object storage as there.
+func (s *Store) CompleteUpload(ctx context.Context, key string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE uploads SET completed_at = now() WHERE sha256 = $1 AND completed_at IS NULL`, key)
+	return err
+}
+
+// DropUpload forgets a file that never arrived whole.
+func (s *Store) DropUpload(ctx context.Context, key string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM uploads WHERE sha256 = $1 AND completed_at IS NULL`, key)
+	return err
+}
+
 // UploadType returns the content type of a stored upload.
 func (s *Store) UploadType(ctx context.Context, sha256 string) (string, error) {
 	var contentType string
-	err := s.pool.QueryRow(ctx, `SELECT content_type FROM uploads WHERE sha256 = $1`, sha256).Scan(&contentType)
+	err := s.pool.QueryRow(ctx, `SELECT content_type FROM uploads WHERE sha256 = $1 AND completed_at IS NOT NULL`, sha256).Scan(&contentType)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNotFound
 	}
@@ -55,4 +107,30 @@ func (s *Store) UploadsSince(ctx context.Context, userID int64, since time.Time)
 	err := s.pool.QueryRow(ctx,
 		`SELECT count(*) FROM uploads WHERE user_id = $1 AND created_at > $2`, userID, since).Scan(&n)
 	return n, err
+}
+
+// UploadsInDB returns up to limit files still kept here, for moving them to
+// object storage.
+func (s *Store) UploadsInDB(ctx context.Context, limit int) ([]Upload, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT sha256, content_type, data, filename, size FROM uploads WHERE storage = 'db' AND data IS NOT NULL ORDER BY id LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Upload
+	for rows.Next() {
+		var u Upload
+		if err := rows.Scan(&u.SHA256, &u.ContentType, &u.Data, &u.Filename, &u.Size); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// MovedToS3 records that a file now lives in object storage.
+func (s *Store) MovedToS3(ctx context.Context, sha256 string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE uploads SET storage = 's3', data = NULL WHERE sha256 = $1`, sha256)
+	return err
 }

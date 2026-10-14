@@ -1,26 +1,37 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"log/slog"
+	"mime"
 	"net/http"
+	"path"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"git.cocotask.com/connermo/fansbbs/internal/blob"
 	"git.cocotask.com/connermo/fansbbs/internal/store"
 )
 
 const (
-	maxUploadBytes   = 5 << 20
-	maxUploadsPerDay = 200
+	maxUploadBytes     = 5 << 20  // an image
+	maxAttachmentBytes = 20 << 20 // another file, sent through the server
+	maxUploadsPerDay   = 200
+	// Signed links last long enough to load a page or send a large file.
+	mediaLinkTTL  = time.Hour
+	directLinkTTL = time.Hour
 )
 
-// Only raster images are accepted. SVG can carry scripts, and is left out.
+// Raster images are shown in posts. SVG can carry scripts, and is left out.
 var uploadExtensions = map[string]string{
 	"image/png":  "png",
 	"image/jpeg": "jpg",
@@ -28,20 +39,101 @@ var uploadExtensions = map[string]string{
 	"image/webp": "webp",
 }
 
-var mediaPath = regexp.MustCompile(`^/media/([0-9a-f]{64})\.(png|jpg|gif|webp)$`)
+// imageTypes are uploadExtensions the other way round.
+var imageTypes = map[string]string{"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}
+
+// attachmentExtensions are the other files that may be attached. They are
+// only ever downloaded, never shown in the page.
+var attachmentExtensions = map[string]bool{
+	"pdf": true, "txt": true, "log": true, "md": true, "csv": true, "json": true, "yaml": true, "yml": true, "toml": true,
+	"conf": true, "ini": true, "patch": true, "diff": true,
+	"zip": true, "gz": true, "tgz": true, "tar": true, "xz": true, "bz2": true, "zst": true, "7z": true,
+	"docx": true, "xlsx": true, "pptx": true, "odt": true, "ods": true, "odp": true,
+}
+
+var mediaPath = regexp.MustCompile(`^/media/([0-9a-f]{64})\.([a-z0-9]{1,8})$`)
 
 type uploadInput struct {
-	RawBody []byte `contentType:"application/octet-stream"`
+	Filename string `query:"filename" maxLength:"200" doc:"The file's name. Needed for files other than images, which are downloaded under it."`
+	RawBody  []byte `contentType:"application/octet-stream"`
+}
+
+// UploadBody says where an uploaded file is and how to put it in a post.
+type UploadBody struct {
+	Path        string `json:"path" doc:"Site-relative address of the file. Use this in Markdown."`
+	URL         string `json:"url" doc:"The same address, absolute when the site's public URL is configured."`
+	Markdown    string `json:"markdown" doc:"Markdown that shows the image, or links to the file."`
+	ContentType string `json:"content_type"`
+	Size        int64  `json:"size"`
 }
 
 type uploadOutput struct {
+	Body UploadBody
+}
+
+type directUploadInput struct {
 	Body struct {
-		Path        string `json:"path" doc:"Site-relative address of the image. Use this in Markdown."`
-		URL         string `json:"url" doc:"The same address, absolute when the site's public URL is configured."`
-		Markdown    string `json:"markdown" doc:"Markdown that shows the image."`
-		ContentType string `json:"content_type"`
-		Size        int    `json:"size"`
+		Filename string `json:"filename" minLength:"1" maxLength:"200"`
+		Size     int64  `json:"size" minimum:"1" doc:"Exact size in bytes; the file sent must match it."`
 	}
+}
+
+type directUploadOutput struct {
+	Body struct {
+		UploadBody
+		Key       string    `json:"key" doc:"Pass to the complete call once the file is sent."`
+		UploadURL string    `json:"upload_url" doc:"PUT the file's bytes here, as they are, with no other headers needed."`
+		ExpiresAt time.Time `json:"expires_at" doc:"When upload_url stops working."`
+	}
+}
+
+type completeUploadInput struct {
+	Key string `path:"key" pattern:"^[0-9a-f]{64}$"`
+}
+
+// fileKind says what an upload's name and content make of it: an image,
+// shown, or an attachment, downloaded. ext is what its address ends in.
+func fileKind(filename string, data []byte) (ext, contentType string, image bool, err error) {
+	if data != nil {
+		if ext, ok := uploadExtensions[http.DetectContentType(data)]; ok {
+			return ext, http.DetectContentType(data), true, nil
+		}
+	}
+	ext = strings.TrimPrefix(strings.ToLower(path.Ext(filename)), ".")
+	if data == nil {
+		if t, ok := imageTypes[ext]; ok {
+			return uploadExtensions[t], t, true, nil
+		}
+	}
+	if !attachmentExtensions[ext] {
+		return "", "", false, newError(http.StatusUnsupportedMediaType, "unsupported_media_type",
+			"images (PNG, JPEG, GIF, WebP) and documents, archives, text, logs and patches can be uploaded; this kind of file cannot")
+	}
+	return ext, "application/octet-stream", false, nil
+}
+
+func (s *Server) uploadBody(hash, ext, contentType, filename string, image bool, size int64) UploadBody {
+	b := UploadBody{Path: "/media/" + hash + "." + ext, ContentType: contentType, Size: size}
+	b.URL = s.cfg.PublicURL + b.Path
+	if image {
+		b.Markdown = "![](" + b.Path + ")"
+	} else {
+		name := strings.NewReplacer("[", "", "]", "", "\n", " ").Replace(filename)
+		b.Markdown = "[" + name + "](" + b.Path + ")"
+	}
+	return b
+}
+
+// uploadQuota refuses a user who has uploaded too much lately.
+func (s *Server) uploadQuota(ctx context.Context, userID int64) error {
+	recent, err := s.store.UploadsSince(ctx, userID, time.Now().Add(-24*time.Hour))
+	if err != nil {
+		return storeError(ctx, err, "upload")
+	}
+	if recent >= maxUploadsPerDay {
+		return newError(http.StatusTooManyRequests, "upload_quota", "too many uploads in the last 24 hours")
+	}
+	return nil
 }
 
 func (s *Server) registerUploads(api huma.API) {
@@ -49,16 +141,17 @@ func (s *Server) registerUploads(api huma.API) {
 		OperationID: "upload-image",
 		Method:      http.MethodPost,
 		Path:        "/api/v1/uploads",
-		Summary:     "Upload an image",
-		Description: "Send the file itself as the request body. PNG, JPEG, GIF and WebP are accepted, up to 5 MB; " +
-			"the type is read from the content, not from the Content-Type header. " +
-			"The response has the path to put in a post or comment as Markdown, or to set as your picture.",
+		Summary:     "Upload an image or a file",
+		Description: "Send the file itself as the request body. PNG, JPEG, GIF and WebP images, up to 5 MB, are shown in posts; " +
+			"the type is read from the content. Other files, up to 20 MB, are attached for download under the name given as filename: " +
+			"documents, archives, text, logs and patches. Larger files go straight to object storage with POST /api/v1/uploads/direct. " +
+			"The response has the Markdown to put in a post or comment.",
 		Tags:          []string{"uploads"},
 		Security:      bearerAuth,
 		DefaultStatus: http.StatusCreated,
-		MaxBodyBytes:  maxUploadBytes,
+		MaxBodyBytes:  maxAttachmentBytes,
 		// Uploads from a slow connection take longer than a JSON body.
-		BodyReadTimeout: 25 * time.Second,
+		BodyReadTimeout: 60 * time.Second,
 	}, func(ctx context.Context, in *uploadInput) (*uploadOutput, error) {
 		p, err := requireWriter(ctx)
 		if err != nil {
@@ -66,58 +159,164 @@ func (s *Server) registerUploads(api huma.API) {
 		}
 		data := in.RawBody
 		if len(data) == 0 {
-			return nil, newError(http.StatusUnprocessableEntity, "", "the request body must be the image file")
+			return nil, newError(http.StatusUnprocessableEntity, "", "the request body must be the file")
 		}
-		contentType := http.DetectContentType(data)
-		ext, ok := uploadExtensions[contentType]
-		if !ok {
-			return nil, newError(http.StatusUnsupportedMediaType, "unsupported_media_type",
-				"only PNG, JPEG, GIF and WebP images can be uploaded")
-		}
-		recent, err := s.store.UploadsSince(ctx, p.User.ID, time.Now().Add(-24*time.Hour))
+		ext, contentType, image, err := fileKind(in.Filename, data)
 		if err != nil {
-			return nil, storeError(ctx, err, "upload")
+			return nil, err
 		}
-		if recent >= maxUploadsPerDay {
-			return nil, newError(http.StatusTooManyRequests, "upload_quota", "too many uploads in the last 24 hours")
+		if image && len(data) > maxUploadBytes {
+			return nil, newError(http.StatusRequestEntityTooLarge, "", "images can be at most 5 MB")
+		}
+		if err := s.uploadQuota(ctx, p.User.ID); err != nil {
+			return nil, err
 		}
 		sum := sha256.Sum256(data)
 		hash := hex.EncodeToString(sum[:])
+		u := store.NewUpload{
+			UserID: p.User.ID, AgentTokenID: p.agentTokenID(), SHA256: hash, ContentType: contentType,
+			Filename: path.Base(in.Filename), Size: int64(len(data)), Data: data,
+		}
+		if image {
+			u.Filename = ""
+		}
+		if s.blobs != nil {
+			if err := s.blobs.Put(ctx, hash, bytes.NewReader(data), int64(len(data)), contentType); err != nil {
+				slog.ErrorContext(ctx, "upload: object storage", "err", err)
+				return nil, newError(http.StatusBadGateway, "", "the file could not be stored; try again")
+			}
+			u.Data, u.Storage = nil, store.StorageS3
+		}
+		if err := s.store.SaveUpload(ctx, u); err != nil {
+			return nil, storeError(ctx, err, "upload")
+		}
+		return &uploadOutput{Body: s.uploadBody(hash, ext, contentType, u.Filename, image, u.Size)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "start-direct-upload",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/uploads/direct",
+		Summary:     "Send a large file straight to object storage",
+		Description: "For sites with object storage. Returns a link to PUT the file to and the Markdown it will have; " +
+			"then call POST /api/v1/uploads/direct/{key}/complete. The file is not served until completed.",
+		Tags:          []string{"uploads"},
+		Security:      bearerAuth,
+		DefaultStatus: http.StatusCreated,
+	}, func(ctx context.Context, in *directUploadInput) (*directUploadOutput, error) {
+		p, err := requireWriter(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if s.blobs == nil {
+			return nil, newError(http.StatusNotImplemented, "no_object_storage", "this site keeps files in its database; upload with POST /api/v1/uploads")
+		}
+		if max := s.cfg.DirectUploadBytes; in.Body.Size > max {
+			return nil, newError(http.StatusRequestEntityTooLarge, "", "the file is larger than this site takes: "+strconv.FormatInt(max>>20, 10)+" MB")
+		}
+		ext, contentType, image, err := fileKind(in.Body.Filename, nil)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.uploadQuota(ctx, p.User.ID); err != nil {
+			return nil, err
+		}
+		raw := make([]byte, 32)
+		rand.Read(raw)
+		key := hex.EncodeToString(raw)
+		filename := path.Base(in.Body.Filename)
+		if image {
+			filename = ""
+		}
 		if err := s.store.SaveUpload(ctx, store.NewUpload{
-			UserID: p.User.ID, AgentTokenID: p.agentTokenID(), SHA256: hash, ContentType: contentType, Data: data,
+			UserID: p.User.ID, AgentTokenID: p.agentTokenID(), SHA256: key, ContentType: contentType, Filename: filename,
+			Size: in.Body.Size, Storage: store.StorageS3, Pending: true,
 		}); err != nil {
 			return nil, storeError(ctx, err, "upload")
 		}
-		out := &uploadOutput{}
-		out.Body.Path = "/media/" + hash + "." + ext
-		out.Body.URL = s.cfg.PublicURL + out.Body.Path
-		out.Body.Markdown = "![](" + out.Body.Path + ")"
-		out.Body.ContentType = contentType
-		out.Body.Size = len(data)
+		link, err := s.blobs.PutURL(ctx, key, directLinkTTL)
+		if err != nil {
+			return nil, storeError(ctx, err, "upload")
+		}
+		out := &directUploadOutput{}
+		out.Body.UploadBody = s.uploadBody(key, ext, contentType, filename, image, in.Body.Size)
+		out.Body.Key, out.Body.UploadURL, out.Body.ExpiresAt = key, link, time.Now().Add(directLinkTTL)
 		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "complete-direct-upload",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/uploads/direct/{key}/complete",
+		Summary:     "Tell the site a file sent straight to object storage has arrived",
+		Description: "The file is checked to be there, of the size announced; then it is served at its path.",
+		Tags:        []string{"uploads"},
+		Security:    bearerAuth,
+	}, func(ctx context.Context, in *completeUploadInput) (*uploadOutput, error) {
+		p, err := requireWriter(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if s.blobs == nil {
+			return nil, newError(http.StatusNotImplemented, "no_object_storage", "this site keeps files in its database")
+		}
+		u, err := s.store.PendingUpload(ctx, in.Key, p.User.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "upload")
+		}
+		size, err := s.blobs.Size(ctx, in.Key)
+		if errors.Is(err, blob.ErrNotFound) {
+			return nil, newError(http.StatusConflict, "upload_missing", "the file has not arrived; PUT it to upload_url first")
+		}
+		if err != nil {
+			return nil, storeError(ctx, err, "upload")
+		}
+		if size != u.Size {
+			// What arrived is not what was announced: it does not stay.
+			s.blobs.Delete(ctx, in.Key)
+			s.store.DropUpload(ctx, in.Key)
+			return nil, newError(http.StatusUnprocessableEntity, "upload_size", "the file sent is not of the size announced; start again")
+		}
+		if err := s.store.CompleteUpload(ctx, in.Key); err != nil {
+			return nil, storeError(ctx, err, "upload")
+		}
+		ext, contentType, image, _ := fileKind(u.Filename, nil)
+		if u.Filename == "" {
+			for e, t := range imageTypes {
+				if t == u.ContentType && uploadExtensions[t] == e {
+					ext, contentType, image = e, t, true
+				}
+			}
+		}
+		return &uploadOutput{Body: s.uploadBody(in.Key, ext, contentType, u.Filename, image, size)}, nil
 	})
 }
 
-// serveMedia serves an uploaded image. The address contains the hash of the
-// content, so a response never goes stale.
+// extOf is the extension an upload's address ends in.
+func extOf(u *store.Upload) string {
+	if ext, ok := uploadExtensions[u.ContentType]; ok && u.Filename == "" {
+		return ext
+	}
+	return strings.TrimPrefix(strings.ToLower(path.Ext(u.Filename)), ".")
+}
+
+// disposition is the Content-Disposition of a file downloaded under its
+// name.
+func disposition(filename string) string {
+	return mime.FormatMediaType("attachment", map[string]string{"filename": filename})
+}
+
+// serveMedia serves an uploaded file. The address of what is kept here
+// contains the hash of the content, so a response never goes stale; what
+// is kept in object storage is a redirect to a link signed for a while.
 func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request) {
 	m := mediaPath.FindStringSubmatch(r.URL.Path)
 	if m == nil {
 		writeError(w, newError(http.StatusNotFound, "", "no such file"))
 		return
 	}
-	etag := `"` + m[1] + `"`
-	h := w.Header()
-	h.Set("Cache-Control", "public, max-age=31536000, immutable")
-	h.Set("ETag", etag)
-	if r.Header.Get("If-None-Match") == etag {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
 	upload, err := s.store.GetUpload(r.Context(), m[1])
-	if err != nil || uploadExtensions[upload.ContentType] != m[2] {
-		h.Del("Cache-Control")
-		h.Del("ETag")
+	if err != nil || extOf(upload) != m[2] {
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			writeError(w, newError(http.StatusInternalServerError, "", "internal error"))
 			return
@@ -125,8 +324,40 @@ func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request) {
 		writeError(w, newError(http.StatusNotFound, "", "no such file"))
 		return
 	}
-	// The file is user content: it is only ever to be shown as an image.
+	attachment := upload.Filename != ""
+	h := w.Header()
+	if upload.Storage == store.StorageS3 {
+		if s.blobs == nil {
+			writeError(w, newError(http.StatusServiceUnavailable, "", "the file is in object storage, which this server is not set up for"))
+			return
+		}
+		d := ""
+		if attachment {
+			d = disposition(upload.Filename)
+		}
+		link, err := s.blobs.GetURL(r.Context(), upload.SHA256, upload.ContentType, d, mediaLinkTTL)
+		if err != nil {
+			writeError(w, newError(http.StatusBadGateway, "", "object storage did not answer"))
+			return
+		}
+		// Shorter than the link, so that a cached redirect still works.
+		h.Set("Cache-Control", "private, max-age=1800")
+		http.Redirect(w, r, link, http.StatusFound)
+		return
+	}
+	etag := `"` + m[1] + `"`
+	h.Set("Cache-Control", "public, max-age=31536000, immutable")
+	h.Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	// The file is user content: an image is only ever shown as one, and
+	// anything else is downloaded.
 	h.Set("Content-Type", upload.ContentType)
+	if attachment {
+		h.Set("Content-Disposition", disposition(upload.Filename))
+	}
 	h.Set("Content-Length", strconv.Itoa(len(upload.Data)))
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")

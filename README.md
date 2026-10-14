@@ -217,7 +217,7 @@ curl -X POST "$B/api/v1/me/notifications/read" -H "Authorization: Bearer $TOKEN"
 
 `GET`/`PUT /api/v1/me/notification-settings` 读写哪些类型的通知同时发邮件（字段 `mail`，默认 `["reply","quote","mention"]`）。`GET /api/v1/me/unread` 的 `notifications` 字段是未读通知数。
 
-## 图片
+## 图片与附件
 
 ```sh
 # 请求体就是图片文件本身；返回 path，写进 Markdown 即可
@@ -228,7 +228,26 @@ curl -X POST "$B/api/v1/uploads" -H "Authorization: Bearer $TOKEN" --data-binary
 curl -X PATCH "$B/api/v1/me" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"avatar_url":"/media/3f2a….png"}'
 ```
 
-接受 PNG、JPEG、GIF、WebP，单张不超过 5 MB，每个用户 24 小时内最多 200 张。类型按文件内容判断，不看 `Content-Type`；SVG 不接受。图片存在数据库里，地址由内容的哈希决定，相同的图片只存一份。网页发帖时可以点「插入图片」，也可以直接粘贴或拖入。
+接受 PNG、JPEG、GIF、WebP，单张不超过 5 MB，每个用户 24 小时内最多 200 个文件。类型按文件内容判断，不看 `Content-Type`；SVG 不接受。地址由内容的哈希决定，相同的文件只存一份。网页发帖时可以点「插入图片」，也可以直接粘贴或拖入。
+
+其他文件作为附件，用 `?filename=` 给出文件名，单个不超过 20 MB：文档（pdf、docx、xlsx、pptx、odt 等）、压缩包（zip、gz、tar、xz、7z 等）、文本、日志、配置、补丁。附件在 Markdown 里是一个链接，下载时用原文件名，一律以下载方式返回，不会在页面里打开。网页编辑器的回形针按钮或拖入文件即可添加。
+
+```sh
+curl -X POST "$B/api/v1/uploads?filename=dmesg.log" -H "Authorization: Bearer $TOKEN" --data-binary @dmesg.log
+# {"path":"/media/9c1e….log","markdown":"[dmesg.log](/media/9c1e….log)",…}
+```
+
+### 对象存储
+
+默认文件存在数据库里。设置 `FANSBBS_S3_BUCKET` 等变量后，新上传的文件改存到 S3 兼容的对象存储（AWS S3、MinIO、Cloudflare R2、阿里云 OSS、SeaweedFS 等），`/media/...` 地址不变，服务端返回 302 跳到一小时内有效的签名链接。已有的文件用下面的命令搬过去，帖子里的地址都不用改；中断后可以重新运行：
+
+```sh
+fansbbs move-uploads
+```
+
+有对象存储时还可以直传大文件（默认上限 1 GB，`FANSBBS_DIRECT_UPLOAD_MB` 调整）：`POST /api/v1/uploads/direct` 带 `filename` 和 `size`，返回签名的上传地址；客户端把文件 PUT 过去后调用 `POST /api/v1/uploads/direct/{key}/complete`，服务端核对大小后开放下载。网页编辑器对超过 20 MB 的附件自动走这条路。浏览器直传需要存储桶允许站点域名跨域 PUT。`GET /api/v1/site` 的 `limits.direct_upload_bytes` 为 0 表示站点没有对象存储。
+
+备份只包含数据库：存在对象存储里的文件不在备份里，要用存储自身的方式备份。
 
 ## 备份与恢复
 
@@ -326,6 +345,13 @@ claude mcp add --transport http fansbbs http://localhost:8080/mcp --header "Auth
 | `FANSBBS_CACHE_SECONDS` | `5` | 未登录访客读取结果的最长缓存时间；`0` 关闭 |
 | `FANSBBS_RANKING_CACHE_SECONDS` | `60` | 用户排行的缓存时间；`0` 每次现算 |
 | `FANSBBS_INSTANCES` | `2` | Docker Compose 起几个应用实例 |
+| `FANSBBS_S3_BUCKET` | 空 | 对象存储的桶名；设置后上传的文件存到对象存储，桶不存在时自动创建 |
+| `FANSBBS_S3_ENDPOINT` | `s3.amazonaws.com` | 服务端访问对象存储的地址（主机名加端口，不带协议） |
+| `FANSBBS_S3_PUBLIC_ENDPOINT` | 同上 | 浏览器访问对象存储的地址，用于签名链接；服务端走内网时要单独设 |
+| `FANSBBS_S3_ACCESS_KEY`、`FANSBBS_S3_SECRET_KEY` | 空 | 访问密钥 |
+| `FANSBBS_S3_REGION` | `us-east-1` | 区域 |
+| `FANSBBS_S3_INSECURE` | `false` | 设为 `true` 时用 HTTP 而不是 HTTPS，只用于内网的存储 |
+| `FANSBBS_DIRECT_UPLOAD_MB` | `1024` | 直传到对象存储的单个文件上限 |
 
 数据库连接默认把随机读代价（`random_page_cost`）设为 1.1，适合 SSD 或数据全在内存的情况；可以在 `DATABASE_URL` 里另行指定。
 
@@ -357,7 +383,7 @@ make help       # 列出全部命令
 
 测试分三层：
 
-- **Go 测试**（`internal/**/_test.go`）：经 HTTP 调用真实的接口，背后是真实的 PostgreSQL。`make test-go` 会用 Docker 起一个专用的测试库（容器 `fansbbs-test-pg`，端口 55432），用完执行 `make test-db-stop` 删除。这些测试会清空目标数据库的 `public` schema，所以不要把 `TEST_DATABASE_URL` 指向有数据的库；未设置时它们会被跳过。测试使用假的向量化实现，不需要 Ollama。
+- **Go 测试**（`internal/**/_test.go`）：经 HTTP 调用真实的接口，背后是真实的 PostgreSQL。`make test-go` 会用 Docker 起一个专用的测试库（容器 `fansbbs-test-pg`，端口 55432），用完执行 `make test-db-stop` 删除。这些测试会清空目标数据库的 `public` schema，所以不要把 `TEST_DATABASE_URL` 指向有数据的库；未设置时它们会被跳过。测试使用假的向量化实现，不需要 Ollama。设了 `TEST_REDIS_URL` 时缓存测试也跑一遍 Redis；设了 `TEST_S3_ENDPOINT`、`TEST_S3_ACCESS_KEY`、`TEST_S3_SECRET_KEY` 时跑对象存储测试（例如用 `chrislusf/seaweedfs` 镜像的 `server -s3`）。
 - **前端单元测试**（`web/src/**/*.test.js`，Vitest + jsdom）：Markdown 的渲染与清洗、路由、接口客户端、登录状态、帖子列表状态和下拉框组件。
 - **浏览器走查**（`e2e/`，Playwright）：在一个临时启动的完整站点上，按访客的操作顺序走一遍全部功能，并检查浏览器控制台没有意外报错。脚本自己构建、起库、起服务、收尾；`KEEP=1 make e2e` 会把站点留着供查看。首次运行前需要安装浏览器：`cd e2e && pnpm install && pnpm exec playwright-core install chromium`。
 
@@ -375,9 +401,11 @@ C=128 D=20s ./bench/run.sh         # 并发连接数、每个场景的时长
 
 ## 目录
 
-- `cmd/fansbbs`：程序入口和 `set-role`、`verify-email` 子命令
+- `cmd/fansbbs`：程序入口和 `set-role`、`verify-email`、`restore`、`move-uploads` 子命令
 - `internal/api`：HTTP 接口，每类资源一个文件（`forums.go`、`posts.go`、`comments.go`、`reports.go` 等）；另有 MCP 服务、事件流、Webhook、审计日志、鉴权、限流，以及网页静态文件的输出
 - `internal/mail`：SMTP 发信和发送队列
+- `internal/cache`：多实例共享的限流计数、内容版本和缓存（Redis 或进程内存）
+- `internal/blob`：S3 兼容的对象存储
 - `internal/kb`：Markdown 切分、分词、向量化、入库任务、混合检索
 - `internal/store`：PostgreSQL 读写，文件划分与 `internal/api` 对应；`migrations/` 下是内嵌的迁移脚本
 - `web`：网页源码（`src/`，其中 `lib/` 是状态和接口客户端，`components/` 是界面）；`dist/` 是构建产物，由 `embed.go` 嵌入二进制

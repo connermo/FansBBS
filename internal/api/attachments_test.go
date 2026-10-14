@@ -1,0 +1,170 @@
+package api_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"git.cocotask.com/connermo/fansbbs/internal/api"
+	"git.cocotask.com/connermo/fansbbs/internal/blob"
+	"git.cocotask.com/connermo/fansbbs/internal/store"
+)
+
+func uploadFile(t *testing.T, c client, name string, data []byte) (*http.Response, map[string]any) {
+	t.Helper()
+	resp, raw := c.send("POST", "/api/v1/uploads?filename="+url.QueryEscape(name), data, "Content-Type", "application/octet-stream")
+	var body map[string]any
+	json.Unmarshal(raw, &body)
+	return resp, body
+}
+
+// noRedirect fetches without following redirects.
+var noRedirect = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+func TestAttachments(t *testing.T) {
+	s, _ := newSite(t)
+	pdf := append([]byte("%PDF-1.7\n"), bytes.Repeat([]byte("内容"), 1000)...)
+
+	resp, body := uploadFile(t, s.user, "内核调试 笔记.pdf", pdf)
+	if resp.StatusCode != 201 || !strings.HasPrefix(body["markdown"].(string), "[内核调试 笔记.pdf](/media/") ||
+		!strings.HasSuffix(body["path"].(string), ".pdf") {
+		t.Fatalf("attachment upload: %d %v", resp.StatusCode, body)
+	}
+	got, err := http.Get(s.anon.base + body["path"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := io.ReadAll(got.Body)
+	got.Body.Close()
+	if !bytes.Equal(data, pdf) || got.Header.Get("Content-Type") != "application/octet-stream" ||
+		!strings.HasPrefix(got.Header.Get("Content-Disposition"), "attachment;") || got.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("attachment served as %s, %s, %d bytes", got.Header.Get("Content-Type"), got.Header.Get("Content-Disposition"), len(data))
+	}
+
+	// An executable, a web page or a file without a name is refused.
+	for _, name := range []string{"setup.exe", "page.html", "", "noext"} {
+		if resp, _ := uploadFile(t, s.user, name, []byte("MZ binary")); resp.StatusCode != 415 {
+			t.Errorf("%q: status %d, want 415", name, resp.StatusCode)
+		}
+	}
+	// Images keep their limit; files theirs.
+	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 6<<20)...)
+	if resp, _ := uploadFile(t, s.user, "big.png", png); resp.StatusCode != 413 {
+		t.Errorf("a 6 MB image: status %d, want 413", resp.StatusCode)
+	}
+	if resp, _ := uploadFile(t, s.user, "huge.zip", make([]byte, 21<<20)); resp.StatusCode != 413 {
+		t.Errorf("a 21 MB file: status %d, want 413", resp.StatusCode)
+	}
+
+	// Without object storage there is no sending straight to it.
+	s.user.do("POST", "/api/v1/uploads/direct", map[string]any{"filename": "a.zip", "size": 10}).want(t, 501, "no_object_storage")
+	if limits := s.anon.do("GET", "/api/v1/site", nil).want(t, 200, "").body["limits"].(map[string]any); limits["direct_upload_bytes"] != float64(0) {
+		t.Fatalf("limits = %v", limits)
+	}
+}
+
+// With object storage, files go there and are served by signed links at
+// the same addresses; large ones go straight from the client. Runs when
+// TEST_S3_ENDPOINT names an S3 service with TEST_S3_ACCESS_KEY and
+// TEST_S3_SECRET_KEY.
+func TestObjectStorage(t *testing.T) {
+	endpoint := os.Getenv("TEST_S3_ENDPOINT")
+	if endpoint == "" {
+		t.Skip("TEST_S3_ENDPOINT not set")
+	}
+	ctx := context.Background()
+	blobs, err := blob.Open(ctx, blob.Config{
+		Endpoint: endpoint, Bucket: "fansbbs-test-" + time.Now().Format("150405"), Insecure: true,
+		AccessKey: os.Getenv("TEST_S3_ACCESS_KEY"), SecretKey: os.Getenv("TEST_S3_SECRET_KEY"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, st := newSiteWith(t, api.Config{Blobs: blobs, DirectUploadBytes: 1 << 20})
+	follow := func(path string) (*http.Response, []byte) {
+		t.Helper()
+		first, err := noRedirect.Get(s.anon.base + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first.Body.Close()
+		if first.StatusCode != http.StatusFound {
+			t.Fatalf("%s: status %d, want a redirect", path, first.StatusCode)
+		}
+		resp, err := http.Get(first.Header.Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		return resp, data
+	}
+
+	// An image through the server goes to the bucket and is served from it.
+	img := append([]byte("\x89PNG\r\n\x1a\n"), []byte("像素")...)
+	resp, body := uploadFile(t, s.user, "", img)
+	if resp.StatusCode != 201 {
+		t.Fatalf("image upload: %d %v", resp.StatusCode, body)
+	}
+	if got, data := follow(body["path"].(string)); !bytes.Equal(data, img) || got.Header.Get("Content-Type") != "image/png" {
+		t.Fatalf("image from the bucket: %s, %q", got.Header.Get("Content-Type"), data)
+	}
+
+	// A large file straight from the client, then completed.
+	file := bytes.Repeat([]byte("日志行\n"), 30000)
+	start := s.user.do("POST", "/api/v1/uploads/direct", map[string]any{"filename": "dmesg.log", "size": len(file)}).want(t, 201, "")
+	key, path := start.body["key"].(string), start.body["path"].(string)
+	s.user.do("POST", "/api/v1/uploads/direct", map[string]any{"filename": "big.log", "size": 2 << 20}).want(t, 413, "")
+	s.user.do("POST", "/api/v1/uploads/direct/"+key+"/complete", nil).want(t, 409, "upload_missing")
+	if r, _ := http.Get(s.anon.base + path); r.StatusCode != 404 {
+		t.Fatalf("an unfinished upload is served: %d", r.StatusCode)
+	}
+	req, _ := http.NewRequest(http.MethodPut, start.body["upload_url"].(string), bytes.NewReader(file))
+	put, err := http.DefaultClient.Do(req)
+	if err != nil || put.StatusCode != 200 {
+		t.Fatalf("PUT to the bucket: %v %v", put, err)
+	}
+	put.Body.Close()
+	s.mod.do("POST", "/api/v1/uploads/direct/"+key+"/complete", nil).want(t, 404, "")
+	done := s.user.do("POST", "/api/v1/uploads/direct/"+key+"/complete", nil).want(t, 200, "")
+	if done.body["markdown"] != "[dmesg.log]("+path+")" {
+		t.Fatalf("completed: %v", done.body)
+	}
+	if got, data := follow(path); !bytes.Equal(data, file) || !strings.Contains(got.Header.Get("Content-Disposition"), "dmesg.log") {
+		t.Fatalf("file from the bucket: %s, %d bytes", got.Header.Get("Content-Disposition"), len(data))
+	}
+
+	// What arrives at another size than announced does not stay.
+	short := s.user.do("POST", "/api/v1/uploads/direct", map[string]any{"filename": "short.txt", "size": 100}).want(t, 201, "")
+	req, _ = http.NewRequest(http.MethodPut, short.body["upload_url"].(string), strings.NewReader("too short"))
+	if put, err := http.DefaultClient.Do(req); err == nil {
+		put.Body.Close()
+	}
+	s.user.do("POST", "/api/v1/uploads/direct/"+short.body["key"].(string)+"/complete", nil).want(t, 422, "upload_size")
+
+	// A file kept in the database moves to the bucket and keeps its address.
+	old := []byte("GIF89a 旧图片")
+	if err := st.SaveUpload(ctx, store.NewUpload{UserID: 1, SHA256: strings.Repeat("a", 64), ContentType: "image/gif", Data: old}); err != nil {
+		t.Fatal(err)
+	}
+	moving, err := st.UploadsInDB(ctx, 10)
+	if err != nil || len(moving) != 1 {
+		t.Fatalf("files in the database: %d %v", len(moving), err)
+	}
+	if err := blobs.Put(ctx, moving[0].SHA256, bytes.NewReader(moving[0].Data), int64(len(moving[0].Data)), moving[0].ContentType); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.MovedToS3(ctx, moving[0].SHA256); err != nil {
+		t.Fatal(err)
+	}
+	if _, data := follow("/media/" + strings.Repeat("a", 64) + ".gif"); !bytes.Equal(data, old) {
+		t.Fatalf("moved file: %q", data)
+	}
+}

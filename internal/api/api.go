@@ -17,6 +17,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"golang.org/x/sync/singleflight"
 
+	"git.cocotask.com/connermo/fansbbs/internal/blob"
 	"git.cocotask.com/connermo/fansbbs/internal/cache"
 	"git.cocotask.com/connermo/fansbbs/internal/kb"
 	"git.cocotask.com/connermo/fansbbs/internal/mail"
@@ -64,6 +65,10 @@ type Config struct {
 	// BadgeEvery is how often badges are given by their rules; 10 minutes
 	// when 0.
 	BadgeEvery time.Duration
+	// Blobs keeps uploaded files in object storage; in the database when
+	// nil. DirectUploadBytes bounds a file sent straight to it.
+	Blobs             *blob.Store
+	DirectUploadBytes int64
 }
 
 type Server struct {
@@ -71,6 +76,7 @@ type Server struct {
 	kb        *kb.Service
 	cfg       Config
 	cache     cache.Cache
+	blobs     *blob.Store    // nil when files are kept in the database
 	responses *responseCache // nil when answers are not kept
 	// counting lets one count of a costly result run at a time.
 	counting singleflight.Group
@@ -93,9 +99,12 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 		cfg.NotifyMailEvery = min(time.Minute, cfg.NotifyMailDelay)
 	}
 	s := &Server{
-		store: st, kb: kbService, cfg: cfg, cache: cfg.Cache,
+		store: st, kb: kbService, cfg: cfg, cache: cfg.Cache, blobs: cfg.Blobs,
 		events: newEventHub(ctx, st), audit: newAuditor(ctx, st),
 		webhooks: newWebhookSender(ctx, st, cfg.WebhookAllowPrivate),
+	}
+	if s.cfg.DirectUploadBytes == 0 {
+		s.cfg.DirectUploadBytes = 1 << 30
 	}
 	if s.cfg.BadgeEvery == 0 {
 		s.cfg.BadgeEvery = 10 * time.Minute

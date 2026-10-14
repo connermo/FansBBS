@@ -109,6 +109,36 @@ export async function uploadImage(file) {
   return res.json()
 }
 
+// Files other than images, up to this size, go through the server.
+const maxFileBytes = 20 << 20
+
+// Uploads a file to attach to a post. A large one goes straight to object
+// storage when the site has it (directBytes is then its limit), and is
+// recorded once there.
+export async function uploadFile(file, directBytes = 0) {
+  if (file.size <= maxFileBytes) {
+    const res = await send(
+      'POST',
+      '/api/v1/uploads?filename=' + encodeURIComponent(file.name),
+      { Accept: 'application/json', 'Content-Type': 'application/octet-stream' },
+      file,
+      filePatience,
+    )
+    return res.json()
+  }
+  if (!directBytes) throw new ApiError(413, 'payload_too_large', '附件不能超过 20 MB')
+  if (file.size > directBytes) throw new ApiError(413, 'payload_too_large', `附件不能超过 ${Math.floor(directBytes / (1 << 20))} MB`)
+  const start = await api('POST', '/api/v1/uploads/direct', { body: { filename: file.name, size: file.size } })
+  let put
+  try {
+    put = await fetch(start.upload_url, { method: 'PUT', body: file })
+  } catch {
+    throw new ApiError(0, 'network', '附件上传失败，请检查网络后重试')
+  }
+  if (!put.ok) throw new ApiError(put.status, 'upload_failed', '附件上传失败，请重试')
+  return api('POST', `/api/v1/uploads/direct/${start.key}/complete`)
+}
+
 // Fetches a file that needs the session, and hands it to the browser to save.
 export async function download(path, filename) {
   const res = await send('GET', path, {}, undefined, filePatience)

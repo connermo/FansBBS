@@ -6,6 +6,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"git.cocotask.com/connermo/fansbbs/internal/api"
+	"git.cocotask.com/connermo/fansbbs/internal/blob"
 	"git.cocotask.com/connermo/fansbbs/internal/cache"
 	"git.cocotask.com/connermo/fansbbs/internal/kb"
 	"git.cocotask.com/connermo/fansbbs/internal/mail"
@@ -57,6 +59,8 @@ func run(args []string) error {
 			return verifyEmail(ctx, st, args[1:])
 		case "restore":
 			return restore(ctx, st, args[1:])
+		case "move-uploads":
+			return moveUploads(ctx, st)
 		default:
 			return fmt.Errorf("unknown command %q", args[0])
 		}
@@ -81,6 +85,60 @@ func setRole(ctx context.Context, st *store.Store, args []string) error {
 		return err
 	}
 	fmt.Printf("%s is now %s\n", user.Username, user.Role)
+	return nil
+}
+
+// openBlobs connects to object storage when FANSBBS_S3_BUCKET is set;
+// without it, files are kept in the database.
+func openBlobs(ctx context.Context) (*blob.Store, error) {
+	bucket := os.Getenv("FANSBBS_S3_BUCKET")
+	if bucket == "" {
+		return nil, nil
+	}
+	return blob.Open(ctx, blob.Config{
+		Endpoint:       envString("FANSBBS_S3_ENDPOINT", "s3.amazonaws.com"),
+		PublicEndpoint: os.Getenv("FANSBBS_S3_PUBLIC_ENDPOINT"),
+		Bucket:         bucket,
+		AccessKey:      os.Getenv("FANSBBS_S3_ACCESS_KEY"),
+		SecretKey:      os.Getenv("FANSBBS_S3_SECRET_KEY"),
+		Region:         os.Getenv("FANSBBS_S3_REGION"),
+		Insecure:       os.Getenv("FANSBBS_S3_INSECURE") == "true",
+	})
+}
+
+// moveUploads moves the files kept in the database to object storage. Their
+// addresses stay as they are; the server serves them from the new place.
+// It can be run again after an interruption.
+func moveUploads(ctx context.Context, st *store.Store) error {
+	blobs, err := openBlobs(ctx)
+	if err != nil {
+		return err
+	}
+	if blobs == nil {
+		return errors.New("set FANSBBS_S3_BUCKET and the other FANSBBS_S3_ settings first")
+	}
+	var moved int
+	var size int64
+	for {
+		batch, err := st.UploadsInDB(ctx, 50)
+		if err != nil {
+			return err
+		}
+		if len(batch) == 0 {
+			break
+		}
+		for _, u := range batch {
+			if err := blobs.Put(ctx, u.SHA256, bytes.NewReader(u.Data), int64(len(u.Data)), u.ContentType); err != nil {
+				return fmt.Errorf("file %s: %w", u.SHA256, err)
+			}
+			if err := st.MovedToS3(ctx, u.SHA256); err != nil {
+				return err
+			}
+			moved++
+			size += int64(len(u.Data))
+		}
+	}
+	fmt.Printf("moved %d files (%d MB) to object storage\n", moved, size>>20)
 	return nil
 }
 
@@ -150,6 +208,10 @@ func serve(ctx context.Context, st *store.Store) error {
 		return fmt.Errorf("connect to redis: %w", err)
 	}
 	cfg.Cache = shared
+	if cfg.Blobs, err = openBlobs(ctx); err != nil {
+		return fmt.Errorf("object storage: %w", err)
+	}
+	cfg.DirectUploadBytes = int64(envInt("FANSBBS_DIRECT_UPLOAD_MB", 1024)) << 20
 	if os.Getenv("FANSBBS_REDIS_URL") == "" {
 		slog.Info("FANSBBS_REDIS_URL is not set; rate limits and caches are kept per instance")
 	}

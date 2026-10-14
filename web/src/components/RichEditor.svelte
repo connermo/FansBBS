@@ -120,6 +120,16 @@
     editor.chain().focus().insertContentAt(at, { type: 'image', attrs: { src, alt } }).run()
   }
 
+  // Puts a link to an attached file where the cursor is.
+  export function insertFile(href, name) {
+    const at = editor.state.selection.to
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(at, [{ type: 'text', text: name, marks: [{ type: 'link', attrs: { href } }] }, { type: 'text', text: ' ' }])
+      .run()
+  }
+
   function setLink() {
     const current = editor.getAttributes('link').href ?? ''
     const url = window.prompt('链接地址（留空则取消链接）', current || 'https://')

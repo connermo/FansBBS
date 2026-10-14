@@ -1,11 +1,13 @@
 <script>
   // Writing a new post or editing one, in the reading pane's place. The list
   // beside it shows the title as it is typed.
+  import Paperclip from '@lucide/svelte/icons/paperclip'
   import ImagePlus from '@lucide/svelte/icons/image-plus'
   import Select from './Select.svelte'
   import X from '@lucide/svelte/icons/x'
   import { onDestroy, untrack, tick } from 'svelte'
-  import { api, uploadImage } from '../lib/api.js'
+  import { api, uploadImage, uploadFile } from '../lib/api.js'
+  import { site } from '../lib/site.svelte.js'
   import { forums, postAdded, postChanged } from '../lib/feed.svelte.js'
   import { route, navigate, postHref } from '../lib/router.svelte.js'
   import { composer, toast } from '../lib/ui.svelte.js'
@@ -199,6 +201,29 @@
     }
   }
 
+  let filePicker = $state()
+
+  // Attaches files other than images, as links where the cursor is.
+  async function attachFiles(files) {
+    error = ''
+    for (const file of files) {
+      const name = file.name.replace(/[\[\]]/g, '')
+      uploading++
+      try {
+        const saved = await uploadFile(file, site.limits?.direct_upload_bytes ?? 0)
+        if (mode === 'rich') rich?.insertFile(saved.path, name)
+        else {
+          const at = bodyBox?.selectionStart ?? form.body.length
+          form.body = form.body.slice(0, at) + `[${name}](${saved.path})` + form.body.slice(bodyBox?.selectionEnd ?? at)
+        }
+      } catch (err) {
+        error = err.status === 415 ? `「${file.name}」这类文件不能上传` : err.message
+      } finally {
+        uploading--
+      }
+    }
+  }
+
   function pasted(event) {
     const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'))
     if (files.length === 0) return
@@ -207,10 +232,11 @@
   }
 
   function dropped(event) {
-    const files = [...(event.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith('image/'))
-    if (files.length === 0) return
+    const all = [...(event.dataTransfer?.files ?? [])]
+    if (all.length === 0) return
     event.preventDefault()
-    insertImages(files)
+    insertImages(all.filter((f) => f.type.startsWith('image/')))
+    attachFiles(all.filter((f) => !f.type.startsWith('image/')))
   }
 
   async function submit(event) {
@@ -268,6 +294,20 @@
           <ImagePlus size={19} />
         </button>
       {/if}
+      <button class="icon-btn" type="button" aria-label="添加附件" title={uploading ? '上传中…' : '添加附件：文档、压缩包、日志、补丁等'} aria-disabled={uploading > 0} onclick={() => uploading || filePicker.click()}>
+        <Paperclip size={19} />
+      </button>
+      <input
+        type="file"
+        multiple
+        hidden
+        aria-label="选择附件"
+        bind:this={filePicker}
+        onchange={(event) => {
+          attachFiles([...event.currentTarget.files])
+          event.currentTarget.value = ''
+        }}
+      />
       <input
         type="file"
         accept="image/png,image/jpeg,image/gif,image/webp"

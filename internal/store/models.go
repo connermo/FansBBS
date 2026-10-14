@@ -261,11 +261,16 @@ type Notification struct {
 	CreatedAt  time.Time `json:"created_at"`
 }
 
-// Upload is a stored image.
+// Upload is a stored file: an image, or an attachment downloaded under its
+// filename.
 type Upload struct {
 	SHA256      string
 	ContentType string
-	Data        []byte
+	Filename    string
+	Size        int64
+	// Data is the content when Storage is StorageDB.
+	Data    []byte
+	Storage string
 }
 
 // Webhook is a URL that events are posted to.
