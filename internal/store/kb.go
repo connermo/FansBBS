@@ -262,7 +262,7 @@ func parseVector(literal string) ([]float32, error) {
 // oldest first.
 func (s *Store) LongReplies(ctx context.Context, postID int64) ([]Comment, error) {
 	rows, err := s.pool.Query(ctx, commentSelect+`
-		WHERE c.post_id = $1 AND c.deleted_at IS NULL AND `+longReply("c.body_md")+` ORDER BY c.id`, postID)
+		WHERE c.post_id = $1 AND `+liveComment+` AND `+longReply("c.body_md")+` ORDER BY c.id`, postID)
 	if err != nil {
 		return nil, err
 	}

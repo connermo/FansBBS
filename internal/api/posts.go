@@ -260,7 +260,7 @@ func (s *Server) readablePost(ctx context.Context, id int64) (*store.Post, error
 		}
 		return nil, err
 	}
-	if post.Hidden {
+	if post.Hidden || post.Pending {
 		if p := currentPrincipal(ctx); p == nil || p.User.ID != post.Author.ID {
 			mod, err := s.moderatesForum(ctx, post.ForumID)
 			if err != nil {
@@ -342,8 +342,12 @@ func (s *Server) createPost(ctx context.Context, forumID int64, title, body stri
 	case rank < store.AccessPost:
 		return nil, errNoPosting
 	}
+	pending, err := s.needsReview(ctx, forumID)
+	if err != nil {
+		return nil, err
+	}
 	post, err := s.store.CreatePost(ctx, store.NewPost{
-		ForumID: forumID, AuthorID: p.User.ID, AgentTokenID: p.agentTokenID(),
+		ForumID: forumID, AuthorID: p.User.ID, AgentTokenID: p.agentTokenID(), Pending: pending,
 		Title: title, Body: body, Tags: tags, ExternalID: strings.TrimSpace(externalID), IdempotencyKey: idempotencyKey,
 	})
 	if err != nil {

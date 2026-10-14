@@ -8,11 +8,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const userColumns = `id, username, email, email_verified_at IS NOT NULL, display_name, bio, avatar_url, role, muted_until, mute_reason, suspended_at, suspended_until, suspend_reason, anonymized_at IS NOT NULL, created_at`
+const userColumns = `id, username, email, email_verified_at IS NOT NULL, display_name, bio, avatar_url, role, muted_until, mute_reason, suspended_at, suspended_until, suspend_reason, anonymized_at IS NOT NULL, trust_level, created_at`
 
 // fields are where a row of userColumns is scanned to, in order.
 func (u *User) fields() []any {
-	return []any{&u.ID, &u.Username, &u.Email, &u.EmailVerified, &u.DisplayName, &u.Bio, &u.AvatarURL, &u.Role, &u.MutedUntil, &u.MuteReason, &u.SuspendedAt, &u.SuspendedUntil, &u.SuspendReason, &u.Anonymized, &u.CreatedAt}
+	return []any{&u.ID, &u.Username, &u.Email, &u.EmailVerified, &u.DisplayName, &u.Bio, &u.AvatarURL, &u.Role, &u.MutedUntil, &u.MuteReason, &u.SuspendedAt, &u.SuspendedUntil, &u.SuspendReason, &u.Anonymized, &u.TrustLevel, &u.CreatedAt}
 }
 
 func scanUser(row pgx.Row) (*User, error) {
@@ -117,8 +117,8 @@ func (s *Store) UpdateProfile(ctx context.Context, userID int64, p ProfilePatch)
 func (s *Store) GetProfile(ctx context.Context, username string) (*Profile, error) {
 	var p Profile
 	err := s.pool.QueryRow(ctx,
-		`SELECT id, username, display_name, bio, avatar_url, role, created_at FROM users WHERE lower(username) = lower($1)`,
-		username).Scan(&p.ID, &p.Username, &p.DisplayName, &p.Bio, &p.AvatarURL, &p.Role, &p.CreatedAt)
+		`SELECT id, username, display_name, bio, avatar_url, role, trust_level, created_at FROM users WHERE lower(username) = lower($1)`,
+		username).Scan(&p.ID, &p.Username, &p.DisplayName, &p.Bio, &p.AvatarURL, &p.Role, &p.TrustLevel, &p.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -168,6 +168,8 @@ type UserPatch struct {
 	SuspendReason  string
 	// Username renames the account.
 	Username *string
+	// TrustLevel sets the level by hand; the server no longer moves it.
+	TrustLevel *int
 }
 
 func (s *Store) UpdateUser(ctx context.Context, id int64, p UserPatch) (*User, error) {
@@ -179,9 +181,10 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, p UserPatch) (*User, e
 		        suspended_at = CASE WHEN NOT $7 THEN suspended_at WHEN $8 THEN now() END,
 		        suspended_until = CASE WHEN NOT $7 THEN suspended_until WHEN $8 THEN $9::timestamptz END,
 		        suspend_reason = CASE WHEN NOT $7 THEN suspend_reason WHEN $8 THEN $10 ELSE '' END,
-		        username = COALESCE($11, username)
+		        username = COALESCE($11, username),
+		        trust_level = COALESCE($12, trust_level), trust_level_locked = trust_level_locked OR $12 IS NOT NULL
 		 WHERE id = $1 RETURNING `+userColumns, id, p.Role, p.SetMute, p.MutedUntil, p.MuteReason, p.VerifyEmail,
-		p.SetSuspended, p.Suspended, p.SuspendedUntil, p.SuspendReason, p.Username))
+		p.SetSuspended, p.Suspended, p.SuspendedUntil, p.SuspendReason, p.Username, p.TrustLevel))
 	if _, ok := uniqueViolation(err); ok {
 		return nil, &ConflictError{Field: "username"}
 	}

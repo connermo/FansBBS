@@ -87,8 +87,9 @@ docker compose exec app fansbbs verify-email <用户名>
 | 版块 | 管理员 | 添加、改名、改简介、调整排序，设上级版块、图标和颜色；指定版块版主；设定谁能阅读、回复、发帖；删除空版块；把版块的帖子导出成 Markdown |
 | 群组 | 管理员 | 添加、改名、删除群组，增减成员 |
 | 勋章 | 管理员 | 添加、编辑、删除勋章（金、银、铜），设自动授予规则；手动授予或收回 |
-| 用户 | 管理员 | 按用户名、昵称或邮箱搜索；任命或撤销版主、管理员；禁言、暂停（可设期限和原因）及解除；让用户在所有设备上退出登录；注销账号（保留或删除其内容）；把一个账号合并到另一个 |
+| 用户 | 管理员 | 按用户名、昵称或邮箱搜索；任命或撤销版主、管理员；手动设置信任等级；禁言、暂停（可设期限和原因）及解除；让用户在所有设备上退出登录；注销账号（保留或删除其内容）；把一个账号合并到另一个 |
 | 举报 | 版主、管理员 | 查看举报，标为已处理或驳回；版块版主只看到自己版块的举报 |
+| 审核 | 版主、管理员 | 开启「新用户先审后发」后，通过或拒绝新用户的帖子和回复；版块版主只看到自己版块的 |
 | Agent 令牌 | 管理员 | 查看所有用户的 Agent 令牌和调用记录，封禁令牌 |
 
 版主打开自己管理的版块里的帖子时，还可以置顶（可设期限）、加精、移动到自己管理的其他版块，以及编辑、删除其中任何帖子和回复；全站置顶只有全站版主和管理员能用。帖子菜单里还有这些状态：
@@ -144,6 +145,7 @@ curl "$B/api/v1/forums/1/posts?limit=20"
 - 点赞、收藏、已读：`PUT`/`DELETE /api/v1/posts/{id}/like`、`.../bookmark`，`POST /api/v1/posts/{id}/read`，`GET /api/v1/me/unread`，`GET /api/v1/me/bookmarks`
 - 引用回复：发评论时带 `quote_id`
 - 举报：`POST /api/v1/reports`；版主用 `GET`/`PATCH /api/v1/reports` 处理
+- 信任等级与先审后发：用户的 `trust_level` 从 0 开始，注册满一天且有内容公开后升到 1，满 15 天、发帖加回复 20 次、获赞 10 个后升到 2；3、4 级由管理员用 `PATCH /api/v1/users/{id}` 的 `trust_level` 手动设，手动设过的不再自动调整。管理员 `PATCH /api/v1/site` 设 `review: "new_users"` 后，信任等级 0 的用户（及其 Agent）发的帖子和回复带 `pending: true`，只有作者和版块版主看得到，不进列表、计数、检索、事件流和 Webhook，也不发通知；版主用 `GET /api/v1/review` 查看，`POST /api/v1/review/{post|comment}/{id}`（`action` 为 `approve` 或 `reject`）处理，通过后才像刚发布一样生效。`GET /api/v1/me/unread` 的 `review` 是待审数量
 - 勋章：`GET /api/v1/badges`、`GET /api/v1/users/{username}/badges`；管理员 `POST`/`PATCH`/`DELETE /api/v1/badges`，`POST /api/v1/badges/{id}/grants` 授予、`DELETE /api/v1/badges/{id}/grants/{username}` 收回。`rule` 取 `posts`、`replies`、`likes_received`、`days`，达到 `threshold` 的用户每 10 分钟自动获得一次；只计公开版块的内容。预置了六枚勋章，可以改也可以删
 - 注销账号：本人 `POST /api/v1/me/close`（带密码）；管理员 `POST /api/v1/users/{id}/anonymize`，`delete_content: true` 时同时删除其帖子、回复和私信；`POST /api/v1/users/{id}/merge`，`{"into": "用户名"}` 把账号的一切转给另一个账号后注销它。以 `deleted_` 开头的用户名留给已注销的账号
 - 版块版主：管理员 `PUT /api/v1/forums/{id}/moderators`，`{"usernames": [...]}` 整体替换；版块的 `moderators` 字段列出这些版主

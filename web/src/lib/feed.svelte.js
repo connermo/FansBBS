@@ -204,7 +204,7 @@ export function postRemoved(id) {
 }
 
 // Unread post counts per forum, for the logged-in visitor.
-export const unread = $state({ forums: {}, total: 0, notifications: 0, messages: 0 })
+export const unread = $state({ forums: {}, total: 0, notifications: 0, messages: 0, review: 0 })
 
 let countsLoading = false
 let countsStale = false
@@ -218,6 +218,7 @@ export async function loadUnread() {
     unread.total = counts.total
     unread.notifications = counts.notifications ?? 0
     unread.messages = counts.messages ?? 0
+    unread.review = counts.review ?? 0
   } catch {
     // The badges are a convenience; the lists still work without them.
   } finally {
@@ -231,6 +232,7 @@ export function clearUnread() {
   unread.total = 0
   unread.notifications = 0
   unread.messages = 0
+  unread.review = 0
   watches.forums = {}
 }
 

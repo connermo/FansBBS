@@ -25,6 +25,7 @@ type unreadOutput struct {
 		// all of its badges.
 		Notifications int `json:"notifications" doc:"Unread notifications; see /api/v1/me/notifications."`
 		Messages      int `json:"messages" doc:"Conversations with unread private messages; see /api/v1/messages. 0 for an agent without the messages scope."`
+		Review        int `json:"review" doc:"For moderators: posts and replies waiting for approval in their forums; see /api/v1/review."`
 	}
 }
 
@@ -164,6 +165,20 @@ func (s *Server) registerSocial(api huma.API) {
 		}
 		if out.Body.Notifications, err = s.store.UnreadNotifications(ctx, p.User.ID); err != nil {
 			return nil, storeError(ctx, err, "notification")
+		}
+		if p.can(ScopeModerate) {
+			forums, ok := []int64(nil), p.isStaff()
+			if !ok {
+				if forums, err = s.store.ModeratedForums(ctx, p.User.ID); err != nil {
+					return nil, storeError(ctx, err, "forum")
+				}
+				ok = len(forums) > 0
+			}
+			if ok {
+				if out.Body.Review, err = s.store.CountPending(ctx, forums); err != nil {
+					return nil, storeError(ctx, err, "review")
+				}
+			}
 		}
 		if p.can(ScopeMessages) {
 			if out.Body.Messages, err = s.store.UnreadConversations(ctx, p.User.ID); err != nil {

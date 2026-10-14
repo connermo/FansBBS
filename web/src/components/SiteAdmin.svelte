@@ -21,6 +21,20 @@
     }
   }
 
+  const reviews = [
+    { value: 'off', label: '直接发布' },
+    { value: 'new_users', label: '新用户（信任等级 0）先审后发' },
+  ]
+
+  async function setReview(review) {
+    try {
+      Object.assign(site, await api('PATCH', '/api/v1/site', { body: { review } }))
+      toast(review === 'new_users' ? '新用户的帖子和回复将先经审核' : '已改为直接发布')
+    } catch (err) {
+      toast(err.message)
+    }
+  }
+
   let invites = $state({ items: [], loading: false, error: null })
   let form = $state({ open: false, note: '', maxUses: 1, days: 7, busy: false, error: '' })
   // The link of the invite just made, shown once.
@@ -122,6 +136,12 @@
 <div class="setting">
   <Select label="注册方式" value={site.registration} options={registrations} onchange={setRegistration} />
   <p class="muted">关闭公开注册后，注册框只对持有邀请链接的人开放；已有账号不受影响。</p>
+</div>
+
+<h2>发帖审核</h2>
+<div class="setting">
+  <Select label="发帖审核" value={site.review ?? 'off'} options={reviews} onchange={setReview} />
+  <p class="muted">新注册的用户信任等级为 0：注册满一天、有内容公开后升到 1，之后不再需要审核。版主和管理员发的内容不审核。待审内容在「审核」页处理。</p>
 </div>
 
 <h2>

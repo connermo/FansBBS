@@ -17,6 +17,7 @@ import (
 type siteBody struct {
 	Name         string `json:"name"`
 	Registration string `json:"registration" enum:"open,invite" doc:"open: anyone may register. invite: only with an invite code."`
+	Review       string `json:"review" enum:"off,new_users" doc:"new_users: posts and replies of trust level 0 accounts wait for a moderator's approval."`
 	// Mail tells clients whether addresses are confirmed by mail.
 	Mail      bool             `json:"mail" doc:"Whether the site sends mail: confirmation links, password resets, notifications."`
 	Forums    []store.Forum    `json:"forums" doc:"Every forum, as GET /api/v1/forums lists them."`
@@ -41,6 +42,10 @@ type siteOutput struct {
 
 // site describes the site in one answer, for a client starting up.
 func (s *Server) site(ctx context.Context) (*siteOutput, error) {
+	review, err := s.review(ctx)
+	if err != nil {
+		return nil, storeError(ctx, err, "site")
+	}
 	registration, err := s.registration(ctx)
 	if err != nil {
 		return nil, storeError(ctx, err, "site")
@@ -54,7 +59,7 @@ func (s *Server) site(ctx context.Context) (*siteOutput, error) {
 		return nil, storeError(ctx, err, "tag")
 	}
 	return &siteOutput{Body: siteBody{
-		Name: siteName, Registration: registration, Mail: s.outbox != nil,
+		Name: siteName, Registration: registration, Review: review, Mail: s.outbox != nil,
 		Forums: forums, Tags: tags, TagGroups: groups,
 		Limits: siteLimits{
 			PostTags: store.MaxPostTags, TitleLength: 200, PostLength: 100000, ReplyLength: 20000,
@@ -66,6 +71,7 @@ func (s *Server) site(ctx context.Context) (*siteOutput, error) {
 type updateSiteInput struct {
 	Body struct {
 		Registration *string `json:"registration,omitempty" enum:"open,invite"`
+		Review       *string `json:"review,omitempty" enum:"off,new_users" doc:"new_users holds posts and replies of trust level 0 accounts for approval."`
 	}
 }
 
@@ -107,6 +113,11 @@ type checkInviteOutput struct {
 
 const invitePath = "/register"
 
+// review is whether new accounts' posts wait for approval.
+func (s *Server) review(ctx context.Context) (string, error) {
+	return s.store.Setting(ctx, "review", "off")
+}
+
 // registration is the current registration setting.
 func (s *Server) registration(ctx context.Context) (string, error) {
 	return s.store.Setting(ctx, store.SettingRegistration, store.RegistrationOpen)
@@ -134,6 +145,11 @@ func (s *Server) registerSite(api huma.API) {
 	}, func(ctx context.Context, in *updateSiteInput) (*siteOutput, error) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
+		}
+		if in.Body.Review != nil {
+			if err := s.store.SetSetting(ctx, "review", *in.Body.Review); err != nil {
+				return nil, storeError(ctx, err, "site")
+			}
 		}
 		if in.Body.Registration != nil {
 			if err := s.store.SetSetting(ctx, store.SettingRegistration, *in.Body.Registration); err != nil {

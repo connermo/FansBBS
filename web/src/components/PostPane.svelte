@@ -424,6 +424,7 @@
           {#if post.archived}<span class="tag state">已归档</span>{/if}
           {#if post.locked}<span class="tag state">已锁定</span>{/if}
           {#if post.hidden}<span class="tag hidden">已隐藏</span>{/if}
+          {#if post.pending}<span class="tag featured">待审核</span>{/if}
         </div>
         {#if post.tags?.length}
           <div class="post-tags" aria-label="标签">

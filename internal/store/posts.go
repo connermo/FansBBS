@@ -23,6 +23,7 @@ const markRead = `INSERT INTO post_reads (user_id, post_id) VALUES ($1, $2)
 const postSelect = `SELECT p.id, p.forum_id, p.title, p.body_md, p.comment_count, p.like_count,
 	` + forumPin + `::bool, ` + globalPin + `::bool, p.pinned_until, p.featured,
 	p.closed_at IS NOT NULL OR COALESCE(p.close_at <= now(), false), p.close_at, p.archived_at IS NOT NULL, p.hidden_at IS NOT NULL, p.locked_at IS NOT NULL,
+	p.pending_at IS NOT NULL,
 	` + postTags + `, COALESCE(p.external_id, ''),
 	p.created_at, p.updated_at, p.last_activity_at, p.kb_status,
 	u.id, u.username, u.display_name, u.avatar_url, t.id, t.name
@@ -36,8 +37,13 @@ const (
 	globalPin = `(p.pinned_globally AND ` + pinLasts + `)::int`
 )
 
-// Listed is the condition for a post to show in lists, search and exports.
-const Listed = `p.deleted_at IS NULL AND p.hidden_at IS NULL`
+// Listed is the condition for a post to show in lists, search and exports:
+// not deleted, hidden or waiting for review.
+const Listed = `p.deleted_at IS NULL AND p.hidden_at IS NULL AND p.pending_at IS NULL`
+
+// liveComment is the condition for comment c to count anywhere public: not
+// deleted and not waiting for review.
+const liveComment = `c.deleted_at IS NULL AND c.pending_at IS NULL`
 
 func agentRef(id *int64, name *string) (string, *AgentRef) {
 	if id == nil {
@@ -56,7 +62,7 @@ func scanPost(row pgx.Row) (*Post, error) {
 	var agentName *string
 	err := row.Scan(&p.ID, &p.ForumID, &p.Title, &p.Body, &p.CommentCount, &p.LikeCount,
 		&p.Pinned, &p.PinnedGlobally, &p.PinnedUntil, &p.Featured,
-		&p.Closed, &p.CloseAt, &p.Archived, &p.Hidden, &p.Locked, &p.Tags, &p.ExternalID,
+		&p.Closed, &p.CloseAt, &p.Archived, &p.Hidden, &p.Locked, &p.Pending, &p.Tags, &p.ExternalID,
 		&p.CreatedAt, &p.UpdatedAt, &p.LastActivityAt, &p.KBStatus,
 		&p.Author.ID, &p.Author.Username, &p.Author.DisplayName, &p.Author.AvatarURL, &agentID, &agentName)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -180,7 +186,7 @@ func (s *Store) queryPosts(ctx context.Context, q PostQuery, pinning int, after 
 	case q.WithHidden:
 		sql.WriteString(" WHERE p.deleted_at IS NULL")
 	case q.ModeratorID != 0:
-		sql.WriteString(" WHERE p.deleted_at IS NULL AND (p.hidden_at IS NULL OR p.forum_id IN " + moderatedBy(arg(q.ModeratorID)) + ")")
+		sql.WriteString(" WHERE p.deleted_at IS NULL AND (p.hidden_at IS NULL AND p.pending_at IS NULL OR p.forum_id IN " + moderatedBy(arg(q.ModeratorID)) + ")")
 	default:
 		sql.WriteString(" WHERE " + Listed)
 	}
@@ -262,6 +268,9 @@ type NewPost struct {
 	// IdempotencyKey, when set, makes a repeated call return the post that
 	// the first call created instead of creating another.
 	IdempotencyKey string
+	// Pending holds the post for a moderator: nobody is told of it and it
+	// is not listed until approved.
+	Pending bool
 }
 
 func (s *Store) CreatePost(ctx context.Context, np NewPost) (*Post, error) {
@@ -311,9 +320,9 @@ func (s *Store) CreatePost(ctx context.Context, np NewPost) (*Post, error) {
 
 	var id int64
 	if err := tx.QueryRow(ctx,
-		`INSERT INTO posts (forum_id, author_id, agent_token_id, title, body_md, external_id)
-		 VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')) RETURNING id`,
-		np.ForumID, np.AuthorID, np.AgentTokenID, np.Title, np.Body, np.ExternalID).Scan(&id); err != nil {
+		`INSERT INTO posts (forum_id, author_id, agent_token_id, title, body_md, external_id, pending_at)
+		 VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), CASE WHEN $7 THEN now() END) RETURNING id`,
+		np.ForumID, np.AuthorID, np.AgentTokenID, np.Title, np.Body, np.ExternalID, np.Pending).Scan(&id); err != nil {
 		if _, ok := uniqueViolation(err); ok {
 			return nil, &ConflictError{Field: "external_id"}
 		}
@@ -334,11 +343,10 @@ func (s *Store) CreatePost(ctx context.Context, np NewPost) (*Post, error) {
 			return nil, err
 		}
 	}
-	if err := notifyNewPost(ctx, tx, id, np.AuthorID, np.Body); err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec(ctx, insertEvent, "post.created", np.ForumID, id, nil); err != nil {
-		return nil, err
+	if !np.Pending {
+		if err := publishPost(ctx, tx, id, np.ForumID, np.AuthorID, np.Body); err != nil {
+			return nil, err
+		}
 	}
 	if np.IdempotencyKey != "" {
 		if err := fulfilIdempotencyKey(ctx, tx, np.AuthorID, np.IdempotencyKey, id); err != nil {
@@ -488,16 +496,21 @@ func (s *Store) DeletePost(ctx context.Context, id int64) error {
 	defer tx.Rollback(ctx)
 
 	var forumID int64
+	var pending bool
 	err = tx.QueryRow(ctx,
-		`UPDATE posts SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING forum_id`, id).Scan(&forumID)
+		`UPDATE posts SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING forum_id, pending_at IS NOT NULL`, id).
+		Scan(&forumID, &pending)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, insertEvent, "post.deleted", forumID, id, nil); err != nil {
-		return err
+	// Nobody was told of a post still waiting for review.
+	if !pending {
+		if _, err := tx.Exec(ctx, insertEvent, "post.deleted", forumID, id, nil); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM kb_chunks WHERE post_id = $1`, id); err != nil {
 		return err

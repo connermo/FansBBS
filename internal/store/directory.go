@@ -34,7 +34,7 @@ func (s *Store) Directory(ctx context.Context, viewer int64, since time.Time, or
 	// lookup per user.
 	rows, err := s.pool.Query(ctx,
 		`WITH listed AS (SELECT p.id, p.author_id, p.created_at FROM posts p WHERE `+Listed+` AND `+readable("$5")+`),
-		 replies AS (SELECT c.id, c.author_id, c.created_at FROM comments c JOIN listed p ON p.id = c.post_id WHERE c.deleted_at IS NULL),
+		 replies AS (SELECT c.id, c.author_id, c.created_at FROM comments c JOIN listed p ON p.id = c.post_id WHERE `+liveComment+`),
 		 counts AS (
 			SELECT author_id AS id, count(*) AS posts, 0 AS replies, 0 AS likes_received, 0 AS likes_given
 			FROM listed WHERE created_at >= $1 GROUP BY author_id
@@ -55,7 +55,7 @@ func (s *Store) Directory(ctx context.Context, viewer int64, since time.Time, or
 			WHERE (u.suspended_at IS NULL OR u.suspended_until <= now()) AND u.anonymized_at IS NULL
 			  AND ($2 = '' OR strpos(lower(u.username), lower($2)) > 0 OR strpos(lower(u.display_name), lower($2)) > 0)
 			GROUP BY u.id)
-		 SELECT u.id, u.username, u.display_name, u.bio, u.avatar_url, u.role, u.created_at,
+		 SELECT u.id, u.username, u.display_name, u.bio, u.avatar_url, u.role, u.trust_level, u.created_at,
 		        s.posts, s.replies, s.likes_received, s.likes_given
 		 FROM stats s JOIN users u ON u.id = s.id
 		 ORDER BY s.`+order+` DESC, u.id
@@ -67,7 +67,7 @@ func (s *Store) Directory(ctx context.Context, viewer int64, since time.Time, or
 	out := []DirectoryEntry{}
 	for rows.Next() {
 		var e DirectoryEntry
-		if err := rows.Scan(&e.ID, &e.Username, &e.DisplayName, &e.Bio, &e.AvatarURL, &e.Role, &e.CreatedAt,
+		if err := rows.Scan(&e.ID, &e.Username, &e.DisplayName, &e.Bio, &e.AvatarURL, &e.Role, &e.TrustLevel, &e.CreatedAt,
 			&e.Posts, &e.Replies, &e.LikesReceived, &e.LikesGiven); err != nil {
 			return nil, err
 		}
@@ -121,7 +121,7 @@ func (s *Store) UserActivity(ctx context.Context, viewer int64, username string,
 			UNION ALL
 			SELECT 'reply', c.id, p.id, p.forum_id, p.title, c.id, left(c.body_md, 300), t.id, t.name, c.created_at
 			FROM comments c JOIN posts p ON p.id = c.post_id LEFT JOIN tokens t ON t.id = c.agent_token_id
-			WHERE c.author_id = $1 AND c.deleted_at IS NULL AND `+Listed+` AND `+readable("$6")+`
+			WHERE c.author_id = $1 AND `+liveComment+` AND `+Listed+` AND `+readable("$6")+`
 		 ) a
 		 WHERE $2::timestamptz IS NULL OR (a.created_at, a.kind, a.item) < ($2, $3, $4)
 		 ORDER BY a.created_at DESC, a.kind DESC, a.item DESC

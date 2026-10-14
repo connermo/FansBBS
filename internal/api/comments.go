@@ -14,10 +14,15 @@ func (s *Server) listComments(ctx context.Context, postID int64, page PageInput)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.readablePost(ctx, postID); err != nil {
+	post, err := s.readablePost(ctx, postID)
+	if err != nil {
 		return nil, err
 	}
-	comments, err := s.store.ListComments(ctx, postID, after, page.Limit+1)
+	mod, err := s.moderatesForum(ctx, post.ForumID)
+	if err != nil {
+		return nil, err
+	}
+	comments, err := s.store.ListComments(ctx, postID, after, page.Limit+1, viewerID(ctx), mod)
 	if err != nil {
 		return nil, storeError(ctx, err, "comment")
 	}
@@ -47,8 +52,12 @@ func (s *Server) createComment(ctx context.Context, postID int64, body string, q
 	if err := s.checkReply(ctx, post); err != nil {
 		return nil, err
 	}
+	pending, err := s.needsReview(ctx, post.ForumID)
+	if err != nil {
+		return nil, err
+	}
 	comment, err := s.store.CreateComment(ctx, store.NewComment{
-		PostID: postID, AuthorID: p.User.ID, AgentTokenID: p.agentTokenID(),
+		PostID: postID, AuthorID: p.User.ID, AgentTokenID: p.agentTokenID(), Pending: pending,
 		Body: body, QuoteID: quoteID, IdempotencyKey: idempotencyKey,
 	})
 	if err != nil {

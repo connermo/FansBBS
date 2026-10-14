@@ -241,6 +241,7 @@
         saveDraft()
         postAdded(saved)
         composer.open = false
+        if (saved.pending) toast('已提交，等待版主审核后公开')
         // Stay on the current list if the new post shows up in it.
         const listed = route.page === 'forum' && (route.kind === 'all' || (route.kind === 'forum' && route.forumId === saved.forum_id))
         navigate(listed ? postHref(saved.id) : `/f/${saved.forum_id}/p/${saved.id}`)

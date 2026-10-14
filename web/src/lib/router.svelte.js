@@ -20,9 +20,9 @@
 //   /settings/profile  the visitor's profile
 //   /settings/tokens   agent tokens
 //   /settings/webhooks webhooks
-//   /admin/:tab        forums, users, groups, badges, reports, tokens, site
+//   /admin/:tab        forums, users, groups, badges, reports, review, tokens, site
 
-const adminTabs = ['forums', 'users', 'groups', 'badges', 'reports', 'tokens', 'site']
+const adminTabs = ['forums', 'users', 'groups', 'badges', 'reports', 'review', 'tokens', 'site']
 
 function parse(path, search) {
   const parts = path.split('/').filter(Boolean)

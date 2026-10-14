@@ -184,6 +184,14 @@
       {/if}
       <span class="role">
         <Select
+          label="{user.display_name} 的信任等级"
+          value={user.trust_level}
+          options={[0, 1, 2, 3, 4].map((value) => ({ value, label: `信任 ${value}` }))}
+          onchange={(trust_level) => change(user, { trust_level }, '信任等级已修改')}
+        />
+      </span>
+      <span class="role">
+        <Select
           label="{user.display_name} 的角色"
           value={user.role}
           options={Object.entries(roles).map(([value, label]) => ({ value, label }))}

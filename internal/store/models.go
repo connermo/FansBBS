@@ -36,6 +36,7 @@ type User struct {
 	SuspendReason  string     `json:"suspend_reason,omitempty"`
 	// Anonymized is set once the account was closed.
 	Anonymized bool      `json:"anonymized,omitempty" doc:"The account was closed; what it wrote stays under a name that says nothing of the person."`
+	TrustLevel int       `json:"trust_level" minimum:"0" maximum:"4" doc:"0 for a new account; raised by the server as the person takes part (1, 2), or set by an administrator."`
 	CreatedAt  time.Time `json:"created_at"`
 }
 
@@ -57,6 +58,7 @@ type Profile struct {
 	Bio         string    `json:"bio"`
 	AvatarURL   string    `json:"avatar_url"`
 	Role        string    `json:"role" enum:"user,moderator,admin"`
+	TrustLevel  int       `json:"trust_level"`
 	CreatedAt   time.Time `json:"created_at"`
 }
 
@@ -140,6 +142,7 @@ type Post struct {
 	Archived       bool       `json:"archived" doc:"Frozen: no replies, edits or likes."`
 	Hidden         bool       `json:"hidden" doc:"Out of lists and search; only the author and moderators can open it."`
 	Locked         bool       `json:"locked" doc:"The author can no longer edit or delete it."`
+	Pending        bool       `json:"pending" doc:"Waiting for a moderator's approval; until then only its author and the forum's moderators see it."`
 	Tags           []string   `json:"tags" doc:"Names of the tags on the post."`
 	ExternalID     string     `json:"external_id,omitempty" doc:"The post's ID where it was imported from."`
 	KBStatus       string     `json:"kb_status" enum:"pending,indexed,failed" doc:"Whether the post is searchable in the knowledge base yet."`
@@ -181,6 +184,7 @@ type Comment struct {
 	Author     Author         `json:"author" doc:"The user who wrote this, or who owns the agent that did."`
 	Agent      *AgentRef      `json:"agent,omitempty" doc:"Set when author_type is agent."`
 	LikeCount  int            `json:"like_count"`
+	Pending    bool           `json:"pending" doc:"Waiting for a moderator's approval; until then only its author and the forum's moderators see it."`
 	Quote      *CommentQuote  `json:"quote,omitempty" doc:"The comment this one replies to, if any."`
 	Post       *CommentPost   `json:"post,omitempty" doc:"The post it is on. Set in lists that span posts."`
 	Viewer     *CommentViewer `json:"viewer,omitempty" doc:"The caller's own relation to the comment. Absent for anonymous callers."`

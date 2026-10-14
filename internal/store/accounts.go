@@ -76,21 +76,21 @@ func anonymize(ctx context.Context, tx pgx.Tx, id int64) error {
 func deleteUserContent(ctx context.Context, tx pgx.Tx, id int64) error {
 	batch := []string{
 		`INSERT INTO events (type, forum_id, post_id)
-		 SELECT 'post.deleted', forum_id, id FROM posts WHERE author_id = $1 AND deleted_at IS NULL ORDER BY id`,
+		 SELECT 'post.deleted', forum_id, id FROM posts WHERE author_id = $1 AND deleted_at IS NULL AND pending_at IS NULL ORDER BY id`,
 		`DELETE FROM kb_chunks WHERE post_id IN (SELECT id FROM posts WHERE author_id = $1 AND deleted_at IS NULL)`,
 		`DELETE FROM kb_jobs WHERE post_id IN (SELECT id FROM posts WHERE author_id = $1 AND deleted_at IS NULL)`,
 		`UPDATE posts SET deleted_at = now() WHERE author_id = $1 AND deleted_at IS NULL`,
 		`INSERT INTO events (type, forum_id, post_id, comment_id)
 		 SELECT 'comment.deleted', p.forum_id, c.post_id, c.id FROM comments c JOIN posts p ON p.id = c.post_id
-		 WHERE c.author_id = $1 AND c.deleted_at IS NULL ORDER BY c.id`,
+		 WHERE c.author_id = $1 AND c.deleted_at IS NULL AND c.pending_at IS NULL ORDER BY c.id`,
 		// Posts that indexed a long reply of theirs are indexed again.
 		`INSERT INTO kb_jobs (post_id)
 		 SELECT DISTINCT c.post_id FROM comments c JOIN posts p ON p.id = c.post_id
 		 WHERE c.author_id = $1 AND c.deleted_at IS NULL AND p.deleted_at IS NULL AND ` + longReply("c.body_md") + `
 		 ON CONFLICT (post_id) DO UPDATE SET generation = kb_jobs.generation + 1, attempts = 0, next_attempt_at = now(), locked_until = NULL`,
-		`WITH gone AS (UPDATE comments SET deleted_at = now() WHERE author_id = $1 AND deleted_at IS NULL RETURNING post_id)
+		`WITH gone AS (UPDATE comments SET deleted_at = now() WHERE author_id = $1 AND deleted_at IS NULL RETURNING post_id, pending_at)
 		 UPDATE posts p SET comment_count = p.comment_count - g.n
-		 FROM (SELECT post_id, count(*) AS n FROM gone GROUP BY post_id) g WHERE p.id = g.post_id`,
+		 FROM (SELECT post_id, count(*) AS n FROM gone WHERE pending_at IS NULL GROUP BY post_id) g WHERE p.id = g.post_id`,
 		`UPDATE messages SET deleted_at = now() WHERE author_id = $1 AND deleted_at IS NULL`,
 	}
 	for _, sql := range batch {

@@ -16,7 +16,7 @@ var ErrInvalidQuote = errors.New("quoted comment is not on this post")
 
 // A comment also carries the start of the comment it quotes, if any.
 const (
-	commentColumns = `c.id, c.post_id, c.body_md, c.like_count, c.created_at, c.updated_at,
+	commentColumns = `c.id, c.post_id, c.body_md, c.like_count, c.pending_at IS NOT NULL, c.created_at, c.updated_at,
 	u.id, u.username, u.display_name, u.avatar_url, t.id, t.name,
 	q.id, CASE WHEN qt.id IS NULL THEN qu.display_name ELSE qu.display_name || '·' || qt.name END, left(q.body_md, 160), q.deleted_at IS NOT NULL`
 	commentJoins = `FROM comments c JOIN users u ON u.id = c.author_id LEFT JOIN tokens t ON t.id = c.agent_token_id
@@ -37,7 +37,7 @@ func scanCommentWith(row pgx.Row, extra ...any) (*Comment, error) {
 	var agentID, quoteID *int64
 	var agentName, quoteAuthor, quoteExcerpt *string
 	var quoteDeleted *bool
-	err := row.Scan(append([]any{&c.ID, &c.PostID, &c.Body, &c.LikeCount, &c.CreatedAt, &c.UpdatedAt,
+	err := row.Scan(append([]any{&c.ID, &c.PostID, &c.Body, &c.LikeCount, &c.Pending, &c.CreatedAt, &c.UpdatedAt,
 		&c.Author.ID, &c.Author.Username, &c.Author.DisplayName, &c.Author.AvatarURL, &agentID, &agentName,
 		&quoteID, &quoteAuthor, &quoteExcerpt, &quoteDeleted}, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -85,7 +85,7 @@ func (s *Store) ListCommentsAcross(ctx context.Context, q CommentQuery) ([]Comme
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+commentColumns+`, p.id, p.forum_id, p.title `+commentJoins+`
 		JOIN posts p ON p.id = c.post_id
-		WHERE c.deleted_at IS NULL AND `+Listed+` AND `+readable("$7")+`
+		WHERE `+liveComment+` AND `+Listed+` AND `+readable("$7")+`
 		  AND ($1::bigint = 0 OR `+inForum("$1")+`)
 		  AND ($2::bigint = 0 OR c.quote_id = $2)
 		  AND (c.id `+cmp+` $3 OR NOT $5 AND $3::bigint = 0)
@@ -113,7 +113,7 @@ func (s *Store) ListCommentsAcross(ctx context.Context, q CommentQuery) ([]Comme
 // first, with IDs above after.
 func (s *Store) ListReplies(ctx context.Context, commentID, after int64, limit int) ([]Comment, error) {
 	rows, err := s.pool.Query(ctx, commentSelect+`
-		WHERE c.quote_id = $1 AND c.deleted_at IS NULL AND c.id > $2
+		WHERE c.quote_id = $1 AND `+liveComment+` AND c.id > $2
 		ORDER BY c.id LIMIT $3`, commentID, after, limit)
 	if err != nil {
 		return nil, err
@@ -131,11 +131,13 @@ func (s *Store) ListReplies(ctx context.Context, commentID, after int64, limit i
 }
 
 // ListComments returns up to limit comments of a post, oldest first, with IDs
-// above after.
-func (s *Store) ListComments(ctx context.Context, postID, after int64, limit int) ([]Comment, error) {
+// above after. Comments waiting for review are among them for their author
+// (viewer) and, with moderator, for the forum's moderators.
+func (s *Store) ListComments(ctx context.Context, postID, after int64, limit int, viewer int64, moderator bool) ([]Comment, error) {
 	rows, err := s.pool.Query(ctx, commentSelect+`
 		WHERE c.post_id = $1 AND c.deleted_at IS NULL AND c.id > $2
-		ORDER BY c.id LIMIT $3`, postID, after, limit)
+		  AND (c.pending_at IS NULL OR $5 OR c.author_id = $4)
+		ORDER BY c.id LIMIT $3`, postID, after, limit, viewer, moderator)
 	if err != nil {
 		return nil, err
 	}
@@ -159,6 +161,8 @@ type NewComment struct {
 	// QuoteID, when set, is a comment on the same post that this one answers.
 	QuoteID        *int64
 	IdempotencyKey string
+	// Pending holds the comment for a moderator, as NewPost.Pending.
+	Pending bool
 }
 
 func (s *Store) CreateComment(ctx context.Context, nc NewComment) (*Comment, error) {
@@ -182,10 +186,12 @@ func (s *Store) CreateComment(ctx context.Context, nc NewComment) (*Comment, err
 		}
 	}
 
+	// A comment waiting for review does not count yet.
 	var forumID int64
 	err = tx.QueryRow(ctx,
-		`UPDATE posts SET comment_count = comment_count + 1, last_activity_at = now()
-		 WHERE id = $1 AND deleted_at IS NULL RETURNING forum_id`, nc.PostID).Scan(&forumID)
+		`UPDATE posts SET comment_count = comment_count + CASE WHEN $2 THEN 0 ELSE 1 END,
+		        last_activity_at = CASE WHEN $2 THEN last_activity_at ELSE now() END
+		 WHERE id = $1 AND deleted_at IS NULL RETURNING forum_id`, nc.PostID, nc.Pending).Scan(&forumID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("post: %w", ErrNotFound)
 	}
@@ -206,9 +212,9 @@ func (s *Store) CreateComment(ctx context.Context, nc NewComment) (*Comment, err
 
 	var id int64
 	if err := tx.QueryRow(ctx,
-		`INSERT INTO comments (post_id, author_id, agent_token_id, body_md, quote_id)
-		 VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		nc.PostID, nc.AuthorID, nc.AgentTokenID, nc.Body, nc.QuoteID).Scan(&id); err != nil {
+		`INSERT INTO comments (post_id, author_id, agent_token_id, body_md, quote_id, pending_at)
+		 VALUES ($1, $2, $3, $4, $5, CASE WHEN $6 THEN now() END) RETURNING id`,
+		nc.PostID, nc.AuthorID, nc.AgentTokenID, nc.Body, nc.QuoteID, nc.Pending).Scan(&id); err != nil {
 		return nil, err
 	}
 	// Replying means having seen the post, the new reply included. A reply
@@ -218,16 +224,10 @@ func (s *Store) CreateComment(ctx context.Context, nc NewComment) (*Comment, err
 			return nil, err
 		}
 	}
-	if err := notifyReply(ctx, tx, nc.PostID, id, nc.QuoteID, nc.AuthorID, nc.Body); err != nil {
-		return nil, err
-	}
-	if utf8.RuneCountInString(nc.Body) >= KBReplyMinRunes {
-		if _, err := tx.Exec(ctx, enqueueKBJob, nc.PostID); err != nil {
+	if !nc.Pending {
+		if err := publishComment(ctx, tx, id, nc.PostID, forumID, nc.QuoteID, nc.AuthorID, nc.Body); err != nil {
 			return nil, err
 		}
-	}
-	if _, err := tx.Exec(ctx, insertEvent, "comment.created", forumID, nc.PostID, id); err != nil {
-		return nil, err
 	}
 	if nc.IdempotencyKey != "" {
 		if err := fulfilIdempotencyKey(ctx, tx, nc.AuthorID, nc.IdempotencyKey, id); err != nil {
@@ -282,15 +282,20 @@ func (s *Store) DeleteComment(ctx context.Context, id int64) error {
 	defer tx.Rollback(ctx)
 
 	var postID int64
-	var long bool
+	var long, pending bool
 	err = tx.QueryRow(ctx,
-		`UPDATE comments SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING post_id, `+longReply("body_md"), id).
-		Scan(&postID, &long)
+		`UPDATE comments SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL
+		 RETURNING post_id, `+longReply("body_md")+`, pending_at IS NOT NULL`, id).
+		Scan(&postID, &long, &pending)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return err
+	}
+	// One still waiting for review was never counted or told of.
+	if pending {
+		return tx.Commit(ctx)
 	}
 	var forumID int64
 	if err := tx.QueryRow(ctx,

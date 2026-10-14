@@ -195,12 +195,12 @@ func (s *Store) GrantBadgesByRule(ctx context.Context) (int64, error) {
 		 counts AS (
 			SELECT author_id AS id, count(*) AS posts, 0 AS replies, 0 AS likes FROM public GROUP BY author_id
 			UNION ALL
-			SELECT c.author_id, 0, count(*), 0 FROM comments c JOIN public p ON p.id = c.post_id WHERE c.deleted_at IS NULL GROUP BY c.author_id
+			SELECT c.author_id, 0, count(*), 0 FROM comments c JOIN public p ON p.id = c.post_id WHERE `+liveComment+` GROUP BY c.author_id
 			UNION ALL
 			SELECT p.author_id, 0, 0, count(*) FROM post_likes l JOIN public p ON p.id = l.post_id GROUP BY p.author_id
 			UNION ALL
 			SELECT c.author_id, 0, 0, count(*) FROM comment_likes l JOIN comments c ON c.id = l.comment_id
-			JOIN public p ON p.id = c.post_id WHERE c.deleted_at IS NULL GROUP BY c.author_id),
+			JOIN public p ON p.id = c.post_id WHERE `+liveComment+` GROUP BY c.author_id),
 		 stats AS (
 			SELECT u.id, COALESCE(sum(c.posts), 0) AS posts, COALESCE(sum(c.replies), 0) AS replies,
 			       COALESCE(sum(c.likes), 0) AS likes, extract(day FROM now() - u.created_at) AS days

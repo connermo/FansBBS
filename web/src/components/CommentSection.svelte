@@ -103,7 +103,8 @@
         })
         if (!alive) return
         reply = newReply()
-        oncount(post.comment_count + 1)
+        if (comment.pending) toast('已提交，等待版主审核后公开')
+        else oncount(post.comment_count + 1)
         // Comments are in time order: the new one belongs after any pages
         // not fetched yet.
         while (!comments.done && !comments.error && alive) await loadComments()
@@ -226,6 +227,7 @@
           <div class="head">
             <span class="names"><Byline item={comment} linked /></span>
             <time datetime={comment.created_at} title={fullTime(comment.created_at)}>{relativeTime(comment.created_at)}</time>
+            {#if comment.pending}<span class="pending">待审核</span>{/if}
           </div>
           {#if comment.quote}
             <blockquote class="quoted">
@@ -276,6 +278,15 @@
 </Dialog>
 
 <style>
+  .pending {
+    padding: 0 6px;
+    border-radius: 4px;
+    background: #fbefd5;
+    color: #7a5200;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
   .comments {
     max-width: 740px;
     margin: 0 auto;

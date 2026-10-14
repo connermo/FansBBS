@@ -398,6 +398,7 @@
                         {/if}
                         {#if post.featured}<span class="tag featured">精华</span>{/if}
                         {#if post.hidden}<span class="tag hidden">已隐藏</span>{/if}
+                        {#if post.pending}<span class="tag hidden">待审核</span>{/if}
                         {#if post.closed || post.archived}<span class="tag state">{post.archived ? '已归档' : '已关闭'}</span>{/if}
                         {composer.open && composer.post?.id === post.id ? composer.title.trim() || post.title : post.title}
                       </span>

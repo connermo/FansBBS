@@ -4,10 +4,12 @@
   import GroupAdmin from './GroupAdmin.svelte'
   import Page from './Page.svelte'
   import ReportAdmin from './ReportAdmin.svelte'
+  import ReviewAdmin from './ReviewAdmin.svelte'
   import SiteAdmin from './SiteAdmin.svelte'
   import TokenAdmin from './TokenAdmin.svelte'
   import UserAdmin from './UserAdmin.svelte'
   import { route, link } from '../lib/router.svelte.js'
+  import { unread } from '../lib/feed.svelte.js'
   import { session, openAuth, isAdmin, moderatesAny } from '../lib/session.svelte.js'
 
   // Moderators handle reports; the rest is for administrators.
@@ -17,6 +19,7 @@
     ['groups', '群组', true],
     ['badges', '勋章', true],
     ['reports', '举报', false],
+    ['review', '审核', false],
     ['tokens', 'Agent 令牌', true],
     ['site', '站点', true],
   ]
@@ -35,7 +38,9 @@
     <nav aria-label="管理后台">
       {#each tabs as [tab, label, forAdmin]}
         {#if !forAdmin || isAdmin()}
-          <a href="/admin/{tab}" class:current={route.tab === tab} aria-current={route.tab === tab ? 'page' : undefined} onclick={link}>{label}</a>
+          <a href="/admin/{tab}" class:current={route.tab === tab} aria-current={route.tab === tab ? 'page' : undefined} onclick={link}
+            >{label}{#if tab === 'review' && unread.review > 0}<span class="count">{unread.review}</span>{/if}</a
+          >
         {/if}
       {/each}
     </nav>
@@ -51,6 +56,8 @@
       <BadgeAdmin />
     {:else if route.tab === 'reports'}
       <ReportAdmin />
+    {:else if route.tab === 'review'}
+      <ReviewAdmin />
     {:else if route.tab === 'site'}
       <SiteAdmin />
     {:else}
@@ -77,6 +84,16 @@
 
   a:hover {
     color: var(--text);
+  }
+
+  .count {
+    margin-left: 4px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
   }
 
   a.current {

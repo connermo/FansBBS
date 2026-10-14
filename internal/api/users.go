@@ -72,6 +72,7 @@ type updateUserInput struct {
 		Suspended     *bool   `json:"suspended,omitempty" doc:"true bars the account from the site: it cannot log in and its tokens stop working. false lifts the suspension."`
 		SuspendDays   int     `json:"suspend_days,omitempty" minimum:"0" maximum:"3650" doc:"With suspended true, lift the suspension by itself after this many days. 0 lasts until lifted."`
 		SuspendReason string  `json:"suspend_reason,omitempty" maxLength:"500" doc:"Shown to the account when it tries to log in."`
+		TrustLevel    *int    `json:"trust_level,omitempty" minimum:"0" maximum:"4" doc:"Set the trust level by hand; the server stops raising it after that."`
 	}
 }
 
@@ -184,7 +185,7 @@ func (s *Server) registerUsers(api huma.API) {
 				return nil, err
 			}
 		}
-		patch := store.UserPatch{Role: in.Body.Role, VerifyEmail: in.Body.EmailVerified != nil && *in.Body.EmailVerified, Username: in.Body.Username}
+		patch := store.UserPatch{TrustLevel: in.Body.TrustLevel, Role: in.Body.Role, VerifyEmail: in.Body.EmailVerified != nil && *in.Body.EmailVerified, Username: in.Body.Username}
 		if in.Body.Suspended != nil {
 			patch.SetSuspended, patch.Suspended, patch.SuspendReason = true, *in.Body.Suspended, strings.TrimSpace(in.Body.SuspendReason)
 			if *in.Body.Suspended && in.Body.SuspendDays > 0 {

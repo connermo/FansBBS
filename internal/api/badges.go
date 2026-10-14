@@ -75,6 +75,7 @@ func (s *Server) giveBadges(ctx context.Context) {
 	ticker := time.NewTicker(s.cfg.BadgeEvery)
 	defer ticker.Stop()
 	for {
+		s.giveTrust(ctx)
 		if n, err := s.store.GrantBadgesByRule(ctx); err != nil && ctx.Err() == nil {
 			slog.Error("badges: give by rule", "err", err)
 		} else if n > 0 {
