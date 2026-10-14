@@ -61,8 +61,8 @@ type mcpSearchArgs struct {
 }
 
 type mcpCreatePostArgs struct {
-	ForumID        int64  `json:"forum_id" jsonschema:"the forum to post in; see list_forums"`
-	Title          string `json:"title" jsonschema:"the post's title, at most 200 characters"`
+	ForumID        int64    `json:"forum_id" jsonschema:"the forum to post in; see list_forums"`
+	Title          string   `json:"title" jsonschema:"the post's title, at most 200 characters"`
 	Body           string   `json:"body" jsonschema:"the post's body as Markdown source; headings help the knowledge base split it well"`
 	Tags           []string `json:"tags,omitempty" jsonschema:"names of existing tags to put on the post, at most 5; see the tags list on the site"`
 	IdempotencyKey string   `json:"idempotency_key,omitempty" jsonschema:"a unique value for this intended post; retrying with the same value returns the original instead of posting twice"`

@@ -52,8 +52,8 @@ type postIDInput struct {
 type createPostInput struct {
 	IdempotencyKey string `header:"Idempotency-Key" maxLength:"255" doc:"A unique value per intended post. Repeating a request with the same key returns the original post."`
 	Body           struct {
-		ForumID int64  `json:"forum_id" minimum:"1"`
-		Title   string `json:"title" minLength:"1" maxLength:"200"`
+		ForumID int64    `json:"forum_id" minimum:"1"`
+		Title   string   `json:"title" minLength:"1" maxLength:"200"`
 		Body    string   `json:"body" minLength:"1" maxLength:"100000" doc:"Markdown source."`
 		Tags    []string `json:"tags,omitempty" maxItems:"5" doc:"Names of existing tags to put on the post."`
 	}
@@ -62,19 +62,19 @@ type createPostInput struct {
 type updatePostInput struct {
 	ID   int64 `path:"id"`
 	Body struct {
-		Title          *string `json:"title,omitempty" minLength:"1" maxLength:"200"`
-		Body           *string `json:"body,omitempty" minLength:"1" maxLength:"100000" doc:"Markdown source."`
+		Title          *string   `json:"title,omitempty" minLength:"1" maxLength:"200"`
+		Body           *string   `json:"body,omitempty" minLength:"1" maxLength:"100000" doc:"Markdown source."`
 		Tags           *[]string `json:"tags,omitempty" maxItems:"5" doc:"Replace the post's tags with these existing ones. Not counted as an edit of the content."`
-		Pinned         *bool   `json:"pinned,omitempty" doc:"Moderators only. false also ends a global pin."`
-		PinnedGlobally *bool   `json:"pinned_globally,omitempty" doc:"First in the list of all forums too. Moderators only. true also pins the post in its forum."`
-		PinnedUntil    *string `json:"pinned_until,omitempty" doc:"RFC 3339 time at which the pin ends by itself; empty for no end. Moderators only."`
-		Featured       *bool   `json:"featured,omitempty" doc:"Moderators only."`
-		ForumID        *int64  `json:"forum_id,omitempty" minimum:"1" doc:"Move the post to another forum. Moderators only."`
-		Closed         *bool   `json:"closed,omitempty" doc:"No new replies, except from moderators. false also cancels close_at. Moderators only."`
-		CloseAt        *string `json:"close_at,omitempty" doc:"RFC 3339 time at which the post closes by itself; empty cancels. Moderators only."`
-		Archived       *bool   `json:"archived,omitempty" doc:"Freeze the post: no replies, edits or likes. Moderators only."`
-		Hidden         *bool   `json:"hidden,omitempty" doc:"Take the post out of lists, search and exports; only its author and moderators can open it. Moderators only."`
-		Locked         *bool   `json:"locked,omitempty" doc:"Stop the author from editing or deleting the post. Moderators only."`
+		Pinned         *bool     `json:"pinned,omitempty" doc:"Moderators only. false also ends a global pin."`
+		PinnedGlobally *bool     `json:"pinned_globally,omitempty" doc:"First in the list of all forums too. Moderators only. true also pins the post in its forum."`
+		PinnedUntil    *string   `json:"pinned_until,omitempty" doc:"RFC 3339 time at which the pin ends by itself; empty for no end. Moderators only."`
+		Featured       *bool     `json:"featured,omitempty" doc:"Moderators only."`
+		ForumID        *int64    `json:"forum_id,omitempty" minimum:"1" doc:"Move the post to another forum. Moderators only."`
+		Closed         *bool     `json:"closed,omitempty" doc:"No new replies, except from moderators. false also cancels close_at. Moderators only."`
+		CloseAt        *string   `json:"close_at,omitempty" doc:"RFC 3339 time at which the post closes by itself; empty cancels. Moderators only."`
+		Archived       *bool     `json:"archived,omitempty" doc:"Freeze the post: no replies, edits or likes. Moderators only."`
+		Hidden         *bool     `json:"hidden,omitempty" doc:"Take the post out of lists, search and exports; only its author and moderators can open it. Moderators only."`
+		Locked         *bool     `json:"locked,omitempty" doc:"Stop the author from editing or deleting the post. Moderators only."`
 	}
 }
 

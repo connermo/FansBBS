@@ -221,7 +221,7 @@ var kbSearchSelect = `SELECT c.id, c.heading, c.content, %s AS score,
 	  AND ($4::text = '' OR lower(u.username) = lower($4))
 	  AND ($5::timestamptz IS NULL OR p.created_at >= $5)
 	  AND ($6::timestamptz IS NULL OR p.created_at < $6)
-	  AND ($9::text = '' OR `+hasTag("$9")+`)
+	  AND ($9::text = '' OR ` + hasTag("$9") + `)
 	ORDER BY %s LIMIT $7`
 
 const (
