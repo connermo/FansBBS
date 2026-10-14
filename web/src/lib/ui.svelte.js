@@ -1,7 +1,26 @@
 // State shared by components that are far apart in the tree.
 
 // toastAction, when set, is a button in the toast: { label, run }.
-export const ui = $state({ drawer: false, toast: '', toastAction: null })
+export const ui = $state({ drawer: false, toast: '', toastAction: null, sideCollapsed: storedCollapsed() })
+
+// The forum column can shrink to its icons on a wide screen; the choice is
+// kept for the next visit.
+function storedCollapsed() {
+  try {
+    return localStorage.getItem('fansbbs.sideCollapsed') === '1'
+  } catch {
+    return false
+  }
+}
+
+export function toggleSide() {
+  ui.sideCollapsed = !ui.sideCollapsed
+  try {
+    localStorage.setItem('fansbbs.sideCollapsed', ui.sideCollapsed ? '1' : '0')
+  } catch {
+    // It then lasts until the page is closed.
+  }
+}
 
 // The post editor. post is set when editing; onSaved gets the saved post.
 // title is what the title field holds, for the list to show beside it.

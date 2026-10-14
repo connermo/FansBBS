@@ -47,6 +47,9 @@
   const limits = { side: [180, 360], list: [280, 640] }
   // What the post pane always keeps for itself.
   const paneMin = 360
+  // The forum column shrunk to its icons.
+  const sideCollapsed = 60
+  const sideWidth = $derived(ui.sideCollapsed ? sideCollapsed : widths.side)
 
   function storedWidths() {
     try {
@@ -68,7 +71,7 @@
   function resize(column, width) {
     widths[column] = fit(column, width)
     // The forum column is a drawer on a medium screen and takes no room.
-    const side = window.innerWidth >= 1200 ? widths.side : 0
+    const side = window.innerWidth >= 1200 ? sideWidth : 0
     if (route.page === 'forum') {
       widths.list = fit('list', Math.min(widths.list, window.innerWidth - side - paneMin))
     }
@@ -117,7 +120,7 @@
   class="app"
   class:reading={route.postId !== null || composer.open}
   class:dragging
-  style:--side="{widths.side}px"
+  style:--side="{sideWidth}px"
   style:--list="{widths.list}px"
 >
   <ForumColumn />
@@ -177,7 +180,9 @@
       onkeydown={(event) => dividerKey(column, event)}
     ></div>
   {/snippet}
-  {@render divider('side', '调整版块栏宽度')}
+  {#if !ui.sideCollapsed}
+    {@render divider('side', '调整版块栏宽度')}
+  {/if}
   {#if route.page === 'forum'}
     {@render divider('list', '调整帖子列表宽度')}
   {/if}

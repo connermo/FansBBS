@@ -1122,6 +1122,21 @@ assert.equal(await listWidth(), 350)
 assert.equal(await sideWidth(), 220)
 step('columns: dragged and keyed widths apply, survive a reload, reset on double click')
 
+// The forum column shrinks to its icons and stays so.
+await page.getByRole('button', { name: '折叠侧栏' }).click()
+assert.equal(await sideWidth(), 60)
+assert.equal(await page.getByRole('separator', { name: '调整版块栏宽度' }).count(), 0)
+await shot('16b-side-collapsed')
+await page.getByRole('link', { name: '内核技术' }).click()
+await page.waitForURL(B + `/f/${forums[0].id}`)
+await page.reload()
+await page.locator('.column li').first().waitFor()
+assert.equal(await sideWidth(), 60)
+await page.getByRole('button', { name: '登录' }).first().waitFor()
+await page.getByRole('button', { name: '展开侧栏' }).click()
+assert.equal(await sideWidth(), 220)
+step('side column: folds to icons, links still named, kept across a reload')
+
 // Narrower layouts.
 await page.setViewportSize({ width: 1000, height: 800 })
 await page.goto(B + `/f/${forums[1].id}/p/${agentPost.id}`)

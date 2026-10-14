@@ -4,7 +4,10 @@
   import FileText from '@lucide/svelte/icons/file-text'
   import KeyRound from '@lucide/svelte/icons/key-round'
   import LayoutList from '@lucide/svelte/icons/layout-list'
+  import LogIn from '@lucide/svelte/icons/log-in'
   import LogOut from '@lucide/svelte/icons/log-out'
+  import PanelLeftClose from '@lucide/svelte/icons/panel-left-close'
+  import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open'
   import Shield from '@lucide/svelte/icons/shield'
   import Tags from '@lucide/svelte/icons/tags'
   import Users from '@lucide/svelte/icons/users'
@@ -16,9 +19,12 @@
   import { forums, loadForums, unread, setFilter } from '../lib/feed.svelte.js'
   import { route, link, navigate, forumPath, userPath } from '../lib/router.svelte.js'
   import { session, openAuth, logout, isAdmin, moderatesAny } from '../lib/session.svelte.js'
-  import { ui } from '../lib/ui.svelte.js'
+  import { ui, toggleSide } from '../lib/ui.svelte.js'
 
   let menu = $state()
+  // Shrunk to icons, names show as tooltips. The drawer of a narrower
+  // screen is always full width, whatever was chosen.
+  const tip = (name) => (ui.sideCollapsed ? name : undefined)
 
   const listing = $derived(route.page === 'forum')
   const mine = $derived(
@@ -59,24 +65,30 @@
   {/if}
 {/snippet}
 
-<aside class:open={ui.drawer} aria-label="版块">
-  <a class="brand" href="/" onclick={go}><img src={logo} alt="" width="30" height="30" />LinuxFans</a>
+<aside class:open={ui.drawer} class:collapsed={ui.sideCollapsed} aria-label="版块">
+  <a class="brand" href="/" title={tip('LinuxFans')} onclick={go}><img src={logo} alt="" width="30" height="30" /><span class="label">LinuxFans</span></a>
 
   <nav>
-    <a href="/" class="item" class:current={listing && route.kind === 'all'} onclick={go}>
+    <a href="/" class="item" class:current={listing && route.kind === 'all'} title={tip('所有帖子')} onclick={go}>
       <LayoutList size={16} /><span class="label">所有帖子</span>{@render count(unread.total)}
     </a>
-    <a href="/tags" class="item" class:current={route.page === 'tags' || (listing && route.kind === 'tag')} onclick={go}><Tags size={16} />标签</a>
-    <a href="/users" class="item" class:current={route.page === 'users'} onclick={go}><Users size={16} />用户</a>
+    <a href="/tags" class="item" class:current={route.page === 'tags' || (listing && route.kind === 'tag')} title={tip('标签')} onclick={go}
+      ><Tags size={16} /><span class="label">标签</span></a
+    >
+    <a href="/users" class="item" class:current={route.page === 'users'} title={tip('用户')} onclick={go}><Users size={16} /><span class="label">用户</span></a>
     {#if session.user}
-      <a href={userPath(session.user.username)} class="item" class:current={mine} onclick={go}><FileText size={16} />我的帖子</a>
-      <a href="/bookmarks" class="item" class:current={listing && route.kind === 'bookmarks'} onclick={go}><Bookmark size={16} />我的收藏</a>
-      <a href="/notifications" class="item" class:current={listing && route.kind === 'notifications'} onclick={go}>
+      <a href={userPath(session.user.username)} class="item" class:current={mine} title={tip('我的帖子')} onclick={go}
+        ><FileText size={16} /><span class="label">我的帖子</span></a
+      >
+      <a href="/bookmarks" class="item" class:current={listing && route.kind === 'bookmarks'} title={tip('我的收藏')} onclick={go}
+        ><Bookmark size={16} /><span class="label">我的收藏</span></a
+      >
+      <a href="/notifications" class="item" class:current={listing && route.kind === 'notifications'} title={tip('通知')} onclick={go}>
         <Bell size={16} /><span class="label">通知</span>{@render count(unread.notifications, '条', false)}
       </a>
     {/if}
 
-    <h2>版块</h2>
+    <h2><span class="label">版块</span></h2>
     {#if forums.loading && forums.items.length === 0}
       {#each [70, 55, 62] as width}
         <div class="item"><span class="skeleton" style:width="{width}%" style:height="14px"></span></div>
@@ -98,10 +110,15 @@
           class="item"
           class:sub={depth > 0}
           class:current={listing && route.kind === 'forum' && route.forumId === forum.id}
-          title={forum.description}
+          title={ui.sideCollapsed ? [forum.name, forum.description].filter(Boolean).join('：') : forum.description}
           onclick={go}
         >
-          <span class="icon" style:color={forum.color || null}><Icon size={depth ? 14 : 16} /></span><span class="label">{forum.name}</span
+          <!-- Shrunk to icons, a forum without one of its own shows its first character. -->
+          {#if ui.sideCollapsed && !forum.icon}
+            <span class="initial" class:sub={depth > 0} style:color={forum.color || null} aria-hidden="true">{[...forum.name][0]}</span>
+          {:else}
+            <span class="icon" style:color={forum.color || null}><Icon size={depth ? 14 : 16} /></span>
+          {/if}<span class="label">{forum.name}</span
           >{@render count(unreadIn(forum, forums.items, unread.forums))}
         </a>
       {/each}
@@ -111,9 +128,9 @@
   <footer>
     {#if session.user}
       <details bind:this={menu}>
-        <summary>
+        <summary title={tip(session.user.display_name)}>
           <Avatar user={session.user} size={30} />
-          <span class="who">{session.user.display_name}</span>
+          <span class="who label">{session.user.display_name}</span>
         </summary>
         <div class="menu" role="menu">
           <a href="/settings/profile" role="menuitem" onclick={go}><User size={16} />个人资料</a>
@@ -130,7 +147,17 @@
         <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
         <button class="btn" onclick={() => openAuth('register')}>注册</button>
       </div>
+      <button class="icon-btn guest-icon" aria-label="登录" title="登录或注册" onclick={() => openAuth('login')}><LogIn size={18} /></button>
     {/if}
+    <button
+      class="icon-btn toggle"
+      aria-label={ui.sideCollapsed ? '展开侧栏' : '折叠侧栏'}
+      title={ui.sideCollapsed ? '展开侧栏' : '折叠为图标'}
+      aria-pressed={ui.sideCollapsed}
+      onclick={toggleSide}
+    >
+      {#if ui.sideCollapsed}<PanelLeftOpen size={18} />{:else}<PanelLeftClose size={18} />{/if}
+    </button>
   </footer>
 </aside>
 
@@ -215,6 +242,25 @@
     color: inherit;
   }
 
+  .initial {
+    display: inline-flex;
+    width: 22px;
+    height: 22px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background: rgb(0 0 0 / 6%);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .initial.sub {
+    width: 18px;
+    height: 18px;
+    font-size: 11px;
+  }
+
   .item.sub {
     padding-left: 26px;
     font-size: 13px;
@@ -254,13 +300,31 @@
 
   footer {
     position: relative;
+    display: flex;
     flex: none;
+    align-items: center;
+    gap: 6px;
     padding: 12px;
+  }
+
+  footer details,
+  .guest {
+    flex: 1;
+    min-width: 0;
   }
 
   .guest {
     display: flex;
     gap: 8px;
+  }
+
+  .guest-icon {
+    display: none;
+  }
+
+  .toggle {
+    flex: none;
+    color: var(--muted);
   }
 
   .guest .btn {
@@ -327,6 +391,88 @@
 
   .scrim {
     display: none;
+  }
+
+  /* Shrunk to icons: names are kept for screen readers and shown as
+     tooltips, unread counts become badges on the icons. */
+  @media (min-width: 1200px) {
+    .collapsed .label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .collapsed .brand {
+      justify-content: center;
+      padding: 0;
+    }
+
+    .collapsed nav {
+      padding: 4px 8px 12px;
+    }
+
+    .collapsed .item,
+    .collapsed .item.sub {
+      position: relative;
+      justify-content: center;
+      padding: 9px 0;
+    }
+
+    .collapsed h2 {
+      height: 1px;
+      margin: 12px 6px;
+      background: var(--border);
+    }
+
+    .collapsed .count {
+      position: absolute;
+      top: 1px;
+      left: calc(50% + 4px);
+      min-width: 16px;
+      padding: 0 4px;
+      font-size: 10px;
+      line-height: 16px;
+    }
+
+    .collapsed .note,
+    .collapsed .guest {
+      display: none;
+    }
+
+    .collapsed .guest-icon {
+      display: inline-flex;
+    }
+
+    .collapsed footer {
+      flex-direction: column;
+      padding: 10px 0;
+    }
+
+    .collapsed footer details {
+      flex: none;
+    }
+
+    .collapsed summary {
+      padding: 4px;
+    }
+
+    .collapsed .menu {
+      right: auto;
+      bottom: 6px;
+      left: calc(100% + 4px);
+      width: 180px;
+      z-index: 30;
+    }
+  }
+
+  /* The drawer of a narrower screen has no use for the switch. */
+  @media (max-width: 1199px) {
+    .toggle {
+      display: none;
+    }
   }
 
   /* Below three-column width the forum list becomes a drawer. */
