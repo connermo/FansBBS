@@ -1,5 +1,7 @@
 <script>
   import Award from '@lucide/svelte/icons/award'
+  import AdminToolbar from './AdminToolbar.svelte'
+  import DataTable from './DataTable.svelte'
   import Dialog from './Dialog.svelte'
   import Select from './Select.svelte'
   import UserPicker from './UserPicker.svelte'
@@ -21,6 +23,11 @@
   const ruleText = (b) => (b.rule ? `${rules.find((r) => r.value === b.rule)?.label} ${b.threshold}` : '手动授予')
 
   let badges = $state({ items: [], loading: true, error: null })
+  const columns = [
+    { key: 'name', label: '勋章' },
+    { key: 'rule', label: '授予方式', width: '200px' },
+    { key: 'count', label: '获得人数', width: '88px', align: 'right' },
+  ]
   // The badge being made or changed; id is null for a new one.
   let editing = $state({ open: false, id: null, name: '', description: '', tier: 'bronze', rule: '', threshold: 1, enabled: true, busy: false, error: '' })
   let granting = $state({ open: false, badge: null, username: '', reason: '', revoke: false, busy: false, error: '' })
@@ -105,34 +112,36 @@
   }
 </script>
 
-<p class="muted intro">勋章分金、银、铜三级。设了规则的勋章由系统每隔几分钟自动授予达到门槛的用户；也可以手动授予或收回。获得的勋章显示在用户主页上。</p>
-<button class="btn primary" onclick={() => edit()}>添加勋章</button>
+<AdminToolbar
+  title="勋章"
+  description="勋章分金、银、铜三级。设了规则的勋章由系统每隔几分钟自动授予达到门槛的用户；也可以手动授予或收回。获得的勋章显示在用户主页上。"
+  create="新建勋章"
+  oncreate={() => edit()}
+/>
 
-{#if badges.loading}
-  <p class="muted" aria-busy="true">加载中…</p>
-{:else if badges.error}
-  <p class="muted">{badges.error.message} <button class="btn small" onclick={load}>重试</button></p>
-{:else}
-  <ul>
-    {#each badges.items as b (b.id)}
-      <li>
-        <span class="medal {b.tier}"><Award size={16} /></span>
-        <div class="main">
-          <div class="name">{b.name}{#if !b.enabled}<span class="muted">（已停用）</span>{/if}</div>
-          <div class="detail">
-            <span>{ruleText(b)}</span>
-            <span>{b.grant_count} 人获得</span>
-            {#if b.description}<span>{b.description}</span>{/if}
-          </div>
+<DataTable label="勋章" {columns} rows={badges.items} loading={badges.loading} error={badges.error} onretry={load} empty="还没有勋章。">
+  {#snippet cell(b, key)}
+    {#if key === 'name'}
+      <div class="named">
+        <span class="medal {b.tier}" title="{tiers.find((t) => t.value === b.tier)?.label}牌"><Award size={15} /></span>
+        <div>
+          <div class="name">{b.name}</div>
+          {#if b.description}<div class="muted desc">{b.description}</div>{/if}
         </div>
-        <button class="btn small" onclick={() => (granting = { open: true, badge: b, username: '', reason: '', revoke: false, busy: false, error: '' })}>授予</button>
-        <button class="btn small" onclick={() => (granting = { open: true, badge: b, username: '', reason: '', revoke: true, busy: false, error: '' })}>收回</button>
-        <button class="btn small" onclick={() => edit(b)}>编辑</button>
-        <button class="btn small" onclick={() => (removing = { open: true, badge: b, busy: false })}>删除</button>
-      </li>
-    {/each}
-  </ul>
-{/if}
+      </div>
+    {:else if key === 'rule'}
+      {ruleText(b)}{#if b.rule && !b.enabled}<span class="tag">已停用</span>{/if}
+    {:else if key === 'count'}
+      {b.grant_count}
+    {/if}
+  {/snippet}
+  {#snippet actions(b)}
+    <button class="btn small" onclick={() => (granting = { open: true, badge: b, username: '', reason: '', revoke: false, busy: false, error: '' })}>授予</button>
+    <button class="btn small" onclick={() => (granting = { open: true, badge: b, username: '', reason: '', revoke: true, busy: false, error: '' })}>收回</button>
+    <button class="btn small" onclick={() => edit(b)}>编辑</button>
+    <button class="btn small" onclick={() => (removing = { open: true, badge: b, busy: false })}>删除</button>
+  {/snippet}
+</DataTable>
 
 <Dialog bind:open={editing.open} title={editing.id ? '编辑勋章' : '添加勋章'}>
   <form onsubmit={save}>
@@ -200,27 +209,34 @@
 </Dialog>
 
 <style>
-  .intro {
-    margin: 0 0 12px;
-  }
-
-  ul {
-    margin: 16px 0 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  li {
+  .named {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    padding: 12px 0;
-    border-top: 1px solid var(--border);
+    gap: 10px;
+  }
+
+  .name {
+    font-weight: 600;
+  }
+
+  .desc {
+    margin-top: 2px;
+    font-size: 12px;
+  }
+
+  .tag {
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--tint);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
   }
 
   .medal {
     display: inline-flex;
+    flex: none;
     padding: 6px;
     border-radius: 999px;
   }
@@ -238,23 +254,6 @@
   .medal.bronze {
     background: #f6e3d4;
     color: #8a4b1f;
-  }
-
-  .main {
-    flex: 1;
-    min-width: 180px;
-  }
-
-  .name {
-    font-weight: 600;
-  }
-
-  .detail {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 14px;
-    color: var(--muted);
-    font-size: 13px;
   }
 
   .narrow {

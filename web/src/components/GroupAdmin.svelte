@@ -1,12 +1,14 @@
 <script>
   import { api } from '../lib/api.js'
   import { loadForums } from '../lib/feed.svelte.js'
+  import AdminToolbar from './AdminToolbar.svelte'
+  import DataTable from './DataTable.svelte'
   import Dialog from './Dialog.svelte'
   import UserPicker from './UserPicker.svelte'
   import { toast } from '../lib/ui.svelte.js'
 
   let groups = $state({ items: [], loading: true, error: null })
-  let form = $state({ name: '', description: '', messageable: false, busy: false, error: '' })
+  let form = $state({ open: false, name: '', description: '', messageable: false, busy: false, error: '' })
   // The group being edited, with its members once they are loaded.
   let editing = $state(null)
   let editOpen = $state(false)
@@ -32,7 +34,7 @@
     form.error = ''
     try {
       await api('POST', '/api/v1/groups', { body: { name: form.name.trim(), description: form.description.trim(), messageable: form.messageable } })
-      form = { name: '', description: '', messageable: false, busy: false, error: '' }
+      form = { open: false, name: '', description: '', messageable: false, busy: false, error: '' }
       toast('群组已创建')
       await load()
     } catch (err) {
@@ -110,52 +112,59 @@
       removing.busy = false
     }
   }
+
+  const columns = [
+    { key: 'name', label: '名称' },
+    { key: 'members', label: '成员', width: '72px', align: 'right' },
+    { key: 'messages', label: '私信', width: '140px' },
+  ]
 </script>
 
-<p class="muted intro">群组把用户归到一起。版块可以只对某些群组开放，或只让某些群组发帖、回复；私信也可以发给整个群组。</p>
 
-<h2>添加群组</h2>
-<form class="create" onsubmit={create}>
-  <label class="field">
-    <span>名称</span>
-    <input class="input" bind:value={form.name} required maxlength="40" placeholder="例如 内核维护者" />
-  </label>
-  <label class="field">
-    <span>简介（可选）</span>
-    <input class="input" bind:value={form.description} maxlength="500" />
-  </label>
-  <label class="check"><input type="checkbox" bind:checked={form.messageable} /> 任何人都可以给这个群组发私信（否则只有成员可以）</label>
-  {#if form.error}
-    <p class="error-text" role="alert">{form.error}</p>
-  {/if}
-  <button class="btn primary" disabled={form.busy || !form.name.trim()}>{form.busy ? '创建中…' : '添加群组'}</button>
-</form>
+<AdminToolbar
+  title="群组"
+  description="群组把用户归到一起。版块可以只对某些群组开放，或只让某些群组发帖、回复；私信也可以发给整个群组。"
+  create="新建群组"
+  oncreate={() => (form = { open: true, name: '', description: '', messageable: false, busy: false, error: '' })}
+/>
 
-<h2>现有群组</h2>
-{#if groups.loading && groups.items.length === 0}
-  <p class="muted" aria-busy="true">加载中…</p>
-{:else if groups.error}
-  <p class="muted">{groups.error.message} <button class="btn small" onclick={load}>重试</button></p>
-{:else if groups.items.length === 0}
-  <p class="muted">还没有群组。</p>
-{:else}
-  <ul>
-    {#each groups.items as group (group.id)}
-      <li>
-        <div class="main">
-          <div class="name">{group.name}</div>
-          <div class="detail">
-            <span>{group.member_count} 名成员</span>
-            {#if group.messageable}<span>接受所有人的私信</span>{/if}
-            {#if group.description}<span>{group.description}</span>{/if}
-          </div>
-        </div>
-        <button class="btn small" onclick={() => open(group)}>成员和设置</button>
-        <button class="btn small" onclick={() => (removing = { open: true, group, busy: false, error: '' })}>删除</button>
-      </li>
-    {/each}
-  </ul>
-{/if}
+<DataTable label="群组" {columns} rows={groups.items} loading={groups.loading && groups.items.length === 0} error={groups.error} onretry={load} empty="还没有群组。">
+  {#snippet cell(group, key)}
+    {#if key === 'name'}
+      <div class="name">{group.name}</div>
+      {#if group.description}<div class="muted desc">{group.description}</div>{/if}
+    {:else if key === 'members'}
+      {group.member_count}
+    {:else if key === 'messages'}
+      {group.messageable ? '接受所有人的私信' : '只接受成员的'}
+    {/if}
+  {/snippet}
+  {#snippet actions(group)}
+    <button class="btn small" onclick={() => open(group)}>成员和设置</button>
+    <button class="btn small" onclick={() => (removing = { open: true, group, busy: false, error: '' })}>删除</button>
+  {/snippet}
+</DataTable>
+
+<Dialog bind:open={form.open} title="新建群组">
+  <form onsubmit={create}>
+    <label class="field">
+      <span>名称</span>
+      <input class="input" bind:value={form.name} required maxlength="40" placeholder="例如 内核维护者" />
+    </label>
+    <label class="field">
+      <span>简介（可选）</span>
+      <input class="input" bind:value={form.description} maxlength="500" />
+    </label>
+    <label class="check"><input type="checkbox" bind:checked={form.messageable} /> 任何人都可以给这个群组发私信（否则只有成员可以）</label>
+    {#if form.error}
+      <p class="error-text" role="alert">{form.error}</p>
+    {/if}
+    <div class="actions end">
+      <button class="btn" type="button" onclick={() => (form.open = false)}>取消</button>
+      <button class="btn primary" disabled={form.busy || !form.name.trim()}>{form.busy ? '创建中…' : '创建'}</button>
+    </div>
+  </form>
+</Dialog>
 
 <Dialog bind:open={editOpen} title="群组「{editing?.group.name}」">
   {#if editing}
@@ -208,22 +217,18 @@
 </Dialog>
 
 <style>
-  .intro {
-    margin: 0 0 16px;
+  .name {
+    font-weight: 600;
   }
 
-  h2 {
-    margin: 20px 0 12px;
-    font-size: 15px;
+  .desc {
+    margin-top: 2px;
+    font-size: 12px;
   }
 
   h3 {
     margin: 16px 0 8px;
     font-size: 14px;
-  }
-
-  .create {
-    max-width: 420px;
   }
 
   .check {
@@ -234,45 +239,17 @@
     font-size: 14px;
   }
 
-  ul {
-    margin: 0;
+  .members {
+    margin: 0 0 12px;
     padding: 0;
     list-style: none;
   }
 
-  li {
+  .members li {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 12px 0;
-    border-top: 1px solid var(--border);
-  }
-
-  .members {
-    margin-bottom: 12px;
-  }
-
-  .members li {
     justify-content: space-between;
     padding: 4px 0;
-    border: 0;
-  }
-
-  .main {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .name {
-    font-weight: 600;
-  }
-
-  .detail {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 14px;
-    color: var(--muted);
-    font-size: 13px;
   }
 
   .add {

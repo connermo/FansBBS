@@ -1,4 +1,12 @@
 <script>
+  import Award from '@lucide/svelte/icons/award'
+  import Bot from '@lucide/svelte/icons/bot'
+  import ClipboardCheck from '@lucide/svelte/icons/clipboard-check'
+  import Flag from '@lucide/svelte/icons/flag'
+  import LayoutList from '@lucide/svelte/icons/layout-list'
+  import Settings from '@lucide/svelte/icons/settings'
+  import UserRound from '@lucide/svelte/icons/user-round'
+  import UsersRound from '@lucide/svelte/icons/users-round'
   import BadgeAdmin from './BadgeAdmin.svelte'
   import ForumAdmin from './ForumAdmin.svelte'
   import GroupAdmin from './GroupAdmin.svelte'
@@ -12,21 +20,36 @@
   import { unread } from '../lib/feed.svelte.js'
   import { session, openAuth, isAdmin, moderatesAny } from '../lib/session.svelte.js'
 
-  // Moderators handle reports; the rest is for administrators.
-  const tabs = [
-    ['forums', '版块', true],
-    ['users', '用户', true],
-    ['groups', '群组', true],
-    ['badges', '勋章', true],
-    ['reports', '举报', false],
-    ['review', '审核', false],
-    ['tokens', 'Agent 令牌', true],
-    ['site', '站点', true],
+  // Moderators handle reports and review; the rest is for administrators.
+  const sections = [
+    {
+      title: '内容',
+      tabs: [
+        { tab: 'forums', label: '版块', icon: LayoutList, admin: true },
+        { tab: 'reports', label: '举报', icon: Flag, admin: false },
+        { tab: 'review', label: '审核', icon: ClipboardCheck, admin: false, count: () => unread.review },
+      ],
+    },
+    {
+      title: '成员',
+      tabs: [
+        { tab: 'users', label: '用户', icon: UserRound, admin: true },
+        { tab: 'groups', label: '群组', icon: UsersRound, admin: true },
+        { tab: 'badges', label: '勋章', icon: Award, admin: true },
+      ],
+    },
+    {
+      title: '系统',
+      tabs: [
+        { tab: 'tokens', label: 'Agent 令牌', icon: Bot, admin: true },
+        { tab: 'site', label: '站点', icon: Settings, admin: true },
+      ],
+    },
   ]
-  const adminOnly = $derived(tabs.find(([tab]) => tab === route.tab)?.[2])
+  const current = $derived(sections.flatMap((s) => s.tabs).find((t) => t.tab === route.tab))
 </script>
 
-<Page title="管理后台">
+<Page title="管理后台" wide>
   {#if !session.user}
     <div class="state">
       <p>请先登录管理员或版主账号。</p>
@@ -35,70 +58,144 @@
   {:else if !moderatesAny()}
     <div class="state"><p>只有管理员和版主可以进入管理后台。</p></div>
   {:else}
-    <nav aria-label="管理后台">
-      {#each tabs as [tab, label, forAdmin]}
-        {#if !forAdmin || isAdmin()}
-          <a href="/admin/{tab}" class:current={route.tab === tab} aria-current={route.tab === tab ? 'page' : undefined} onclick={link}
-            >{label}{#if tab === 'review' && unread.review > 0}<span class="count">{unread.review}</span>{/if}</a
-          >
+    <div class="console">
+      <nav aria-label="管理后台">
+        {#each sections as section (section.title)}
+          {#if section.tabs.some((t) => !t.admin || isAdmin())}
+            <h2>{section.title}</h2>
+            {#each section.tabs as t (t.tab)}
+              {#if !t.admin || isAdmin()}
+                {@const Icon = t.icon}
+                <a href="/admin/{t.tab}" class:current={route.tab === t.tab} aria-current={route.tab === t.tab ? 'page' : undefined} onclick={link}>
+                  <Icon size={16} /><span class="label">{t.label}</span>
+                  {#if t.count?.() > 0}<span class="count">{t.count()}</span>{/if}
+                </a>
+              {/if}
+            {/each}
+          {/if}
+        {/each}
+      </nav>
+      <div class="content">
+        {#if current?.admin && !isAdmin()}
+          <div class="state"><p>这一页只有管理员可以使用。</p></div>
+        {:else if route.tab === 'forums'}
+          <ForumAdmin />
+        {:else if route.tab === 'users'}
+          <UserAdmin />
+        {:else if route.tab === 'groups'}
+          <GroupAdmin />
+        {:else if route.tab === 'badges'}
+          <BadgeAdmin />
+        {:else if route.tab === 'reports'}
+          <ReportAdmin />
+        {:else if route.tab === 'review'}
+          <ReviewAdmin />
+        {:else if route.tab === 'site'}
+          <SiteAdmin />
+        {:else}
+          <TokenAdmin />
         {/if}
-      {/each}
-    </nav>
-    {#if adminOnly && !isAdmin()}
-      <div class="state"><p>这一页只有管理员可以使用。</p></div>
-    {:else if route.tab === 'forums'}
-      <ForumAdmin />
-    {:else if route.tab === 'users'}
-      <UserAdmin />
-    {:else if route.tab === 'groups'}
-      <GroupAdmin />
-    {:else if route.tab === 'badges'}
-      <BadgeAdmin />
-    {:else if route.tab === 'reports'}
-      <ReportAdmin />
-    {:else if route.tab === 'review'}
-      <ReviewAdmin />
-    {:else if route.tab === 'site'}
-      <SiteAdmin />
-    {:else}
-      <TokenAdmin />
-    {/if}
+      </div>
+    </div>
   {/if}
 </Page>
 
 <style>
-  nav {
+  .console {
     display: flex;
-    gap: 4px;
-    margin-bottom: 20px;
-    border-bottom: 1px solid var(--border);
+    min-height: 100%;
   }
 
-  a {
-    margin-bottom: -1px;
-    padding: 8px 14px;
-    border-bottom: 2px solid transparent;
+  nav {
+    flex: none;
+    width: 184px;
+    padding: 16px 10px;
+    border-right: 1px solid var(--border);
+    background: var(--bg);
+  }
+
+  nav h2 {
+    margin: 14px 10px 6px;
     color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  nav h2:first-child {
+    margin-top: 0;
+  }
+
+  nav a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: var(--radius);
+    color: var(--text);
+    font-size: 14px;
     text-decoration: none;
   }
 
-  a:hover {
-    color: var(--text);
+  nav a :global(svg) {
+    color: var(--muted);
+  }
+
+  nav a:hover {
+    background: rgb(0 0 0 / 5%);
+  }
+
+  nav a.current {
+    background: var(--selected);
+    font-weight: 600;
+  }
+
+  .label {
+    flex: 1;
   }
 
   .count {
-    margin-left: 4px;
+    min-width: 20px;
     padding: 0 6px;
     border-radius: 10px;
     background: var(--accent);
     color: #fff;
     font-size: 11px;
     font-weight: 600;
+    line-height: 18px;
+    text-align: center;
   }
 
-  a.current {
-    border-bottom-color: var(--accent);
-    color: var(--accent-strong);
-    font-weight: 600;
+  .content {
+    flex: 1;
+    min-width: 0;
+    padding: 24px 32px 48px;
+  }
+
+  @media (max-width: 767px) {
+    .console {
+      flex-direction: column;
+    }
+
+    nav {
+      display: flex;
+      width: auto;
+      gap: 4px;
+      padding: 8px;
+      overflow-x: auto;
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    nav h2 {
+      display: none;
+    }
+
+    nav a {
+      flex: none;
+    }
+
+    .content {
+      padding: 16px;
+    }
   }
 </style>

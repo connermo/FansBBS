@@ -5,7 +5,8 @@
   import { link } from '../lib/router.svelte.js'
   import { ui } from '../lib/ui.svelte.js'
 
-  let { title, children } = $props()
+  // wide gives the content the whole width, for tables.
+  let { title, wide = false, children } = $props()
 </script>
 
 <section class="page" aria-label={title}>
@@ -15,7 +16,7 @@
     <a class="btn small" href="/" onclick={link}><ArrowLeft size={15} />返回论坛</a>
   </header>
   <div class="scroll">
-    <div class="inner">{@render children()}</div>
+    <div class="inner" class:wide>{@render children()}</div>
   </div>
 </section>
 
@@ -60,6 +61,12 @@
     max-width: 760px;
     margin: 0 auto;
     padding: 20px 32px 48px;
+  }
+
+  .inner.wide {
+    max-width: none;
+    height: 100%;
+    padding: 0;
   }
 
   @media (max-width: 1199px) {

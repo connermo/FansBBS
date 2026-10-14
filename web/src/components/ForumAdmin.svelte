@@ -1,13 +1,13 @@
 <script>
   import { api, download } from '../lib/api.js'
   import { forums, loadForums } from '../lib/feed.svelte.js'
+  import AdminToolbar from './AdminToolbar.svelte'
+  import DataTable from './DataTable.svelte'
   import Dialog from './Dialog.svelte'
   import Select from './Select.svelte'
   import UserPicker from './UserPicker.svelte'
   import { toast } from '../lib/ui.svelte.js'
   import { forumTree, forumIcons, iconOf } from '../lib/forums.js'
-
-  const blank = () => ({ name: '', slug: '', description: '', position: '', parentId: 0, color: '', icon: '' })
 
   const iconNames = {
     '': '默认（#）',
@@ -40,40 +40,8 @@
   ]
   const hasChildren = (forum) => forums.items.some((f) => f.parent_id === forum.id)
 
-  let form = $state(blank())
-  let creating = $state({ busy: false, error: '' })
-  // The forum being edited, as a copy that is written back on save.
-  let editing = $state(null)
-  let saving = $state({ busy: false, error: '' })
-
   // New forums go to the end unless a position is given.
   const nextPosition = $derived(Math.max(0, ...forums.items.map((f) => f.position)) + 1)
-
-  async function create(event) {
-    event.preventDefault()
-    if (creating.busy) return
-    creating = { busy: true, error: '' }
-    try {
-      await api('POST', '/api/v1/forums', {
-        body: {
-          name: form.name.trim(),
-          slug: form.slug.trim(),
-          description: form.description.trim() || undefined,
-          position: form.position === '' ? nextPosition : Number(form.position),
-          ...(form.parentId ? { parent_id: form.parentId } : {}),
-          color: form.color,
-          icon: form.icon,
-        },
-      })
-      form = blank()
-      toast('版块已创建')
-      await loadForums()
-    } catch (err) {
-      creating.error = err.message
-    } finally {
-      creating.busy = false
-    }
-  }
 
   let removing = $state({ open: false, forum: null, busy: false, error: '' })
 
@@ -191,168 +159,195 @@
     }
   }
 
-  function edit(forum) {
-    editing = {
-      id: forum.id,
-      name: forum.name,
-      description: forum.description,
-      position: forum.position,
-      parentId: forum.parent_id ?? 0,
-      color: forum.color ?? '',
-      icon: forum.icon ?? '',
-      childless: !hasChildren(forum),
-    }
-    saving = { busy: false, error: '' }
+  // The forum being made (id null) or changed, as a copy written back on
+  // saving.
+  let editor = $state({ open: false, id: null, name: '', slug: '', description: '', position: '', parentId: 0, color: '', icon: '', childless: true, busy: false, error: '' })
+
+  function openEditor(forum = null) {
+    editor = forum
+      ? {
+          open: true,
+          id: forum.id,
+          name: forum.name,
+          slug: forum.slug,
+          description: forum.description,
+          position: forum.position,
+          parentId: forum.parent_id ?? 0,
+          color: forum.color ?? '',
+          icon: forum.icon ?? '',
+          childless: !hasChildren(forum),
+          busy: false,
+          error: '',
+        }
+      : { open: true, id: null, name: '', slug: '', description: '', position: '', parentId: 0, color: '', icon: '', childless: true, busy: false, error: '' }
   }
 
   async function save(event) {
     event.preventDefault()
-    if (saving.busy) return
-    saving = { busy: true, error: '' }
+    if (editor.busy) return
+    editor.busy = true
+    editor.error = ''
+    const body = {
+      name: editor.name.trim(),
+      description: editor.description.trim(),
+      position: editor.position === '' ? nextPosition : Number(editor.position),
+      color: editor.color,
+      icon: editor.icon,
+    }
     try {
-      await api('PATCH', `/api/v1/forums/${editing.id}`, {
-        body: {
-          name: editing.name.trim(),
-          description: editing.description.trim(),
-          position: Number(editing.position),
-          ...(editing.childless ? { parent_id: editing.parentId } : {}),
-          color: editing.color,
-          icon: editing.icon,
-        },
-      })
-      editing = null
-      toast('已保存')
+      if (editor.id) {
+        await api('PATCH', `/api/v1/forums/${editor.id}`, { body: { ...body, ...(editor.childless ? { parent_id: editor.parentId } : {}) } })
+      } else {
+        await api('POST', '/api/v1/forums', { body: { ...body, slug: editor.slug.trim(), ...(editor.parentId ? { parent_id: editor.parentId } : {}) } })
+      }
+      toast(editor.id ? '已保存' : '版块已创建')
+      editor.open = false
       await loadForums()
     } catch (err) {
-      saving.error = err.message
+      editor.error = err.message
     } finally {
-      saving.busy = false
+      editor.busy = false
     }
   }
+
+  // What the row's menu does.
+  function act(forum, action) {
+    if (action === 'moderators') nameModerators(forum)
+    else if (action === 'access') editAccess(forum)
+    else if (action === 'export') exportForum(forum)
+    else if (action === 'delete') removing = { open: true, forum, busy: false, error: '' }
+  }
+
+  const columns = [
+    { key: 'name', label: '名称' },
+    { key: 'slug', label: '标识', width: '120px' },
+    { key: 'position', label: '排序', width: '64px', align: 'right' },
+    { key: 'moderators', label: '版主', width: '160px' },
+    { key: 'access', label: '权限', width: '200px' },
+  ]
+  const rows = $derived(forumTree(forums.items).map(({ forum, depth }) => ({ ...forum, depth })))
 </script>
 
-<!-- Where a forum sits and how it looks, in both forms. -->
-{#snippet placement(target, self)}
-  {#if !self || target.childless}
-    <div class="field">
-      <span>上级版块（子版块的帖子也会出现在上级版块的列表里）</span>
-      <Select label="上级版块" bind:value={target.parentId} options={parentOptions(self)} />
-    </div>
-  {/if}
-  <div class="field">
-    <span>图标</span>
-    <Select label="图标" bind:value={target.icon} options={iconOptions} />
-  </div>
-  <div class="field">
-    <span>颜色</span>
-    <span class="color">
-      <input type="color" aria-label="颜色" value={target.color || '#6b6b70'} oninput={(event) => (target.color = event.currentTarget.value)} />
-      {#if target.color}
-        <code>{target.color}</code>
-        <button class="btn plain small" type="button" onclick={() => (target.color = '')}>不用颜色</button>
-      {:else}
-        <span class="muted">未设置</span>
-      {/if}
-    </span>
-  </div>
-{/snippet}
+<AdminToolbar
+  title="版块"
+  description="子版块的帖子也会出现在上级版块的列表里。版块版主只管理这个版块及其子版块；管理员和全站版主管理所有版块。"
+  create="新建版块"
+  oncreate={() => openEditor()}
+/>
 
-  <h2>添加版块</h2>
-  <form class="create" onsubmit={create}>
+<DataTable
+  label="版块"
+  {columns}
+  {rows}
+  loading={forums.loading && forums.items.length === 0}
+  error={forums.error}
+  onretry={loadForums}
+  empty="还没有版块。"
+>
+  {#snippet cell(forum, key)}
+    {@const Icon = iconOf(forum)}
+    {#if key === 'name'}
+      <div class="name" class:sub={forum.depth > 0}>
+        <span class="icon" style:color={forum.color || null}><Icon size={15} /></span>
+        <div>
+          <div class="title">{forum.name}{#if forum.everyone_access === 'none'}<span class="tag">不公开</span>{/if}</div>
+          {#if forum.description}<div class="muted desc">{forum.description}</div>{/if}
+        </div>
+      </div>
+    {:else if key === 'slug'}
+      <code>{forum.slug}</code>
+    {:else if key === 'position'}
+      {forum.position}
+    {:else if key === 'moderators'}
+      {#if forum.moderators.length}{forum.moderators.map((m) => m.display_name).join('、')}{:else}<span class="muted">—</span>{/if}
+    {:else if key === 'access'}
+      {#if accessSummary(forum)}{accessSummary(forum)}{:else}<span class="muted">所有人可发帖</span>{/if}
+    {/if}
+  {/snippet}
+  {#snippet actions(forum)}
+    <button class="btn small" onclick={() => openEditor(forum)}>编辑</button>
+    <span class="more">
+      <Select
+        small
+        action
+        label="{forum.name} 的更多操作"
+        placeholder={exporting === forum.id ? '导出中…' : '更多'}
+        options={[
+          { value: 'moderators', label: '版主…' },
+          { value: 'access', label: '权限…' },
+          { value: 'export', label: '导出为 Markdown' },
+          { value: 'delete', label: '删除…' },
+        ]}
+        onchange={(action) => act(forum, action)}
+      />
+    </span>
+  {/snippet}
+</DataTable>
+
+<Dialog bind:open={editor.open} title={editor.id ? `编辑「${editor.name || '版块'}」` : '新建版块'}>
+  <form onsubmit={save}>
     <label class="field">
       <span>名称</span>
-      <input class="input" bind:value={form.name} required maxlength="64" placeholder="例如 内核技术" />
+      <input class="input" bind:value={editor.name} required maxlength="64" placeholder="例如 内核技术" />
     </label>
-    <label class="field">
-      <span>标识（小写字母、数字和连字符，创建后不能修改）</span>
-      <input
-        class="input"
-        bind:value={form.slug}
-        required
-        maxlength="64"
-        pattern={'[a-z0-9]+(-[a-z0-9]+)*'}
-        title="小写字母、数字，可用连字符分隔，例如 kernel 或 front-end"
-        placeholder="例如 kernel"
-        autocapitalize="none"
-      />
-    </label>
+    {#if !editor.id}
+      <label class="field">
+        <span>标识（小写字母、数字和连字符，创建后不能修改）</span>
+        <input
+          class="input"
+          bind:value={editor.slug}
+          required
+          maxlength="64"
+          pattern={'[a-z0-9]+(-[a-z0-9]+)*'}
+          title="小写字母、数字，可用连字符分隔，例如 kernel 或 front-end"
+          placeholder="例如 kernel"
+          autocapitalize="none"
+        />
+      </label>
+    {/if}
     <label class="field">
       <span>简介（可选）</span>
-      <input class="input" bind:value={form.description} maxlength="500" />
+      <input class="input" bind:value={editor.description} maxlength="500" />
     </label>
     <label class="field">
-      <span>排序（数字小的排前面，留空排在最后）</span>
-      <input class="input narrow" type="number" step="1" bind:value={form.position} placeholder={String(nextPosition)} />
+      <span>排序（数字小的排前面{editor.id ? '' : '，留空排在最后'}）</span>
+      <input class="input narrow" type="number" step="1" bind:value={editor.position} placeholder={String(nextPosition)} required={!!editor.id} />
     </label>
-    {@render placement(form, null)}
-    {#if creating.error}
-      <p class="error-text" role="alert">{creating.error}</p>
+    {#if editor.childless}
+      <div class="field">
+        <span>上级版块</span>
+        <Select label="上级版块" bind:value={editor.parentId} options={parentOptions(editor.id ? { id: editor.id } : null)} />
+      </div>
     {/if}
-    <button class="btn primary" disabled={creating.busy || !form.name.trim() || !form.slug.trim()}>
-      {creating.busy ? '创建中…' : '添加版块'}
-    </button>
-  </form>
-
-  <h2>现有版块</h2>
-  {#if forums.loading && forums.items.length === 0}
-    <p class="muted" aria-busy="true">加载中…</p>
-  {:else if forums.error}
-    <p class="muted">{forums.error.message} <button class="btn small" onclick={loadForums}>重试</button></p>
-  {:else if forums.items.length === 0}
-    <p class="muted">还没有版块。</p>
-  {:else}
-    <ul>
-      {#each forumTree(forums.items) as { forum, depth } (forum.id)}
-        {@const Icon = iconOf(forum)}
-        <li class:sub={depth > 0}>
-          {#if editing?.id === forum.id}
-            <form class="edit" onsubmit={save}>
-              <label class="field">
-                <span>名称</span>
-                <input class="input" bind:value={editing.name} required maxlength="64" />
-              </label>
-              <label class="field">
-                <span>简介</span>
-                <input class="input" bind:value={editing.description} maxlength="500" />
-              </label>
-              <label class="field">
-                <span>排序</span>
-                <input class="input narrow" type="number" step="1" bind:value={editing.position} required />
-              </label>
-              {@render placement(editing, forum)}
-              {#if saving.error}
-                <p class="error-text" role="alert">{saving.error}</p>
-              {/if}
-              <div class="actions">
-                <button class="btn small" type="button" onclick={() => (editing = null)}>取消</button>
-                <button class="btn primary small" disabled={saving.busy || !editing.name.trim()}>
-                  {saving.busy ? '保存中…' : '保存'}
-                </button>
-              </div>
-            </form>
+    <div class="row2">
+      <div class="field">
+        <span>图标</span>
+        <Select label="图标" bind:value={editor.icon} options={iconOptions} />
+      </div>
+      <div class="field">
+        <span>颜色</span>
+        <span class="color">
+          <input type="color" aria-label="颜色" value={editor.color || '#6b6b70'} oninput={(event) => (editor.color = event.currentTarget.value)} />
+          {#if editor.color}
+            <code>{editor.color}</code>
+            <button class="btn plain small" type="button" onclick={() => (editor.color = '')}>不用颜色</button>
           {:else}
-            <div class="main">
-              <div class="name"><span class="icon" style:color={forum.color || null}><Icon size={15} /></span>{forum.name}</div>
-              <div class="detail">
-                <code>{forum.slug}</code>
-                <span>排序 {forum.position}</span>
-                {#if forum.description}<span>{forum.description}</span>{/if}
-                {#if forum.moderators.length}<span>版主 {forum.moderators.map((m) => m.display_name).join('、')}</span>{/if}
-                {#if accessSummary(forum)}<span>权限：{accessSummary(forum)}</span>{/if}
-              </div>
-            </div>
-            <button class="btn small" disabled={exporting === forum.id} title="把这个版块的帖子打包成 Markdown 文件下载" onclick={() => exportForum(forum)}>
-              {exporting === forum.id ? '导出中…' : '导出'}
-            </button>
-            <button class="btn small" onclick={() => nameModerators(forum)}>版主</button>
-            <button class="btn small" onclick={() => editAccess(forum)}>权限</button>
-            <button class="btn small" onclick={() => edit(forum)}>编辑</button>
-            <button class="btn small" onclick={() => (removing = { open: true, forum, busy: false, error: '' })}>删除</button>
+            <span class="muted">未设置</span>
           {/if}
-        </li>
-      {/each}
-    </ul>
-  {/if}
+        </span>
+      </div>
+    </div>
+    {#if editor.error}
+      <p class="error-text" role="alert">{editor.error}</p>
+    {/if}
+    <div class="actions end">
+      <button class="btn" type="button" onclick={() => (editor.open = false)}>取消</button>
+      <button class="btn primary" disabled={editor.busy || !editor.name.trim() || (!editor.id && !editor.slug.trim())}>
+        {editor.busy ? '保存中…' : editor.id ? '保存' : '创建'}
+      </button>
+    </div>
+  </form>
+</Dialog>
 
 <Dialog bind:open={naming.open} title="「{naming.forum?.name}」的版主">
   <p class="muted">版主可以置顶、关闭、隐藏、锁定和移动这个版块{naming.forum?.parent_id ? '' : '及其子版块'}的帖子，编辑或删除其中的内容，并处理相关举报。管理员和全站版主本来就管理所有版块，不用列在这里。</p>
@@ -439,44 +434,69 @@
 </Dialog>
 
 <style>
-  .names {
-    margin: 0 0 12px;
-  }
-
-  .names li {
+  .name {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 4px 0;
-    border: 0;
+    align-items: flex-start;
+    gap: 8px;
   }
 
-  .level {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .add {
-    display: flex;
-    flex-direction: column;
-  }
-
-  li.sub {
-    padding-left: 24px;
+  .name.sub {
+    padding-left: 22px;
   }
 
   .icon {
     display: inline-flex;
-    margin-right: 6px;
+    margin-top: 2px;
     color: var(--muted);
-    vertical-align: -2px;
+  }
+
+  .icon[style] :global(svg) {
+    color: inherit;
+  }
+
+  .title {
+    font-weight: 600;
+  }
+
+  .desc {
+    margin-top: 2px;
+    font-size: 12px;
+  }
+
+  .tag {
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--tint);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  code {
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+
+  .more {
+    display: inline-block;
+  }
+
+  .row2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .narrow {
+    width: 140px;
   }
 
   .color {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-height: 34px;
   }
 
   .color input {
@@ -488,61 +508,28 @@
     background: none;
   }
 
-  h2 {
-    margin: 20px 0 12px;
-    font-size: 15px;
-  }
-
-  h2:first-child {
-    margin-top: 0;
-  }
-
-  .create,
-  .edit {
-    max-width: 420px;
-  }
-
-  .edit {
-    flex: 1;
-  }
-
-  .narrow {
-    width: 120px;
-  }
-
-  ul {
-    margin: 0;
+  .names {
+    margin: 0 0 12px;
     padding: 0;
     list-style: none;
   }
 
-  li {
+  .names li {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 12px 0;
-    border-top: 1px solid var(--border);
+    justify-content: space-between;
+    padding: 4px 0;
   }
 
-  .main {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .name {
-    font-weight: 600;
-  }
-
-  .detail {
+  .level {
     display: flex;
-    flex-wrap: wrap;
-    gap: 2px 14px;
-    color: var(--muted);
-    font-size: 13px;
+    align-items: center;
+    gap: 6px;
   }
 
-  .detail code {
-    font-family: var(--mono);
+  .add {
+    display: flex;
+    flex-direction: column;
   }
 
   .actions {

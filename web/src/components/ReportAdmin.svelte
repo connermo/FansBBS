@@ -1,5 +1,7 @@
 <script>
   import { untrack } from 'svelte'
+  import AdminToolbar from './AdminToolbar.svelte'
+  import DataTable from './DataTable.svelte'
   import Select from './Select.svelte'
   import { api } from '../lib/api.js'
   import { link } from '../lib/router.svelte.js'
@@ -9,6 +11,13 @@
   const statuses = { open: '待处理', resolved: '已处理', dismissed: '已驳回' }
 
   let status = $state('open')
+  const columns = [
+    { key: 'content', label: '被举报的内容' },
+    { key: 'reason', label: '原因', width: '200px' },
+    { key: 'reporter', label: '举报人', width: '100px' },
+    { key: 'time', label: '时间', width: '90px' },
+    { key: 'status', label: '状态', width: '72px' },
+  ]
   let list = $state({ items: [], cursor: '', loading: false, error: null })
   let generation = 0
 
@@ -48,7 +57,7 @@
   }
 </script>
 
-<div class="filter">
+<AdminToolbar title="举报" description="关闭举报不会改动被举报的内容；需要删除时，打开帖子后删除。版块版主只看到自己版块的举报。">
   <Select
     label="举报状态"
     bind:value={status}
@@ -59,131 +68,99 @@
       { value: 'all', label: '全部' },
     ]}
   />
-  <span class="muted">关闭举报不会改动被举报的内容；需要删除时，打开帖子后删除。</span>
-</div>
+</AdminToolbar>
 
-<ul>
-  {#each list.items as report (report.id)}
-    <li>
-      <div class="main">
-        <div class="what">
-          <span class="kind">{report.comment_id ? '回复' : '帖子'}</span>
-          {#if report.removed}
-            <span>{report.title}</span><span class="tag">内容已删除</span>
-          {:else}
-            <a href="/f/{report.forum_id}/p/{report.post_id}" onclick={link}>{report.title}</a>
-          {/if}
-          {#if status === 'all'}<span class="tag state">{statuses[report.status]}</span>{/if}
-        </div>
-        <p class="excerpt">{report.excerpt}</p>
-        <p class="reason"><strong>举报原因：</strong>{report.reason}</p>
-        <p class="muted">
-          {report.reporter.display_name} 举报于 <span title={fullTime(report.created_at)}>{relativeTime(report.created_at)}</span>
-        </p>
+<DataTable
+  label="举报"
+  {columns}
+  rows={list.items}
+  loading={list.loading}
+  error={list.error}
+  onretry={() => load(false)}
+  empty={status === 'open' ? '没有待处理的举报。' : '没有举报。'}
+  more={!!list.cursor}
+  onmore={() => load(false)}
+>
+  {#snippet cell(report, key)}
+    {#if key === 'content'}
+      <div class="what">
+        <span class="kind">{report.comment_id ? '回复' : '帖子'}</span>
+        {#if report.removed}
+          <span>{report.title}</span><span class="tag">已删除</span>
+        {:else}
+          <a href="/f/{report.forum_id}/p/{report.post_id}" onclick={link}>{report.title}</a>
+        {/if}
       </div>
-      {#if report.status === 'open'}
-        <div class="buttons">
-          <button class="btn small primary" onclick={() => close(report, 'resolved')}>已处理</button>
-          <button class="btn small" onclick={() => close(report, 'dismissed')}>驳回</button>
-        </div>
-      {:else}
-        <button class="btn small" onclick={() => close(report, 'open')}>重新打开</button>
-      {/if}
-    </li>
-  {/each}
-</ul>
-
-{#if list.loading}
-  <p class="muted" aria-busy="true">加载中…</p>
-{:else if list.error}
-  <p class="muted">{list.error.message} <button class="btn small" onclick={() => load(false)}>重试</button></p>
-{:else if list.items.length === 0}
-  <p class="muted">{status === 'open' ? '没有待处理的举报。' : '没有举报。'}</p>
-{:else if list.cursor}
-  <button class="btn more" onclick={() => load(false)}>加载更多</button>
-{/if}
+      <p class="excerpt">{report.excerpt}</p>
+    {:else if key === 'reason'}
+      {report.reason}
+    {:else if key === 'reporter'}
+      {report.reporter.display_name}
+    {:else if key === 'time'}
+      <span title={fullTime(report.created_at)}>{relativeTime(report.created_at)}</span>
+    {:else if key === 'status'}
+      <span class="tag" class:open={report.status === 'open'}>{statuses[report.status]}</span>
+    {/if}
+  {/snippet}
+  {#snippet actions(report)}
+    {#if report.status === 'open'}
+      <button class="btn small primary" onclick={() => close(report, 'resolved')}>已处理</button>
+      <button class="btn small" onclick={() => close(report, 'dismissed')}>驳回</button>
+    {:else}
+      <button class="btn small" onclick={() => close(report, 'open')}>重新打开</button>
+    {/if}
+  {/snippet}
+</DataTable>
 
 <style>
-  .filter {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 12px;
-    font-size: 13px;
-  }
-
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  li {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 14px 0;
-    border-top: 1px solid var(--border);
-  }
-
-  .main {
-    flex: 1;
-    min-width: 0;
-    font-size: 13px;
-  }
-
   .what {
-    font-size: 14px;
-    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
 
   .what a {
     color: var(--text);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .what a:hover {
+    text-decoration: underline;
   }
 
   .kind {
-    margin-right: 6px;
-    color: var(--muted);
-    font-weight: 400;
-  }
-
-  .tag {
-    margin-left: 6px;
-    padding: 1px 6px;
+    flex: none;
+    padding: 0 6px;
     border-radius: 4px;
-    background: var(--danger-soft);
-    color: var(--danger);
-    font-size: 12px;
-    font-weight: 400;
-  }
-
-  .tag.state {
-    background: var(--bg);
+    background: var(--tint);
     color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
   }
 
   .excerpt {
-    margin: 6px 0;
-    padding: 6px 10px;
-    border-left: 3px solid var(--border);
-    background: var(--bg);
+    display: -webkit-box;
+    margin-top: 2px;
+    overflow: hidden;
     color: var(--muted);
-    overflow-wrap: anywhere;
+    font-size: 12px;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
-  .reason {
-    margin-bottom: 4px;
-    overflow-wrap: anywhere;
+  .tag {
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--tint);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
   }
 
-  .buttons {
-    display: flex;
-    flex: none;
-    gap: 8px;
-  }
-
-  .more {
-    margin-top: 12px;
+  .tag.open {
+    background: #fbefd5;
+    color: #7a5200;
   }
 </style>

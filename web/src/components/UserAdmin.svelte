@@ -1,5 +1,8 @@
 <script>
   import { api } from '../lib/api.js'
+  import AdminToolbar from './AdminToolbar.svelte'
+  import Avatar from './Avatar.svelte'
+  import DataTable from './DataTable.svelte'
   import Dialog from './Dialog.svelte'
   import Select from './Select.svelte'
   import { link, userPath } from '../lib/router.svelte.js'
@@ -120,7 +123,7 @@
     }
   }
 
-  const actions = (user) => [
+  const menuFor = (user) => [
     ...(muted(user) ? [] : [{ value: 'mute', label: '禁言…' }]),
     ...(suspended(user) || user.id === session.user?.id ? [] : [{ value: 'suspend', label: '暂停账号…' }]),
     { value: 'logout', label: '退出所有登录' },
@@ -148,74 +151,124 @@
       list.items = [...list.items]
     }
   }
+
+  // Role and trust level, changed together in one dialog.
+  let editing = $state({ open: false, user: null, role: 'user', trust: 0, busy: false, error: '' })
+
+  function openEdit(user) {
+    editing = { open: true, user, role: user.role, trust: user.trust_level, busy: false, error: '' }
+  }
+
+  async function saveEdit(event) {
+    event.preventDefault()
+    const { user } = editing
+    const body = {}
+    if (editing.role !== user.role) body.role = editing.role
+    if (editing.trust !== user.trust_level) body.trust_level = editing.trust
+    if (Object.keys(body).length === 0) {
+      editing.open = false
+      return
+    }
+    editing.busy = true
+    editing.error = ''
+    try {
+      const saved = await api('PATCH', `/api/v1/users/${user.id}`, { body })
+      const i = list.items.findIndex((u) => u.id === saved.id)
+      if (i >= 0) list.items[i] = saved
+      editing.open = false
+      toast('已保存')
+    } catch (err) {
+      editing.error = err.message
+    } finally {
+      editing.busy = false
+    }
+  }
+
+  const columns = [
+    { key: 'user', label: '用户' },
+    { key: 'email', label: '邮箱' },
+    { key: 'role', label: '角色', width: '88px' },
+    { key: 'trust', label: '信任', width: '56px', align: 'right' },
+    { key: 'state', label: '状态' },
+    { key: 'joined', label: '注册', width: '100px' },
+  ]
 </script>
 
-<form
-  class="search"
-  role="search"
-  onsubmit={(event) => {
-    event.preventDefault()
-    load(true)
-  }}
->
-  <input class="input" type="search" placeholder="按用户名、昵称或邮箱搜索" aria-label="搜索用户" bind:value={query} />
-  <button class="btn">搜索</button>
-</form>
 
-<ul>
-  {#each list.items as user (user.id)}
-    <li>
-      <div class="main">
-        <div class="name">
+<AdminToolbar title="用户" description="角色为「版主」的是全站版主，管理所有版块；只管某个版块的版主在「版块」页指定。信任等级由系统按参与情况提升，也可以手动设置，手动设过的不再自动调整。" bind:search={query} searchLabel="搜索用户名、昵称或邮箱" onsearch={() => load(true)} />
+
+<DataTable
+  label="用户"
+  {columns}
+  rows={list.items}
+  loading={list.loading}
+  error={list.error}
+  onretry={() => load(false)}
+  empty="没有找到用户。"
+  more={!!list.cursor}
+  onmore={() => load(false)}
+  rowClass={(user) => (user.anonymized ? 'inactive' : '')}
+>
+  {#snippet cell(user, key)}
+    {#if key === 'user'}
+      <div class="who">
+        <Avatar {user} size={28} />
+        <div>
           <a href={userPath(user.username)} onclick={link}>{user.display_name}</a>
-          <span class="muted">@{user.username}</span>
-          {#if muted(user)}<span class="tag">禁言{until(user.muted_until)}{user.mute_reason ? `：${user.mute_reason}` : ''}</span>{/if}
-          {#if !user.email_verified}<span class="tag">邮箱未验证</span>{/if}
-          {#if user.anonymized}<span class="tag">已注销</span>{/if}
-          {#if suspended(user)}<span class="tag">已暂停{until(user.suspended_until)}{user.suspend_reason ? `：${user.suspend_reason}` : ''}</span>{/if}
+          <div class="muted handle">@{user.username}</div>
         </div>
-        <div class="muted">{user.email} · {fullTime(user.created_at).slice(0, 10)} 注册</div>
       </div>
+    {:else if key === 'email'}
+      <span class="email">{user.email}</span>
+      {#if !user.email_verified}<span class="tag">未验证</span>{/if}
+    {:else if key === 'role'}
+      {roles[user.role]}
+    {:else if key === 'trust'}
+      {user.trust_level}
+    {:else if key === 'state'}
+      {#if user.anonymized}<span class="tag">已注销</span>{/if}
+      {#if muted(user)}<span class="tag warn" title={user.mute_reason}>禁言{until(user.muted_until)}</span>{/if}
+      {#if suspended(user)}<span class="tag danger" title={user.suspend_reason}>已暂停{until(user.suspended_until)}</span>{/if}
+      {#if !user.anonymized && !muted(user) && !suspended(user)}<span class="muted">正常</span>{/if}
+    {:else if key === 'joined'}
+      <span title={fullTime(user.created_at)}>{fullTime(user.created_at).slice(0, 10)}</span>
+    {/if}
+  {/snippet}
+  {#snippet actions(user)}
+    {#if !user.anonymized}
       {#if suspended(user)}
         <button class="btn small" onclick={() => change(user, { suspended: false }, '已恢复账号')}>恢复账号</button>
       {/if}
       {#if muted(user)}
         <button class="btn small" onclick={() => change(user, { mute_days: 0 }, '已解除禁言')}>解除禁言</button>
       {/if}
-      <span class="role">
-        <Select
-          label="{user.display_name} 的信任等级"
-          value={user.trust_level}
-          options={[0, 1, 2, 3, 4].map((value) => ({ value, label: `信任 ${value}` }))}
-          onchange={(trust_level) => change(user, { trust_level }, '信任等级已修改')}
-        />
+      <button class="btn small" disabled={user.id === session.user?.id} title={user.id === session.user?.id ? '不能修改自己的角色' : ''} onclick={() => openEdit(user)}>编辑</button>
+      <span class="act">
+        <Select small label="处理 {user.display_name}" action placeholder="处理…" options={menuFor(user)} onchange={(action) => act(user, action)} />
       </span>
-      <span class="role">
-        <Select
-          label="{user.display_name} 的角色"
-          value={user.role}
-          options={Object.entries(roles).map(([value, label]) => ({ value, label }))}
-          disabled={user.id === session.user?.id}
-          title={user.id === session.user?.id ? '不能修改自己的角色' : ''}
-          onchange={(role) => change(user, { role }, '角色已修改')}
-        />
-      </span>
-      {#if !user.anonymized}<span class="act">
-        <Select label="处理 {user.display_name}" action placeholder="处理…" options={actions(user)} onchange={(action) => act(user, action)} />
-      </span>{/if}
-    </li>
-  {/each}
-</ul>
+    {/if}
+  {/snippet}
+</DataTable>
 
-{#if list.loading}
-  <p class="muted" aria-busy="true">加载中…</p>
-{:else if list.error}
-  <p class="muted">{list.error.message} <button class="btn small" onclick={() => load(false)}>重试</button></p>
-{:else if list.items.length === 0}
-  <p class="muted">没有找到用户。</p>
-{:else if list.cursor}
-  <button class="btn more" onclick={() => load(false)}>加载更多</button>
-{/if}
+<Dialog bind:open={editing.open} title="编辑「{editing.user?.display_name}」">
+  <form onsubmit={saveEdit}>
+    <div class="field">
+      <span>角色</span>
+      <Select label="角色" bind:value={editing.role} options={Object.entries(roles).map(([value, label]) => ({ value, label }))} />
+    </div>
+    <div class="field">
+      <span>信任等级（0 为新用户；改动后系统不再自动调整）</span>
+      <Select label="信任等级" bind:value={editing.trust} options={[0, 1, 2, 3, 4].map((value) => ({ value, label: `${value} 级` }))} />
+    </div>
+    {#if editing.error}
+      <p class="error-text" role="alert">{editing.error}</p>
+    {/if}
+    <div class="actions">
+      <button type="button" class="btn" onclick={() => (editing.open = false)}>取消</button>
+      <button class="btn primary" disabled={editing.busy}>{editing.busy ? '保存中…' : '保存'}</button>
+    </div>
+  </form>
+</Dialog>
 
 <Dialog bind:open={limiting.open} title={limits[limiting.kind].title}>
   {#if limiting.kind === 'mute'}
@@ -263,73 +316,62 @@
   </div>
 </Dialog>
 
+
 <style>
-  .actions {
+  .who {
     display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 20px;
-  }
-
-  .search {
-    display: flex;
-    gap: 8px;
-    max-width: 420px;
-    margin-bottom: 12px;
-  }
-
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  li {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 12px 0;
-    border-top: 1px solid var(--border);
   }
 
-  .main {
-    flex: 1;
-    min-width: 200px;
-    font-size: 13px;
-  }
-
-  .name {
-    font-size: 14px;
-  }
-
-  .name a {
+  .who a {
     color: var(--text);
     font-weight: 600;
     text-decoration: none;
   }
 
-  .name a:hover {
+  .who a:hover {
     text-decoration: underline;
   }
 
-  .tag {
-    margin-left: 6px;
-    padding: 1px 6px;
-    border-radius: 4px;
-    background: var(--danger-soft);
-    color: var(--danger);
+  .handle {
     font-size: 12px;
   }
 
-  .role,
-  .act {
-    flex: none;
-    width: 104px;
-    font-size: 13px;
+  .email {
+    overflow-wrap: anywhere;
   }
 
-  .more {
-    margin-top: 12px;
+  .tag {
+    display: inline-block;
+    margin: 0 4px 0 0;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--tint);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .tag.warn {
+    background: #fbefd5;
+    color: #7a5200;
+  }
+
+  .tag.danger {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  .act {
+    display: inline-block;
+  }
+
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
   }
 </style>

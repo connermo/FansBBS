@@ -1,5 +1,7 @@
 <script>
+  import AdminToolbar from './AdminToolbar.svelte'
   import Byline from './Byline.svelte'
+  import DataTable from './DataTable.svelte'
   import { api } from '../lib/api.js'
   import { loadUnread } from '../lib/feed.svelte.js'
   import { link } from '../lib/router.svelte.js'
@@ -9,6 +11,11 @@
   // What new accounts wrote, waiting for a moderator of its forum.
   let queue = $state({ items: [], loading: true, error: null })
   let busy = $state(null)
+  const columns = [
+    { key: 'content', label: '内容' },
+    { key: 'author', label: '作者', width: '160px' },
+    { key: 'time', label: '提交', width: '90px' },
+  ]
 
   async function load() {
     try {
@@ -37,87 +44,62 @@
   }
 </script>
 
-<p class="muted intro">站点开启「新用户先审后发」后，信任等级为 0 的用户发的帖子和回复先在这里等待审核，通过后才公开；拒绝即删除。你只会看到自己管理的版块里的内容。</p>
+<AdminToolbar
+  title="审核"
+  description="站点开启「新用户先审后发」后，信任等级为 0 的用户发的帖子和回复先在这里等待审核，通过后才公开；拒绝即删除。你只会看到自己管理的版块里的内容。"
+/>
 
-{#if queue.loading}
-  <p class="muted" aria-busy="true">加载中…</p>
-{:else if queue.error}
-  <p class="muted">{queue.error.message} <button class="btn small" onclick={load}>重试</button></p>
-{:else if queue.items.length === 0}
-  <p class="muted">没有等待审核的内容。</p>
-{:else}
-  <ul>
-    {#each queue.items as item (`${item.kind}:${item.id}`)}
-      <li>
-        <div class="main">
-          <div class="meta">
-            <Byline {item} />
-            <span>{item.kind === 'post' ? '发帖' : '回复'}</span>
-            <time datetime={item.created_at} title={fullTime(item.created_at)}>{relativeTime(item.created_at)}</time>
-          </div>
-          <a class="title" href="/f/{item.post.forum_id}/p/{item.post.id}" onclick={link}>{item.post.title}</a>
-          <p class="excerpt">{item.excerpt}</p>
-        </div>
-        <div class="buttons">
-          <button class="btn primary small" disabled={busy !== null} onclick={() => decide(item, 'approve')}>通过</button>
-          <button class="btn small" disabled={busy !== null} onclick={() => decide(item, 'reject')}>拒绝</button>
-        </div>
-      </li>
-    {/each}
-  </ul>
-{/if}
+<DataTable label="待审核" {columns} rows={queue.items} key={(item) => `${item.kind}:${item.id}`} loading={queue.loading} error={queue.error} onretry={load} empty="没有等待审核的内容。">
+  {#snippet cell(item, key)}
+    {#if key === 'content'}
+      <div class="what">
+        <span class="kind">{item.kind === 'post' ? '发帖' : '回复'}</span>
+        <a href="/f/{item.post.forum_id}/p/{item.post.id}" onclick={link}>{item.post.title}</a>
+      </div>
+      <p class="excerpt">{item.excerpt}</p>
+    {:else if key === 'author'}
+      <Byline {item} />
+    {:else if key === 'time'}
+      <span title={fullTime(item.created_at)}>{relativeTime(item.created_at)}</span>
+    {/if}
+  {/snippet}
+  {#snippet actions(item)}
+    <button class="btn primary small" disabled={busy !== null} onclick={() => decide(item, 'approve')}>通过</button>
+    <button class="btn small" disabled={busy !== null} onclick={() => decide(item, 'reject')}>拒绝</button>
+  {/snippet}
+</DataTable>
 
 <style>
-  .intro {
-    margin: 0 0 12px;
-  }
-
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  li {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 12px 0;
-    border-top: 1px solid var(--border);
-  }
-
-  .main {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .meta {
+  .what {
     display: flex;
     align-items: center;
-    gap: 8px;
-    color: var(--muted);
-    font-size: 12px;
+    gap: 6px;
   }
 
-  .title {
-    display: block;
-    margin-top: 4px;
+  .what a {
     color: var(--text);
     font-weight: 600;
     text-decoration: none;
   }
 
-  .excerpt {
-    margin-top: 4px;
+  .kind {
+    flex: none;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--tint);
     color: var(--muted);
-    font-size: 13px;
-    white-space: pre-line;
-    overflow-wrap: anywhere;
+    font-size: 11px;
+    font-weight: 600;
   }
 
-  .buttons {
-    display: flex;
-    flex: none;
-    gap: 6px;
+  .excerpt {
+    display: -webkit-box;
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: pre-line;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
   }
 </style>

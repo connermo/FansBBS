@@ -1,4 +1,6 @@
 <script>
+  import AdminToolbar from './AdminToolbar.svelte'
+  import DataTable from './DataTable.svelte'
   import Dialog from './Dialog.svelte'
   import { api } from '../lib/api.js'
   import { toast } from '../lib/ui.svelte.js'
@@ -9,6 +11,20 @@
   let audit = $state({ token: null, items: [], cursor: '', loading: false, error: null })
   let banning = $state({ open: false, token: null, busy: false, error: '' })
   let generation = 0
+  const columns = [
+    { key: 'name', label: '令牌' },
+    { key: 'owner', label: '所属用户' },
+    { key: 'scopes', label: '权限' },
+    { key: 'used', label: '最近使用', width: '100px' },
+    { key: 'state', label: '状态', width: '72px' },
+  ]
+  const auditColumns = [
+    { key: 'time', label: '时间', width: '160px' },
+    { key: 'token', label: '令牌' },
+    { key: 'owner', label: '所属用户' },
+    { key: 'action', label: '操作' },
+    { key: 'status', label: '结果', width: '64px', align: 'right' },
+  ]
 
   loadTokens()
   loadAudit(true)
@@ -63,69 +79,72 @@
   }
 </script>
 
-<h2>全部 Agent 令牌</h2>
-<ul>
-  {#each tokens.items as token (token.id)}
-    <li class:inactive={inactive(token)}>
-      <div class="main">
-        <div class="name">
-          {token.name}
-          <span class="muted">所属用户 {token.owner.display_name}（@{token.owner.username}）</span>
-          {#if inactive(token)}<span class="tag">{inactive(token)}</span>{/if}
-        </div>
-        <div class="muted">
-          <code>{token.prefix}…</code> · {token.scopes.join('、')} ·
-          {token.last_used_at ? `最近使用 ${relativeTime(token.last_used_at)}` : '尚未使用'}
-        </div>
-      </div>
-      <button class="btn small" onclick={() => loadAudit(true, token)}>调用记录</button>
-      {#if !token.revoked_at}
-        <button class="btn small" onclick={() => (banning = { open: true, token, busy: false, error: '' })}>封禁</button>
-      {/if}
-    </li>
-  {/each}
-</ul>
-{#if tokens.loading}
-  <p class="muted" aria-busy="true">加载中…</p>
-{:else if tokens.error}
-  <p class="muted">{tokens.error.message} <button class="btn small" onclick={loadTokens}>重试</button></p>
-{:else if tokens.items.length === 0}
-  <p class="muted">还没有人创建 Agent 令牌。</p>
-{:else if tokens.cursor}
-  <button class="btn more" onclick={loadTokens}>加载更多</button>
-{/if}
+<AdminToolbar title="Agent 令牌" description="所有用户创建的 Agent 令牌。封禁即吊销，使用它的 Agent 立即失去访问权限，已发布的内容保留。" />
 
-<h2>
-  调用记录{#if audit.token}：{audit.token.name}
-    <button class="btn small" onclick={() => loadAudit(true, null)}>查看全部</button>{/if}
-</h2>
-{#if audit.items.length > 0}
-  <table>
-    <thead><tr><th>时间</th><th>令牌</th><th>所属用户</th><th>操作</th><th>结果</th></tr></thead>
-    <tbody>
-      {#each audit.items as call (call.id)}
-        <tr>
-          <td>{fullTime(call.created_at)}</td>
-          <td>{call.token_name}</td>
-          <td>@{call.owner}</td>
-          <td><code>{call.action}</code></td>
-          <td class:failed={call.status >= 400}>{call.status}</td>
-        </tr>
-      {/each}
-    </tbody>
-  </table>
-{/if}
-{#if audit.loading}
-  <p class="muted" aria-busy="true">加载中…</p>
-{:else if audit.error}
-  <p class="muted">{audit.error.message} <button class="btn small" onclick={() => loadAudit(false)}>重试</button></p>
-{:else if audit.items.length === 0}
-  <p class="muted">还没有调用记录。</p>
-{:else if audit.cursor}
-  <button class="btn more" onclick={() => loadAudit(false)}>加载更多</button>
-{:else}
-  <p class="muted">记录保留 90 天。</p>
-{/if}
+<DataTable
+  label="Agent 令牌"
+  {columns}
+  rows={tokens.items}
+  loading={tokens.loading}
+  error={tokens.error}
+  onretry={loadTokens}
+  empty="还没有人创建 Agent 令牌。"
+  more={!!tokens.cursor}
+  onmore={loadTokens}
+  rowClass={(token) => (inactive(token) ? 'inactive' : '')}
+>
+  {#snippet cell(token, key)}
+    {#if key === 'name'}
+      <div class="name">{token.name}</div>
+      <code class="muted">{token.prefix}…</code>
+    {:else if key === 'owner'}
+      {token.owner.display_name} <span class="muted">@{token.owner.username}</span>
+    {:else if key === 'scopes'}
+      {token.scopes.join('、')}
+    {:else if key === 'used'}
+      {token.last_used_at ? relativeTime(token.last_used_at) : '尚未使用'}
+    {:else if key === 'state'}
+      {#if inactive(token)}<span class="tag">{inactive(token)}</span>{:else}有效{/if}
+    {/if}
+  {/snippet}
+  {#snippet actions(token)}
+    <button class="btn small" onclick={() => loadAudit(true, token)}>调用记录</button>
+    {#if !token.revoked_at}
+      <button class="btn small" onclick={() => (banning = { open: true, token, busy: false, error: '' })}>封禁</button>
+    {/if}
+  {/snippet}
+</DataTable>
+
+<div class="audit">
+  <AdminToolbar title={audit.token ? `调用记录：${audit.token.name}` : '调用记录'} description="Agent 令牌的每次调用，保留 90 天。">
+    {#if audit.token}<button class="btn small" onclick={() => loadAudit(true, null)}>查看全部</button>{/if}
+  </AdminToolbar>
+  <DataTable
+    label="调用记录"
+    columns={auditColumns}
+    rows={audit.items}
+    loading={audit.loading}
+    error={audit.error}
+    onretry={() => loadAudit(false)}
+    empty="还没有调用记录。"
+    more={!!audit.cursor}
+    onmore={() => loadAudit(false)}
+  >
+    {#snippet cell(call, key)}
+      {#if key === 'time'}
+        {fullTime(call.created_at)}
+      {:else if key === 'token'}
+        {call.token_name}
+      {:else if key === 'owner'}
+        @{call.owner}
+      {:else if key === 'action'}
+        <code>{call.action}</code>
+      {:else if key === 'status'}
+        <span class:failed={call.status >= 400}>{call.status}</span>
+      {/if}
+    {/snippet}
+  </DataTable>
+</div>
 
 <Dialog bind:open={banning.open} title="封禁令牌">
   <p>
@@ -141,90 +160,31 @@
 </Dialog>
 
 <style>
-  h2 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 24px 0 12px;
-    font-size: 15px;
-  }
-
-  h2:first-child {
-    margin-top: 0;
-  }
-
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 0;
-    border-top: 1px solid var(--border);
-  }
-
-  li.inactive .main {
-    opacity: 0.6;
-  }
-
-  .main {
-    flex: 1;
-    min-width: 0;
-    font-size: 13px;
-  }
-
   .name {
-    font-size: 14px;
     font-weight: 600;
-  }
-
-  .name .muted {
-    font-size: 13px;
-    font-weight: 400;
-  }
-
-  .tag {
-    margin-left: 6px;
-    padding: 1px 6px;
-    border-radius: 4px;
-    background: var(--danger-soft);
-    color: var(--danger);
-    font-size: 12px;
-    font-weight: 400;
   }
 
   code {
     font-family: var(--mono);
+    font-size: 12px;
   }
 
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
-  }
-
-  th,
-  td {
-    padding: 5px 8px 5px 0;
-    border-bottom: 1px solid #eceae6;
-    text-align: left;
-  }
-
-  th {
+  .tag {
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--tint);
     color: var(--muted);
-    font-weight: 400;
+    font-size: 11px;
+    font-weight: 600;
   }
 
-  td.failed {
+  .failed {
     color: var(--danger);
+    font-weight: 600;
   }
 
-  .more {
-    margin-top: 12px;
+  .audit {
+    margin-top: 32px;
   }
 
   .actions {
