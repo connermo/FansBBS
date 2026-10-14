@@ -127,6 +127,7 @@ type Post struct {
 	Hidden         bool       `json:"hidden" doc:"Out of lists and search; only the author and moderators can open it."`
 	Locked         bool       `json:"locked" doc:"The author can no longer edit or delete it."`
 	Tags           []string   `json:"tags" doc:"Names of the tags on the post."`
+	ExternalID     string     `json:"external_id,omitempty" doc:"The post's ID where it was imported from."`
 	KBStatus       string     `json:"kb_status" enum:"pending,indexed,failed" doc:"Whether the post is searchable in the knowledge base yet."`
 	// Viewer is how the post stands for the caller; absent without a token.
 	Viewer         *PostViewer `json:"viewer,omitempty" doc:"The caller's own relation to the post. Absent for anonymous callers."`

@@ -31,6 +31,7 @@ type mcpListPostsArgs struct {
 	IncludeBody bool   `json:"include_body,omitempty" jsonschema:"include each post's Markdown body; off by default to keep results small"`
 	Unread      bool   `json:"unread,omitempty" jsonschema:"only posts the token's owner has not read"`
 	Tag         string `json:"tag,omitempty" jsonschema:"only posts carrying this tag"`
+	Period      string `json:"period,omitempty" jsonschema:"only posts published within the last day, week, month or year; with sort hot, the hottest of the period"`
 }
 
 type mcpPostArgs struct {
@@ -64,7 +65,8 @@ type mcpCreatePostArgs struct {
 	ForumID        int64    `json:"forum_id" jsonschema:"the forum to post in; see list_forums"`
 	Title          string   `json:"title" jsonschema:"the post's title, at most 200 characters"`
 	Body           string   `json:"body" jsonschema:"the post's body as Markdown source; headings help the knowledge base split it well"`
-	Tags           []string `json:"tags,omitempty" jsonschema:"names of existing tags to put on the post, at most 5; see the tags list on the site"`
+	Tags           []string `json:"tags,omitempty" jsonschema:"names of existing tags to put on the post, at most 5; see get_site_info"`
+	ExternalID     string   `json:"external_id,omitempty" jsonschema:"the post's ID where it is imported from; posting again with the same value returns the post made the first time"`
 	IdempotencyKey string   `json:"idempotency_key,omitempty" jsonschema:"a unique value for this intended post; retrying with the same value returns the original instead of posting twice"`
 }
 
@@ -174,6 +176,18 @@ func (s *Server) mcpHandler() http.Handler {
 	})
 
 	mcpTool(s, server, &mcp.Tool{
+		Name:        "get_site_info",
+		Description: "The site at a glance: its forums, tags and tag groups, whether registration is open, and limits such as the most tags per post.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, _ struct{}) (*siteBody, error) {
+		out, err := s.site(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &out.Body, nil
+	})
+
+	mcpTool(s, server, &mcp.Tool{
 		Name:        "list_forums",
 		Description: "List the forums (boards) of the site.",
 		Annotations: readOnly,
@@ -190,6 +204,11 @@ func (s *Server) mcpHandler() http.Handler {
 		Description: "List posts, newest first unless sort says otherwise. Paginated: pass next_cursor back as cursor.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, in mcpListPostsArgs) (*postListBody, error) {
+		switch in.Period {
+		case "", "day", "week", "month", "year", "all":
+		default:
+			return nil, newError(http.StatusBadRequest, "", "period must be day, week, month, year or all")
+		}
 		switch in.Sort {
 		case "":
 			in.Sort = store.SortNewest
@@ -197,7 +216,7 @@ func (s *Server) mcpHandler() http.Handler {
 		default:
 			return nil, newError(http.StatusBadRequest, "", "sort must be newest, active or hot")
 		}
-		body, err := s.listPosts(ctx, postListQuery{ForumID: max(in.ForumID, 0), Sort: in.Sort, Unread: in.Unread, Tag: in.Tag}, mcpPage(in.Cursor, in.Limit), in.IncludeBody)
+		body, err := s.listPosts(ctx, postListQuery{ForumID: max(in.ForumID, 0), Sort: in.Sort, Unread: in.Unread, Tag: in.Tag, Period: in.Period}, mcpPage(in.Cursor, in.Limit), in.IncludeBody)
 		return body, err
 	})
 
@@ -250,7 +269,10 @@ func (s *Server) mcpHandler() http.Handler {
 		if len(in.Tags) > store.MaxPostTags {
 			return nil, newError(http.StatusUnprocessableEntity, "", "a post carries at most 5 tags")
 		}
-		post, err := s.createPost(ctx, in.ForumID, in.Title, in.Body, in.Tags, in.IdempotencyKey)
+		if len(in.ExternalID) > 200 {
+			return nil, newError(http.StatusUnprocessableEntity, "", "external_id is at most 200 characters")
+		}
+		post, err := s.createPost(ctx, in.ForumID, in.Title, in.Body, in.Tags, in.ExternalID, in.IdempotencyKey)
 		return post, err
 	})
 

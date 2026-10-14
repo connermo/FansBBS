@@ -40,7 +40,34 @@ function storedFilter() {
   }
 }
 
-export const prefs = $state({ sort: storedSort(), filter: storedFilter() })
+// How far back the hot list looks.
+export const periods = [
+  ['day', '今天'],
+  ['week', '本周'],
+  ['month', '本月'],
+  ['year', '今年'],
+  ['all', '全部时间'],
+]
+
+function storedPeriod() {
+  try {
+    const period = localStorage.getItem('fansbbs.period')
+    return periods.some(([value]) => value === period) ? period : 'all'
+  } catch {
+    return 'all'
+  }
+}
+
+export const prefs = $state({ sort: storedSort(), filter: storedFilter(), period: storedPeriod() })
+
+export function setPeriod(period) {
+  prefs.period = period
+  try {
+    localStorage.setItem('fansbbs.period', period)
+  } catch {
+    // See setSort.
+  }
+}
 
 export function setSort(sort) {
   prefs.sort = sort
@@ -78,7 +105,7 @@ export function loadFeed(key, source) {
 }
 
 async function fetchPage(source, cursor) {
-  const page = { cursor, limit: 30 }
+  const page = { cursor, limit: 30, period: source.sort === 'hot' && source.period !== 'all' ? source.period : undefined }
   // Only sent when on: a visitor's list has no read state.
   const unread = source.unread ? true : undefined
   switch (source.kind) {

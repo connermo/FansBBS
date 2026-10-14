@@ -14,12 +14,53 @@ import (
 // Site-wide settings, and the invites that admit people when registration
 // is closed to the public.
 
+type siteBody struct {
+	Name         string `json:"name"`
+	Registration string `json:"registration" enum:"open,invite" doc:"open: anyone may register. invite: only with an invite code."`
+	// Mail tells clients whether addresses are confirmed by mail.
+	Mail      bool             `json:"mail" doc:"Whether the site sends mail: confirmation links, password resets, notifications."`
+	Forums    []store.Forum    `json:"forums" doc:"Every forum, as GET /api/v1/forums lists them."`
+	Tags      []store.Tag      `json:"tags" doc:"Every tag, as GET /api/v1/tags lists them."`
+	TagGroups []store.TagGroup `json:"tag_groups"`
+	Limits    siteLimits       `json:"limits"`
+}
+
+type siteLimits struct {
+	PostTags     int `json:"post_tags" doc:"Most tags on one post."`
+	TitleLength  int `json:"title_length" doc:"Most characters in a post title."`
+	PostLength   int `json:"post_length" doc:"Most characters in a post body."`
+	ReplyLength  int `json:"reply_length" doc:"Most characters in a reply."`
+	UploadBytes  int `json:"upload_bytes" doc:"Largest image upload."`
+	AnonRequests int `json:"anon_requests_per_minute"`
+	AuthRequests int `json:"auth_requests_per_minute" doc:"Per token."`
+}
+
 type siteOutput struct {
-	Body struct {
-		Registration string `json:"registration" enum:"open,invite" doc:"open: anyone may register. invite: only with an invite code."`
-		// Mail tells clients whether addresses are confirmed by mail.
-		Mail bool `json:"mail" doc:"Whether the site sends mail: confirmation links, password resets."`
+	Body siteBody
+}
+
+// site describes the site in one answer, for a client starting up.
+func (s *Server) site(ctx context.Context) (*siteOutput, error) {
+	registration, err := s.registration(ctx)
+	if err != nil {
+		return nil, storeError(ctx, err, "site")
 	}
+	forums, err := s.store.ListForums(ctx)
+	if err != nil {
+		return nil, storeError(ctx, err, "forum")
+	}
+	tags, groups, err := s.store.ListTags(ctx)
+	if err != nil {
+		return nil, storeError(ctx, err, "tag")
+	}
+	return &siteOutput{Body: siteBody{
+		Name: siteName, Registration: registration, Mail: s.outbox != nil,
+		Forums: forums, Tags: tags, TagGroups: groups,
+		Limits: siteLimits{
+			PostTags: store.MaxPostTags, TitleLength: 200, PostLength: 100000, ReplyLength: 20000,
+			UploadBytes: maxUploadBytes, AnonRequests: s.cfg.AnonRateLimit, AuthRequests: s.cfg.AuthRateLimit,
+		},
+	}}, nil
 }
 
 type updateSiteInput struct {
@@ -77,16 +118,10 @@ func (s *Server) registerSite(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        "/api/v1/site",
 		Summary:     "How the site is set up",
+		Description: "Forums, tags, settings and limits in one answer, for a client or agent starting up.",
 		Tags:        []string{"site"},
 	}, func(ctx context.Context, _ *struct{}) (*siteOutput, error) {
-		registration, err := s.registration(ctx)
-		if err != nil {
-			return nil, storeError(ctx, err, "site")
-		}
-		out := &siteOutput{}
-		out.Body.Registration = registration
-		out.Body.Mail = s.outbox != nil
-		return out, nil
+		return s.site(ctx)
 	})
 
 	huma.Register(api, huma.Operation{
@@ -105,14 +140,7 @@ func (s *Server) registerSite(api huma.API) {
 				return nil, storeError(ctx, err, "site")
 			}
 		}
-		registration, err := s.registration(ctx)
-		if err != nil {
-			return nil, storeError(ctx, err, "site")
-		}
-		out := &siteOutput{}
-		out.Body.Registration = registration
-		out.Body.Mail = s.outbox != nil
-		return out, nil
+		return s.site(ctx)
 	})
 
 	huma.Register(api, huma.Operation{

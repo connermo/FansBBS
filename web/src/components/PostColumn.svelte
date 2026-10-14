@@ -21,7 +21,9 @@
     feed,
     prefs,
     sorts,
+    periods,
     setSort,
+    setPeriod,
     setFilter,
     sortable,
     loadFeed,
@@ -96,7 +98,17 @@
   // What the list shows. Logging in or out reloads it, because each post
   // carries the visitor's own state.
   const key = $derived(
-    [route.kind, route.forumId, route.username, route.tag, route.q, sortable(route.kind) ? prefs.sort : '', onlyUnread, session.user?.id ?? 0].join('|'),
+    [
+      route.kind,
+      route.forumId,
+      route.username,
+      route.tag,
+      route.q,
+      sortable(route.kind) ? prefs.sort : '',
+      sortable(route.kind) && prefs.sort === 'hot' ? prefs.period : '',
+      onlyUnread,
+      session.user?.id ?? 0,
+    ].join('|'),
   )
 
   $effect(() => {
@@ -112,6 +124,7 @@
           tag: route.tag,
           q: route.q,
           sort: prefs.sort,
+          period: prefs.period,
           unread: onlyUnread,
         })
         scroller?.scrollTo(0, 0)
@@ -211,6 +224,14 @@
                 <span class="check">{#if prefs.sort === value}<Check size={15} />{/if}</span>{label}
               </button>
             {/each}
+            {#if prefs.sort === 'hot'}
+              <div class="sep" role="separator"></div>
+              {#each periods as [value, label]}
+                <button role="menuitemradio" aria-checked={prefs.period === value} onclick={() => setPeriod(value)}>
+                  <span class="check">{#if prefs.period === value}<Check size={15} />{/if}</span>{label}
+                </button>
+              {/each}
+            {/if}
             {#if session.user}
               <div class="sep" role="separator"></div>
               {#each [['all', '全部帖子'], ['unread', '只看未读']] as [value, label]}

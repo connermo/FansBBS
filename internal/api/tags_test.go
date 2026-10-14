@@ -81,3 +81,42 @@ func TestTags(t *testing.T) {
 	// Without the group, its tags may be combined.
 	create("都行", "已解决", "待解决").want(t, 201, "")
 }
+
+func TestExternalIDsAndSite(t *testing.T) {
+	s, _ := newSite(t)
+	imp := func(c client, id, title string) response {
+		return c.do("POST", "/api/v1/posts", map[string]any{"forum_id": s.kernel, "title": title, "body": "正文", "external_id": id})
+	}
+	first := imp(s.user, "discourse:42", "导入的帖子").want(t, 201, "")
+	if first.body["external_id"] != "discourse:42" {
+		t.Fatalf("external_id: %v", first.body)
+	}
+	// Importing again finds it; another user cannot take the ID.
+	again := imp(s.user, "discourse:42", "导入的帖子（重复）").want(t, 201, "")
+	if again.id() != first.id() || again.body["title"] != "导入的帖子" {
+		t.Fatalf("second import: %v", again.body)
+	}
+	imp(s.mod, "discourse:42", "别人的").want(t, 409, "external_id_taken")
+	if ids := pages(t, s.anon, "/api/v1/posts"); len(ids) != 1 {
+		t.Fatalf("posts after imports: %v", ids)
+	}
+	r := s.anon.do("GET", "/api/v1/posts/external?external_id=discourse:42", nil).want(t, 200, "")
+	if r.id() != first.id() {
+		t.Fatalf("by external id: %v", r.body)
+	}
+	s.anon.do("GET", "/api/v1/posts/external?external_id=nope", nil).want(t, 404, "")
+
+	// Periods keep recent posts.
+	if ids := pages(t, s.anon, "/api/v1/posts?sort=hot&period=day"); len(ids) != 1 {
+		t.Fatalf("hot today: %v", ids)
+	}
+	s.anon.do("GET", "/api/v1/posts?period=decade", nil).want(t, 422, "")
+
+	// The site in one answer.
+	s.mod.do("POST", "/api/v1/tags", map[string]any{"name": "rust"}).want(t, 201, "")
+	site := s.anon.do("GET", "/api/v1/site", nil).want(t, 200, "")
+	if len(site.body["forums"].([]any)) != 2 || len(site.body["tags"].([]any)) != 1 ||
+		site.body["limits"].(map[string]any)["post_tags"] != float64(5) || site.body["name"] != "LinuxFans" {
+		t.Fatalf("site: %v", site.body)
+	}
+}

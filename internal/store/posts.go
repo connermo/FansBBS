@@ -23,7 +23,7 @@ const markRead = `INSERT INTO post_reads (user_id, post_id) VALUES ($1, $2)
 const postSelect = `SELECT p.id, p.forum_id, p.title, p.body_md, p.comment_count, p.like_count,
 	` + forumPin + `::bool, ` + globalPin + `::bool, p.pinned_until, p.featured,
 	p.closed_at IS NOT NULL OR COALESCE(p.close_at <= now(), false), p.close_at, p.archived_at IS NOT NULL, p.hidden_at IS NOT NULL, p.locked_at IS NOT NULL,
-	` + postTags + `,
+	` + postTags + `, COALESCE(p.external_id, ''),
 	p.created_at, p.updated_at, p.last_activity_at, p.kb_status,
 	u.id, u.username, u.display_name, u.avatar_url, t.id, t.name
 	FROM posts p JOIN users u ON u.id = p.author_id LEFT JOIN tokens t ON t.id = p.agent_token_id`
@@ -56,7 +56,7 @@ func scanPost(row pgx.Row) (*Post, error) {
 	var agentName *string
 	err := row.Scan(&p.ID, &p.ForumID, &p.Title, &p.Body, &p.CommentCount, &p.LikeCount,
 		&p.Pinned, &p.PinnedGlobally, &p.PinnedUntil, &p.Featured,
-		&p.Closed, &p.CloseAt, &p.Archived, &p.Hidden, &p.Locked, &p.Tags,
+		&p.Closed, &p.CloseAt, &p.Archived, &p.Hidden, &p.Locked, &p.Tags, &p.ExternalID,
 		&p.CreatedAt, &p.UpdatedAt, &p.LastActivityAt, &p.KBStatus,
 		&p.Author.ID, &p.Author.Username, &p.Author.DisplayName, &p.Author.AvatarURL, &agentID, &agentName)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -71,6 +71,10 @@ func scanPost(row pgx.Row) (*Post, error) {
 
 func (s *Store) GetPost(ctx context.Context, id int64) (*Post, error) {
 	return scanPost(s.pool.QueryRow(ctx, postSelect+` WHERE p.id = $1 AND p.deleted_at IS NULL`, id))
+}
+
+func (s *Store) GetPostByExternalID(ctx context.Context, externalID string) (*Post, error) {
+	return scanPost(s.pool.QueryRow(ctx, postSelect+` WHERE p.external_id = $1 AND p.deleted_at IS NULL`, externalID))
 }
 
 const (
@@ -91,6 +95,8 @@ type PostQuery struct {
 	ForumID int64  // 0 for all forums
 	Author  string // username; empty for everyone
 	Tag     string // tag name; empty for any
+	// Since keeps posts published after it; zero for all time.
+	Since time.Time
 	// BookmarkedBy lists that user's bookmarks, most recently added first,
 	// instead of applying Sort.
 	BookmarkedBy int64
@@ -140,6 +146,9 @@ func (s *Store) ListPosts(ctx context.Context, q PostQuery) ([]Post, error) {
 	}
 	if q.Tag != "" {
 		sql.WriteString(" AND " + hasTag(arg(q.Tag)))
+	}
+	if !q.Since.IsZero() {
+		sql.WriteString(" AND p.created_at >= " + arg(q.Since))
 	}
 	if q.UnreadFor != 0 {
 		sql.WriteString(" AND EXISTS (SELECT 1 FROM users v WHERE v.id = " + arg(q.UnreadFor) + " AND " + unreadFor("v") + ")")
@@ -196,6 +205,9 @@ type NewPost struct {
 	Title        string
 	Body         string
 	Tags         []string
+	// ExternalID, when set, makes importing the same post again return the
+	// one already made, if the same user made it.
+	ExternalID string
 	// IdempotencyKey, when set, makes a repeated call return the post that
 	// the first call created instead of creating another.
 	IdempotencyKey string
@@ -223,6 +235,21 @@ func (s *Store) CreatePost(ctx context.Context, np NewPost) (*Post, error) {
 		}
 	}
 
+	if np.ExternalID != "" {
+		var existing, author int64
+		err := tx.QueryRow(ctx, `SELECT id, author_id FROM posts WHERE external_id = $1 AND deleted_at IS NULL`, np.ExternalID).
+			Scan(&existing, &author)
+		if err == nil {
+			if author != np.AuthorID {
+				return nil, &ConflictError{Field: "external_id"}
+			}
+			return s.GetPost(ctx, existing)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
+		}
+	}
+
 	var forumExists bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM forums WHERE id = $1 AND deleted_at IS NULL)`, np.ForumID).Scan(&forumExists); err != nil {
 		return nil, err
@@ -233,9 +260,12 @@ func (s *Store) CreatePost(ctx context.Context, np NewPost) (*Post, error) {
 
 	var id int64
 	if err := tx.QueryRow(ctx,
-		`INSERT INTO posts (forum_id, author_id, agent_token_id, title, body_md)
-		 VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		np.ForumID, np.AuthorID, np.AgentTokenID, np.Title, np.Body).Scan(&id); err != nil {
+		`INSERT INTO posts (forum_id, author_id, agent_token_id, title, body_md, external_id)
+		 VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')) RETURNING id`,
+		np.ForumID, np.AuthorID, np.AgentTokenID, np.Title, np.Body, np.ExternalID).Scan(&id); err != nil {
+		if _, ok := uniqueViolation(err); ok {
+			return nil, &ConflictError{Field: "external_id"}
+		}
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, enqueueKBJob, id); err != nil {

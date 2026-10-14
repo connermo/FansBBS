@@ -34,6 +34,7 @@ type listPostsInput struct {
 	IncludeBody bool   `query:"include_body" doc:"Include each post's Markdown body. Off by default to keep lists small."`
 	Unread      bool   `query:"unread" doc:"Only posts you have not read. Needs a token."`
 	Tag         string `query:"tag" maxLength:"30" doc:"Only posts carrying this tag."`
+	Period      string `query:"period" enum:"day,week,month,year,all" default:"all" doc:"Only posts published within the last day, week, month or year. With sort=hot this gives the hottest of the period."`
 }
 
 type listForumPostsInput struct {
@@ -43,6 +44,7 @@ type listForumPostsInput struct {
 	IncludeBody bool   `query:"include_body" doc:"Include each post's Markdown body. Off by default to keep lists small."`
 	Unread      bool   `query:"unread" doc:"Only posts you have not read. Needs a token."`
 	Tag         string `query:"tag" maxLength:"30" doc:"Only posts carrying this tag."`
+	Period      string `query:"period" enum:"day,week,month,year,all" default:"all" doc:"Only posts published within the last day, week, month or year. With sort=hot this gives the hottest of the period."`
 }
 
 type postIDInput struct {
@@ -56,7 +58,29 @@ type createPostInput struct {
 		Title   string   `json:"title" minLength:"1" maxLength:"200"`
 		Body    string   `json:"body" minLength:"1" maxLength:"100000" doc:"Markdown source."`
 		Tags    []string `json:"tags,omitempty" maxItems:"5" doc:"Names of existing tags to put on the post."`
+		// ExternalID lets an import run again without making copies.
+		ExternalID string `json:"external_id,omitempty" maxLength:"200" doc:"The post's ID where it is imported from. Posting again with the same external_id returns the post made the first time instead of a copy; another user's post with it is a conflict."`
 	}
+}
+
+type externalIDInput struct {
+	ExternalID string `query:"external_id" minLength:"1" maxLength:"200"`
+}
+
+// periodStart is when a list period begins, or zero for all time.
+func periodStart(period string) time.Time {
+	now := time.Now()
+	switch period {
+	case "day":
+		return now.AddDate(0, 0, -1)
+	case "week":
+		return now.AddDate(0, 0, -7)
+	case "month":
+		return now.AddDate(0, -1, 0)
+	case "year":
+		return now.AddDate(-1, 0, 0)
+	}
+	return time.Time{}
 }
 
 type updatePostInput struct {
@@ -103,6 +127,7 @@ type postListQuery struct {
 	// Unread keeps only posts the caller has not read.
 	Unread bool
 	Tag    string
+	Period string
 }
 
 // Post list cursors carry what the ordering needs to continue: the last
@@ -179,8 +204,8 @@ func (s *Server) listPosts(ctx context.Context, q postListQuery, page PageInput,
 	// One extra row tells whether another page follows.
 	posts, err := s.store.ListPosts(ctx, store.PostQuery{
 		ForumID: q.ForumID, Author: q.Author, Tag: q.Tag, BookmarkedBy: q.Bookmarks, UnreadFor: unreadFor, Sort: q.Sort,
-		WithHidden: currentPrincipal(ctx).moderates(),
-		After:      after, Offset: offset, Limit: page.Limit + 1,
+		WithHidden: currentPrincipal(ctx).moderates(), Since: periodStart(q.Period),
+		After: after, Offset: offset, Limit: page.Limit + 1,
 	})
 	if err != nil {
 		return nil, storeError(ctx, err, "post")
@@ -266,14 +291,14 @@ func (s *Server) getPost(ctx context.Context, id int64) (*store.Post, error) {
 
 // createPost and createComment serve both the REST endpoints and the MCP
 // tools. Content written with an agent token is recorded as the agent's.
-func (s *Server) createPost(ctx context.Context, forumID int64, title, body string, tags []string, idempotencyKey string) (*store.Post, error) {
+func (s *Server) createPost(ctx context.Context, forumID int64, title, body string, tags []string, externalID, idempotencyKey string) (*store.Post, error) {
 	p, err := requireWriter(ctx)
 	if err != nil {
 		return nil, err
 	}
 	post, err := s.store.CreatePost(ctx, store.NewPost{
 		ForumID: forumID, AuthorID: p.User.ID, AgentTokenID: p.agentTokenID(),
-		Title: title, Body: body, Tags: tags, IdempotencyKey: idempotencyKey,
+		Title: title, Body: body, Tags: tags, ExternalID: strings.TrimSpace(externalID), IdempotencyKey: idempotencyKey,
 	})
 	if err != nil {
 		return nil, storeError(ctx, err, "forum")
@@ -295,7 +320,7 @@ func (s *Server) registerPosts(api huma.API) {
 		Summary:     "List posts across forums, newest first",
 		Tags:        []string{"posts"},
 	}, func(ctx context.Context, in *listPostsInput) (*postListOutput, error) {
-		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ForumID, Author: in.Author, Sort: in.Sort, Unread: in.Unread, Tag: in.Tag}, in.PageInput, in.IncludeBody)
+		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ForumID, Author: in.Author, Sort: in.Sort, Unread: in.Unread, Tag: in.Tag, Period: in.Period}, in.PageInput, in.IncludeBody)
 		if err != nil {
 			return nil, err
 		}
@@ -312,7 +337,7 @@ func (s *Server) registerPosts(api huma.API) {
 		if _, err := s.store.GetForum(ctx, in.ID); err != nil {
 			return nil, storeError(ctx, err, "forum")
 		}
-		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ID, Sort: in.Sort, Unread: in.Unread, Tag: in.Tag}, in.PageInput, in.IncludeBody)
+		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ID, Sort: in.Sort, Unread: in.Unread, Tag: in.Tag, Period: in.Period}, in.PageInput, in.IncludeBody)
 		if err != nil {
 			return nil, err
 		}
@@ -334,6 +359,24 @@ func (s *Server) registerPosts(api huma.API) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "get-post-by-external-id",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/posts/external",
+		Summary:     "Get a post by the ID it was imported with",
+		Tags:        []string{"posts"},
+	}, func(ctx context.Context, in *externalIDInput) (*postOutput, error) {
+		found, err := s.store.GetPostByExternalID(ctx, in.ExternalID)
+		if err != nil {
+			return nil, storeError(ctx, err, "post")
+		}
+		post, err := s.getPost(ctx, found.ID)
+		if err != nil {
+			return nil, err
+		}
+		return &postOutput{Body: *post}, nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID:   "create-post",
 		Method:        http.MethodPost,
 		Path:          "/api/v1/posts",
@@ -342,7 +385,7 @@ func (s *Server) registerPosts(api huma.API) {
 		Security:      bearerAuth,
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *createPostInput) (*postOutput, error) {
-		post, err := s.createPost(ctx, in.Body.ForumID, in.Body.Title, in.Body.Body, in.Body.Tags, in.IdempotencyKey)
+		post, err := s.createPost(ctx, in.Body.ForumID, in.Body.Title, in.Body.Body, in.Body.Tags, in.Body.ExternalID, in.IdempotencyKey)
 		if err != nil {
 			return nil, err
 		}

@@ -440,6 +440,12 @@ await page.locator('aside').getByRole('link', { name: '内核技术' }).click()
 await page.locator('.column li').first().waitFor()
 await sortBy('热门')
 await page.waitForFunction(() => document.querySelector('.column li')?.innerText.includes('第 5 篇'))
+// The hot list can look back a set time; everything here is from today.
+const hotToday = page.waitForRequest((r) => r.url().includes('sort=hot') && r.url().includes('period=day'))
+await sortBy('今天')
+await hotToday
+await page.waitForFunction(() => document.querySelector('.column li')?.innerText.includes('第 5 篇'))
+await sortBy('全部时间')
 await sortBy('最新发布')
 await page.waitForFunction(() => document.querySelector('.column li')?.innerText.includes('第 35 篇'))
 await page.reload()
