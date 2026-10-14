@@ -26,17 +26,19 @@
   box-sizing: border-box;
 }
 
-/* Scrollbars show only while something scrolls (lib/scrollbars.js marks it
-   with the scrolling class), and are thin. Their room is kept either way, so
-   nothing moves when they appear. */
-* {
+/* Scrollbars that take room (Windows, Linux) show only while something
+   scrolls (lib/scrollbars.js marks it with the scrolling class), and are
+   thin. Their room is kept either way, so nothing moves when they appear.
+   Floating scrollbars (macOS, phones) already behave so and are left as the
+   system draws them. */
+.classic-scrollbars * {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
   /* Fades out once scrolling has stopped. */
   transition: scrollbar-color 0.5s ease;
 }
 
-.scrolling {
+.classic-scrollbars .scrolling {
   scrollbar-color: rgb(0 0 0 / 22%) transparent;
   transition: scrollbar-color 0.15s ease;
 }
