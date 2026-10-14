@@ -20,9 +20,11 @@ const (
 var AccessNames = []string{"none", "read", "reply", "post", "moderate"}
 
 // readable is the condition that post p's forum is open to the viewer given
-// by arg: 0 for someone not signed in.
+// by arg: 0 for someone not signed in. The forums are worked out once per
+// query, into an array, so that the planner still walks an index for the
+// posts instead of joining against a function it cannot estimate.
 func readable(viewer string) string {
-	return `p.forum_id IN (SELECT forum_id FROM forum_access(` + viewer + `::bigint) WHERE rank >= 1)`
+	return `p.forum_id = ANY(ARRAY(SELECT forum_id FROM forum_access(` + viewer + `::bigint) WHERE rank >= 1))`
 }
 
 // ForumAccess returns what the viewer may do in the forum: one of the

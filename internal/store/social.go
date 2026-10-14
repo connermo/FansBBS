@@ -65,6 +65,15 @@ func unreadFor(v string) string {
 
 var unreadCondition = unreadFor("u")
 
+// mayBeUnread narrows posts to those that can be unread for the user given
+// by arg, cheaply and along an index: active since the user joined or last
+// marked everything read, or marked unread by hand. unreadFor decides.
+func mayBeUnread(arg string) string {
+	return `(p.last_activity_at > (SELECT GREATEST(v.created_at, COALESCE((SELECT m.read_before FROM read_marks m
+	          WHERE m.user_id = v.id AND m.forum_id = 0), v.created_at)) FROM users v WHERE v.id = ` + arg + `)
+	  OR p.id IN (SELECT r.post_id FROM post_reads r WHERE r.user_id = ` + arg + ` AND r.marked_unread))`
+}
+
 func (s *Store) FillCommentViewer(ctx context.Context, userID int64, comments []Comment) error {
 	if len(comments) == 0 {
 		return nil
@@ -218,7 +227,7 @@ func (s *Store) MarkAllRead(ctx context.Context, userID, forumID int64) (*ReadAl
 	out := &ReadAll{ForumID: forumID, PostIDs: []int64{}}
 	if err := tx.QueryRow(ctx,
 		`SELECT count(*) FROM posts p JOIN users u ON u.id = $1
-		 WHERE `+Listed+` AND `+readable("$1")+` AND ($2::bigint = 0 OR `+inForum("$2")+`) AND `+unreadCondition,
+		 WHERE `+Listed+` AND `+readable("$1")+` AND ($2::bigint = 0 OR `+inForum("$2")+`) AND `+mayBeUnread("$1")+` AND `+unreadCondition,
 		userID, forumID).Scan(&out.Marked); err != nil {
 		return nil, err
 	}
@@ -293,7 +302,7 @@ func (s *Store) MarkUnread(ctx context.Context, userID, postID int64) error {
 func (s *Store) UnreadCounts(ctx context.Context, userID int64) (map[int64]int, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT p.forum_id, count(*) FROM posts p JOIN users u ON u.id = $1
-		 WHERE `+Listed+` AND `+readable("$1")+` AND `+unreadCondition+`
+		 WHERE `+Listed+` AND `+readable("$1")+` AND `+mayBeUnread("$1")+` AND `+unreadCondition+`
 		 GROUP BY p.forum_id`, userID)
 	if err != nil {
 		return nil, err

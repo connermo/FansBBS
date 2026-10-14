@@ -120,7 +120,51 @@ type PostQuery struct {
 // ListPosts returns one page of posts. Pinned posts come first, whatever
 // the sort: those pinned in the forum within a forum, those pinned globally
 // across all forums.
+//
+// Whether a post is pinned depends on the time, so no index orders by it.
+// Pinned posts are few: they are fetched on their own, and the rest follow
+// along an index in the sort's order instead of every post being sorted.
 func (s *Store) ListPosts(ctx context.Context, q PostQuery) ([]Post, error) {
+	if q.BookmarkedBy != 0 {
+		return s.queryPosts(ctx, q, pinAny, q.After, q.Offset, q.Limit)
+	}
+	posts := []Post{}
+	offset := q.Offset
+	// A cursor past the pinned posts skips them.
+	if q.After == nil || q.After.Pinned {
+		pinned, err := s.queryPosts(ctx, q, pinOnly, q.After, 0, offset+q.Limit)
+		if err != nil {
+			return nil, err
+		}
+		if len(pinned) > offset {
+			posts = pinned[offset:]
+		}
+		// Fewer than asked for means these were all of them.
+		offset = max(0, offset-len(pinned))
+	}
+	if len(posts) >= q.Limit {
+		return posts[:q.Limit], nil
+	}
+	var after *PostPosition
+	if q.After != nil && !q.After.Pinned {
+		after = q.After
+	}
+	rest, err := s.queryPosts(ctx, q, pinNot, after, offset, q.Limit-len(posts))
+	if err != nil {
+		return nil, err
+	}
+	return append(posts, rest...), nil
+}
+
+const (
+	pinAny = iota
+	pinOnly
+	pinNot
+)
+
+// queryPosts lists the posts q selects that are pinned or not, as pinning
+// says, in the order of q's sort, after the given position.
+func (s *Store) queryPosts(ctx context.Context, q PostQuery, pinning int, after *PostPosition, offset, limit int) ([]Post, error) {
 	var sql strings.Builder
 	var args []any
 	arg := func(v any) string {
@@ -146,9 +190,12 @@ func (s *Store) ListPosts(ctx context.Context, q PostQuery) ([]Post, error) {
 		sql.WriteString(" AND " + inForum(arg(q.ForumID)))
 		pin = forumPin
 	}
-	// Bookmarks keep the order they were added in.
-	if q.BookmarkedBy != 0 {
-		pin = "0::int" // a bare 0 in ORDER BY would mean "column zero"
+	switch pinning {
+	case pinOnly:
+		// Spelled out so that the index of pinned posts serves it.
+		sql.WriteString(" AND (p.pinned OR p.pinned_globally) AND " + pin + " = 1")
+	case pinNot:
+		sql.WriteString(" AND " + pin + " = 0")
 	}
 	if q.Author != "" {
 		sql.WriteString(" AND lower(u.username) = lower(" + arg(q.Author) + ")")
@@ -160,35 +207,30 @@ func (s *Store) ListPosts(ctx context.Context, q PostQuery) ([]Post, error) {
 		sql.WriteString(" AND p.created_at >= " + arg(q.Since))
 	}
 	if q.UnreadFor != 0 {
-		sql.WriteString(" AND EXISTS (SELECT 1 FROM users v WHERE v.id = " + arg(q.UnreadFor) + " AND " + unreadFor("v") + ")")
+		who := arg(q.UnreadFor)
+		sql.WriteString(" AND " + mayBeUnread(who) + " AND EXISTS (SELECT 1 FROM users v WHERE v.id = " + who + " AND " + unreadFor("v") + ")")
 	}
 
-	// The keyset comparisons below treat pinned as a number, like pin.
-	afterPinned := 0
-	if q.After != nil && q.After.Pinned {
-		afterPinned = 1
-	}
 	var order string
 	switch {
 	case q.BookmarkedBy != 0:
 		order = "b.id DESC"
 	case q.Sort == SortHot:
-		order = pin + " DESC, p.like_count * 3 + p.comment_count DESC, p.id DESC"
+		order = "p.like_count * 3 + p.comment_count DESC, p.id DESC"
 	case q.Sort == SortActive:
-		order = pin + " DESC, p.last_activity_at DESC, p.id DESC"
-		if a := q.After; a != nil {
-			fmt.Fprintf(&sql, " AND (%s, p.last_activity_at, p.id) < (%s::int, %s, %s)",
-				pin, arg(afterPinned), arg(a.Activity), arg(a.ID))
+		order = "p.last_activity_at DESC, p.id DESC"
+		if after != nil {
+			fmt.Fprintf(&sql, " AND (p.last_activity_at, p.id) < (%s, %s)", arg(after.Activity), arg(after.ID))
 		}
 	default:
-		order = pin + " DESC, p.id DESC"
-		if a := q.After; a != nil {
-			fmt.Fprintf(&sql, " AND (%s, p.id) < (%s::int, %s)", pin, arg(afterPinned), arg(a.ID))
+		order = "p.id DESC"
+		if after != nil {
+			sql.WriteString(" AND p.id < " + arg(after.ID))
 		}
 	}
-	sql.WriteString(" ORDER BY " + order + " LIMIT " + arg(q.Limit))
-	if q.Offset > 0 {
-		sql.WriteString(" OFFSET " + arg(q.Offset))
+	sql.WriteString(" ORDER BY " + order + " LIMIT " + arg(limit))
+	if offset > 0 {
+		sql.WriteString(" OFFSET " + arg(offset))
 	}
 
 	rows, err := s.pool.Query(ctx, sql.String(), args...)

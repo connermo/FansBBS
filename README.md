@@ -331,6 +331,18 @@ make help       # 列出全部命令
 - **前端单元测试**（`web/src/**/*.test.js`，Vitest + jsdom）：Markdown 的渲染与清洗、路由、接口客户端、登录状态、帖子列表状态和下拉框组件。
 - **浏览器走查**（`e2e/`，Playwright）：在一个临时启动的完整站点上，按访客的操作顺序走一遍全部功能，并检查浏览器控制台没有意外报错。脚本自己构建、起库、起服务、收尾；`KEEP=1 make e2e` 会把站点留着供查看。首次运行前需要安装浏览器：`cd e2e && pnpm install && pnpm exec playwright-core install chromium`。
 
+### 压测
+
+`bench/run.sh` 起一个临时数据库，灌入中等规模的数据（2,000 用户、12 个版块、2 万帖子、10 万回复、12 万个赞），解除限流后用 `bench/loadtest` 压各个读接口，输出每秒请求数和延迟分位：
+
+```sh
+./bench/run.sh                     # 单实例
+INSTANCES=3 REDIS=1 ./bench/run.sh # 三个实例共用数据库和 Redis
+C=128 D=20s ./bench/run.sh         # 并发连接数、每个场景的时长
+```
+
+压测程序和服务跑在同一台机器上，结果适合比较改动前后，不代表线上容量。
+
 ## 目录
 
 - `cmd/fansbbs`：程序入口和 `set-role`、`verify-email` 子命令
@@ -340,3 +352,4 @@ make help       # 列出全部命令
 - `internal/store`：PostgreSQL 读写，文件划分与 `internal/api` 对应；`migrations/` 下是内嵌的迁移脚本
 - `web`：网页源码（`src/`，其中 `lib/` 是状态和接口客户端，`components/` 是界面）；`dist/` 是构建产物，由 `embed.go` 嵌入二进制
 - `e2e`：浏览器走查脚本
+- `bench`：压测脚本、造数 SQL 和压测程序

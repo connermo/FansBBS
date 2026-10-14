@@ -30,21 +30,31 @@ func (s *Store) Directory(ctx context.Context, viewer int64, since time.Time, or
 	default:
 		return nil, errors.New("unknown directory order")
 	}
+	// Each count is one pass over its table, grouped by user, rather than a
+	// lookup per user.
 	rows, err := s.pool.Query(ctx,
-		`WITH stats AS (
-			SELECT u.id,
-			       (SELECT count(*) FROM posts p WHERE p.author_id = u.id AND `+Listed+` AND `+readable("$5")+` AND p.created_at >= $1) AS posts,
-			       (SELECT count(*) FROM comments c JOIN posts p ON p.id = c.post_id
-			        WHERE c.author_id = u.id AND c.deleted_at IS NULL AND `+Listed+` AND `+readable("$5")+` AND c.created_at >= $1) AS replies,
-			       (SELECT count(*) FROM post_likes l JOIN posts p ON p.id = l.post_id
-			        WHERE p.author_id = u.id AND `+Listed+` AND `+readable("$5")+` AND l.created_at >= $1)
-			     + (SELECT count(*) FROM comment_likes l JOIN comments c ON c.id = l.comment_id JOIN posts p ON p.id = c.post_id
-			        WHERE c.author_id = u.id AND c.deleted_at IS NULL AND `+Listed+` AND `+readable("$5")+` AND l.created_at >= $1) AS likes_received,
-			       (SELECT count(*) FROM post_likes l WHERE l.user_id = u.id AND l.created_at >= $1)
-			     + (SELECT count(*) FROM comment_likes l WHERE l.user_id = u.id AND l.created_at >= $1) AS likes_given
-			FROM users u
+		`WITH listed AS (SELECT p.id, p.author_id, p.created_at FROM posts p WHERE `+Listed+` AND `+readable("$5")+`),
+		 replies AS (SELECT c.id, c.author_id, c.created_at FROM comments c JOIN listed p ON p.id = c.post_id WHERE c.deleted_at IS NULL),
+		 counts AS (
+			SELECT author_id AS id, count(*) AS posts, 0 AS replies, 0 AS likes_received, 0 AS likes_given
+			FROM listed WHERE created_at >= $1 GROUP BY author_id
+			UNION ALL
+			SELECT author_id, 0, count(*), 0, 0 FROM replies WHERE created_at >= $1 GROUP BY author_id
+			UNION ALL
+			SELECT p.author_id, 0, 0, count(*), 0 FROM post_likes l JOIN listed p ON p.id = l.post_id WHERE l.created_at >= $1 GROUP BY p.author_id
+			UNION ALL
+			SELECT c.author_id, 0, 0, count(*), 0 FROM comment_likes l JOIN replies c ON c.id = l.comment_id WHERE l.created_at >= $1 GROUP BY c.author_id
+			UNION ALL
+			SELECT user_id, 0, 0, 0, count(*) FROM (
+				SELECT user_id FROM post_likes WHERE created_at >= $1
+				UNION ALL SELECT user_id FROM comment_likes WHERE created_at >= $1) g GROUP BY user_id),
+		 stats AS (
+			SELECT u.id, COALESCE(sum(c.posts), 0) AS posts, COALESCE(sum(c.replies), 0) AS replies,
+			       COALESCE(sum(c.likes_received), 0) AS likes_received, COALESCE(sum(c.likes_given), 0) AS likes_given
+			FROM users u LEFT JOIN counts c ON c.id = u.id
 			WHERE (u.suspended_at IS NULL OR u.suspended_until <= now())
-			  AND ($2 = '' OR strpos(lower(u.username), lower($2)) > 0 OR strpos(lower(u.display_name), lower($2)) > 0))
+			  AND ($2 = '' OR strpos(lower(u.username), lower($2)) > 0 OR strpos(lower(u.display_name), lower($2)) > 0)
+			GROUP BY u.id)
 		 SELECT u.id, u.username, u.display_name, u.bio, u.avatar_url, u.role, u.created_at,
 		        s.posts, s.replies, s.likes_received, s.likes_given
 		 FROM stats s JOIN users u ON u.id = s.id
