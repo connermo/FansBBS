@@ -86,10 +86,12 @@ type MailableNotification struct {
 	Recipient string // display name
 }
 
-// TakeMailable looks at the notifications made more than delay ago that
-// have not been looked at yet, and returns those to be mailed: unread, of a
-// kind the user wants by mail, to a confirmed address of an account in good
-// standing. All of them count as looked at afterwards.
+// TakeMailable finds up to limit users with a notification made more than
+// delay ago and not looked at yet, and returns all of those users' pending
+// notifications that are to be mailed: unread, of a kind the user wants by
+// mail, to a confirmed address of an account in good standing. Mailing the
+// newer ones along saves a second mail moments later. All of them count as
+// looked at afterwards.
 func (s *Store) TakeMailable(ctx context.Context, delay time.Duration, limit int) ([]MailableNotification, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -99,8 +101,11 @@ func (s *Store) TakeMailable(ctx context.Context, delay time.Duration, limit int
 	rows, err := tx.Query(ctx,
 		`WITH due AS (
 			UPDATE notifications SET mail_checked_at = now()
-			WHERE id IN (SELECT id FROM notifications WHERE mail_checked_at IS NULL AND created_at < now() - $1::interval
-			             ORDER BY created_at LIMIT $2 FOR UPDATE SKIP LOCKED)
+			WHERE id IN (SELECT id FROM notifications
+			             WHERE mail_checked_at IS NULL AND user_id IN (
+			                 SELECT DISTINCT user_id FROM notifications
+			                 WHERE mail_checked_at IS NULL AND created_at < now() - $1::interval LIMIT $2)
+			             FOR UPDATE SKIP LOCKED)
 			RETURNING *)
 		 SELECT n.id, n.kind, n.post_id, p.forum_id, n.comment_id, p.title, left(COALESCE(c.body_md, p.body_md), 160),
 		        n.created_at, a.id, a.username, a.display_name, a.avatar_url, t.id, t.name, r.email, r.display_name

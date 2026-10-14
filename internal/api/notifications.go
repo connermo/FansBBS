@@ -58,7 +58,7 @@ func (s *Server) mailNotifications(ctx context.Context) {
 		case <-ticker.C:
 		}
 		for {
-			due, err := s.store.TakeMailable(ctx, s.cfg.NotifyMailDelay, 500)
+			due, err := s.store.TakeMailable(ctx, s.cfg.NotifyMailDelay, 100)
 			if err != nil {
 				if ctx.Err() == nil {
 					slog.ErrorContext(ctx, "taking notifications to mail", "err", err)
