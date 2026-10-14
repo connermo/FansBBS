@@ -3,7 +3,7 @@
   import Page from './Page.svelte'
   import { api, uploadImage } from '../lib/api.js'
   import { link, userPath } from '../lib/router.svelte.js'
-  import { session, openAuth, updateUser } from '../lib/session.svelte.js'
+  import { session, openAuth, updateUser, changeEmail, resendVerification } from '../lib/session.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
 
   let form = $state({ displayName: '', bio: '' })
@@ -48,6 +48,37 @@
       error = err.message
     } finally {
       avatarBusy = false
+    }
+  }
+
+  let mail = $state({ email: '', password: '', busy: false, error: '' })
+
+  async function saveEmail(event) {
+    event.preventDefault()
+    if (mail.busy) return
+    mail.busy = true
+    mail.error = ''
+    try {
+      await changeEmail(mail.email.trim(), mail.password)
+      toast(session.pendingEmail ? '确认邮件已发送到新邮箱' : session.user.email_verified ? '邮箱已更改' : '邮箱已更改，验证邮件已发送')
+      mail.email = ''
+      mail.password = ''
+    } catch (err) {
+      mail.error = err.message
+    } finally {
+      mail.busy = false
+    }
+  }
+
+  async function resend() {
+    mail.busy = true
+    try {
+      await resendVerification()
+      toast('验证邮件已发送')
+    } catch (err) {
+      toast(err.message)
+    } finally {
+      mail.busy = false
     }
   }
 
@@ -110,6 +141,36 @@
         <a class="btn" href={userPath(session.user.username)} onclick={link}>查看我的主页</a>
       </div>
     </form>
+
+    <form class="email" onsubmit={saveEmail} aria-labelledby="email-heading">
+      <h2 id="email-heading">邮箱</h2>
+      <p class="current">
+        <span>{session.user.email}</span>
+        {#if session.user.email_verified}
+          <span class="tag ok">已验证</span>
+        {:else}
+          <span class="tag warn">未验证</span>
+          <button class="btn small" type="button" disabled={mail.busy} onclick={resend}>重新发送验证邮件</button>
+        {/if}
+      </p>
+      {#if session.pendingEmail}
+        <p class="muted">正在更改为 {session.pendingEmail}：打开发到新邮箱的链接后生效，在那之前仍使用上面的邮箱。</p>
+      {/if}
+      <label class="field">
+        <span>新邮箱</span>
+        <input class="input" type="email" autocomplete="email" bind:value={mail.email} required maxlength="254" />
+      </label>
+      <label class="field">
+        <span>当前密码</span>
+        <input class="input" type="password" autocomplete="current-password" bind:value={mail.password} required maxlength="72" />
+      </label>
+      {#if mail.error}
+        <p class="error-text" role="alert">{mail.error}</p>
+      {/if}
+      <div class="actions">
+        <button class="btn primary" disabled={mail.busy || !mail.email.trim() || !mail.password}>更改邮箱</button>
+      </div>
+    </form>
   {/if}
 </Page>
 
@@ -128,6 +189,49 @@
   .avatar p {
     margin-top: 6px;
     font-size: 13px;
+  }
+
+  .email {
+    margin-top: 36px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border);
+  }
+
+  h2 {
+    margin-bottom: 10px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .current {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .email .muted {
+    margin-bottom: 12px;
+    font-size: 13px;
+  }
+
+  .tag {
+    padding: 0 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+
+  .tag.ok {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+  }
+
+  .tag.warn {
+    background: #fbefd5;
+    color: #7a5200;
   }
 
   .buttons,

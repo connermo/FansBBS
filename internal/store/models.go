@@ -15,13 +15,16 @@ const (
 )
 
 type User struct {
-	ID          int64  `json:"id"`
-	Username    string `json:"username"`
-	Email       string `json:"email"`
-	DisplayName string `json:"display_name"`
-	Bio         string `json:"bio"`
-	AvatarURL   string `json:"avatar_url" doc:"Path of the user's picture, or empty for a generated one."`
-	Role        string `json:"role" enum:"user,moderator,admin"`
+	ID       int64  `json:"id"`
+	Username string `json:"username"`
+	Email    string `json:"email"`
+	// EmailVerified is false until the address is confirmed by the link sent
+	// to it. Until then the account can read but not write.
+	EmailVerified bool   `json:"email_verified"`
+	DisplayName   string `json:"display_name"`
+	Bio           string `json:"bio"`
+	AvatarURL     string `json:"avatar_url" doc:"Path of the user's picture, or empty for a generated one."`
+	Role          string `json:"role" enum:"user,moderator,admin"`
 	// MutedUntil is set while the user may not post or reply.
 	MutedUntil *time.Time `json:"muted_until,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`

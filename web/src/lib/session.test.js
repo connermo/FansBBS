@@ -4,9 +4,21 @@ vi.mock('./api.js', () => ({ api: vi.fn(), setToken: vi.fn(), handleSessionLost:
 
 const { api, setToken, handleSessionLost } = await import('./api.js')
 const whenLost = handleSessionLost.mock.calls
-const { session, authDialog, restoreSession, login, logout, requireLogin, isStaff, isAdmin, canModify, updateUser } = await import(
-  './session.svelte.js'
-)
+const {
+  session,
+  authDialog,
+  restoreSession,
+  login,
+  logout,
+  requireLogin,
+  isStaff,
+  isAdmin,
+  canModify,
+  updateUser,
+  resendVerification,
+  changeEmail,
+  confirmEmail,
+} = await import('./session.svelte.js')
 
 const alice = { id: 1, username: 'alice', role: 'user' }
 const stored = () => JSON.parse(localStorage.getItem('fansbbs.session'))
@@ -99,6 +111,63 @@ describe('session', () => {
       await login('alice', 'pw')
       expect([canModify(1), canModify(2), isStaff(), isAdmin()]).toEqual([own, others, staff, admin])
     }
+  })
+
+  it('learns of an address change waiting to be confirmed', async () => {
+    localStorage.setItem('fansbbs.session', JSON.stringify({ token: 't1', user: alice }))
+    api.mockResolvedValueOnce({ user: alice, pending_email: 'new@example.com' })
+    await restoreSession()
+    expect(session.pendingEmail).toBe('new@example.com')
+
+    api.mockResolvedValueOnce({ user: { ...alice, email: 'a2@example.com' } })
+    await changeEmail('a2@example.com', 'pw')
+    expect(api).toHaveBeenLastCalledWith('PUT', '/api/v1/me/email', { body: { email: 'a2@example.com', password: 'pw' } })
+    expect([session.user.email, session.pendingEmail]).toEqual(['a2@example.com', ''])
+    expect(stored().user.email).toBe('a2@example.com')
+
+    await resendVerification()
+    expect(api).toHaveBeenLastCalledWith('POST', '/api/v1/me/email/verification')
+  })
+
+  it('confirms an address, and updates the session when it is the visitor\'s own', async () => {
+    api.mockResolvedValueOnce({ token: 't1', user: { ...alice, email_verified: false } })
+    await login('alice', 'pw')
+    session.pendingEmail = 'new@example.com'
+    api.mockResolvedValueOnce({ ...alice, email: 'new@example.com', email_verified: true })
+    await confirmEmail('secret')
+    expect(api).toHaveBeenLastCalledWith('POST', '/api/v1/auth/verify-email', { body: { token: 'secret' } })
+    expect(session.user).toMatchObject({ email: 'new@example.com', email_verified: true })
+    expect(session.pendingEmail).toBe('')
+
+    // Someone else's link, opened in this browser, leaves the session alone.
+    api.mockResolvedValueOnce({ id: 2, username: 'bob', email_verified: true })
+    expect((await confirmEmail('other')).username).toBe('bob')
+    expect(session.user.id).toBe(1)
+  })
+
+  it('confirms only after the stored session is restored', async () => {
+    localStorage.setItem('fansbbs.session', JSON.stringify({ token: 't1', user: { ...alice, email_verified: false } }))
+    let answerMe
+    api.mockImplementationOnce(() => new Promise((resolve) => (answerMe = resolve)))
+    restoreSession()
+    api.mockResolvedValueOnce({ ...alice, email_verified: true })
+    const confirming = confirmEmail('secret')
+    await Promise.resolve()
+    expect(api).toHaveBeenCalledTimes(2) // logout in beforeEach, then GET /me
+    answerMe({ user: { ...alice, email_verified: false } })
+    await confirming
+    expect(session.user.email_verified).toBe(true)
+  })
+
+  it('picks up the user from another tab of the same session', async () => {
+    api.mockResolvedValueOnce({ token: 't1', user: { ...alice, email_verified: false } })
+    await login('alice', 'pw')
+    const tell = (user) =>
+      window.dispatchEvent(new StorageEvent('storage', { key: 'fansbbs.session', newValue: JSON.stringify({ token: 't1', user }) }))
+    tell({ ...alice, email_verified: true })
+    expect(session.user.email_verified).toBe(true)
+    tell({ id: 2, username: 'bob' })
+    expect(session.user.id).toBe(1)
   })
 
   it('keeps the token when the profile changes', async () => {

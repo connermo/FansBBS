@@ -2,7 +2,8 @@ import { api, setToken, handleSessionLost } from './api.js'
 
 const storageKey = 'fansbbs.session'
 
-export const session = $state({ user: null })
+// pendingEmail is an address the user is changing to and has not confirmed.
+export const session = $state({ user: null, pendingEmail: '' })
 
 // The login dialog. `then` is what the visitor was trying to do when asked to
 // log in; it runs once they have.
@@ -22,6 +23,7 @@ function save(token, user) {
 function clear() {
   setToken(null)
   session.user = null
+  session.pendingEmail = ''
   try {
     localStorage.removeItem(storageKey)
   } catch {
@@ -31,7 +33,28 @@ function clear() {
 
 handleSessionLost(clear)
 
-export async function restoreSession() {
+// Another tab changed the user, as when a confirmation link was opened in
+// one. Only for the same session: logging in and out stays per tab.
+window.addEventListener('storage', (event) => {
+  if (event.key !== storageKey || !session.user) return
+  try {
+    const stored = JSON.parse(event.newValue)
+    if (stored?.user?.id === session.user.id) session.user = stored.user
+  } catch {
+    // Not a session.
+  }
+})
+
+// The session being restored at start-up, so that what changes the user can
+// wait for it rather than be overwritten by it.
+let restoring = Promise.resolve()
+
+export function restoreSession() {
+  restoring = restore()
+  return restoring
+}
+
+async function restore() {
   let stored
   try {
     stored = JSON.parse(localStorage.getItem(storageKey))
@@ -45,6 +68,7 @@ export async function restoreSession() {
     // Picks up role or name changes, and drops a session revoked elsewhere.
     const me = await api('GET', '/api/v1/me')
     save(stored.token, me.user)
+    session.pendingEmail = me.pending_email ?? ''
   } catch {
     // A rejected token has been cleared by handleSessionLost; anything else
     // (offline, server down) keeps the stored session.
@@ -105,6 +129,29 @@ export function updateUser(user) {
   } catch {
     // See save.
   }
+}
+
+// Mails the link that confirms the address again.
+export async function resendVerification() {
+  await api('POST', '/api/v1/me/email/verification')
+}
+
+export async function changeEmail(email, password) {
+  const result = await api('PUT', '/api/v1/me/email', { body: { email, password } })
+  updateUser(result.user)
+  session.pendingEmail = result.pending_email ?? ''
+}
+
+// Opens a link from a mail. It works logged in or not, in any browser; when
+// it confirms the visitor's own address the session learns of it at once.
+export async function confirmEmail(token) {
+  await restoring
+  const user = await api('POST', '/api/v1/auth/verify-email', { body: { token } })
+  if (session.user?.id === user.id) {
+    updateUser(user)
+    session.pendingEmail = ''
+  }
+  return user
 }
 
 // Mirrors the server's rule: authors change their own content, moderators and

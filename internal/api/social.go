@@ -48,7 +48,7 @@ func (s *Server) registerSocial(api huma.API) {
 			OperationID: id, Method: method, Path: path, Summary: summary,
 			Tags: []string{tag}, Security: bearerAuth,
 		}, func(ctx context.Context, in *postIDInput) (*likeOutput, error) {
-			p, err := requireScope(ctx, ScopeWrite)
+			p, err := requireVerified(ctx, ScopeWrite)
 			if err != nil {
 				return nil, err
 			}

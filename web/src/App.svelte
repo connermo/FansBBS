@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import AuthDialog from './components/AuthDialog.svelte'
   import Composer from './components/Composer.svelte'
+  import EmailBanner from './components/EmailBanner.svelte'
   import ForumColumn from './components/ForumColumn.svelte'
   import NotificationColumn from './components/NotificationColumn.svelte'
   import PostColumn from './components/PostColumn.svelte'
@@ -10,6 +11,7 @@
   import ReportDialog from './components/ReportDialog.svelte'
   import AdminPage from './components/AdminPage.svelte'
   import TokensPage from './components/TokensPage.svelte'
+  import VerifyEmailPage from './components/VerifyEmailPage.svelte'
   import WebhooksPage from './components/WebhooksPage.svelte'
   import { loadForums, loadUnread, clearUnread } from './lib/feed.svelte.js'
   import { route, link } from './lib/router.svelte.js'
@@ -88,6 +90,10 @@
   })
 </script>
 
+<div class="shell">
+{#if session.user && !session.user.email_verified && route.page !== 'verify'}
+  <EmailBanner />
+{/if}
 <!-- Three columns, each scrolling on its own: forums, posts, one post. On a
      narrow screen only the deepest column the URL names is shown. -->
 <div
@@ -119,6 +125,8 @@
     <ProfilePage />
   {:else if route.page === 'admin'}
     <AdminPage />
+  {:else if route.page === 'verify'}
+    <VerifyEmailPage />
   {:else}
     <div class="state missing">
       <p>页面不存在。</p>
@@ -151,6 +159,7 @@
     {@render divider('list', '调整帖子列表宽度')}
   {/if}
 </div>
+</div>
 
 <AuthDialog />
 <ReportDialog />
@@ -160,11 +169,19 @@
 {/if}
 
 <style>
+  /* The banner, when there is one, takes its height from the columns. */
+  .shell {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+
   .app {
     position: relative;
     display: grid;
+    flex: 1;
     grid-template-columns: var(--side) var(--list) minmax(0, 1fr);
-    height: 100dvh;
+    min-height: 0;
   }
 
   .app.dragging {

@@ -27,6 +27,16 @@ curl http://localhost:8080/healthz
 docker compose exec app fansbbs set-role <用户名> admin
 ```
 
+### 邮件与邮箱验证
+
+设置 `FANSBBS_MAIL_URL`（任意 SMTP 服务均可，见下方配置表）和 `FANSBBS_PUBLIC_URL` 后，站点会验证注册邮箱：注册后自动寄出验证链接（24 小时有效，只能用一次），验证前账号只能浏览和收藏，不能发帖、回复、点赞、举报、上传图片、创建 Agent 令牌或 Webhook。设置页可以重发验证邮件（每分钟一次，每天最多五次）和更改邮箱；已验证的邮箱要等新邮箱确认后才会切换，旧邮箱会收到通知。
+
+邮件先写入数据库的发送队列，由后台发出，失败时退避重试约两天。没有设置 `FANSBBS_MAIL_URL` 时不发信，注册即视为已验证。管理员可以在后台或命令行手动标记已验证：
+
+```sh
+docker compose exec app fansbbs verify-email <用户名>
+```
+
 ## 网页
 
 三栏界面：左栏选版块，中栏是帖子列表，右栏读帖和回复，三栏各自滚动。版块和帖子都写在地址里（`/f/{版块}/p/{帖子}`），刷新或分享链接会回到同一位置。窗口窄于 1200px 时左栏收成抽屉，窄于 768px 时一次只显示一栏。
@@ -232,6 +242,8 @@ claude mcp add --transport http fansbbs http://localhost:8080/mcp --header "Auth
 | `FANSBBS_TRUST_PROXY` | `false` | 设为 `true` 时按 `X-Forwarded-For` 识别客户端 IP，并允许同机反向代理转发 MCP 请求；仅在反向代理之后使用 |
 | `FANSBBS_SESSION_DAYS` | `30` | 登录会话有效天数 |
 | `FANSBBS_PUBLIC_URL` | 空 | 站点对外地址，用于生成检索结果和导出文件里的帖子链接、上传图片的完整地址；为空时返回站内相对路径 |
+| `FANSBBS_MAIL_URL` | 空 | 发信方式：`smtp://用户名:密码@主机:587`（STARTTLS）、`smtps://用户名:密码@主机:465`（直接 TLS），或 `log:`（把邮件打印到服务器日志，用于开发）。为空时不发信，也不验证邮箱。设置时必须同时设 `FANSBBS_PUBLIC_URL` |
+| `FANSBBS_MAIL_FROM` | `LinuxFans <noreply@localhost>` | 发件人，如 `LinuxFans <noreply@example.com>` |
 | `FANSBBS_WEBHOOK_ALLOW_PRIVATE` | `false` | 设为 `true` 时 Webhook 可以指向内网和本机地址；只用于本地开发 |
 | `FANSBBS_EMBEDDING_URL` | 空 | OpenAI 兼容的 embedding 接口地址，如 `http://ollama:11434/v1`；为空时知识库只按关键词检索 |
 | `FANSBBS_EMBEDDING_MODEL` | `bge-m3` | 向量化模型名。索引按 1024 维建立，换成其他维度的模型需要改迁移脚本并重建索引 |
@@ -274,8 +286,9 @@ make help       # 列出全部命令
 
 ## 目录
 
-- `cmd/fansbbs`：程序入口和 `set-role` 子命令
+- `cmd/fansbbs`：程序入口和 `set-role`、`verify-email` 子命令
 - `internal/api`：HTTP 接口，每类资源一个文件（`forums.go`、`posts.go`、`comments.go`、`reports.go` 等）；另有 MCP 服务、事件流、Webhook、审计日志、鉴权、限流，以及网页静态文件的输出
+- `internal/mail`：SMTP 发信和发送队列
 - `internal/kb`：Markdown 切分、分词、向量化、入库任务、混合检索
 - `internal/store`：PostgreSQL 读写，文件划分与 `internal/api` 对应；`migrations/` 下是内嵌的迁移脚本
 - `web`：网页源码（`src/`，其中 `lib/` 是状态和接口客户端，`components/` 是界面）；`dist/` 是构建产物，由 `embed.go` 嵌入二进制

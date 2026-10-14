@@ -66,6 +66,7 @@ type meOutput struct {
 			Name   string   `json:"name,omitempty"`
 			Scopes []string `json:"scopes" doc:"Scopes of an agent token. A session is not scope-limited."`
 		} `json:"token"`
+		PendingEmail string `json:"pending_email,omitempty" doc:"An address the user is changing to and has not confirmed yet."`
 	}
 }
 
@@ -75,6 +76,7 @@ func (s *Server) registerAuth(api huma.API) {
 		Method:        http.MethodPost,
 		Path:          "/api/v1/auth/register",
 		Summary:       "Create an account",
+		Description:   "When the site sends mail, a link to confirm the address is mailed to it; the account can read but not write until it is opened.",
 		Tags:          []string{"auth"},
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *registerInput) (*sessionOutput, error) {
@@ -86,10 +88,11 @@ func (s *Server) registerAuth(api huma.API) {
 		if displayName == "" {
 			displayName = in.Body.Username
 		}
-		user, err := s.store.CreateUser(ctx, in.Body.Username, in.Body.Email, displayName, string(hash))
+		user, err := s.store.CreateUser(ctx, in.Body.Username, in.Body.Email, displayName, string(hash), s.outbox == nil)
 		if err != nil {
 			return nil, storeError(ctx, err, "user")
 		}
+		s.welcome(ctx, user)
 		return s.newSession(ctx, user)
 	})
 
@@ -149,6 +152,9 @@ func (s *Server) registerAuth(api huma.API) {
 		out.Body.Token.Kind = p.Kind
 		out.Body.Token.Name = p.Name
 		out.Body.Token.Scopes = p.Scopes
+		if out.Body.PendingEmail, err = s.store.PendingEmail(ctx, p.User.ID); err != nil {
+			return nil, storeError(ctx, err, "user")
+		}
 		return out, nil
 	})
 }

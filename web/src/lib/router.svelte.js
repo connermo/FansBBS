@@ -9,6 +9,8 @@
 //   /notifications     replies to the visitor, in place of the post list
 //   /search?q=         search results
 //
+//   /verify-email?token= opened from the link in a confirmation mail
+//
 //   /settings/profile  the visitor's profile
 //   /settings/tokens   agent tokens
 //   /settings/webhooks webhooks
@@ -19,7 +21,7 @@ const adminTabs = ['forums', 'users', 'reports', 'tokens']
 function parse(path, search) {
   const parts = path.split('/').filter(Boolean)
   const id = (s) => (/^[1-9]\d{0,17}$/.test(s) ? Number(s) : null)
-  const base = { page: 'forum', kind: 'all', forumId: null, username: null, q: '', postId: null, tab: '' }
+  const base = { page: 'forum', kind: 'all', forumId: null, username: null, q: '', postId: null, tab: '', token: '' }
 
   let postId = null
   if (parts.length >= 2 && parts.at(-2) === 'p' && id(parts.at(-1))) {
@@ -39,6 +41,7 @@ function parse(path, search) {
     return list({ kind: 'search', q: (new URLSearchParams(search).get('q') ?? '').trim() })
   }
   if (postId === null) {
+    if (path === '/verify-email') return { ...base, page: 'verify', token: new URLSearchParams(search).get('token') ?? '' }
     if (path === '/settings/tokens') return { ...base, page: 'tokens' }
     if (path === '/settings/profile') return { ...base, page: 'profile' }
     if (path === '/settings/webhooks') return { ...base, page: 'webhooks' }

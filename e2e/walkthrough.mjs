@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { createServer } from 'node:http'
+import { createServer as createNetServer } from 'node:net'
 import { mkdirSync, readFileSync } from 'node:fs'
 
 // Walks through the site in a real browser, as a visitor would, and checks
@@ -11,6 +12,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 //   BASE    where the site is served
 //   BIN     the server binary, used to make the first user an administrator
 //   SHOTS   directory for screenshots of each step
+//   SMTP_PORT  where the site sends its mail; the walkthrough receives it
 //   CHROME  browser to use instead of the one Playwright installed
 const B = process.env.BASE ?? 'http://127.0.0.1:18080'
 const shots = process.env.SHOTS ?? new URL('./shots', import.meta.url).pathname
@@ -26,9 +28,64 @@ const call = async (method, path, body, token, extra = {}) => {
   return text ? JSON.parse(text) : null
 }
 
+// A mail server that keeps what it is sent, so that the links in mail can be
+// opened as a user would. It speaks just enough SMTP for the site.
+const mails = []
+const decodeWords = (text) =>
+  text
+    .replace(/\r\n\s+/g, ' ')
+    .replace(/\?=\s+=\?/g, '?==?')
+    .replace(/=\?utf-8\?b\?([^?]*)\?=/gi, (_, b64) => Buffer.from(b64, 'base64').toString())
+function readMail(raw) {
+  const [head, ...rest] = raw.split('\r\n\r\n')
+  const header = (name) => decodeWords(head.match(new RegExp(`^${name}: (.*(?:\r\n\\s.*)*)`, 'mi'))?.[1] ?? '')
+  return { to: header('To'), subject: header('Subject'), body: Buffer.from(rest.join('').replace(/\r\n/g, ''), 'base64').toString() }
+}
+const smtp = createNetServer((socket) => {
+  socket.setEncoding('latin1')
+  let buffer = ''
+  let data = null
+  const say = (line) => socket.write(line + '\r\n')
+  say('220 walkthrough ESMTP')
+  socket.on('data', (chunk) => {
+    buffer += chunk
+    for (;;) {
+      if (data !== null) {
+        const end = buffer.indexOf('\r\n.\r\n')
+        if (end < 0) return
+        mails.push(readMail(buffer.slice(0, end)))
+        buffer = buffer.slice(end + 5)
+        data = null
+        say('250 queued')
+        continue
+      }
+      const end = buffer.indexOf('\r\n')
+      if (end < 0) return
+      const verb = buffer.slice(0, 4).toUpperCase()
+      buffer = buffer.slice(end + 2)
+      if (verb === 'EHLO') socket.write('250-walkthrough\r\n250 8BITMIME\r\n')
+      else if (verb === 'DATA') (data = ''), say('354 go ahead')
+      else if (verb === 'QUIT') say('221 bye'), socket.end()
+      else say('250 ok')
+    }
+  })
+})
+await new Promise((resolve) => smtp.listen(Number(process.env.SMTP_PORT ?? 18025), '127.0.0.1', resolve))
+// The newest mail to an address, waiting for it if need be.
+const mailTo = async (address, count = 1) => {
+  for (let i = 0; i < 100; i++) {
+    const found = mails.filter((m) => m.to.includes(address))
+    if (found.length >= count) return found.at(-1)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  throw new Error('no mail to ' + address)
+}
+const linkIn = (mail) => mail.body.match(/http\S+\/verify-email\?token=\S+/)?.[0]
+
 // Seed: an admin, three forums, enough posts for two pages, an agent.
 const admin = await call('POST', '/api/v1/auth/register', { username: 'conner', email: 'c@example.com', password: 'correct horse', display_name: 'Conner Mo' })
 execFileSync(process.env.BIN, ['set-role', 'conner', 'admin'], { env: { ...process.env } })
+execFileSync(process.env.BIN, ['verify-email', 'conner'], { env: { ...process.env } })
 const forums = []
 for (const [slug, name] of [['kernel', '内核技术'], ['desktop', '桌面技术'], ['frontend', '前端技术']]) {
   forums.push(await call('POST', '/api/v1/forums', { slug, name, description: name + '讨论区' }, admin.token))
@@ -100,6 +157,24 @@ await shot('02-register')
 await page.getByRole('button', { name: '注册并登录' }).click()
 await page.getByRole('region', { name: '发帖' }).waitFor()
 step('login gate: wrong password message, register, composer opens afterwards')
+
+// The address is confirmed from the mail, in another tab; this one learns of
+// it without a reload.
+const banner = page.getByRole('status').filter({ hasText: '验证邮件已发送到' })
+await banner.waitFor()
+assert.match(await banner.innerText(), /alice@example\.com/)
+await shot('02-unverified')
+const welcome = await mailTo('alice@example.com')
+assert.equal(welcome.subject, '验证你在 LinuxFans 的邮箱')
+assert.match(welcome.body, /^爱丽丝，你好/)
+const mailTab = await context.newPage()
+await mailTab.goto(linkIn(welcome))
+await mailTab.getByText('邮箱 alice@example.com 已验证').waitFor()
+assert.equal(new URL(mailTab.url()).search, '')
+await mailTab.screenshot({ path: `${shots}/02-verified.png` })
+await mailTab.close()
+await banner.waitFor({ state: 'detached' })
+step('email: banner until confirmed, link from a real SMTP delivery confirms it, other tabs follow')
 
 const body = [
   '## 环境', '', '树莓派 4，**64 位**系统。', '',
@@ -376,6 +451,27 @@ await page.getByText('还没有发过帖子').waitFor()
 await page.goto(B + '/u/nobody-here')
 await page.getByText('这个用户不存在').waitFor()
 step('profile: edited, shown on the user page')
+
+// Changing a confirmed address waits for the new one to be confirmed.
+await page.goto(B + '/settings/profile')
+assert.match(await page.locator('form.email .current').innerText(), /alice@example\.com\s*已验证/)
+await page.getByLabel('新邮箱').fill('alice@new.example.com')
+await page.getByLabel('当前密码').fill('wrong password')
+await page.getByRole('button', { name: '更改邮箱' }).click()
+await page.getByText('密码不正确').waitFor()
+await page.getByLabel('当前密码').fill('correct horse')
+await page.getByRole('button', { name: '更改邮箱' }).click()
+await page.getByText('确认邮件已发送到新邮箱').waitFor()
+await page.getByText('正在更改为 alice@new.example.com').waitFor()
+await shot('09-email-pending')
+const notice = await mailTo('alice@example.com', 2)
+assert.match(notice.body, /alice@new\.example\.com/)
+await page.goto(linkIn(await mailTo('alice@new.example.com')))
+await page.getByText('邮箱 alice@new.example.com 已验证').waitFor()
+await page.goto(B + '/settings/profile')
+assert.match(await page.locator('form.email .current').innerText(), /alice@new\.example\.com\s*已验证/)
+assert.equal(await page.getByText('正在更改为').count(), 0)
+step('email: change confirmed from the new address, the old one told')
 
 await page.locator('aside summary').click()
 await page.getByRole('menuitem', { name: '退出登录' }).click()
@@ -686,6 +782,7 @@ await hookRow.getByRole('button', { name: '删除' }).click()
 await page.getByRole('button', { name: '删除', exact: true }).last().click()
 await page.getByText('还没有 Webhook').waitFor()
 hookServer.close()
+smtp.close()
 step('webhooks: added, secret shown once, signed ping and event delivered, paused, deleted')
 
 await page.locator('aside summary').click()

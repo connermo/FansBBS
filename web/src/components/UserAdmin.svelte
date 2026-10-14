@@ -67,9 +67,13 @@
           <a href={userPath(user.username)} onclick={link}>{user.display_name}</a>
           <span class="muted">@{user.username}</span>
           {#if muted(user)}<span class="tag">禁言至 {fullTime(user.muted_until)}</span>{/if}
+          {#if !user.email_verified}<span class="tag">邮箱未验证</span>{/if}
         </div>
         <div class="muted">{user.email} · {fullTime(user.created_at).slice(0, 10)} 注册</div>
       </div>
+      {#if !user.email_verified}
+        <button class="btn small" onclick={() => change(user, { email_verified: true }, '已标记为已验证')}>标记已验证</button>
+      {/if}
       <span class="role">
         <Select
           label="{user.display_name} 的角色"

@@ -2,6 +2,7 @@
 //
 //	fansbbs                            start the HTTP server
 //	fansbbs set-role <username> <role> make a user a moderator or admin
+//	fansbbs verify-email <username>    mark a user's email address confirmed
 package main
 
 import (
@@ -18,6 +19,7 @@ import (
 
 	"git.cocotask.com/connermo/fansbbs/internal/api"
 	"git.cocotask.com/connermo/fansbbs/internal/kb"
+	"git.cocotask.com/connermo/fansbbs/internal/mail"
 	"git.cocotask.com/connermo/fansbbs/internal/store"
 	"git.cocotask.com/connermo/fansbbs/web"
 )
@@ -50,6 +52,8 @@ func run(args []string) error {
 		switch args[0] {
 		case "set-role":
 			return setRole(ctx, st, args[1:])
+		case "verify-email":
+			return verifyEmail(ctx, st, args[1:])
 		default:
 			return fmt.Errorf("unknown command %q", args[0])
 		}
@@ -77,6 +81,21 @@ func setRole(ctx context.Context, st *store.Store, args []string) error {
 	return nil
 }
 
+func verifyEmail(ctx context.Context, st *store.Store, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: fansbbs verify-email <username>")
+	}
+	user, err := st.VerifyEmailByName(ctx, args[0])
+	if errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("no user named %q", args[0])
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s <%s> is confirmed\n", user.Username, user.Email)
+	return nil
+}
+
 func serve(ctx context.Context, st *store.Store) error {
 	cfg := api.Config{
 		AnonRateLimit: envInt("FANSBBS_RATE_LIMIT_ANON", 120),
@@ -86,6 +105,20 @@ func serve(ctx context.Context, st *store.Store) error {
 		PublicURL:     os.Getenv("FANSBBS_PUBLIC_URL"),
 
 		WebhookAllowPrivate: os.Getenv("FANSBBS_WEBHOOK_ALLOW_PRIVATE") == "true",
+	}
+
+	// Without mail, addresses are taken as given.
+	if v := os.Getenv("FANSBBS_MAIL_URL"); v != "" {
+		sender, err := mail.Parse(v, envString("FANSBBS_MAIL_FROM", "LinuxFans <noreply@localhost>"))
+		if err != nil {
+			return err
+		}
+		if cfg.PublicURL == "" {
+			return errors.New("FANSBBS_PUBLIC_URL is required with FANSBBS_MAIL_URL: links in mail need the site's address")
+		}
+		cfg.Mail = sender
+	} else {
+		slog.Warn("FANSBBS_MAIL_URL is not set; no mail is sent and email addresses are not confirmed")
 	}
 
 	// The web UI is compiled in when it was built before the binary.

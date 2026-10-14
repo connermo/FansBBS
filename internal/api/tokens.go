@@ -71,6 +71,9 @@ func (s *Server) registerTokens(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
+		if !p.User.EmailVerified {
+			return nil, errUnverified
+		}
 		plain, hash, prefix, err := newToken()
 		if err != nil {
 			return nil, storeError(ctx, err, "token")

@@ -22,6 +22,10 @@ const messages = {
   invalid_avatar: '头像必须是上传的图片',
   invalid_webhook_url: '地址必须是公网可以访问的 http 或 https 地址',
   webhook_limit: 'Webhook 数量已达上限，请先删除不用的',
+  email_unverified: '请先验证邮箱：打开验证邮件里的链接',
+  wrong_password: '密码不正确',
+  invalid_link: '链接无效、已用过或已过期，请重新发送验证邮件',
+  already_verified: '邮箱已经验证过了',
 }
 
 export class ApiError extends Error {

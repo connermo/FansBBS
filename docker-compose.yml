@@ -46,6 +46,8 @@ services:
       FANSBBS_EMBEDDING_URL: http://ollama:11434/v1
       FANSBBS_EMBEDDING_MODEL: bge-m3
       FANSBBS_PUBLIC_URL: ${FANSBBS_PUBLIC_URL:-}
+      FANSBBS_MAIL_URL: ${FANSBBS_MAIL_URL:-}
+      FANSBBS_MAIL_FROM: ${FANSBBS_MAIL_FROM:-}
     ports:
       - "${FANSBBS_PORT:-8080}:8080"
     depends_on:

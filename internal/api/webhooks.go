@@ -107,7 +107,7 @@ func (s *Server) registerWebhooks(api huma.API) {
 		Security:      bearerAuth,
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *createWebhookInput) (*createWebhookOutput, error) {
-		p, err := requireScope(ctx, ScopeWrite)
+		p, err := requireVerified(ctx, ScopeWrite)
 		if err != nil {
 			return nil, err
 		}

@@ -103,9 +103,10 @@ func requireScope(ctx context.Context, scope string) (*principal, error) {
 	return p, nil
 }
 
-// requireWriter gates publishing: the write scope, and not being muted.
+// requireWriter gates publishing: the write scope, a confirmed address, and
+// not being muted.
 func requireWriter(ctx context.Context) (*principal, error) {
-	p, err := requireScope(ctx, ScopeWrite)
+	p, err := requireVerified(ctx, ScopeWrite)
 	if err != nil {
 		return nil, err
 	}

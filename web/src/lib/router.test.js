@@ -24,6 +24,8 @@ describe('router', () => {
     ['/settings/tokens', { page: 'tokens' }],
     ['/settings/webhooks', { page: 'webhooks' }],
     ['/admin/users', { page: 'admin', tab: 'users' }],
+    ['/verify-email?token=abc-_1', { page: 'verify', token: 'abc-_1' }],
+    ['/verify-email', { page: 'verify', token: '' }],
   ])('%s', (path, expected) => {
     expect(at(path)).toMatchObject(expected)
   })

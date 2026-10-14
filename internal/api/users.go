@@ -46,8 +46,9 @@ type userListOutput struct {
 type updateUserInput struct {
 	ID   int64 `path:"id"`
 	Body struct {
-		Role     *string `json:"role,omitempty" enum:"user,moderator,admin"`
-		MuteDays *int    `json:"mute_days,omitempty" minimum:"0" maximum:"3650" doc:"Bar the user from posting and replying for this many days. 0 lifts the mute."`
+		Role          *string `json:"role,omitempty" enum:"user,moderator,admin"`
+		MuteDays      *int    `json:"mute_days,omitempty" minimum:"0" maximum:"3650" doc:"Bar the user from posting and replying for this many days. 0 lifts the mute."`
+		EmailVerified *bool   `json:"email_verified,omitempty" doc:"true marks the user's email address confirmed without the link. false is ignored: a confirmed address is not taken back."`
 	}
 }
 
@@ -132,7 +133,7 @@ func (s *Server) registerUsers(api huma.API) {
 		OperationID: "update-user",
 		Method:      http.MethodPatch,
 		Path:        "/api/v1/users/{id}",
-		Summary:     "Change a user's role or mute them (administrators)",
+		Summary:     "Change a user's role, mute them or confirm their email (administrators)",
 		Tags:        []string{"users"},
 		Security:    bearerAuth,
 	}, func(ctx context.Context, in *updateUserInput) (*userOutput, error) {
@@ -144,7 +145,7 @@ func (s *Server) registerUsers(api huma.API) {
 		if in.ID == currentPrincipal(ctx).User.ID && in.Body.Role != nil && *in.Body.Role != store.RoleAdmin {
 			return nil, newError(http.StatusUnprocessableEntity, "own_role", "you cannot remove your own administrator role")
 		}
-		patch := store.UserPatch{Role: in.Body.Role}
+		patch := store.UserPatch{Role: in.Body.Role, VerifyEmail: in.Body.EmailVerified != nil && *in.Body.EmailVerified}
 		if days := in.Body.MuteDays; days != nil {
 			patch.SetMute = true
 			if *days > 0 {
