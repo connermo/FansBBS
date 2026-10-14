@@ -51,6 +51,21 @@ services:
       retries: 30
     restart: unless-stopped
 
+  # S3-compatible object storage for uploaded files, on the same host. Any
+  # S3 service can take its place: point the FANSBBS_S3_ variables at it.
+  # The key in deploy/s3.json is for a local site; change it on a public one,
+  # and set allowedOrigins to the site's address.
+  s3:
+    image: chrislusf/seaweedfs
+    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-s3.allowedOrigins=*"]
+    volumes:
+      - s3data:/data
+      - ./deploy/s3.json:/etc/seaweedfs/s3.json:ro
+    # Browsers send large files straight here, by links the app signs.
+    ports:
+      - "${FANSBBS_S3_PORT:-8333}:8333"
+    restart: unless-stopped
+
   # Several instances behind the proxy below. Any number works: they share
   # the database and Redis, and background work (indexing, mail, webhooks)
   # is claimed through the database so that each job runs once.
@@ -65,6 +80,13 @@ services:
       FANSBBS_PUBLIC_URL: ${FANSBBS_PUBLIC_URL:-}
       FANSBBS_MAIL_URL: ${FANSBBS_MAIL_URL:-}
       FANSBBS_MAIL_FROM: ${FANSBBS_MAIL_FROM:-}
+      FANSBBS_S3_BUCKET: fansbbs
+      FANSBBS_S3_ENDPOINT: s3:8333
+      # How browsers reach the storage, for the links they are given.
+      FANSBBS_S3_PUBLIC_ENDPOINT: ${FANSBBS_S3_PUBLIC_ENDPOINT:-localhost:8333}
+      FANSBBS_S3_ACCESS_KEY: fansbbs
+      FANSBBS_S3_SECRET_KEY: fansbbs-s3-secret
+      FANSBBS_S3_INSECURE: "true"
     deploy:
       replicas: ${FANSBBS_INSTANCES:-2}
     depends_on:
@@ -72,6 +94,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      s3:
+        condition: service_started
+    # Until the storage answers, an instance stops and is started again.
     restart: unless-stopped
 
   proxy:
@@ -86,4 +111,5 @@ services:
 
 volumes:
   pgdata:
+  s3data:
   ollama:

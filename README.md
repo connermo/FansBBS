@@ -19,7 +19,7 @@ curl http://localhost:8080/healthz
 
 服务启动时自动执行数据库迁移。端口和数据库密码可用环境变量 `FANSBBS_PORT`、`POSTGRES_PASSWORD` 覆盖。
 
-默认起两个应用实例，前面是 nginx（`deploy/nginx.conf`），实例之间通过 Redis 共享限流计数和缓存。实例数用 `FANSBBS_INSTANCES` 指定，运行中也可以 `docker compose up -d --scale app=4` 增减，nginx 会自动发现新实例。索引、发信、Webhook 等后台任务经数据库认领，多实例下每项只执行一次。
+默认起两个应用实例，前面是 nginx（`deploy/nginx.conf`），实例之间通过 Redis 共享限流计数和缓存。上传的文件存在一同启动的 S3 兼容存储（SeaweedFS，端口 8333，浏览器直传大文件时直接访问它）；`deploy/s3.json` 里的密钥只适合本地使用，公开部署时要换掉，并把 `-s3.allowedOrigins` 改成站点地址，或者换成云厂商的对象存储。实例数用 `FANSBBS_INSTANCES` 指定，运行中也可以 `docker compose up -d --scale app=4` 增减，nginx 会自动发现新实例。索引、发信、Webhook 等后台任务经数据库认领，多实例下每项只执行一次。
 
 未登录访客的读取请求（帖子列表、帖子、回复、版块、标签、用户排行等）在实例内存里缓存：内容没变时直接返回，任何一次写入都会让所有实例的缓存立即失效；与写入无关的变化（入库状态、定时关闭、置顶到期）最多晚 `FANSBBS_CACHE_SECONDS` 秒出现。响应头 `X-Cache` 显示是否命中。登录用户的请求不走这层缓存。用户排行另在 Redis 里缓存 `FANSBBS_RANKING_CACHE_SECONDS` 秒，对所有人生效。
 
@@ -239,7 +239,7 @@ curl -X POST "$B/api/v1/uploads?filename=dmesg.log" -H "Authorization: Bearer $T
 
 ### 对象存储
 
-默认文件存在数据库里。设置 `FANSBBS_S3_BUCKET` 等变量后，新上传的文件改存到 S3 兼容的对象存储（AWS S3、MinIO、Cloudflare R2、阿里云 OSS、SeaweedFS 等），`/media/...` 地址不变，服务端返回 302 跳到一小时内有效的签名链接。已有的文件用下面的命令搬过去，帖子里的地址都不用改；中断后可以重新运行：
+不设对象存储时文件存在数据库里（Docker Compose 默认带了一个，见「启动」）。设置 `FANSBBS_S3_BUCKET` 等变量后，新上传的文件改存到 S3 兼容的对象存储（AWS S3、MinIO、Cloudflare R2、阿里云 OSS、SeaweedFS 等），`/media/...` 地址不变，服务端返回 302 跳到一小时内有效的签名链接。已有的文件用下面的命令搬过去，帖子里的地址都不用改；中断后可以重新运行：
 
 ```sh
 fansbbs move-uploads

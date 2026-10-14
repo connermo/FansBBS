@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "fansbbs",
+      "credentials": [{ "accessKey": "fansbbs", "secretKey": "fansbbs-s3-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}
