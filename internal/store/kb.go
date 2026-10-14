@@ -24,6 +24,16 @@ const enqueueKBJob = `INSERT INTO kb_jobs (post_id) VALUES ($1)
 	ON CONFLICT (post_id) DO UPDATE SET generation = kb_jobs.generation + 1, attempts = 0,
 		next_attempt_at = now(), locked_until = NULL, last_error = NULL`
 
+// KBReplyMinRunes is how long a reply must be to go into the knowledge
+// base. Shorter ones are mostly thanks and agreement.
+const KBReplyMinRunes = 200
+
+// longReply is the condition that the comment body given by arg is long
+// enough to be indexed.
+func longReply(arg string) string {
+	return `char_length(` + arg + `) >= ` + strconv.Itoa(KBReplyMinRunes)
+}
+
 // kbFailedAfter is how many failed attempts it takes before a post's status
 // shows as failed. The job keeps being retried after that.
 const kbFailedAfter = 3
@@ -56,8 +66,12 @@ func (s *Store) ClaimKBJob(ctx context.Context, lease time.Duration) (*KBJob, er
 }
 
 type KBChunk struct {
-	Heading string
-	Content string
+	// CommentID is set for a fragment of a reply.
+	CommentID *int64
+	Heading   string
+	Content   string
+	// TextHash identifies the text the embedding was made from.
+	TextHash string
 	// TSV is a tsvector literal built by the application's tokenizer.
 	TSV string
 	// Embedding is nil when the server runs without an embedding model.
@@ -112,9 +126,9 @@ func (s *Store) CompleteKBJob(ctx context.Context, job *KBJob, chunks []KBChunk)
 	batch := &pgx.Batch{}
 	for i, c := range chunks {
 		batch.Queue(
-			`INSERT INTO kb_chunks (post_id, seq, heading, content, tsv, embedding)
-			 VALUES ($1, $2, $3, $4, $5::tsvector, $6::vector)`,
-			job.PostID, i, c.Heading, c.Content, c.TSV, vectorLiteral(c.Embedding))
+			`INSERT INTO kb_chunks (post_id, seq, comment_id, heading, content, text_hash, tsv, embedding)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7::tsvector, $8::vector)`,
+			job.PostID, i, c.CommentID, c.Heading, c.Content, c.TextHash, c.TSV, vectorLiteral(c.Embedding))
 	}
 	batch.Queue(`UPDATE posts SET kb_status = 'indexed' WHERE id = $1`, job.PostID)
 	batch.Queue(`DELETE FROM kb_jobs WHERE post_id = $1`, job.PostID)
@@ -203,6 +217,65 @@ type KBHit struct {
 	Content string
 	Score   float64
 	Post    Post
+	// Reply is set when the fragment comes from a reply to the post.
+	Reply *Comment
+}
+
+// KBEmbeddings returns the embeddings the post's fragments have now, by the
+// hash of the text each was made from.
+func (s *Store) KBEmbeddings(ctx context.Context, postID int64) (map[string][]float32, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT text_hash, embedding::text FROM kb_chunks WHERE post_id = $1 AND text_hash <> '' AND embedding IS NOT NULL`, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]float32{}
+	for rows.Next() {
+		var hash, literal string
+		if err := rows.Scan(&hash, &literal); err != nil {
+			return nil, err
+		}
+		v, err := parseVector(literal)
+		if err != nil {
+			return nil, err
+		}
+		out[hash] = v
+	}
+	return out, rows.Err()
+}
+
+func parseVector(literal string) ([]float32, error) {
+	fields := strings.Split(strings.Trim(literal, "[]"), ",")
+	v := make([]float32, len(fields))
+	for i, f := range fields {
+		x, err := strconv.ParseFloat(strings.TrimSpace(f), 32)
+		if err != nil {
+			return nil, err
+		}
+		v[i] = float32(x)
+	}
+	return v, nil
+}
+
+// LongReplies returns the post's replies that go into the knowledge base,
+// oldest first.
+func (s *Store) LongReplies(ctx context.Context, postID int64) ([]Comment, error) {
+	rows, err := s.pool.Query(ctx, commentSelect+`
+		WHERE c.post_id = $1 AND c.deleted_at IS NULL AND `+longReply("c.body_md")+` ORDER BY c.id`, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Comment{}
+	for rows.Next() {
+		c, err := scanComment(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *c)
+	}
+	return out, rows.Err()
 }
 
 // kbSearchSelect is completed with a score expression, an extra condition and an
@@ -211,19 +284,25 @@ type KBHit struct {
 // Deleted posts are excluded here as well as by DeletePost, hidden ones
 // here alone, so that they come back when shown again. Only content
 // the public may read is indexed at all.
+// A fragment of a reply is matched on author and time by the reply; a
+// deleted reply drops out at once, before its post is indexed again.
 var kbSearchSelect = `SELECT c.id, c.heading, c.content, %s AS score,
 	p.id, p.forum_id, p.title, p.comment_count, p.created_at, p.updated_at, p.kb_status,
-	u.id, u.username, u.display_name, t.id, t.name
+	u.id, u.username, u.display_name, t.id, t.name,
+	cm.id, cm.created_at, ru.id, ru.username, ru.display_name, rt.id, rt.name
 	FROM kb_chunks c
 	JOIN posts p ON p.id = c.post_id
 	JOIN users u ON u.id = p.author_id
 	LEFT JOIN tokens t ON t.id = p.agent_token_id
-	WHERE ` + Listed + ` AND %s AND %s >= $8
+	LEFT JOIN comments cm ON cm.id = c.comment_id
+	LEFT JOIN users ru ON ru.id = cm.author_id
+	LEFT JOIN tokens rt ON rt.id = cm.agent_token_id
+	WHERE ` + Listed + ` AND (cm.id IS NULL OR cm.deleted_at IS NULL) AND %s AND %s >= $8
 	  AND ($2::bigint = 0 OR ` + inForum("$2") + `)
-	  AND ($3::text = '' OR ($3 = 'agent') = (p.agent_token_id IS NOT NULL))
-	  AND ($4::text = '' OR lower(u.username) = lower($4))
-	  AND ($5::timestamptz IS NULL OR p.created_at >= $5)
-	  AND ($6::timestamptz IS NULL OR p.created_at < $6)
+	  AND ($3::text = '' OR ($3 = 'agent') = (CASE WHEN cm.id IS NULL THEN p.agent_token_id ELSE cm.agent_token_id END IS NOT NULL))
+	  AND ($4::text = '' OR lower(COALESCE(ru.username, u.username)) = lower($4))
+	  AND ($5::timestamptz IS NULL OR COALESCE(cm.created_at, p.created_at) >= $5)
+	  AND ($6::timestamptz IS NULL OR COALESCE(cm.created_at, p.created_at) < $6)
 	  AND ($9::text = '' OR ` + hasTag("$9") + `)
 	  AND ` + readable("$10") + `
 	ORDER BY %s LIMIT $7`
@@ -249,15 +328,23 @@ func kbSearch(ctx context.Context, tx pgx.Tx, sql, query string, f KBFilter, lim
 	var hits []KBHit
 	for rows.Next() {
 		var h KBHit
-		var agentID *int64
-		var agentName *string
+		var agentID, replyID, replyAuthorID, replyAgentID *int64
+		var agentName, replyUsername, replyName, replyAgentName *string
+		var replyAt *time.Time
 		p := &h.Post
 		if err := rows.Scan(&h.ChunkID, &h.Heading, &h.Content, &h.Score,
 			&p.ID, &p.ForumID, &p.Title, &p.CommentCount, &p.CreatedAt, &p.UpdatedAt, &p.KBStatus,
-			&p.Author.ID, &p.Author.Username, &p.Author.DisplayName, &agentID, &agentName); err != nil {
+			&p.Author.ID, &p.Author.Username, &p.Author.DisplayName, &agentID, &agentName,
+			&replyID, &replyAt, &replyAuthorID, &replyUsername, &replyName, &replyAgentID, &replyAgentName); err != nil {
 			return nil, err
 		}
 		p.AuthorType, p.Agent = agentRef(agentID, agentName)
+		if replyID != nil {
+			r := &Comment{ID: *replyID, PostID: p.ID, CreatedAt: *replyAt,
+				Author: Author{ID: *replyAuthorID, Username: *replyUsername, DisplayName: *replyName}}
+			r.AuthorType, r.Agent = agentRef(replyAgentID, replyAgentName)
+			h.Reply = r
+		}
 		hits = append(hits, h)
 	}
 	return hits, rows.Err()

@@ -30,7 +30,11 @@ type searchHit struct {
 	Score   float64
 	Heading string
 	Content string
-	Post    struct {
+	Reply   *struct {
+		ID     int64
+		Author struct{ Username string }
+	}
+	Post struct {
 		ID         int64
 		Title      string
 		URL        string

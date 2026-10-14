@@ -35,12 +35,15 @@ func newTestServer(t *testing.T, cfg api.Config) (*httptest.Server, *store.Store
 // index's dimensions: texts that share words get nearby vectors.
 type fakeEmbedder struct {
 	fail atomic.Bool
+	// texts counts the texts embedded so far.
+	texts atomic.Int64
 }
 
 func (e *fakeEmbedder) Embed(_ context.Context, texts []string) ([][]float32, error) {
 	if e.fail.Load() {
 		return nil, errors.New("embedding model is down")
 	}
+	e.texts.Add(int64(len(texts)))
 	out := make([][]float32, len(texts))
 	for i, text := range texts {
 		vec := make([]float32, kb.Dimensions)

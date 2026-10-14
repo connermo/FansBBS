@@ -2,6 +2,8 @@ package kb
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"sort"
@@ -101,33 +103,70 @@ func (s *Service) indexNext(ctx context.Context) (bool, error) {
 	return true, s.store.CompleteKBJob(ctx, job, chunks)
 }
 
+// buildChunks cuts the post, and its replies long enough to keep, into
+// fragments. Embeddings are made only for text that is new since the post
+// was last indexed; a fragment that did not change keeps its own.
 func (s *Service) buildChunks(ctx context.Context, post *store.Post) ([]store.KBChunk, error) {
-	parts := Split(post.Body)
-	chunks := make([]store.KBChunk, len(parts))
-	texts := make([]string, len(parts))
-	for i, part := range parts {
-		about := post.Title
-		if part.Heading != "" {
-			about += "\n" + part.Heading
+	replies, err := s.store.LongReplies(ctx, post.ID)
+	if err != nil {
+		return nil, err
+	}
+	var chunks []store.KBChunk
+	var texts []string
+	add := func(commentID *int64, heading string, parts []Chunk) {
+		for _, part := range parts {
+			h := heading
+			if part.Heading != "" {
+				h = strings.TrimPrefix(h+" > "+part.Heading, " > ")
+			}
+			about := post.Title
+			if h != "" {
+				about += "\n" + h
+			}
+			// The title and headings are embedded with the fragment so that
+			// a fragment still says what it is about when read on its own.
+			text := about + "\n\n" + part.Content
+			sum := sha256.Sum256([]byte(text))
+			chunks = append(chunks, store.KBChunk{
+				CommentID: commentID, Heading: h, Content: part.Content,
+				TextHash: hex.EncodeToString(sum[:]), TSV: TSVector(about, part.Content),
+			})
+			texts = append(texts, text)
 		}
-		chunks[i] = store.KBChunk{
-			Heading: part.Heading,
-			Content: part.Content,
-			TSV:     TSVector(about, part.Content),
-		}
-		// The title and headings are embedded with the fragment so that a
-		// fragment still says what it is about when read on its own.
-		texts[i] = about + "\n\n" + part.Content
+	}
+	add(nil, "", Split(post.Body))
+	for _, r := range replies {
+		add(&r.ID, "回复（"+r.Author.DisplayName+"）", Split(r.Body))
 	}
 	if s.embedder == nil || len(texts) == 0 {
 		return chunks, nil
 	}
-	vectors, err := s.embedder.Embed(ctx, texts)
+
+	known, err := s.store.KBEmbeddings(ctx, post.ID)
 	if err != nil {
 		return nil, err
 	}
+	var missing []int
 	for i := range chunks {
-		chunks[i].Embedding = vectors[i]
+		if v, ok := known[chunks[i].TextHash]; ok {
+			chunks[i].Embedding = v
+		} else {
+			missing = append(missing, i)
+		}
+	}
+	if len(missing) == 0 {
+		return chunks, nil
+	}
+	fresh := make([]string, len(missing))
+	for j, i := range missing {
+		fresh[j] = texts[i]
+	}
+	vectors, err := s.embedder.Embed(ctx, fresh)
+	if err != nil {
+		return nil, err
+	}
+	for j, i := range missing {
+		chunks[i].Embedding = vectors[j]
 	}
 	return chunks, nil
 }

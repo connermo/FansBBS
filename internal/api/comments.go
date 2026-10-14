@@ -54,6 +54,7 @@ func (s *Server) createComment(ctx context.Context, postID int64, body string, q
 	if err != nil {
 		return nil, storeError(ctx, err, "post")
 	}
+	s.kb.Wake() // a long reply goes into the knowledge base
 	return comment, nil
 }
 
@@ -291,6 +292,7 @@ func (s *Server) registerComments(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "comment")
 		}
+		s.kb.Wake()
 		return &commentOutput{Body: *comment}, nil
 	})
 
@@ -309,6 +311,7 @@ func (s *Server) registerComments(api huma.API) {
 		if err := s.store.DeleteComment(ctx, in.ID); err != nil {
 			return nil, storeError(ctx, err, "comment")
 		}
+		s.kb.Wake()
 		return nil, nil
 	})
 }

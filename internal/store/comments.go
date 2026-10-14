@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -220,6 +221,11 @@ func (s *Store) CreateComment(ctx context.Context, nc NewComment) (*Comment, err
 	if err := notifyReply(ctx, tx, nc.PostID, id, nc.QuoteID, nc.AuthorID, nc.Body); err != nil {
 		return nil, err
 	}
+	if utf8.RuneCountInString(nc.Body) >= KBReplyMinRunes {
+		if _, err := tx.Exec(ctx, enqueueKBJob, nc.PostID); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := tx.Exec(ctx, insertEvent, "comment.created", forumID, nc.PostID, id); err != nil {
 		return nil, err
 	}
@@ -241,9 +247,12 @@ func (s *Store) UpdateComment(ctx context.Context, id int64, body string) (*Comm
 	}
 	defer tx.Rollback(ctx)
 	var postID, authorID int64
+	var wasLong bool
 	err = tx.QueryRow(ctx,
-		`UPDATE comments SET body_md = $2, updated_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING post_id, author_id`,
-		id, body).Scan(&postID, &authorID)
+		`UPDATE comments c SET body_md = $2, updated_at = now() FROM comments old
+		 WHERE c.id = $1 AND old.id = c.id AND c.deleted_at IS NULL
+		 RETURNING c.post_id, c.author_id, `+longReply("old.body_md"),
+		id, body).Scan(&postID, &authorID, &wasLong)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -252,6 +261,12 @@ func (s *Store) UpdateComment(ctx context.Context, id int64, body string) (*Comm
 	}
 	if err := notifyMentions(ctx, tx, postID, &id, authorID, body); err != nil {
 		return nil, err
+	}
+	// The post's fragments change if the reply was or now is long enough.
+	if wasLong || utf8.RuneCountInString(body) >= KBReplyMinRunes {
+		if _, err := tx.Exec(ctx, enqueueKBJob, postID); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
@@ -267,9 +282,10 @@ func (s *Store) DeleteComment(ctx context.Context, id int64) error {
 	defer tx.Rollback(ctx)
 
 	var postID int64
+	var long bool
 	err = tx.QueryRow(ctx,
-		`UPDATE comments SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING post_id`, id).
-		Scan(&postID)
+		`UPDATE comments SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING post_id, `+longReply("body_md"), id).
+		Scan(&postID, &long)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -283,6 +299,12 @@ func (s *Store) DeleteComment(ctx context.Context, id int64) error {
 	}
 	if _, err := tx.Exec(ctx, insertEvent, "comment.deleted", forumID, postID, id); err != nil {
 		return err
+	}
+	// Search leaves the reply out at once; reindexing drops its fragments.
+	if long {
+		if _, err := tx.Exec(ctx, enqueueKBJob, postID); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }
