@@ -20,10 +20,23 @@ const markRead = `INSERT INTO post_reads (user_id, post_id) VALUES ($1, $2)
 
 // Posts and comments are selected with their author and, when present, the agent token so
 // that every post and comment carries who wrote it and on whose behalf.
-const postSelect = `SELECT p.id, p.forum_id, p.title, p.body_md, p.comment_count, p.like_count, p.pinned, p.featured,
+const postSelect = `SELECT p.id, p.forum_id, p.title, p.body_md, p.comment_count, p.like_count,
+	` + forumPin + `::bool, ` + globalPin + `::bool, p.pinned_until, p.featured,
+	p.closed_at IS NOT NULL OR COALESCE(p.close_at <= now(), false), p.close_at, p.archived_at IS NOT NULL, p.hidden_at IS NOT NULL, p.locked_at IS NOT NULL,
 	p.created_at, p.updated_at, p.last_activity_at, p.kb_status,
 	u.id, u.username, u.display_name, u.avatar_url, t.id, t.name
 	FROM posts p JOIN users u ON u.id = p.author_id LEFT JOIN tokens t ON t.id = p.agent_token_id`
+
+// A pin lasts until pinned_until. A post pinned globally is pinned in its
+// own forum too. Both are 1 or 0, as the keyset comparisons need numbers.
+const (
+	pinLasts  = `(p.pinned_until IS NULL OR p.pinned_until > now())`
+	forumPin  = `((p.pinned OR p.pinned_globally) AND ` + pinLasts + `)::int`
+	globalPin = `(p.pinned_globally AND ` + pinLasts + `)::int`
+)
+
+// Listed is the condition for a post to show in lists, search and exports.
+const Listed = `p.deleted_at IS NULL AND p.hidden_at IS NULL`
 
 func agentRef(id *int64, name *string) (string, *AgentRef) {
 	if id == nil {
@@ -40,7 +53,9 @@ func scanPost(row pgx.Row) (*Post, error) {
 	var p Post
 	var agentID *int64
 	var agentName *string
-	err := row.Scan(&p.ID, &p.ForumID, &p.Title, &p.Body, &p.CommentCount, &p.LikeCount, &p.Pinned, &p.Featured,
+	err := row.Scan(&p.ID, &p.ForumID, &p.Title, &p.Body, &p.CommentCount, &p.LikeCount,
+		&p.Pinned, &p.PinnedGlobally, &p.PinnedUntil, &p.Featured,
+		&p.Closed, &p.CloseAt, &p.Archived, &p.Hidden, &p.Locked,
 		&p.CreatedAt, &p.UpdatedAt, &p.LastActivityAt, &p.KBStatus,
 		&p.Author.ID, &p.Author.Username, &p.Author.DisplayName, &p.Author.AvatarURL, &agentID, &agentName)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -79,7 +94,9 @@ type PostQuery struct {
 	BookmarkedBy int64
 	// UnreadFor keeps only posts that user has not read.
 	UnreadFor int64
-	Sort      string
+	// WithHidden includes hidden posts, for moderators.
+	WithHidden bool
+	Sort       string
 	// After continues SortNewest and SortActive; Offset continues SortHot and
 	// bookmark lists, whose order has no stable key.
 	After  *PostPosition
@@ -87,8 +104,9 @@ type PostQuery struct {
 	Limit  int
 }
 
-// ListPosts returns one page of posts. Within a single forum pinned posts
-// come first, whatever the sort.
+// ListPosts returns one page of posts. Pinned posts come first, whatever
+// the sort: those pinned in the forum within a forum, those pinned globally
+// across all forums.
 func (s *Store) ListPosts(ctx context.Context, q PostQuery) ([]Post, error) {
 	var sql strings.Builder
 	var args []any
@@ -101,11 +119,19 @@ func (s *Store) ListPosts(ctx context.Context, q PostQuery) ([]Post, error) {
 	if q.BookmarkedBy != 0 {
 		sql.WriteString(" JOIN bookmarks b ON b.post_id = p.id AND b.user_id = " + arg(q.BookmarkedBy))
 	}
-	sql.WriteString(" WHERE p.deleted_at IS NULL")
-	pin := "0::int" // a bare 0 in ORDER BY would mean "column zero"
+	if q.WithHidden {
+		sql.WriteString(" WHERE p.deleted_at IS NULL")
+	} else {
+		sql.WriteString(" WHERE " + Listed)
+	}
+	pin := globalPin
 	if q.ForumID != 0 {
 		sql.WriteString(" AND p.forum_id = " + arg(q.ForumID))
-		pin = "p.pinned::int"
+		pin = forumPin
+	}
+	// Bookmarks keep the order they were added in.
+	if q.BookmarkedBy != 0 {
+		pin = "0::int" // a bare 0 in ORDER BY would mean "column zero"
 	}
 	if q.Author != "" {
 		sql.WriteString(" AND lower(u.username) = lower(" + arg(q.Author) + ")")
@@ -268,9 +294,28 @@ func (s *Store) UpdatePost(ctx context.Context, id int64, p PostPatch) (*Post, e
 // PostModeration is what moderators change about a post. None of it alters
 // the content, so the post is neither marked as edited nor re-indexed.
 type PostModeration struct {
-	Pinned   *bool
-	Featured *bool
-	ForumID  *int64
+	// Pinned false also ends a global pin; PinnedGlobally true also pins
+	// the post in its forum.
+	Pinned         *bool
+	PinnedGlobally *bool
+	// SetPinnedUntil changes when the pin ends; PinnedUntil nil then lasts.
+	SetPinnedUntil bool
+	PinnedUntil    *time.Time
+	Featured       *bool
+	ForumID        *int64
+	// Closed false also cancels a timed close.
+	Closed     *bool
+	SetCloseAt bool
+	CloseAt    *time.Time
+	Archived   *bool
+	Hidden     *bool
+	Locked     *bool
+}
+
+// stamp sets a timestamp column from an on/off switch, keeping the time it
+// was first switched on.
+func stamp(column string, n int) string {
+	return fmt.Sprintf("%[1]s = CASE WHEN $%[2]d::bool IS NULL THEN %[1]s WHEN $%[2]d THEN COALESCE(%[1]s, now()) END", column, n)
 }
 
 func (s *Store) ModeratePost(ctx context.Context, id int64, m PostModeration) (*Post, error) {
@@ -292,9 +337,18 @@ func (s *Store) ModeratePost(ctx context.Context, id int64, m PostModeration) (*
 	}
 	var forumID int64
 	err = tx.QueryRow(ctx,
-		`UPDATE posts SET pinned = COALESCE($2, pinned), featured = COALESCE($3, featured),
-		        forum_id = COALESCE($4, forum_id)
-		 WHERE id = $1 AND deleted_at IS NULL RETURNING forum_id`, id, m.Pinned, m.Featured, m.ForumID).Scan(&forumID)
+		`UPDATE posts SET
+		        pinned = CASE WHEN $6 THEN true ELSE COALESCE($2, pinned) END,
+		        pinned_globally = CASE WHEN $2 = false THEN false ELSE COALESCE($6, pinned_globally) END,
+		        pinned_until = CASE WHEN $7 THEN $8 ELSE pinned_until END,
+		        featured = COALESCE($3, featured),
+		        forum_id = COALESCE($4, forum_id),
+		        `+stamp("closed_at", 5)+`,
+		        close_at = CASE WHEN $9 THEN $10 WHEN $5 = false THEN NULL ELSE close_at END,
+		        `+stamp("archived_at", 11)+`, `+stamp("hidden_at", 12)+`, `+stamp("locked_at", 13)+`
+		 WHERE id = $1 AND deleted_at IS NULL RETURNING forum_id`,
+		id, m.Pinned, m.Featured, m.ForumID, m.Closed, m.PinnedGlobally, m.SetPinnedUntil, m.PinnedUntil,
+		m.SetCloseAt, m.CloseAt, m.Archived, m.Hidden, m.Locked).Scan(&forumID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -344,7 +398,7 @@ func (s *Store) DeletePost(ctx context.Context, id int64) error {
 // IDs above after.
 func (s *Store) ExportPosts(ctx context.Context, forumID, after int64, limit int) ([]Post, error) {
 	rows, err := s.pool.Query(ctx, postSelect+`
-		WHERE p.forum_id = $1 AND p.deleted_at IS NULL AND p.id > $2 ORDER BY p.id LIMIT $3`, forumID, after, limit)
+		WHERE p.forum_id = $1 AND `+Listed+` AND p.id > $2 ORDER BY p.id LIMIT $3`, forumID, after, limit)
 	if err != nil {
 		return nil, err
 	}

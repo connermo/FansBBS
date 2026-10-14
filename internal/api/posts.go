@@ -59,12 +59,34 @@ type createPostInput struct {
 type updatePostInput struct {
 	ID   int64 `path:"id"`
 	Body struct {
-		Title    *string `json:"title,omitempty" minLength:"1" maxLength:"200"`
-		Body     *string `json:"body,omitempty" minLength:"1" maxLength:"100000" doc:"Markdown source."`
-		Pinned   *bool   `json:"pinned,omitempty" doc:"Moderators only."`
-		Featured *bool   `json:"featured,omitempty" doc:"Moderators only."`
-		ForumID  *int64  `json:"forum_id,omitempty" minimum:"1" doc:"Move the post to another forum. Moderators only."`
+		Title          *string `json:"title,omitempty" minLength:"1" maxLength:"200"`
+		Body           *string `json:"body,omitempty" minLength:"1" maxLength:"100000" doc:"Markdown source."`
+		Pinned         *bool   `json:"pinned,omitempty" doc:"Moderators only. false also ends a global pin."`
+		PinnedGlobally *bool   `json:"pinned_globally,omitempty" doc:"First in the list of all forums too. Moderators only. true also pins the post in its forum."`
+		PinnedUntil    *string `json:"pinned_until,omitempty" doc:"RFC 3339 time at which the pin ends by itself; empty for no end. Moderators only."`
+		Featured       *bool   `json:"featured,omitempty" doc:"Moderators only."`
+		ForumID        *int64  `json:"forum_id,omitempty" minimum:"1" doc:"Move the post to another forum. Moderators only."`
+		Closed         *bool   `json:"closed,omitempty" doc:"No new replies, except from moderators. false also cancels close_at. Moderators only."`
+		CloseAt        *string `json:"close_at,omitempty" doc:"RFC 3339 time at which the post closes by itself; empty cancels. Moderators only."`
+		Archived       *bool   `json:"archived,omitempty" doc:"Freeze the post: no replies, edits or likes. Moderators only."`
+		Hidden         *bool   `json:"hidden,omitempty" doc:"Take the post out of lists, search and exports; only its author and moderators can open it. Moderators only."`
+		Locked         *bool   `json:"locked,omitempty" doc:"Stop the author from editing or deleting the post. Moderators only."`
 	}
+}
+
+// optionalTime reads a time a moderator sets or, when empty, clears.
+func optionalTime(field string, v *string) (set bool, t *time.Time, err error) {
+	if v == nil {
+		return false, nil, nil
+	}
+	if *v == "" {
+		return true, nil, nil
+	}
+	parsed, err := time.Parse(time.RFC3339, *v)
+	if err != nil {
+		return false, nil, newError(http.StatusUnprocessableEntity, "", field+" must be an RFC 3339 time or empty")
+	}
+	return true, &parsed, nil
 }
 
 // postListQuery says which posts a list shows; listPosts adds the paging.
@@ -86,7 +108,7 @@ type postListQuery struct {
 //	o:<offset>                   hot, bookmarks
 func encodePostCursor(q postListQuery, last store.Post, shown int) string {
 	pinned := 0
-	if q.ForumID != 0 && last.Pinned {
+	if q.ForumID != 0 && last.Pinned || q.ForumID == 0 && last.PinnedGlobally {
 		pinned = 1
 	}
 	var raw string
@@ -152,7 +174,8 @@ func (s *Server) listPosts(ctx context.Context, q postListQuery, page PageInput,
 	// One extra row tells whether another page follows.
 	posts, err := s.store.ListPosts(ctx, store.PostQuery{
 		ForumID: q.ForumID, Author: q.Author, BookmarkedBy: q.Bookmarks, UnreadFor: unreadFor, Sort: q.Sort,
-		After: after, Offset: offset, Limit: page.Limit + 1,
+		WithHidden: currentPrincipal(ctx).moderates(),
+		After:      after, Offset: offset, Limit: page.Limit + 1,
 	})
 	if err != nil {
 		return nil, storeError(ctx, err, "post")
@@ -188,10 +211,46 @@ func (s *Server) fillPostViewer(ctx context.Context, posts []store.Post) error {
 	return nil
 }
 
-func (s *Server) getPost(ctx context.Context, id int64) (*store.Post, error) {
+// readablePost returns the post if the caller may open it: a hidden post
+// is not found but by its author and moderators.
+func (s *Server) readablePost(ctx context.Context, id int64) (*store.Post, error) {
 	post, err := s.store.GetPost(ctx, id)
 	if err != nil {
 		return nil, storeError(ctx, err, "post")
+	}
+	if post.Hidden {
+		p := currentPrincipal(ctx)
+		if p == nil || p.User.ID != post.Author.ID && !p.moderates() {
+			return nil, storeError(ctx, store.ErrNotFound, "post")
+		}
+	}
+	return post, nil
+}
+
+var (
+	errPostClosed   = newError(http.StatusForbidden, "post_closed", "the post is closed to new replies")
+	errPostArchived = newError(http.StatusForbidden, "post_archived", "the post is archived and can no longer be changed, replied to or liked")
+	errPostLocked   = newError(http.StatusForbidden, "post_locked", "a moderator locked the post; it can no longer be edited or deleted by its author")
+)
+
+// checkReply says whether the caller may reply to the post.
+func checkReply(ctx context.Context, post *store.Post) error {
+	if currentPrincipal(ctx).moderates() {
+		return nil
+	}
+	if post.Archived {
+		return errPostArchived
+	}
+	if post.Closed {
+		return errPostClosed
+	}
+	return nil
+}
+
+func (s *Server) getPost(ctx context.Context, id int64) (*store.Post, error) {
+	post, err := s.readablePost(ctx, id)
+	if err != nil {
+		return nil, err
 	}
 	posts := []store.Post{*post}
 	if err := s.fillPostViewer(ctx, posts); err != nil {
@@ -289,14 +348,16 @@ func (s *Server) registerPosts(api huma.API) {
 		OperationID: "update-post",
 		Method:      http.MethodPatch,
 		Path:        "/api/v1/posts/{id}",
-		Summary:     "Edit a post, or pin, feature or move it (moderators)",
-		Description: "Authors change title and body. Moderators may also change pinned, featured and forum_id; those do not count as an edit.",
-		Tags:        []string{"posts"},
-		Security:    bearerAuth,
+		Summary:     "Edit a post, or change its state (moderators)",
+		Description: "Authors change title and body, unless the post is locked or archived. " +
+			"Moderators may also pin, feature, move, close, archive, hide and lock it; those do not count as an edit.",
+		Tags:     []string{"posts"},
+		Security: bearerAuth,
 	}, func(ctx context.Context, in *updatePostInput) (*postOutput, error) {
 		b := in.Body
 		edits := b.Title != nil || b.Body != nil
-		moderates := b.Pinned != nil || b.Featured != nil || b.ForumID != nil
+		moderates := b.Pinned != nil || b.PinnedGlobally != nil || b.PinnedUntil != nil || b.Featured != nil || b.ForumID != nil ||
+			b.Closed != nil || b.CloseAt != nil || b.Archived != nil || b.Hidden != nil || b.Locked != nil
 		// Everything is authorized before anything is changed.
 		if edits || !moderates {
 			if err := s.authorizePost(ctx, in.ID); err != nil {
@@ -307,9 +368,18 @@ func (s *Server) registerPosts(api huma.API) {
 			if err := requireStaff(ctx); err != nil {
 				return nil, err
 			}
-			if _, err := s.store.ModeratePost(ctx, in.ID, store.PostModeration{
-				Pinned: b.Pinned, Featured: b.Featured, ForumID: b.ForumID,
-			}); err != nil {
+			m := store.PostModeration{
+				Pinned: b.Pinned, PinnedGlobally: b.PinnedGlobally, Featured: b.Featured, ForumID: b.ForumID,
+				Closed: b.Closed, Archived: b.Archived, Hidden: b.Hidden, Locked: b.Locked,
+			}
+			var err error
+			if m.SetPinnedUntil, m.PinnedUntil, err = optionalTime("pinned_until", b.PinnedUntil); err != nil {
+				return nil, err
+			}
+			if m.SetCloseAt, m.CloseAt, err = optionalTime("close_at", b.CloseAt); err != nil {
+				return nil, err
+			}
+			if _, err := s.store.ModeratePost(ctx, in.ID, m); err != nil {
 				return nil, storeError(ctx, err, "post")
 			}
 		}
@@ -353,12 +423,21 @@ func (s *Server) authorizePost(ctx context.Context, postID int64) error {
 	if err != nil {
 		return err
 	}
-	post, err := s.store.GetPost(ctx, postID)
+	post, err := s.readablePost(ctx, postID)
 	if err != nil {
-		return storeError(ctx, err, "post")
+		return err
 	}
 	if !p.canModify(post.Author.ID) {
 		return errNotYours
+	}
+	if p.moderates() {
+		return nil
+	}
+	if post.Archived {
+		return errPostArchived
+	}
+	if post.Locked {
+		return errPostLocked
 	}
 	return nil
 }

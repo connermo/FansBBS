@@ -65,6 +65,21 @@ func (s *Server) registerSocial(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			postID := in.ID
+			if what == "comment" {
+				comment, err := s.store.GetComment(ctx, in.ID)
+				if err != nil {
+					return nil, storeError(ctx, err, what)
+				}
+				postID = comment.PostID
+			}
+			post, err := s.readablePost(ctx, postID)
+			if err != nil {
+				return nil, err
+			}
+			if post.Archived {
+				return nil, errPostArchived
+			}
 			count, err := set(ctx, in.ID, p.User.ID, on)
 			if err != nil {
 				return nil, storeError(ctx, err, what)
@@ -86,6 +101,9 @@ func (s *Server) registerSocial(api huma.API) {
 		}, func(ctx context.Context, in *postIDInput) (*struct{}, error) {
 			p, err := requireScope(ctx, ScopeWrite)
 			if err != nil {
+				return nil, err
+			}
+			if _, err := s.readablePost(ctx, in.ID); err != nil {
 				return nil, err
 			}
 			if err := s.store.SetBookmark(ctx, in.ID, p.User.ID, on); err != nil {

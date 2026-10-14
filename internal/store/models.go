@@ -114,8 +114,16 @@ type Post struct {
 	CommentCount int       `json:"comment_count"`
 	LikeCount    int       `json:"like_count"`
 	Pinned       bool      `json:"pinned" doc:"Pinned posts come first in their forum's list."`
-	Featured     bool      `json:"featured" doc:"Marked by a moderator as worth reading."`
-	KBStatus     string    `json:"kb_status" enum:"pending,indexed,failed" doc:"Whether the post is searchable in the knowledge base yet."`
+	// PinnedGlobally posts also come first in the list of all forums.
+	PinnedGlobally bool       `json:"pinned_globally" doc:"Also first in the list of all forums."`
+	PinnedUntil    *time.Time `json:"pinned_until,omitempty" doc:"When the pin ends by itself."`
+	Featured       bool       `json:"featured" doc:"Marked by a moderator as worth reading."`
+	Closed         bool       `json:"closed" doc:"No new replies, except from moderators."`
+	CloseAt        *time.Time `json:"close_at,omitempty" doc:"When the post closes by itself; still set after it has."`
+	Archived       bool       `json:"archived" doc:"Frozen: no replies, edits or likes."`
+	Hidden         bool       `json:"hidden" doc:"Out of lists and search; only the author and moderators can open it."`
+	Locked         bool       `json:"locked" doc:"The author can no longer edit or delete it."`
+	KBStatus       string     `json:"kb_status" enum:"pending,indexed,failed" doc:"Whether the post is searchable in the knowledge base yet."`
 	// Viewer is how the post stands for the caller; absent without a token.
 	Viewer         *PostViewer `json:"viewer,omitempty" doc:"The caller's own relation to the post. Absent for anonymous callers."`
 	CreatedAt      time.Time   `json:"created_at"`

@@ -13,7 +13,7 @@
   import Dialog from './Dialog.svelte'
   import Markdown from './Markdown.svelte'
   import { api } from '../lib/api.js'
-  import { session, requireLogin, canModify } from '../lib/session.svelte.js'
+  import { session, requireLogin, canReply, canChangeComment } from '../lib/session.svelte.js'
   import { openReport, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
@@ -174,40 +174,47 @@
 <section class="comments" aria-label="回复" bind:this={top}>
   <h2>{post.comment_count} 条回复</h2>
 
-  <form
-    class="reply"
-    class:open={replying || reply.body || reply.quote}
-    onsubmit={(event) => {
-      event.preventDefault()
-      sendReply()
-    }}
-  >
-    {#if reply.quote}
-      <div class="quoting">
-        <span>引用 <strong>{authorName(reply.quote)}</strong>：{reply.quote.body.slice(0, 60)}</span>
-        <button type="button" class="btn plain small" aria-label="取消引用" onclick={() => (reply.quote = null)}><X size={14} /></button>
+  {#if !canReply(post)}
+    <p class="closed">{post.archived ? '这篇帖子已归档，不能再回复。' : '这篇帖子已关闭，不能再回复。'}</p>
+  {:else}
+    <form
+      class="reply"
+      class:open={replying || reply.body || reply.quote}
+      onsubmit={(event) => {
+        event.preventDefault()
+        sendReply()
+      }}
+    >
+      {#if reply.quote}
+        <div class="quoting">
+          <span>引用 <strong>{authorName(reply.quote)}</strong>：{reply.quote.body.slice(0, 60)}</span>
+          <button type="button" class="btn plain small" aria-label="取消引用" onclick={() => (reply.quote = null)}><X size={14} /></button>
+        </div>
+      {/if}
+      <textarea
+        class="input"
+        rows="1"
+        maxlength="20000"
+        placeholder={session.user ? '写下你的回复，支持 Markdown' : '写下你的回复，发送时需要登录'}
+        aria-label="回复内容"
+        bind:this={replyBox}
+        bind:value={reply.body}
+        onfocus={() => (replying = true)}
+        onblur={() => (replying = false)}
+        onkeydown={replyKey}
+      ></textarea>
+      {#if reply.error}
+        <p class="error-text" role="alert">{reply.error}</p>
+      {/if}
+      <div class="send">
+        <span class="muted">Ctrl+Enter 发送</span>
+        <button class="btn primary small" disabled={reply.busy || !reply.body.trim()}><Send size={14} />{reply.busy ? '发送中…' : '发送'}</button>
       </div>
+    </form>
+    {#if post.closed || post.archived}
+      <p class="closed note">{post.archived ? '帖子已归档' : '帖子已关闭'}，只有版主还能回复。</p>
     {/if}
-    <textarea
-      class="input"
-      rows="1"
-      maxlength="20000"
-      placeholder={session.user ? '写下你的回复，支持 Markdown' : '写下你的回复，发送时需要登录'}
-      aria-label="回复内容"
-      bind:this={replyBox}
-      bind:value={reply.body}
-      onfocus={() => (replying = true)}
-      onblur={() => (replying = false)}
-      onkeydown={replyKey}
-    ></textarea>
-    {#if reply.error}
-      <p class="error-text" role="alert">{reply.error}</p>
-    {/if}
-    <div class="send">
-      <span class="muted">Ctrl+Enter 发送</span>
-      <button class="btn primary small" disabled={reply.busy || !reply.body.trim()}><Send size={14} />{reply.busy ? '发送中…' : '发送'}</button>
-    </div>
-  </form>
+  {/if}
 
   <ol>
     {#each comments.items as comment (comment.id)}
@@ -229,12 +236,14 @@
           {/if}
           <Markdown source={comment.body} />
           <div class="comment-actions">
-            <button class="text" class:on={comment.viewer?.liked} aria-pressed={!!comment.viewer?.liked} onclick={() => like(comment)}>
+            <button class="text" class:on={comment.viewer?.liked} aria-pressed={!!comment.viewer?.liked} disabled={post.archived} onclick={() => like(comment)}>
               <ThumbsUp size={13} />{comment.viewer?.liked ? '已赞' : '赞'}{comment.like_count > 0 ? ` ${comment.like_count}` : ''}
             </button>
-            <button class="text" onclick={() => quote(comment)}><Quote size={13} />引用</button>
+            {#if canReply(post)}
+              <button class="text" onclick={() => quote(comment)}><Quote size={13} />引用</button>
+            {/if}
             <button class="text" onclick={() => requireLogin(() => openReport({ commentId: comment.id }))}><Flag size={13} />举报</button>
-            {#if canModify(comment.author.id)}
+            {#if canChangeComment(comment, post)}
               <button class="text" onclick={() => (confirm = { open: true, comment, busy: false, error: '' })}><Trash size={13} />删除</button>
             {/if}
           </div>
@@ -370,6 +379,21 @@
 
   .reply {
     margin-bottom: 6px;
+  }
+
+  .closed {
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius);
+    background: var(--tint);
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .closed.note {
+    padding: 0;
+    background: none;
+    font-size: 12px;
   }
 
   .reply textarea {

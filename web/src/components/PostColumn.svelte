@@ -294,8 +294,12 @@
                   </span>
                   <span class="words">
                     <span class="title">
-                      {#if post.pinned && route.kind === 'forum'}<span class="tag"><Pin size={11} />置顶</span>{/if}
+                      {#if route.kind === 'forum' ? post.pinned : route.kind === 'all' && post.pinned_globally}
+                        <span class="tag"><Pin size={11} />置顶</span>
+                      {/if}
                       {#if post.featured}<span class="tag featured">精华</span>{/if}
+                      {#if post.hidden}<span class="tag hidden">已隐藏</span>{/if}
+                      {#if post.closed || post.archived}<span class="tag state">{post.archived ? '已归档' : '已关闭'}</span>{/if}
                       {composer.open && composer.post?.id === post.id ? composer.title.trim() || post.title : post.title}
                     </span>
                     {#if post.excerpt}<span class="excerpt">{post.excerpt}</span>{/if}
@@ -594,6 +598,16 @@
     font-weight: 600;
     line-height: 18px;
     vertical-align: 1px;
+  }
+
+  .tag.state {
+    background: var(--tint);
+    color: var(--muted);
+  }
+
+  .tag.hidden {
+    background: var(--danger-soft);
+    color: var(--danger);
   }
 
   .tag.featured {

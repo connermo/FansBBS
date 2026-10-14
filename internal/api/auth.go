@@ -69,13 +69,19 @@ func (p *principal) isStaff() bool {
 	return p.User.Role == store.RoleModerator || p.User.Role == store.RoleAdmin
 }
 
+// moderates reports whether p acts as a moderator: staff, with the
+// moderation scope if an agent.
+func (p *principal) moderates() bool {
+	return p != nil && p.isStaff() && p.can(ScopeModerate)
+}
+
 // canModify reports whether p may edit or delete content written by authorID:
 // its author with write access, or a moderator with moderation access.
 func (p *principal) canModify(authorID int64) bool {
 	if p.User.ID == authorID && p.can(ScopeWrite) {
 		return true
 	}
-	return p.isStaff() && p.can(ScopeModerate)
+	return p.moderates()
 }
 
 type principalKey struct{}

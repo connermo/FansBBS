@@ -3,7 +3,12 @@
   import ChevronUp from '@lucide/svelte/icons/chevron-up'
   import Bookmark from '@lucide/svelte/icons/bookmark'
   import Ellipsis from '@lucide/svelte/icons/ellipsis'
+  import Archive from '@lucide/svelte/icons/archive'
+  import Clock from '@lucide/svelte/icons/clock'
   import EyeOff from '@lucide/svelte/icons/eye-off'
+  import Lock from '@lucide/svelte/icons/lock'
+  import Ban from '@lucide/svelte/icons/ban'
+  import Eye from '@lucide/svelte/icons/eye'
   import Flag from '@lucide/svelte/icons/flag'
   import FolderInput from '@lucide/svelte/icons/folder-input'
   import MessageSquare from '@lucide/svelte/icons/message-square'
@@ -24,7 +29,7 @@
   import { api } from '../lib/api.js'
   import { forums, feed, postChanged, postRemoved, markRead, markUnread } from '../lib/feed.svelte.js'
   import { route, navigate, link, listHref, postHref } from '../lib/router.svelte.js'
-  import { session, requireLogin, canModify, isStaff } from '../lib/session.svelte.js'
+  import { session, requireLogin, canModify, canChangePost, isStaff } from '../lib/session.svelte.js'
   import { openComposer, openReport, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
@@ -37,6 +42,27 @@
   let postError = $state(null)
   let confirm = $state({ open: false, busy: false, error: '' })
   let moving = $state({ open: false, forumId: null, busy: false, error: '' })
+  // Pinning asks where and for how long; a timed close, after how long.
+  let pinning = $state({ open: false, scope: 'forum', days: 0, busy: false })
+  let closing = $state({ open: false, hours: 24, busy: false })
+  const pinScopes = [
+    { value: 'forum', label: '在版块内置顶' },
+    { value: 'global', label: '全站置顶（所有帖子列表也排在最前）' },
+  ]
+  const pinDays = [
+    { value: 0, label: '直到手动取消' },
+    { value: 1, label: '1 天' },
+    { value: 7, label: '7 天' },
+    { value: 30, label: '30 天' },
+  ]
+  const closeHours = [
+    { value: 1, label: '1 小时后' },
+    { value: 24, label: '1 天后' },
+    { value: 72, label: '3 天后' },
+    { value: 168, label: '7 天后' },
+    { value: 720, label: '30 天后' },
+  ]
+  const later = (hours) => new Date(Date.now() + hours * 3600_000).toISOString()
   let scroller = $state()
   let commentSection = $state()
   let menu = $state(false)
@@ -172,6 +198,22 @@
     }
   }
 
+  async function pin() {
+    pinning.busy = true
+    const change = pinning.scope === 'global' ? { pinned_globally: true } : { pinned: true, pinned_globally: false }
+    change.pinned_until = pinning.days ? later(pinning.days * 24) : ''
+    const saved = await moderate(change, pinning.scope === 'global' ? '已全站置顶' : '已置顶')
+    pinning.busy = false
+    if (saved) pinning.open = false
+  }
+
+  async function closeLater() {
+    closing.busy = true
+    const saved = await moderate({ close_at: later(closing.hours) }, '已设置定时关闭')
+    closing.busy = false
+    if (saved) closing.open = false
+  }
+
   async function move() {
     moving.busy = true
     const saved = await moderate({ forum_id: moving.forumId }, '已移动')
@@ -288,18 +330,39 @@
         </button>
         {#if menu}
           <div class="menu" role="menu">
-            {#if canModify(post.author.id)}
-              {#if isStaff()}
-                <button role="menuitem" onclick={() => moderate({ pinned: !post.pinned }, post.pinned ? '已取消置顶' : '已置顶')}>
-                  <Pin size={15} />{post.pinned ? '取消置顶' : '置顶'}
-                </button>
-                <button role="menuitem" onclick={() => moderate({ featured: !post.featured }, post.featured ? '已取消精华' : '已设为精华')}>
-                  <Star size={15} />{post.featured ? '取消精华' : '加精'}
-                </button>
-                <button role="menuitem" onclick={() => (moving = { open: true, forumId: post.forum_id, busy: false, error: '' })}>
-                  <FolderInput size={15} />移动
+            {#if isStaff() && canModify(post.author.id)}
+              {#if post.pinned}
+                <button role="menuitem" onclick={() => moderate({ pinned: false }, '已取消置顶')}><Pin size={15} />取消置顶</button>
+              {:else}
+                <button role="menuitem" onclick={() => (pinning = { open: true, scope: 'forum', days: 0, busy: false })}><Pin size={15} />置顶…</button>
+              {/if}
+              <button role="menuitem" onclick={() => moderate({ featured: !post.featured }, post.featured ? '已取消精华' : '已设为精华')}>
+                <Star size={15} />{post.featured ? '取消精华' : '加精'}
+              </button>
+              <button role="menuitem" onclick={() => (moving = { open: true, forumId: post.forum_id, busy: false, error: '' })}>
+                <FolderInput size={15} />移动
+              </button>
+              {#if post.closed || post.close_at}
+                <button role="menuitem" onclick={() => moderate({ closed: false }, post.closed ? '已重新开放回复' : '已取消定时关闭')}>
+                  <Ban size={15} />{post.closed ? '重新开放回复' : '取消定时关闭'}
                 </button>
               {/if}
+              {#if !post.closed}
+                <button role="menuitem" onclick={() => moderate({ closed: true }, '已关闭回复')}><Ban size={15} />关闭回复</button>
+                <button role="menuitem" onclick={() => (closing = { open: true, hours: 24, busy: false })}><Clock size={15} />定时关闭…</button>
+              {/if}
+              <button role="menuitem" onclick={() => moderate({ locked: !post.locked }, post.locked ? '已解除锁定' : '已锁定，作者不能再编辑')}>
+                <Lock size={15} />{post.locked ? '解除锁定' : '锁定编辑'}
+              </button>
+              <button role="menuitem" onclick={() => moderate({ archived: !post.archived }, post.archived ? '已取消归档' : '已归档')}>
+                <Archive size={15} />{post.archived ? '取消归档' : '归档'}
+              </button>
+              <button role="menuitem" onclick={() => moderate({ hidden: !post.hidden }, post.hidden ? '已取消隐藏' : '已隐藏')}>
+                {#if post.hidden}<Eye size={15} />取消隐藏{:else}<EyeOff size={15} />隐藏{/if}
+              </button>
+              <hr />
+            {/if}
+            {#if canChangePost(post)}
               <button role="menuitem" onclick={edit}><Pencil size={15} />编辑</button>
               <button role="menuitem" class="danger" onclick={() => askDelete()}><Trash size={15} />删除</button>
             {/if}
@@ -326,13 +389,20 @@
               <span class="kb" class:failed={post.kb_status === 'failed'}>· {kbLabels[post.kb_status]}</span>
             {/if}
           </span>
-          {#if post.pinned}<span class="tag"><Pin size={12} />置顶</span>{/if}
+          {#if post.pinned}
+            <span class="tag" title={post.pinned_until ? `置顶到 ${fullTime(post.pinned_until)}` : ''}><Pin size={12} />{post.pinned_globally ? '全站置顶' : '置顶'}</span>
+          {/if}
           {#if post.featured}<span class="tag featured">精华</span>{/if}
+          {#if post.closed}<span class="tag state">已关闭</span>
+          {:else if post.close_at}<span class="tag state" title={fullTime(post.close_at)}>{fullTime(post.close_at).slice(5, 16)} 关闭</span>{/if}
+          {#if post.archived}<span class="tag state">已归档</span>{/if}
+          {#if post.locked}<span class="tag state">已锁定</span>{/if}
+          {#if post.hidden}<span class="tag hidden">已隐藏</span>{/if}
         </div>
         <Markdown source={post.body} />
 
         <div class="actions-row">
-          <button class="like" class:on={post.viewer?.liked} aria-pressed={!!post.viewer?.liked} onclick={toggleLike}>
+          <button class="like" class:on={post.viewer?.liked} aria-pressed={!!post.viewer?.liked} disabled={post.archived} title={post.archived ? '帖子已归档' : ''} onclick={toggleLike}>
             <ThumbsUp size={15} />{post.viewer?.liked ? '已赞' : '赞'}
             {#if post.like_count > 0}<span class="num">{post.like_count}</span>{/if}
           </button>
@@ -355,6 +425,33 @@
   <div class="actions">
     <button class="btn" onclick={() => (confirm.open = false)}>取消</button>
     <button class="btn danger" disabled={confirm.busy} onclick={confirmDelete}>{confirm.busy ? '删除中…' : '删除'}</button>
+  </div>
+</Dialog>
+
+<Dialog bind:open={pinning.open} title="置顶帖子">
+  <div class="field">
+    <span>范围</span>
+    <Select label="置顶范围" bind:value={pinning.scope} options={pinScopes} />
+  </div>
+  <div class="field">
+    <span>期限</span>
+    <Select label="置顶期限" bind:value={pinning.days} options={pinDays} />
+  </div>
+  <div class="actions">
+    <button class="btn" onclick={() => (pinning.open = false)}>取消</button>
+    <button class="btn primary" disabled={pinning.busy} onclick={pin}>{pinning.busy ? '请稍候…' : '置顶'}</button>
+  </div>
+</Dialog>
+
+<Dialog bind:open={closing.open} title="定时关闭">
+  <p>到时这篇帖子不再接受新回复，版主仍可回复。</p>
+  <div class="field">
+    <span>关闭时间</span>
+    <Select label="关闭时间" bind:value={closing.hours} options={closeHours} />
+  </div>
+  <div class="actions">
+    <button class="btn" onclick={() => (closing.open = false)}>取消</button>
+    <button class="btn primary" disabled={closing.busy} onclick={closeLater}>{closing.busy ? '请稍候…' : '设置'}</button>
   </div>
 </Dialog>
 
@@ -466,6 +563,16 @@
     color: #7a5200;
   }
 
+  .tag.state {
+    background: var(--tint);
+    color: var(--muted);
+  }
+
+  .tag.hidden {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
   .byline {
     display: flex;
     align-items: center;
@@ -566,6 +673,12 @@
 
   .menu button:hover {
     background: rgb(0 0 0 / 6%);
+  }
+
+  .menu hr {
+    margin: 4px 0;
+    border: 0;
+    border-top: 1px solid var(--border);
   }
 
   .menu .danger {

@@ -202,7 +202,7 @@ func (s *Store) MarkAllRead(ctx context.Context, userID, forumID int64) (*ReadAl
 	out := &ReadAll{ForumID: forumID, PostIDs: []int64{}}
 	if err := tx.QueryRow(ctx,
 		`SELECT count(*) FROM posts p JOIN users u ON u.id = $1
-		 WHERE p.deleted_at IS NULL AND ($2::bigint = 0 OR p.forum_id = $2) AND `+unreadCondition,
+		 WHERE `+Listed+` AND ($2::bigint = 0 OR p.forum_id = $2) AND `+unreadCondition,
 		userID, forumID).Scan(&out.Marked); err != nil {
 		return nil, err
 	}
@@ -277,7 +277,7 @@ func (s *Store) MarkUnread(ctx context.Context, userID, postID int64) error {
 func (s *Store) UnreadCounts(ctx context.Context, userID int64) (map[int64]int, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT p.forum_id, count(*) FROM posts p JOIN users u ON u.id = $1
-		 WHERE p.deleted_at IS NULL AND `+unreadCondition+`
+		 WHERE `+Listed+` AND `+unreadCondition+`
 		 GROUP BY p.forum_id`, userID)
 	if err != nil {
 		return nil, err

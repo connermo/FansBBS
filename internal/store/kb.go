@@ -204,7 +204,8 @@ type KBHit struct {
 // kbSearchSelect is completed with a score expression, an extra condition and an
 // ordering. $1 is the query (vector or tsquery), $2-$6 the filter, $7 the
 // limit and $8 the lowest score to return.
-// Deleted posts are excluded here as well as by DeletePost, and only content
+// Deleted posts are excluded here as well as by DeletePost, hidden ones
+// here alone, so that they come back when shown again. Only content
 // the public may read is indexed at all.
 const kbSearchSelect = `SELECT c.id, c.heading, c.content, %s AS score,
 	p.id, p.forum_id, p.title, p.comment_count, p.created_at, p.updated_at, p.kb_status,
@@ -213,7 +214,7 @@ const kbSearchSelect = `SELECT c.id, c.heading, c.content, %s AS score,
 	JOIN posts p ON p.id = c.post_id
 	JOIN users u ON u.id = p.author_id
 	LEFT JOIN tokens t ON t.id = p.agent_token_id
-	WHERE p.deleted_at IS NULL AND %s AND %s >= $8
+	WHERE ` + Listed + ` AND %s AND %s >= $8
 	  AND ($2::bigint = 0 OR p.forum_id = $2)
 	  AND ($3::text = '' OR ($3 = 'agent') = (p.agent_token_id IS NOT NULL))
 	  AND ($4::text = '' OR lower(u.username) = lower($4))

@@ -187,3 +187,18 @@ export function canModify(authorId) {
   const user = session.user
   return !!user && (user.id === authorId || user.role === 'moderator' || user.role === 'admin')
 }
+
+// What a post's state leaves open to the visitor, as the server enforces it:
+// moderators are held to none of it.
+export function canReply(post) {
+  return isStaff() || (!post.closed && !post.archived)
+}
+
+export function canChangePost(post) {
+  return canModify(post.author.id) && (isStaff() || (!post.locked && !post.archived))
+}
+
+// Comments on an archived post are frozen with it.
+export function canChangeComment(comment, post) {
+  return canModify(comment.author.id) && (isStaff() || !post.archived)
+}

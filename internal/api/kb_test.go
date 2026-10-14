@@ -232,6 +232,16 @@ func TestKnowledgeBase(t *testing.T) {
 		t.Errorf("status = %v", status.body)
 	}
 
+	// A hidden post is not retrievable while hidden, and is again once shown.
+	alice.do("PATCH", fmt.Sprintf("/api/v1/posts/%d", pi), map[string]any{"hidden": true}).want(t, 200, "")
+	if search(t, anon, map[string]any{"query": "Btrfs 快照"}).has(pi) {
+		t.Error("hidden post is searchable")
+	}
+	alice.do("PATCH", fmt.Sprintf("/api/v1/posts/%d", pi), map[string]any{"hidden": false}).want(t, 200, "")
+	if !search(t, anon, map[string]any{"query": "Btrfs 快照"}).has(pi) {
+		t.Error("post shown again is not searchable")
+	}
+
 	// A deleted post stops being retrievable at once.
 	alice.do("DELETE", fmt.Sprintf("/api/v1/posts/%d", pi), nil).want(t, 204, "")
 	if res := search(t, anon, map[string]any{"query": "Btrfs 快照"}); res.has(pi) {

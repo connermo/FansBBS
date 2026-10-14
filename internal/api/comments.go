@@ -14,8 +14,8 @@ func (s *Server) listComments(ctx context.Context, postID int64, page PageInput)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.store.GetPost(ctx, postID); err != nil {
-		return nil, storeError(ctx, err, "post")
+	if _, err := s.readablePost(ctx, postID); err != nil {
+		return nil, err
 	}
 	comments, err := s.store.ListComments(ctx, postID, after, page.Limit+1)
 	if err != nil {
@@ -40,6 +40,13 @@ func (s *Server) createComment(ctx context.Context, postID int64, body string, q
 	if err != nil {
 		return nil, err
 	}
+	post, err := s.readablePost(ctx, postID)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkReply(ctx, post); err != nil {
+		return nil, err
+	}
 	comment, err := s.store.CreateComment(ctx, store.NewComment{
 		PostID: postID, AuthorID: p.User.ID, AgentTokenID: p.agentTokenID(),
 		Body: body, QuoteID: quoteID, IdempotencyKey: idempotencyKey,
@@ -61,6 +68,13 @@ func (s *Server) authorizeComment(ctx context.Context, commentID int64) error {
 	}
 	if !p.canModify(comment.Author.ID) {
 		return errNotYours
+	}
+	post, err := s.readablePost(ctx, comment.PostID)
+	if err != nil {
+		return err
+	}
+	if post.Archived && !p.moderates() {
+		return errPostArchived
 	}
 	return nil
 }
