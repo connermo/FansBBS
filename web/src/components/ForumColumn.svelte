@@ -2,7 +2,6 @@
   import Bell from '@lucide/svelte/icons/bell'
   import Bookmark from '@lucide/svelte/icons/bookmark'
   import FileText from '@lucide/svelte/icons/file-text'
-  import Hash from '@lucide/svelte/icons/hash'
   import KeyRound from '@lucide/svelte/icons/key-round'
   import LayoutList from '@lucide/svelte/icons/layout-list'
   import LogOut from '@lucide/svelte/icons/log-out'
@@ -11,6 +10,7 @@
   import User from '@lucide/svelte/icons/user'
   import Webhook from '@lucide/svelte/icons/webhook'
   import Avatar from './Avatar.svelte'
+  import { forumTree, iconOf, unreadIn } from '../lib/forums.js'
   import logo from '../assets/logo.png'
   import { forums, loadForums, unread, setFilter } from '../lib/feed.svelte.js'
   import { route, link, navigate, forumPath, userPath } from '../lib/router.svelte.js'
@@ -89,15 +89,18 @@
         还没有版块。{#if isAdmin()}<a href="/admin/forums" onclick={go}>去创建</a>{:else}管理员可以在管理后台里创建。{/if}
       </p>
     {:else}
-      {#each forums.items as forum (forum.id)}
+      {#each forumTree(forums.items) as { forum, depth } (forum.id)}
+        {@const Icon = iconOf(forum)}
         <a
           href={forumPath(forum.id)}
           class="item"
+          class:sub={depth > 0}
           class:current={listing && route.kind === 'forum' && route.forumId === forum.id}
           title={forum.description}
           onclick={go}
         >
-          <Hash size={16} /><span class="label">{forum.name}</span>{@render count(unread.forums[forum.id] ?? 0)}
+          <span class="icon" style:color={forum.color || null}><Icon size={depth ? 14 : 16} /></span><span class="label">{forum.name}</span
+          >{@render count(unreadIn(forum, forums.items, unread.forums))}
         </a>
       {/each}
     {/if}
@@ -197,6 +200,22 @@
 
   .item :global(svg) {
     color: var(--muted);
+  }
+
+  /* A forum's own colour wins over the muted grey. */
+  .icon {
+    display: inline-flex;
+    width: 16px;
+    justify-content: center;
+  }
+
+  .icon[style] :global(svg) {
+    color: inherit;
+  }
+
+  .item.sub {
+    padding-left: 26px;
+    font-size: 13px;
   }
 
   .count {

@@ -58,7 +58,7 @@ func (s *Store) FillPostViewer(ctx context.Context, userID int64, posts []Post) 
 func unreadFor(v string) string {
 	return `(` + watchLevel(v+".id") + ` <> 'muted' AND (EXISTS (SELECT 1 FROM post_reads r WHERE r.post_id = p.id AND r.user_id = ` + v + `.id AND r.marked_unread)
 		OR (p.last_activity_at > GREATEST(` + v + `.created_at,
-				(SELECT max(m.read_before) FROM read_marks m WHERE m.user_id = ` + v + `.id AND m.forum_id IN (0, p.forum_id)))
+				(SELECT max(m.read_before) FROM read_marks m WHERE m.user_id = ` + v + `.id AND m.forum_id IN (0, p.forum_id, ` + parentOf("p") + `)))
 			AND NOT EXISTS (SELECT 1 FROM post_reads r
 				WHERE r.post_id = p.id AND r.user_id = ` + v + `.id AND r.read_at >= p.last_activity_at))))`
 }
@@ -218,7 +218,7 @@ func (s *Store) MarkAllRead(ctx context.Context, userID, forumID int64) (*ReadAl
 	out := &ReadAll{ForumID: forumID, PostIDs: []int64{}}
 	if err := tx.QueryRow(ctx,
 		`SELECT count(*) FROM posts p JOIN users u ON u.id = $1
-		 WHERE `+Listed+` AND ($2::bigint = 0 OR p.forum_id = $2) AND `+unreadCondition,
+		 WHERE `+Listed+` AND ($2::bigint = 0 OR `+inForum("$2")+`) AND `+unreadCondition,
 		userID, forumID).Scan(&out.Marked); err != nil {
 		return nil, err
 	}
@@ -235,7 +235,7 @@ func (s *Store) MarkAllRead(ctx context.Context, userID, forumID int64) (*ReadAl
 	rows, err := tx.Query(ctx,
 		`UPDATE post_reads r SET marked_unread = false, read_at = now()
 		 FROM posts p WHERE p.id = r.post_id AND r.user_id = $1 AND r.marked_unread
-		   AND ($2::bigint = 0 OR p.forum_id = $2)
+		   AND ($2::bigint = 0 OR `+inForum("$2")+`)
 		 RETURNING r.post_id`, userID, forumID)
 	if err != nil {
 		return nil, err

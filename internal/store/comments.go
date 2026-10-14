@@ -84,7 +84,7 @@ func (s *Store) ListCommentsAcross(ctx context.Context, q CommentQuery) ([]Comme
 	rows, err := s.pool.Query(ctx, `SELECT `+commentColumns+`, p.id, p.forum_id, p.title `+commentJoins+`
 		JOIN posts p ON p.id = c.post_id
 		WHERE c.deleted_at IS NULL AND `+Listed+`
-		  AND ($1::bigint = 0 OR p.forum_id = $1)
+		  AND ($1::bigint = 0 OR `+inForum("$1")+`)
 		  AND ($2::bigint = 0 OR c.quote_id = $2)
 		  AND (c.id `+cmp+` $3 OR NOT $5 AND $3::bigint = 0)
 		  AND (NOT $5 OR c.created_at < clock_timestamp() - $6::interval)

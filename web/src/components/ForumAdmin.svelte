@@ -2,9 +2,42 @@
   import { api, download } from '../lib/api.js'
   import { forums, loadForums } from '../lib/feed.svelte.js'
   import Dialog from './Dialog.svelte'
+  import Select from './Select.svelte'
   import { toast } from '../lib/ui.svelte.js'
+  import { forumTree, forumIcons, iconOf } from '../lib/forums.js'
 
-  const blank = () => ({ name: '', slug: '', description: '', position: '' })
+  const blank = () => ({ name: '', slug: '', description: '', position: '', parentId: 0, color: '', icon: '' })
+
+  const iconNames = {
+    '': '默认（#）',
+    hash: '井号',
+    terminal: '终端',
+    cpu: '芯片',
+    monitor: '显示器',
+    code: '代码',
+    server: '服务器',
+    book: '书',
+    'message-circle': '对话',
+    wrench: '扳手',
+    shield: '盾牌',
+    globe: '地球',
+    cloud: '云',
+    database: '数据库',
+    gamepad: '游戏手柄',
+    music: '音乐',
+    camera: '相机',
+    package: '软件包',
+    bug: '虫子',
+    lightbulb: '灯泡',
+  }
+  const iconOptions = ['', ...Object.keys(forumIcons)].map((value) => ({ value, label: iconNames[value] ?? value }))
+  // Only a top-level forum other than this one, which has no sub-forums of
+  // its own, can take it in.
+  const parentOptions = (self) => [
+    { value: 0, label: '无（顶级版块）' },
+    ...forums.items.filter((f) => !f.parent_id && f.id !== self?.id).map((f) => ({ value: f.id, label: f.name })),
+  ]
+  const hasChildren = (forum) => forums.items.some((f) => f.parent_id === forum.id)
 
   let form = $state(blank())
   let creating = $state({ busy: false, error: '' })
@@ -26,6 +59,9 @@
           slug: form.slug.trim(),
           description: form.description.trim() || undefined,
           position: form.position === '' ? nextPosition : Number(form.position),
+          ...(form.parentId ? { parent_id: form.parentId } : {}),
+          color: form.color,
+          icon: form.icon,
         },
       })
       form = blank()
@@ -69,7 +105,16 @@
   }
 
   function edit(forum) {
-    editing = { id: forum.id, name: forum.name, description: forum.description, position: forum.position }
+    editing = {
+      id: forum.id,
+      name: forum.name,
+      description: forum.description,
+      position: forum.position,
+      parentId: forum.parent_id ?? 0,
+      color: forum.color ?? '',
+      icon: forum.icon ?? '',
+      childless: !hasChildren(forum),
+    }
     saving = { busy: false, error: '' }
   }
 
@@ -79,7 +124,14 @@
     saving = { busy: true, error: '' }
     try {
       await api('PATCH', `/api/v1/forums/${editing.id}`, {
-        body: { name: editing.name.trim(), description: editing.description.trim(), position: Number(editing.position) },
+        body: {
+          name: editing.name.trim(),
+          description: editing.description.trim(),
+          position: Number(editing.position),
+          ...(editing.childless ? { parent_id: editing.parentId } : {}),
+          color: editing.color,
+          icon: editing.icon,
+        },
       })
       editing = null
       toast('已保存')
@@ -91,6 +143,32 @@
     }
   }
 </script>
+
+<!-- Where a forum sits and how it looks, in both forms. -->
+{#snippet placement(target, self)}
+  {#if !self || target.childless}
+    <div class="field">
+      <span>上级版块（子版块的帖子也会出现在上级版块的列表里）</span>
+      <Select label="上级版块" bind:value={target.parentId} options={parentOptions(self)} />
+    </div>
+  {/if}
+  <div class="field">
+    <span>图标</span>
+    <Select label="图标" bind:value={target.icon} options={iconOptions} />
+  </div>
+  <div class="field">
+    <span>颜色</span>
+    <span class="color">
+      <input type="color" aria-label="颜色" value={target.color || '#6b6b70'} oninput={(event) => (target.color = event.currentTarget.value)} />
+      {#if target.color}
+        <code>{target.color}</code>
+        <button class="btn plain small" type="button" onclick={() => (target.color = '')}>不用颜色</button>
+      {:else}
+        <span class="muted">未设置</span>
+      {/if}
+    </span>
+  </div>
+{/snippet}
 
   <h2>添加版块</h2>
   <form class="create" onsubmit={create}>
@@ -119,6 +197,7 @@
       <span>排序（数字小的排前面，留空排在最后）</span>
       <input class="input narrow" type="number" step="1" bind:value={form.position} placeholder={String(nextPosition)} />
     </label>
+    {@render placement(form, null)}
     {#if creating.error}
       <p class="error-text" role="alert">{creating.error}</p>
     {/if}
@@ -136,8 +215,9 @@
     <p class="muted">还没有版块。</p>
   {:else}
     <ul>
-      {#each forums.items as forum (forum.id)}
-        <li>
+      {#each forumTree(forums.items) as { forum, depth } (forum.id)}
+        {@const Icon = iconOf(forum)}
+        <li class:sub={depth > 0}>
           {#if editing?.id === forum.id}
             <form class="edit" onsubmit={save}>
               <label class="field">
@@ -152,6 +232,7 @@
                 <span>排序</span>
                 <input class="input narrow" type="number" step="1" bind:value={editing.position} required />
               </label>
+              {@render placement(editing, forum)}
               {#if saving.error}
                 <p class="error-text" role="alert">{saving.error}</p>
               {/if}
@@ -164,7 +245,7 @@
             </form>
           {:else}
             <div class="main">
-              <div class="name">{forum.name}</div>
+              <div class="name"><span class="icon" style:color={forum.color || null}><Icon size={15} /></span>{forum.name}</div>
               <div class="detail">
                 <code>{forum.slug}</code>
                 <span>排序 {forum.position}</span>
@@ -194,6 +275,32 @@
 </Dialog>
 
 <style>
+  li.sub {
+    padding-left: 24px;
+  }
+
+  .icon {
+    display: inline-flex;
+    margin-right: 6px;
+    color: var(--muted);
+    vertical-align: -2px;
+  }
+
+  .color {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .color input {
+    width: 40px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: none;
+  }
+
   h2 {
     margin: 20px 0 12px;
     font-size: 15px;

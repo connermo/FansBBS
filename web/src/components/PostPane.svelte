@@ -34,6 +34,7 @@
   import { openComposer, openReport, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
   import { tagPath } from '../lib/tags.svelte.js'
+  import { forumTree, forumLabel } from '../lib/forums.js'
 
   const kbLabels = { pending: '知识库：入库中', indexed: '知识库：已入库', failed: '知识库：入库失败' }
 
@@ -488,7 +489,7 @@
 <Dialog bind:open={moving.open} title="移动帖子">
   <label class="field">
     <span>移动到版块</span>
-    <Select bind:value={moving.forumId} options={forums.items.map((f) => ({ value: f.id, label: f.name }))} />
+    <Select bind:value={moving.forumId} options={forumTree(forums.items).map(({ forum }) => ({ value: forum.id, label: forumLabel(forum, forums.items) }))} />
   </label>
   <div class="actions">
     <button class="btn" onclick={() => (moving.open = false)}>取消</button>

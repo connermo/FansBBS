@@ -19,20 +19,26 @@
 
   const current = $derived(options.find((o) => o.value === value))
 
-  async function show() {
-    if (disabled) return
+  // Places the list against the button, below it or, without room there,
+  // above it.
+  function measure() {
     const box = button.getBoundingClientRect()
     const room = window.innerHeight - box.bottom
     const need = Math.min(options.length * 34 + 10, 280)
-    place = {
-      left: box.left,
-      width: box.width,
-      up: room < need && box.top > room,
-      top: room < need && box.top > room ? window.innerHeight - box.top + 4 : box.bottom + 4,
-    }
+    const up = room < need && box.top > room
+    place = { left: box.left, width: box.width, up, top: up ? window.innerHeight - box.top + 4 : box.bottom + 4 }
+    return box
+  }
+
+  async function show() {
+    if (disabled) return
+    measure()
     open = true
     await tick()
-    ;(list?.querySelector('[aria-selected="true"]') ?? list?.querySelector('button'))?.focus()
+    // Focusing must not scroll the page behind the list.
+    const first = list?.querySelector('[aria-selected="true"]') ?? list?.querySelector('button')
+    first?.focus({ preventScroll: true })
+    if (first && list.scrollHeight > list.clientHeight) list.scrollTop = first.offsetTop - list.clientHeight / 2
   }
 
   function close(refocus = false) {
@@ -73,8 +79,12 @@
     if (open && !button.contains(event.target) && !list?.contains(event.target)) close()
   }
 
+  // When what is behind the list scrolls, the list follows its button, and
+  // closes once the button is out of sight.
   function scrolled(event) {
-    if (open && !list?.contains(event.target)) close()
+    if (!open || list?.contains(event.target)) return
+    const box = measure()
+    if (box.bottom < 0 || box.top > window.innerHeight) close()
   }
 </script>
 

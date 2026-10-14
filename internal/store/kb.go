@@ -216,7 +216,7 @@ var kbSearchSelect = `SELECT c.id, c.heading, c.content, %s AS score,
 	JOIN users u ON u.id = p.author_id
 	LEFT JOIN tokens t ON t.id = p.agent_token_id
 	WHERE ` + Listed + ` AND %s AND %s >= $8
-	  AND ($2::bigint = 0 OR p.forum_id = $2)
+	  AND ($2::bigint = 0 OR `+inForum("$2")+`)
 	  AND ($3::text = '' OR ($3 = 'agent') = (p.agent_token_id IS NOT NULL))
 	  AND ($4::text = '' OR lower(u.username) = lower($4))
 	  AND ($5::timestamptz IS NULL OR p.created_at >= $5)

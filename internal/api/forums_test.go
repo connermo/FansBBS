@@ -46,3 +46,55 @@ func TestForumManagement(t *testing.T) {
 	s.anon.do("GET", path, nil).want(t, 404, "not_found")
 	s.admin.do("DELETE", path, nil).want(t, 404, "not_found")
 }
+
+func TestSubforums(t *testing.T) {
+	s, _ := newSite(t)
+	forum := func(body map[string]any) response { return s.admin.do("POST", "/api/v1/forums", body) }
+	r := forum(map[string]any{"slug": "kernel-debug", "name": "调试", "parent_id": s.kernel, "color": "#AA3300", "icon": "bug"}).want(t, 201, "")
+	debug := r.id()
+	if r.body["parent_id"] != float64(s.kernel) || r.body["color"] != "#aa3300" || r.body["icon"] != "bug" {
+		t.Fatalf("sub-forum: %v", r.body)
+	}
+	forum(map[string]any{"slug": "x", "name": "x", "icon": "rocket-ship"}).want(t, 422, "invalid_icon")
+	forum(map[string]any{"slug": "x", "name": "x", "color": "red"}).want(t, 422, "")
+	// One level deep.
+	forum(map[string]any{"slug": "deeper", "name": "更深", "parent_id": debug}).want(t, 422, "invalid_parent")
+	s.admin.do("PATCH", fmt.Sprintf("/api/v1/forums/%d", s.kernel), map[string]any{"parent_id": s.desktop}).want(t, 422, "invalid_parent")
+	s.admin.do("PATCH", fmt.Sprintf("/api/v1/forums/%d", s.desktop), map[string]any{"parent_id": s.desktop}).want(t, 422, "invalid_parent")
+	forum(map[string]any{"slug": "y", "name": "y", "parent_id": 999}).want(t, 422, "invalid_parent")
+
+	// The parent lists its sub-forums' posts; the sub-forum only its own.
+	top := s.post(t, s.user, s.kernel, "内核")
+	sub := s.post(t, s.user, debug, "调试")
+	if ids := pages(t, s.anon, fmt.Sprintf("/api/v1/forums/%d/posts", s.kernel)); !sameIDs(ids, []int64{sub, top}) {
+		t.Fatalf("parent: %v", ids)
+	}
+	if ids := pages(t, s.anon, fmt.Sprintf("/api/v1/forums/%d/posts", debug)); !sameIDs(ids, []int64{sub}) {
+		t.Fatalf("sub-forum: %v", ids)
+	}
+
+	// Marking the parent read covers its sub-forums.
+	s.admin.do("POST", "/api/v1/me/read-all", map[string]any{"forum_id": s.kernel}).want(t, 200, "")
+	if ids := pages(t, s.admin, fmt.Sprintf("/api/v1/forums/%d/posts?unread=true", debug)); len(ids) != 0 {
+		t.Fatalf("unread after marking the parent: %v", ids)
+	}
+
+	// Watching the parent hears of the sub-forum's new posts.
+	s.mod.do("PUT", fmt.Sprintf("/api/v1/forums/%d/watch", s.kernel), map[string]any{"level": "watching"}).want(t, 204, "")
+	s.post(t, s.user, debug, "又一篇")
+	n := s.mod.do("GET", "/api/v1/me/notifications", nil).want(t, 200, "").items()
+	if len(n) != 1 || n[0].(map[string]any)["kind"] != "new_post" {
+		t.Fatalf("notifications: %v", n)
+	}
+
+	// A parent with sub-forums is not deleted; moving the child out frees it.
+	s.admin.do("DELETE", fmt.Sprintf("/api/v1/forums/%d", s.desktop), nil).want(t, 204, "")
+	empty := forum(map[string]any{"slug": "empty", "name": "空"}).want(t, 201, "").id()
+	child := forum(map[string]any{"slug": "child", "name": "子", "parent_id": empty}).want(t, 201, "").id()
+	s.admin.do("DELETE", fmt.Sprintf("/api/v1/forums/%d", empty), nil).want(t, 409, "forum_not_empty")
+	r = s.admin.do("PATCH", fmt.Sprintf("/api/v1/forums/%d", child), map[string]any{"parent_id": 0, "color": ""}).want(t, 200, "")
+	if r.body["parent_id"] != nil {
+		t.Fatalf("moved out: %v", r.body)
+	}
+	s.admin.do("DELETE", fmt.Sprintf("/api/v1/forums/%d", empty), nil).want(t, 204, "")
+}

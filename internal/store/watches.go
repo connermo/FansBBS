@@ -16,10 +16,11 @@ const (
 )
 
 // watchLevel is the level at which user uid follows the post aliased p: the
-// post's own, else its forum's, else normal.
+// post's own, else its forum's, else its parent forum's, else normal.
 func watchLevel(uid string) string {
 	return `COALESCE((SELECT w.level FROM post_watches w WHERE w.user_id = ` + uid + ` AND w.post_id = p.id),
-		(SELECT w.level FROM forum_watches w WHERE w.user_id = ` + uid + ` AND w.forum_id = p.forum_id), 'normal')`
+		(SELECT w.level FROM forum_watches w WHERE w.user_id = ` + uid + ` AND w.forum_id = p.forum_id),
+		(SELECT w.level FROM forum_watches w WHERE w.user_id = ` + uid + ` AND w.forum_id = ` + parentOf("p") + `), 'normal')`
 }
 
 // SetPostWatch sets how the user follows the post. An empty level removes
@@ -149,7 +150,7 @@ func notifyReply(ctx context.Context, tx pgx.Tx, postID, commentID int64, quoteI
 	}
 	return notify(ctx, tx, "watching", `LATERAL (
 			SELECT user_id AS id FROM post_watches WHERE post_id = p.id AND level = 'watching'
-			UNION SELECT user_id FROM forum_watches WHERE forum_id = p.forum_id AND level = 'watching') cand`,
+			UNION SELECT user_id FROM forum_watches WHERE forum_id IN (p.forum_id, `+parentOf("p")+`) AND level = 'watching') cand`,
 		false, postID, commentID, actorID)
 }
 
@@ -160,7 +161,7 @@ func notifyNewPost(ctx context.Context, tx pgx.Tx, postID, actorID int64, text s
 		return err
 	}
 	return notify(ctx, tx, "new_post", `LATERAL (
-			SELECT user_id AS id FROM forum_watches WHERE forum_id = p.forum_id AND level = 'watching'
+			SELECT user_id AS id FROM forum_watches WHERE forum_id IN (p.forum_id, `+parentOf("p")+`) AND level = 'watching'
 			  AND NOT EXISTS (SELECT 1 FROM notifications m WHERE m.post_id = p.id AND m.comment_id IS NULL AND m.user_id = forum_watches.user_id)) cand`,
 		false, postID, nil, actorID)
 }

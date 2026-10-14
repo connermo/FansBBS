@@ -10,6 +10,7 @@
   import { route, navigate, postHref } from '../lib/router.svelte.js'
   import { composer, toast } from '../lib/ui.svelte.js'
   import { tags, loadTags } from '../lib/tags.svelte.js'
+  import { forumTree, forumLabel } from '../lib/forums.js'
 
   loadTags()
   const maxTags = 5
@@ -280,7 +281,7 @@
             还没有可以发帖的版块
           {:else}
             <span>发布到</span>
-            <Select small label="版块" bind:value={draft.forumId} options={forums.items.map((f) => ({ value: f.id, label: f.name }))} />
+            <Select small label="版块" bind:value={draft.forumId} options={forumTree(forums.items).map(({ forum }) => ({ value: forum.id, label: forumLabel(forum, forums.items) }))} />
             <span>· 草稿自动保存在本机</span>
           {/if}
         </p>

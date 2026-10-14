@@ -13,6 +13,7 @@
   import Avatar from './Avatar.svelte'
   import Byline from './Byline.svelte'
   import WatchMenu from './WatchMenu.svelte'
+  import { unreadIn } from '../lib/forums.js'
   import { tags, loadTags } from '../lib/tags.svelte.js'
   import { api } from '../lib/api.js'
   import {
@@ -86,7 +87,9 @@
   const drafting = $derived(composer.open && !composer.post)
   const needsLogin = $derived(route.kind === 'bookmarks' && !session.user)
   const missing = $derived(feed.error?.status === 404 || noSuchUser)
-  const unreadHere = $derived(route.kind === 'forum' ? (unread.forums[route.forumId] ?? 0) : route.kind === 'all' ? unread.total : 0)
+  const unreadHere = $derived(
+    route.kind === 'forum' ? (forum ? unreadIn(forum, forums.items, unread.forums) : 0) : route.kind === 'all' ? unread.total : 0,
+  )
   // Showing only posts the visitor has not read.
   const onlyUnread = $derived(sortable(route.kind) && !!session.user && prefs.filter === 'unread')
 

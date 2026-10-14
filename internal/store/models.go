@@ -85,6 +85,9 @@ type Forum struct {
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	Position    int       `json:"position"`
+	ParentID    *int64    `json:"parent_id,omitempty" doc:"The forum this one sits under. Its posts also show in the parent's list."`
+	Color       string    `json:"color,omitempty" doc:"A colour as #rrggbb, or empty."`
+	Icon        string    `json:"icon,omitempty" doc:"An icon name, or empty."`
 	CreatedAt   time.Time `json:"created_at"`
 }
 

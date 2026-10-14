@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -31,6 +33,9 @@ type createForumInput struct {
 		Name        string `json:"name" minLength:"1" maxLength:"64"`
 		Description string `json:"description,omitempty" maxLength:"500"`
 		Position    int    `json:"position,omitempty" doc:"Forums are listed in ascending position."`
+		ParentID    *int64 `json:"parent_id,omitempty" minimum:"1" doc:"A top-level forum to put this one under. Forums nest one level deep."`
+		Color       string `json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A colour as #rrggbb."`
+		Icon        string `json:"icon,omitempty" doc:"An icon name: hash, terminal, cpu, monitor, code, server, book, message-circle, wrench, shield, globe, cloud, database, gamepad, music, camera, package, bug or lightbulb."`
 	}
 }
 
@@ -40,7 +45,23 @@ type updateForumInput struct {
 		Name        *string `json:"name,omitempty" minLength:"1" maxLength:"64"`
 		Description *string `json:"description,omitempty" maxLength:"500"`
 		Position    *int    `json:"position,omitempty"`
+		ParentID    *int64  `json:"parent_id,omitempty" minimum:"0" doc:"Put the forum under this top-level forum; 0 makes it top-level."`
+		Color       *string `json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A colour as #rrggbb; empty for none."`
+		Icon        *string `json:"icon,omitempty" doc:"An icon name; empty for none."`
 	}
+}
+
+// forumIcons are the icons a forum may show; the web UI has each of them.
+var forumIcons = []string{
+	"", "hash", "terminal", "cpu", "monitor", "code", "server", "book", "message-circle", "wrench",
+	"shield", "globe", "cloud", "database", "gamepad", "music", "camera", "package", "bug", "lightbulb",
+}
+
+func checkIcon(icon string) error {
+	if !slices.Contains(forumIcons, icon) {
+		return newError(http.StatusUnprocessableEntity, "invalid_icon", "icon must be one of: "+strings.Join(forumIcons[1:], ", "))
+	}
+	return nil
 }
 
 // requireAdmin gates forum management: a human administrator's session.
@@ -98,7 +119,14 @@ func (s *Server) registerForums(api huma.API) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
 		}
-		forum, err := s.store.CreateForum(ctx, in.Body.Slug, in.Body.Name, in.Body.Description, in.Body.Position)
+		b := in.Body
+		if err := checkIcon(b.Icon); err != nil {
+			return nil, err
+		}
+		forum, err := s.store.CreateForum(ctx, store.NewForum{
+			Slug: b.Slug, Name: b.Name, Description: b.Description, Position: b.Position,
+			ParentID: b.ParentID, Color: strings.ToLower(b.Color), Icon: b.Icon,
+		})
 		if err != nil {
 			return nil, storeError(ctx, err, "forum")
 		}
@@ -116,9 +144,24 @@ func (s *Server) registerForums(api huma.API) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
 		}
-		forum, err := s.store.UpdateForum(ctx, in.ID, store.ForumPatch{
-			Name: in.Body.Name, Description: in.Body.Description, Position: in.Body.Position,
-		})
+		b := in.Body
+		p := store.ForumPatch{Name: b.Name, Description: b.Description, Position: b.Position, Color: b.Color, Icon: b.Icon}
+		if b.Icon != nil {
+			if err := checkIcon(*b.Icon); err != nil {
+				return nil, err
+			}
+		}
+		if b.Color != nil {
+			lower := strings.ToLower(*b.Color)
+			p.Color = &lower
+		}
+		if b.ParentID != nil {
+			p.SetParent = true
+			if *b.ParentID > 0 {
+				p.ParentID = b.ParentID
+			}
+		}
+		forum, err := s.store.UpdateForum(ctx, in.ID, p)
 		if err != nil {
 			return nil, storeError(ctx, err, "forum")
 		}

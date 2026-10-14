@@ -257,7 +257,10 @@ func storeError(ctx context.Context, err error, what string) error {
 	case errors.Is(err, store.ErrNotFound):
 		return newError(http.StatusNotFound, "", what+" not found")
 	case errors.Is(err, store.ErrForumNotEmpty):
-		return newError(http.StatusConflict, "forum_not_empty", "the forum still has posts; move or delete them first")
+		return newError(http.StatusConflict, "forum_not_empty", "the forum still has posts or sub-forums; move or delete them first")
+	case errors.Is(err, store.ErrInvalidParent):
+		return newError(http.StatusUnprocessableEntity, "invalid_parent",
+			"forums nest one level deep: the parent must be a top-level forum other than this one, and a forum with sub-forums cannot go under another")
 	case errors.Is(err, store.ErrInvalidQuote):
 		return newError(http.StatusUnprocessableEntity, "invalid_quote", "quote_id must be a comment on the same post")
 	case errors.Is(err, store.ErrIdempotencyMismatch):

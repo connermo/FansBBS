@@ -128,7 +128,7 @@ func (s *Store) ListPosts(ctx context.Context, q PostQuery) ([]Post, error) {
 	}
 	pin := globalPin
 	if q.ForumID != 0 {
-		sql.WriteString(" AND p.forum_id = " + arg(q.ForumID))
+		sql.WriteString(" AND " + inForum(arg(q.ForumID)))
 		pin = forumPin
 	}
 	// Bookmarks keep the order they were added in.
