@@ -43,11 +43,11 @@ func newLinkToken() (plain, hash string, err error) {
 	return plain, hashToken(plain), nil
 }
 
-// mailAllowed limits how often a user is sent links: a few a day, and when
-// asking again for the same one, not more than once a minute.
-func (s *Server) mailAllowed(ctx context.Context, userID int64, again bool) error {
+// mailAllowed limits how often a user is sent links for a purpose: a few a
+// day, and when asking again for the same one, not more than once a minute.
+func (s *Server) mailAllowed(ctx context.Context, userID int64, purpose string, again bool) error {
 	if again {
-		recent, err := s.store.EmailTokensSince(ctx, userID, store.PurposeVerifyEmail, time.Now().Add(-mailGap))
+		recent, err := s.store.EmailTokensSince(ctx, userID, purpose, time.Now().Add(-mailGap))
 		if err != nil {
 			return storeError(ctx, err, "user")
 		}
@@ -55,7 +55,7 @@ func (s *Server) mailAllowed(ctx context.Context, userID int64, again bool) erro
 			return newError(http.StatusTooManyRequests, "", "a link was sent less than a minute ago")
 		}
 	}
-	today, err := s.store.EmailTokensSince(ctx, userID, store.PurposeVerifyEmail, time.Now().Add(-24*time.Hour))
+	today, err := s.store.EmailTokensSince(ctx, userID, purpose, time.Now().Add(-24*time.Hour))
 	if err != nil {
 		return storeError(ctx, err, "user")
 	}
@@ -172,7 +172,7 @@ func (s *Server) registerEmail(api huma.API) {
 		if p.User.EmailVerified {
 			return nil, newError(http.StatusConflict, "already_verified", "the address is already confirmed")
 		}
-		if err := s.mailAllowed(ctx, p.User.ID, true); err != nil {
+		if err := s.mailAllowed(ctx, p.User.ID, store.PurposeVerifyEmail, true); err != nil {
 			return nil, err
 		}
 		return nil, s.sendVerification(ctx, &p.User, p.User.Email, "")
@@ -212,7 +212,7 @@ func (s *Server) registerEmail(api huma.API) {
 			}
 			out.Body.User = *user
 		case !p.User.EmailVerified:
-			if err := s.mailAllowed(ctx, p.User.ID, false); err != nil {
+			if err := s.mailAllowed(ctx, p.User.ID, store.PurposeVerifyEmail, false); err != nil {
 				return nil, err
 			}
 			user, err := s.store.SetEmail(ctx, p.User.ID, email, false)
@@ -231,7 +231,7 @@ func (s *Server) registerEmail(api huma.API) {
 			if taken {
 				return nil, storeError(ctx, &store.ConflictError{Field: "email"}, "user")
 			}
-			if err := s.mailAllowed(ctx, p.User.ID, false); err != nil {
+			if err := s.mailAllowed(ctx, p.User.ID, store.PurposeVerifyEmail, false); err != nil {
 				return nil, err
 			}
 			if err := s.sendVerification(ctx, &p.User, email, p.User.Email); err != nil {

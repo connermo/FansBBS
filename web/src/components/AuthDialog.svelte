@@ -1,17 +1,22 @@
 <script>
   import Dialog from './Dialog.svelte'
-  import { authDialog, login, register } from '../lib/session.svelte.js'
+  import { authDialog, login, register, requestPasswordReset } from '../lib/session.svelte.js'
 
   let fields = $state({ login: '', username: '', email: '', displayName: '', password: '' })
   let busy = $state(false)
   let error = $state('')
 
   const registering = $derived(authDialog.mode === 'register')
+  // Asking for a password reset link.
+  const forgot = $derived(authDialog.mode === 'forgot')
+  // Shown once the link has been asked for.
+  let sent = $state(false)
 
   $effect(() => {
     if (!authDialog.open) {
       fields.password = ''
       error = ''
+      sent = false
       // Closing without logging in abandons what the visitor was doing.
       authDialog.then = null
     }
@@ -20,6 +25,7 @@
   function switchMode(mode) {
     authDialog.mode = mode
     error = ''
+    sent = false
   }
 
   async function submit(event) {
@@ -28,7 +34,10 @@
     busy = true
     error = ''
     try {
-      if (registering) {
+      if (forgot) {
+        await requestPasswordReset(fields.login.trim())
+        sent = true
+      } else if (registering) {
         await register({
           username: fields.username.trim(),
           email: fields.email.trim(),
@@ -46,9 +55,19 @@
   }
 </script>
 
-<Dialog bind:open={authDialog.open} title={registering ? '注册' : '登录'}>
+<Dialog bind:open={authDialog.open} title={forgot ? '找回密码' : registering ? '注册' : '登录'}>
   <form onsubmit={submit}>
-    {#if registering}
+    {#if forgot}
+      {#if sent}
+        <p class="sent" role="status">如果这个账号存在，重设密码的邮件已经发出，请查收邮箱（也看看垃圾邮件）。链接 1 小时内有效。</p>
+      {:else}
+        <p class="muted hint">输入用户名或邮箱，我们会寄去一个重设密码的链接。</p>
+        <label class="field">
+          <span>用户名或邮箱</span>
+          <input class="input" bind:value={fields.login} required maxlength="254" autocomplete="username" autocapitalize="none" />
+        </label>
+      {/if}
+    {:else if registering}
       <label class="field">
         <span>用户名</span>
         <input
@@ -103,16 +122,22 @@
       <p class="error-text" role="alert">{error}</p>
     {/if}
 
-    <button class="btn primary submit" disabled={busy}>
-      {busy ? '请稍候…' : registering ? '注册并登录' : '登录'}
-    </button>
+    {#if !sent}
+      <button class="btn primary submit" disabled={busy}>
+        {busy ? '请稍候…' : forgot ? '发送重设邮件' : registering ? '注册并登录' : '登录'}
+      </button>
+    {/if}
   </form>
 
   <p class="switch">
-    {#if registering}
+    {#if forgot}
+      想起来了？<button type="button" onclick={() => switchMode('login')}>去登录</button>
+    {:else if registering}
       已有账号？<button type="button" onclick={() => switchMode('login')}>去登录</button>
     {:else}
       还没有账号？<button type="button" onclick={() => switchMode('register')}>注册</button>
+      <span class="sep">·</span>
+      <button type="button" onclick={() => switchMode('forgot')}>忘记密码？</button>
     {/if}
   </p>
 </Dialog>
@@ -128,6 +153,20 @@
     text-align: center;
     color: var(--muted);
     font-size: 13px;
+  }
+
+  .hint {
+    margin-bottom: 12px;
+    font-size: 13px;
+  }
+
+  .sent {
+    margin: 4px 0 8px;
+    line-height: 1.6;
+  }
+
+  .sep {
+    margin: 0 6px;
   }
 
   .switch button {

@@ -26,6 +26,7 @@ const messages = {
   wrong_password: '密码不正确',
   invalid_link: '链接无效、已用过或已过期，请重新发送验证邮件',
   already_verified: '邮箱已经验证过了',
+  no_mail: '这个站点没有配置邮件服务，请联系管理员',
 }
 
 export class ApiError extends Error {

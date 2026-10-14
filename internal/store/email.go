@@ -194,3 +194,62 @@ func (s *Store) MailFailed(ctx context.Context, id int64, reason string, retryIn
 		 WHERE id = $1`, id, reason, retryIn.Seconds(), giveUp)
 	return err
 }
+
+const PurposeResetPassword = "reset"
+
+// ResetPassword uses a reset link: the account it was sent for gets the new
+// password hash, and every login session it had is revoked, so whoever had
+// the old password is logged out. Opening the link also proves the address,
+// if it is still the account's. ErrNotFound means the link is unknown, used
+// or expired.
+func (s *Store) ResetPassword(ctx context.Context, tokenHash, passwordHash string) (*User, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	var id, userID int64
+	var email string
+	err = tx.QueryRow(ctx,
+		`SELECT id, user_id, email FROM email_tokens
+		 WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > now()
+		 FOR UPDATE`, tokenHash, PurposeResetPassword).Scan(&id, &userID, &email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	u, err := scanUser(tx.QueryRow(ctx,
+		`UPDATE users SET password_hash = $2,
+		        email_verified_at = CASE WHEN lower(email) = lower($3) THEN COALESCE(email_verified_at, now()) ELSE email_verified_at END
+		 WHERE id = $1 RETURNING `+userColumns, userID, passwordHash, email))
+	if err != nil {
+		return nil, err
+	}
+	batch := &pgx.Batch{}
+	batch.Queue(`UPDATE email_tokens SET used_at = now() WHERE id = $1`, id)
+	batch.Queue(`UPDATE tokens SET revoked_at = now() WHERE user_id = $1 AND kind = $2 AND revoked_at IS NULL`, userID, TokenSession)
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return nil, err
+	}
+	return u, tx.Commit(ctx)
+}
+
+// ChangePassword sets a new password hash and logs the user out everywhere
+// but the session making the change.
+func (s *Store) ChangePassword(ctx context.Context, userID int64, passwordHash string, keepTokenID int64) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	batch := &pgx.Batch{}
+	batch.Queue(`UPDATE users SET password_hash = $2 WHERE id = $1`, userID, passwordHash)
+	batch.Queue(`UPDATE tokens SET revoked_at = now()
+	             WHERE user_id = $1 AND kind = $2 AND id <> $3 AND revoked_at IS NULL`, userID, TokenSession, keepTokenID)
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}

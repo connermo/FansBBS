@@ -80,7 +80,7 @@ const mailTo = async (address, count = 1) => {
   }
   throw new Error('no mail to ' + address)
 }
-const linkIn = (mail) => mail.body.match(/http\S+\/verify-email\?token=\S+/)?.[0]
+const linkIn = (mail, path = 'verify-email') => mail.body.match(new RegExp(`http\\S+/${path}\\?token=\\S+`))?.[0]
 
 // Seed: an admin, three forums, enough posts for two pages, an agent.
 const admin = await call('POST', '/api/v1/auth/register', { username: 'conner', email: 'c@example.com', password: 'correct horse', display_name: 'Conner Mo' })
@@ -456,10 +456,10 @@ step('profile: edited, shown on the user page')
 await page.goto(B + '/settings/profile')
 assert.match(await page.locator('form.email .current').innerText(), /alice@example\.com\s*已验证/)
 await page.getByLabel('新邮箱').fill('alice@new.example.com')
-await page.getByLabel('当前密码').fill('wrong password')
+await page.locator('form.email').getByLabel('当前密码').fill('wrong password')
 await page.getByRole('button', { name: '更改邮箱' }).click()
 await page.getByText('密码不正确').waitFor()
-await page.getByLabel('当前密码').fill('correct horse')
+await page.locator('form.email').getByLabel('当前密码').fill('correct horse')
 await page.getByRole('button', { name: '更改邮箱' }).click()
 await page.getByText('确认邮件已发送到新邮箱').waitFor()
 await page.getByText('正在更改为 alice@new.example.com').waitFor()
@@ -472,6 +472,51 @@ await page.goto(B + '/settings/profile')
 assert.match(await page.locator('form.email .current').innerText(), /alice@new\.example\.com\s*已验证/)
 assert.equal(await page.getByText('正在更改为').count(), 0)
 step('email: change confirmed from the new address, the old one told')
+
+// Password: changed with the old one in hand, then reset through a mailed
+// link after it is forgotten.
+await page.locator('form.password').getByLabel('当前密码').fill('wrong password')
+await page.getByLabel('新密码（至少 8 位）').fill('second horse 2')
+await page.getByLabel('再输一次新密码').fill('second horse 2')
+await page.getByRole('button', { name: '修改密码' }).click()
+await page.getByText('密码不正确').waitFor()
+await page.locator('form.password').getByLabel('当前密码').fill('correct horse')
+await page.getByRole('button', { name: '修改密码' }).click()
+await page.getByText('密码已修改').waitFor()
+await assert.rejects(call('POST', '/api/v1/auth/login', { login: 'alice', password: 'correct horse' }), /401/)
+await call('POST', '/api/v1/auth/login', { login: 'alice', password: 'second horse 2' })
+await page.locator('aside summary').click()
+await page.getByRole('menuitem', { name: '退出登录' }).click()
+await page.getByRole('button', { name: '登录' }).first().click()
+await page.getByRole('button', { name: '忘记密码？' }).click()
+await page.getByLabel('用户名或邮箱').fill('alice')
+await page.getByRole('button', { name: '发送重设邮件' }).click()
+await page.getByText('重设密码的邮件已经发出').waitFor()
+await shot('09-reset-sent')
+const reset = await mailTo('alice@new.example.com', 2)
+assert.equal(reset.subject, '重设你在 LinuxFans 的密码')
+await page.keyboard.press('Escape')
+await page.goto(linkIn(reset, 'reset-password'))
+await page.getByLabel('新密码（至少 8 位）').fill('correct horse')
+await page.getByLabel('再输一次').fill('correct horsf')
+await page.getByRole('button', { name: '设置新密码' }).click()
+await page.getByText('两次输入的密码不一致').waitFor()
+await page.getByLabel('再输一次').fill('correct horse')
+await page.getByRole('button', { name: '设置新密码' }).click()
+await page.getByText('密码已重设').waitFor()
+await page.waitForURL(B + '/')
+await page.locator('aside .who', { hasText: '爱丽丝 A' }).waitFor()
+await assert.rejects(call('POST', '/api/v1/auth/login', { login: 'alice', password: 'second horse 2' }), /401/)
+await call('POST', '/api/v1/auth/login', { login: 'alice', password: 'correct horse' })
+// The link is spent.
+await page.goto(linkIn(reset, 'reset-password'))
+await page.getByLabel('新密码（至少 8 位）').fill('another horse 3')
+await page.getByLabel('再输一次').fill('another horse 3')
+await page.getByRole('button', { name: '设置新密码' }).click()
+await page.getByText('链接无效、已用过或已过期').waitFor()
+await page.goto(B + '/')
+await page.locator('.column li').first().waitFor()
+step('password: changed in settings, reset through the mailed link which then is spent')
 
 await page.locator('aside summary').click()
 await page.getByRole('menuitem', { name: '退出登录' }).click()
@@ -856,7 +901,7 @@ step('responsive: drawer below 1200px, one column below 768px')
 
 await browser.close()
 // Failed requests the test provoked on purpose are logged by the browser.
-const expected = /401|403|404|409|415/
+const expected = /400|401|403|404|409|415/
 const unexpected = problems.filter((p) => !expected.test(p))
 console.log('console problems:', problems.length, 'unexpected:', unexpected)
 assert.equal(unexpected.length, 0)

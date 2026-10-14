@@ -9,7 +9,8 @@
 //   /notifications     replies to the visitor, in place of the post list
 //   /search?q=         search results
 //
-//   /verify-email?token= opened from the link in a confirmation mail
+//   /verify-email?token=   opened from the link in a confirmation mail
+//   /reset-password?token= opened from the link in a password reset mail
 //
 //   /settings/profile  the visitor's profile
 //   /settings/tokens   agent tokens
@@ -42,6 +43,7 @@ function parse(path, search) {
   }
   if (postId === null) {
     if (path === '/verify-email') return { ...base, page: 'verify', token: new URLSearchParams(search).get('token') ?? '' }
+    if (path === '/reset-password') return { ...base, page: 'reset', token: new URLSearchParams(search).get('token') ?? '' }
     if (path === '/settings/tokens') return { ...base, page: 'tokens' }
     if (path === '/settings/profile') return { ...base, page: 'profile' }
     if (path === '/settings/webhooks') return { ...base, page: 'webhooks' }

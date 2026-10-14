@@ -18,6 +18,9 @@ const {
   resendVerification,
   changeEmail,
   confirmEmail,
+  requestPasswordReset,
+  resetPassword,
+  changePassword,
 } = await import('./session.svelte.js')
 
 const alice = { id: 1, username: 'alice', role: 'user' }
@@ -168,6 +171,25 @@ describe('session', () => {
     expect(session.user.email_verified).toBe(true)
     tell({ id: 2, username: 'bob' })
     expect(session.user.id).toBe(1)
+  })
+
+  it('asks for, uses and changes passwords', async () => {
+    await requestPasswordReset('alice')
+    expect(api).toHaveBeenLastCalledWith('POST', '/api/v1/auth/password-reset', { body: { login: 'alice' } })
+
+    const action = vi.fn()
+    requireLogin(action)
+    api.mockResolvedValueOnce({ token: 't2', user: alice })
+    await resetPassword('secret', 'new password 1')
+    expect(api).toHaveBeenLastCalledWith('POST', '/api/v1/auth/password-reset/confirm', { body: { token: 'secret', password: 'new password 1' } })
+    // Resetting logs in, like any login: what the visitor was doing goes on.
+    expect(session.user).toEqual(alice)
+    expect(stored().token).toBe('t2')
+    expect(action).toHaveBeenCalledTimes(1)
+    expect(authDialog.open).toBe(false)
+
+    await changePassword('new password 1', 'new password 2')
+    expect(api).toHaveBeenLastCalledWith('PUT', '/api/v1/me/password', { body: { current_password: 'new password 1', new_password: 'new password 2' } })
   })
 
   it('keeps the token when the profile changes', async () => {

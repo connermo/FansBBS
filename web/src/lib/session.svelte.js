@@ -87,6 +87,21 @@ export async function login(login, password) {
   started(await api('POST', '/api/v1/auth/login', { body: { login, password } }))
 }
 
+// Mails a link that sets a new password. The answer is the same whether or
+// not the account exists.
+export async function requestPasswordReset(login) {
+  await api('POST', '/api/v1/auth/password-reset', { body: { login } })
+}
+
+// Opens the link from the mail: sets the password and logs in.
+export async function resetPassword(token, password) {
+  started(await api('POST', '/api/v1/auth/password-reset/confirm', { body: { token, password } }))
+}
+
+export async function changePassword(currentPassword, newPassword) {
+  await api('PUT', '/api/v1/me/password', { body: { current_password: currentPassword, new_password: newPassword } })
+}
+
 export async function register(fields) {
   started(await api('POST', '/api/v1/auth/register', { body: fields }))
 }

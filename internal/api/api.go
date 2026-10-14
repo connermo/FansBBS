@@ -91,6 +91,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 
 	s.registerAuth(api)
 	s.registerEmail(api)
+	s.registerPassword(api)
 	s.registerTokens(api)
 	s.registerForums(api)
 	s.registerPosts(api)

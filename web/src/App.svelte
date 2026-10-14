@@ -12,6 +12,7 @@
   import AdminPage from './components/AdminPage.svelte'
   import TokensPage from './components/TokensPage.svelte'
   import VerifyEmailPage from './components/VerifyEmailPage.svelte'
+  import ResetPasswordPage from './components/ResetPasswordPage.svelte'
   import WebhooksPage from './components/WebhooksPage.svelte'
   import { loadForums, loadUnread, clearUnread } from './lib/feed.svelte.js'
   import { route, link } from './lib/router.svelte.js'
@@ -127,6 +128,8 @@
     <AdminPage />
   {:else if route.page === 'verify'}
     <VerifyEmailPage />
+  {:else if route.page === 'reset'}
+    <ResetPasswordPage />
   {:else}
     <div class="state missing">
       <p>页面不存在。</p>

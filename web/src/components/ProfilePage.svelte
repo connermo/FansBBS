@@ -3,7 +3,7 @@
   import Page from './Page.svelte'
   import { api, uploadImage } from '../lib/api.js'
   import { link, userPath } from '../lib/router.svelte.js'
-  import { session, openAuth, updateUser, changeEmail, resendVerification } from '../lib/session.svelte.js'
+  import { session, openAuth, updateUser, changeEmail, resendVerification, changePassword } from '../lib/session.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
 
   let form = $state({ displayName: '', bio: '' })
@@ -79,6 +79,28 @@
       toast(err.message)
     } finally {
       mail.busy = false
+    }
+  }
+
+  let pw = $state({ current: '', next: '', again: '', busy: false, error: '' })
+
+  async function savePassword(event) {
+    event.preventDefault()
+    if (pw.busy) return
+    if (pw.next !== pw.again) {
+      pw.error = '两次输入的新密码不一致'
+      return
+    }
+    pw.busy = true
+    pw.error = ''
+    try {
+      await changePassword(pw.current, pw.next)
+      toast('密码已修改，其他设备已退出登录')
+      pw = { current: '', next: '', again: '', busy: false, error: '' }
+    } catch (err) {
+      pw.error = err.message
+    } finally {
+      pw.busy = false
     }
   }
 
@@ -171,6 +193,29 @@
         <button class="btn primary" disabled={mail.busy || !mail.email.trim() || !mail.password}>更改邮箱</button>
       </div>
     </form>
+
+    <form class="password" onsubmit={savePassword} aria-labelledby="password-heading">
+      <h2 id="password-heading">密码</h2>
+      <p class="muted">修改后，这个账号在其他设备上的登录会失效，当前这里保持登录。</p>
+      <label class="field">
+        <span>当前密码</span>
+        <input class="input" type="password" autocomplete="current-password" bind:value={pw.current} required maxlength="72" />
+      </label>
+      <label class="field">
+        <span>新密码（至少 8 位）</span>
+        <input class="input" type="password" autocomplete="new-password" bind:value={pw.next} required minlength="8" maxlength="72" />
+      </label>
+      <label class="field">
+        <span>再输一次新密码</span>
+        <input class="input" type="password" autocomplete="new-password" bind:value={pw.again} required minlength="8" maxlength="72" />
+      </label>
+      {#if pw.error}
+        <p class="error-text" role="alert">{pw.error}</p>
+      {/if}
+      <div class="actions">
+        <button class="btn primary" disabled={pw.busy || !pw.current || pw.next.length < 8 || !pw.again}>修改密码</button>
+      </div>
+    </form>
   {/if}
 </Page>
 
@@ -191,7 +236,8 @@
     font-size: 13px;
   }
 
-  .email {
+  .email,
+  .password {
     margin-top: 36px;
     padding-top: 24px;
     border-top: 1px solid var(--border);
@@ -211,7 +257,8 @@
     margin-bottom: 12px;
   }
 
-  .email .muted {
+  .email .muted,
+  .password .muted {
     margin-bottom: 12px;
     font-size: 13px;
   }
