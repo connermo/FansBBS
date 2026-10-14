@@ -32,11 +32,16 @@
 * {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
+  /* Fades out after a pause, so that it does not blink when the pointer
+     only passes through. */
+  transition: scrollbar-color 0.4s ease 0.3s;
 }
 
 *:hover,
 *:focus-within {
   scrollbar-color: rgb(0 0 0 / 22%) transparent;
+  /* Fades in after a short wait. */
+  transition: scrollbar-color 0.3s ease 0.15s;
 }
 
 html,
