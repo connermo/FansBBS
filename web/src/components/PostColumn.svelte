@@ -13,6 +13,7 @@
   import Avatar from './Avatar.svelte'
   import Byline from './Byline.svelte'
   import WatchMenu from './WatchMenu.svelte'
+  import ActivityList from './ActivityList.svelte'
   import { unreadIn } from '../lib/forums.js'
   import { tags, loadTags } from '../lib/tags.svelte.js'
   import { api } from '../lib/api.js'
@@ -48,6 +49,12 @@
   let noSuchUser = $state(false)
 
   const forum = $derived(forums.items.find((f) => f.id === route.forumId))
+  // On a user's page: their posts, or everything they posted and replied.
+  let userTab = $state('posts')
+  $effect(() => {
+    route.username
+    userTab = 'posts'
+  })
   $effect(() => {
     if (route.kind === 'tag') loadTags()
   })
@@ -299,110 +306,120 @@
         </div>
       {/if}
 
-      {#if feed.items.length > 0 || drafting}
-        <ul>
-          {#if drafting}
-            <li>
-              <div class="card current draft" aria-current="page">
-                {#if session.user}<Avatar user={session.user} size={40} />{/if}
-                <span class="text">
-                  <span class="meta">
-                    <span class="author">{session.user?.display_name}</span>
-                    <span>正在撰写</span>
-                  </span>
-                  <span class="words">
-                    <span class="title" class:untitled={!composer.title.trim()}>
-                      <span class="tag">草稿</span>{composer.title.trim() || '无标题'}
-                    </span>
-                  </span>
-                </span>
-              </div>
-            </li>
-          {/if}
-          {#each feed.items as post (post.id)}
-            <li>
-              <a
-                href={postHref(post.id)}
-                class:current={route.postId === post.id && !drafting}
-                class:unread={post.viewer?.unread}
-                class:read={post.viewer && !post.viewer.unread}
-                aria-current={route.postId === post.id ? 'page' : undefined}
-                onclick={link}
-              >
-                <Avatar item={post} size={40} />
-                <span class="text">
-                  <span class="meta">
-                    <span class="author">
-                      <Byline item={post} />
-                    </span>
-                    {#if post.like_count > 0}
-                      <span class="stat" aria-label="{post.like_count} 赞" title="{post.like_count} 赞"><ThumbsUp size={12} />{post.like_count}</span>
-                    {/if}
-                    {#if post.comment_count > 0}
-                      <span class="stat" aria-label="{post.comment_count} 回复" title="{post.comment_count} 条回复">
-                        <MessageSquare size={12} />{post.comment_count}
-                      </span>
-                    {/if}
-                    <time datetime={post.created_at} title={fullTime(post.created_at)}>
-                      {relativeTime(prefs.sort === 'active' && sortable(route.kind) && post.last_activity_at ? post.last_activity_at : post.created_at)}
-                    </time>
-                  </span>
-                  <span class="words">
-                    <span class="title">
-                      {#if route.kind === 'forum' ? post.pinned : route.kind === 'all' && post.pinned_globally}
-                        <span class="tag"><Pin size={11} />置顶</span>
-                      {/if}
-                      {#if post.featured}<span class="tag featured">精华</span>{/if}
-                      {#if post.hidden}<span class="tag hidden">已隐藏</span>{/if}
-                      {#if post.closed || post.archived}<span class="tag state">{post.archived ? '已归档' : '已关闭'}</span>{/if}
-                      {composer.open && composer.post?.id === post.id ? composer.title.trim() || post.title : post.title}
-                    </span>
-                    {#if post.excerpt}<span class="excerpt">{post.excerpt}</span>{/if}
-                    {#if post.tags?.length}
-                      <span class="tags">{#each post.tags as name}<span>#{name}</span>{/each}</span>
-                    {/if}
-                  </span>
-                </span>
-              </a>
-            </li>
-          {/each}
-        </ul>
+      {#if route.kind === 'user' && profile}
+        <div class="tabs" role="tablist" aria-label="内容">
+          <button role="tab" aria-selected={userTab === 'posts'} class:on={userTab === 'posts'} onclick={() => (userTab = 'posts')}>帖子</button>
+          <button role="tab" aria-selected={userTab === 'activity'} class:on={userTab === 'activity'} onclick={() => (userTab = 'activity')}>动态</button>
+        </div>
       {/if}
+      {#if route.kind === 'user' && userTab === 'activity'}
+        {#key route.username}<ActivityList username={route.username} {scroller} />{/key}
+      {:else}
+        {#if feed.items.length > 0 || drafting}
+          <ul>
+            {#if drafting}
+              <li>
+                <div class="card current draft" aria-current="page">
+                  {#if session.user}<Avatar user={session.user} size={40} />{/if}
+                  <span class="text">
+                    <span class="meta">
+                      <span class="author">{session.user?.display_name}</span>
+                      <span>正在撰写</span>
+                    </span>
+                    <span class="words">
+                      <span class="title" class:untitled={!composer.title.trim()}>
+                        <span class="tag">草稿</span>{composer.title.trim() || '无标题'}
+                      </span>
+                    </span>
+                  </span>
+                </div>
+              </li>
+            {/if}
+            {#each feed.items as post (post.id)}
+              <li>
+                <a
+                  href={postHref(post.id)}
+                  class:current={route.postId === post.id && !drafting}
+                  class:unread={post.viewer?.unread}
+                  class:read={post.viewer && !post.viewer.unread}
+                  aria-current={route.postId === post.id ? 'page' : undefined}
+                  onclick={link}
+                >
+                  <Avatar item={post} size={40} />
+                  <span class="text">
+                    <span class="meta">
+                      <span class="author">
+                        <Byline item={post} />
+                      </span>
+                      {#if post.like_count > 0}
+                        <span class="stat" aria-label="{post.like_count} 赞" title="{post.like_count} 赞"><ThumbsUp size={12} />{post.like_count}</span>
+                      {/if}
+                      {#if post.comment_count > 0}
+                        <span class="stat" aria-label="{post.comment_count} 回复" title="{post.comment_count} 条回复">
+                          <MessageSquare size={12} />{post.comment_count}
+                        </span>
+                      {/if}
+                      <time datetime={post.created_at} title={fullTime(post.created_at)}>
+                        {relativeTime(prefs.sort === 'active' && sortable(route.kind) && post.last_activity_at ? post.last_activity_at : post.created_at)}
+                      </time>
+                    </span>
+                    <span class="words">
+                      <span class="title">
+                        {#if route.kind === 'forum' ? post.pinned : route.kind === 'all' && post.pinned_globally}
+                          <span class="tag"><Pin size={11} />置顶</span>
+                        {/if}
+                        {#if post.featured}<span class="tag featured">精华</span>{/if}
+                        {#if post.hidden}<span class="tag hidden">已隐藏</span>{/if}
+                        {#if post.closed || post.archived}<span class="tag state">{post.archived ? '已归档' : '已关闭'}</span>{/if}
+                        {composer.open && composer.post?.id === post.id ? composer.title.trim() || post.title : post.title}
+                      </span>
+                      {#if post.excerpt}<span class="excerpt">{post.excerpt}</span>{/if}
+                      {#if post.tags?.length}
+                        <span class="tags">{#each post.tags as name}<span>#{name}</span>{/each}</span>
+                      {/if}
+                    </span>
+                  </span>
+                </a>
+              </li>
+            {/each}
+          </ul>
+        {/if}
 
-      {#if feed.loading}
-        <div aria-busy="true" aria-label="加载中">
-          {#each { length: feed.items.length ? 2 : 8 } as _}
-            <div class="placeholder">
-              <span class="skeleton" style:width="82%" style:height="15px"></span>
-              <span class="skeleton" style:width="40%" style:height="12px"></span>
-            </div>
-          {/each}
-        </div>
-      {:else if feed.error}
-        <div class="state">
-          <p>{feed.error.message}</p>
-          <button class="btn" onclick={loadMore}>重试</button>
-        </div>
-      {:else if feed.items.length === 0 && !drafting}
-        <div class="state">
-          {#if route.kind === 'search'}
-            <p>{route.q ? '没有找到相关的帖子，换个说法试试。' : '输入关键词或一句话来搜索。'}</p>
-          {:else if onlyUnread}
-            <p>没有未读的帖子了。</p>
-            <button class="btn" onclick={() => setFilter('all')}>查看全部帖子</button>
-          {:else if route.kind === 'bookmarks'}
-            <p>还没有收藏。读帖时点「收藏」，帖子会出现在这里。</p>
-          {:else if route.kind === 'user'}
-            <p>还没有发过帖子。</p>
-          {:else}
-            <p>这里还没有帖子。</p>
-            <button class="btn primary" onclick={() => requireLogin(() => openComposer())}>发第一帖</button>
-          {/if}
-        </div>
-      {:else if !feed.done}
-        <div use:nearEnd></div>
-      {:else if feed.items.length > 15}
-        <p class="end">没有更多了</p>
+        {#if feed.loading}
+          <div aria-busy="true" aria-label="加载中">
+            {#each { length: feed.items.length ? 2 : 8 } as _}
+              <div class="placeholder">
+                <span class="skeleton" style:width="82%" style:height="15px"></span>
+                <span class="skeleton" style:width="40%" style:height="12px"></span>
+              </div>
+            {/each}
+          </div>
+        {:else if feed.error}
+          <div class="state">
+            <p>{feed.error.message}</p>
+            <button class="btn" onclick={loadMore}>重试</button>
+          </div>
+        {:else if feed.items.length === 0 && !drafting}
+          <div class="state">
+            {#if route.kind === 'search'}
+              <p>{route.q ? '没有找到相关的帖子，换个说法试试。' : '输入关键词或一句话来搜索。'}</p>
+            {:else if onlyUnread}
+              <p>没有未读的帖子了。</p>
+              <button class="btn" onclick={() => setFilter('all')}>查看全部帖子</button>
+            {:else if route.kind === 'bookmarks'}
+              <p>还没有收藏。读帖时点「收藏」，帖子会出现在这里。</p>
+            {:else if route.kind === 'user'}
+              <p>还没有发过帖子。</p>
+            {:else}
+              <p>这里还没有帖子。</p>
+              <button class="btn primary" onclick={() => requireLogin(() => openComposer())}>发第一帖</button>
+            {/if}
+          </div>
+        {:else if !feed.done}
+          <div use:nearEnd></div>
+        {:else if feed.items.length > 15}
+          <p class="end">没有更多了</p>
+        {/if}
       {/if}
     {/if}
   </div>
@@ -665,6 +682,29 @@
     margin-top: 2px;
     color: var(--muted);
     font-size: 12px;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 4px;
+    margin: 0 24px 8px;
+  }
+
+  .tabs button {
+    padding: 4px 12px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+  }
+
+  .tabs button.on {
+    background: var(--selected);
+    color: var(--text);
+    font-weight: 600;
   }
 
   .tag.state {

@@ -1,0 +1,129 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"git.cocotask.com/connermo/fansbbs/internal/store"
+)
+
+// The user directory ranks people by what they did; a user's activity is
+// what they posted and replied.
+
+type directoryInput struct {
+	PageInput
+	Period string `query:"period" enum:"day,week,month,year,all" default:"all" doc:"Count only what was done within the last day, week, month or year."`
+	Order  string `query:"order" enum:"posts,replies,likes_received,likes_given" default:"likes_received" doc:"What to rank by, most first."`
+	Query  string `query:"q" maxLength:"64" doc:"Only users whose username or display name contains this."`
+}
+
+type directoryOutput struct {
+	Body struct {
+		Items      []store.DirectoryEntry `json:"items"`
+		NextCursor string                 `json:"next_cursor,omitempty"`
+	}
+}
+
+type activityInput struct {
+	PageInput
+	Username string `path:"username" maxLength:"32"`
+}
+
+type activityOutput struct {
+	Body struct {
+		Items      []store.Activity `json:"items"`
+		NextCursor string           `json:"next_cursor,omitempty"`
+	}
+}
+
+func (s *Server) directory(ctx context.Context, in *directoryInput) (*directoryOutput, error) {
+	offset := 0
+	if in.Cursor != "" {
+		raw, err := decodeCursorText(in.Cursor)
+		if err != nil {
+			return nil, err
+		}
+		if offset, err = strconv.Atoi(raw); err != nil || offset < 0 || offset > 100000 {
+			return nil, errInvalidCursor
+		}
+	}
+	entries, err := s.store.Directory(ctx, periodStart(in.Period), in.Order, strings.TrimSpace(in.Query), offset, in.Limit+1)
+	if err != nil {
+		return nil, storeError(ctx, err, "user")
+	}
+	out := &directoryOutput{}
+	if len(entries) > in.Limit {
+		entries = entries[:in.Limit]
+		out.Body.NextCursor = encodeCursorText(strconv.Itoa(offset + in.Limit))
+	}
+	out.Body.Items = entries
+	return out, nil
+}
+
+func (s *Server) activity(ctx context.Context, username string, page PageInput) (*activityOutput, error) {
+	var after *store.ActivityPosition
+	if page.Cursor != "" {
+		raw, err := decodeCursorText(page.Cursor)
+		if err != nil {
+			return nil, err
+		}
+		parts := strings.Split(raw, ":")
+		if len(parts) != 3 || parts[1] != "post" && parts[1] != "reply" {
+			return nil, errInvalidCursor
+		}
+		micros, err1 := strconv.ParseInt(parts[0], 10, 64)
+		id, err2 := strconv.ParseInt(parts[2], 10, 64)
+		if err1 != nil || err2 != nil {
+			return nil, errInvalidCursor
+		}
+		after = &store.ActivityPosition{At: time.UnixMicro(micros), Kind: parts[1], ID: id}
+	}
+	items, err := s.store.UserActivity(ctx, username, after, page.Limit+1)
+	if err != nil {
+		return nil, storeError(ctx, err, "user")
+	}
+	out := &activityOutput{}
+	if len(items) > page.Limit {
+		items = items[:page.Limit]
+		last := items[len(items)-1]
+		id := last.Post.ID
+		if last.CommentID != nil {
+			id = *last.CommentID
+		}
+		out.Body.NextCursor = encodeCursorText(fmt.Sprintf("%d:%s:%d", last.CreatedAt.UnixMicro(), last.Kind, id))
+	}
+	for i := range items {
+		items[i].Excerpt = excerptOf(items[i].Excerpt)
+	}
+	out.Body.Items = items
+	return out, nil
+}
+
+func (s *Server) registerDirectory(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID: "user-directory",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/directory",
+		Summary:     "Users ranked by what they did",
+		Description: "Posts, replies and likes counted over a period. Content on hidden or deleted posts does not count; suspended accounts are left out.",
+		Tags:        []string{"users"},
+	}, func(ctx context.Context, in *directoryInput) (*directoryOutput, error) {
+		return s.directory(ctx, in)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "user-activity",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/users/{username}/activity",
+		Summary:     "What a user posted and replied, newest first",
+		Tags:        []string{"users"},
+	}, func(ctx context.Context, in *activityInput) (*activityOutput, error) {
+		return s.activity(ctx, in.Username, in.PageInput)
+	})
+}

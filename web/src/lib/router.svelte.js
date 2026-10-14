@@ -7,6 +7,7 @@
 //   /u/:username       one user's posts, with their profile
 //   /t/:tag            posts carrying a tag
 //   /tags              every tag
+//   /users             the user directory
 //   /bookmarks         the visitor's bookmarks
 //   /notifications     replies to the visitor, in place of the post list
 //   /search?q=         search results
@@ -53,6 +54,7 @@ function parse(path, search) {
     if (path === '/reset-password') return { ...base, page: 'reset', token: new URLSearchParams(search).get('token') ?? '' }
     if (path === '/register') return { ...base, page: 'register', token: new URLSearchParams(search).get('invite') ?? '' }
     if (path === '/tags') return { ...base, page: 'tags' }
+    if (path === '/users') return { ...base, page: 'users' }
     if (path === '/settings/tokens') return { ...base, page: 'tokens' }
     if (path === '/settings/profile') return { ...base, page: 'profile' }
     if (path === '/settings/webhooks') return { ...base, page: 'webhooks' }

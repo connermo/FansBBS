@@ -1,0 +1,136 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// DirectoryEntry is a user with what they did in a period.
+type DirectoryEntry struct {
+	Profile
+	Posts         int `json:"posts" doc:"Posts published in the period."`
+	Replies       int `json:"replies" doc:"Replies written in the period."`
+	LikesReceived int `json:"likes_received" doc:"Likes their posts and replies got in the period."`
+	LikesGiven    int `json:"likes_given" doc:"Likes they gave in the period."`
+}
+
+// Directory orders.
+var DirectoryOrders = []string{"posts", "replies", "likes_received", "likes_given"}
+
+// Directory lists users by what they did since since (zero for all time),
+// most first by order, ties by who joined first. query narrows to usernames
+// and display names containing it. Suspended accounts are left out.
+func (s *Store) Directory(ctx context.Context, since time.Time, order, query string, offset, limit int) ([]DirectoryEntry, error) {
+	switch order {
+	case "posts", "replies", "likes_received", "likes_given":
+	default:
+		return nil, errors.New("unknown directory order")
+	}
+	rows, err := s.pool.Query(ctx,
+		`WITH stats AS (
+			SELECT u.id,
+			       (SELECT count(*) FROM posts p WHERE p.author_id = u.id AND `+Listed+` AND p.created_at >= $1) AS posts,
+			       (SELECT count(*) FROM comments c JOIN posts p ON p.id = c.post_id
+			        WHERE c.author_id = u.id AND c.deleted_at IS NULL AND `+Listed+` AND c.created_at >= $1) AS replies,
+			       (SELECT count(*) FROM post_likes l JOIN posts p ON p.id = l.post_id
+			        WHERE p.author_id = u.id AND `+Listed+` AND l.created_at >= $1)
+			     + (SELECT count(*) FROM comment_likes l JOIN comments c ON c.id = l.comment_id JOIN posts p ON p.id = c.post_id
+			        WHERE c.author_id = u.id AND c.deleted_at IS NULL AND `+Listed+` AND l.created_at >= $1) AS likes_received,
+			       (SELECT count(*) FROM post_likes l WHERE l.user_id = u.id AND l.created_at >= $1)
+			     + (SELECT count(*) FROM comment_likes l WHERE l.user_id = u.id AND l.created_at >= $1) AS likes_given
+			FROM users u
+			WHERE (u.suspended_at IS NULL OR u.suspended_until <= now())
+			  AND ($2 = '' OR strpos(lower(u.username), lower($2)) > 0 OR strpos(lower(u.display_name), lower($2)) > 0))
+		 SELECT u.id, u.username, u.display_name, u.bio, u.avatar_url, u.role, u.created_at,
+		        s.posts, s.replies, s.likes_received, s.likes_given
+		 FROM stats s JOIN users u ON u.id = s.id
+		 ORDER BY s.`+order+` DESC, u.id
+		 OFFSET $3 LIMIT $4`, since, query, offset, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []DirectoryEntry{}
+	for rows.Next() {
+		var e DirectoryEntry
+		if err := rows.Scan(&e.ID, &e.Username, &e.DisplayName, &e.Bio, &e.AvatarURL, &e.Role, &e.CreatedAt,
+			&e.Posts, &e.Replies, &e.LikesReceived, &e.LikesGiven); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// Activity is one thing a user did: a post or a reply.
+type Activity struct {
+	Kind      string      `json:"kind" enum:"post,reply"`
+	Post      CommentPost `json:"post" doc:"The post, or the post replied to."`
+	CommentID *int64      `json:"comment_id,omitempty" doc:"The reply, for kind reply."`
+	Excerpt   string      `json:"excerpt" doc:"The start of the post or reply."`
+	// AuthorType tells whether the user's agent wrote it.
+	AuthorType string    `json:"author_type" enum:"human,agent"`
+	Agent      *AgentRef `json:"agent,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// ActivityPosition is where an activity list continues: after the item
+// made at At, of kind Kind and ID ID.
+type ActivityPosition struct {
+	At   time.Time
+	Kind string
+	ID   int64
+}
+
+// UserActivity returns what the user posted and replied, newest first,
+// on posts that are listed.
+func (s *Store) UserActivity(ctx context.Context, username string, after *ActivityPosition, limit int) ([]Activity, error) {
+	var userID int64
+	err := s.pool.QueryRow(ctx, `SELECT id FROM users WHERE lower(username) = lower($1)`, username).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	var at *time.Time
+	kind, id := "", int64(0)
+	if after != nil {
+		at, kind, id = &after.At, after.Kind, after.ID
+	}
+	rows, err := s.pool.Query(ctx,
+		`SELECT * FROM (
+			SELECT 'post' AS kind, p.id AS item, p.id, p.forum_id, p.title, NULL::bigint AS comment_id, left(p.body_md, 300) AS body,
+			       t.id AS agent_id, t.name AS agent_name, p.created_at
+			FROM posts p LEFT JOIN tokens t ON t.id = p.agent_token_id
+			WHERE p.author_id = $1 AND `+Listed+`
+			UNION ALL
+			SELECT 'reply', c.id, p.id, p.forum_id, p.title, c.id, left(c.body_md, 300), t.id, t.name, c.created_at
+			FROM comments c JOIN posts p ON p.id = c.post_id LEFT JOIN tokens t ON t.id = c.agent_token_id
+			WHERE c.author_id = $1 AND c.deleted_at IS NULL AND `+Listed+`
+		 ) a
+		 WHERE $2::timestamptz IS NULL OR (a.created_at, a.kind, a.item) < ($2, $3, $4)
+		 ORDER BY a.created_at DESC, a.kind DESC, a.item DESC
+		 LIMIT $5`, userID, at, kind, id, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Activity{}
+	for rows.Next() {
+		var a Activity
+		var item int64
+		var agentID *int64
+		var agentName *string
+		if err := rows.Scan(&a.Kind, &item, &a.Post.ID, &a.Post.ForumID, &a.Post.Title, &a.CommentID, &a.Excerpt,
+			&agentID, &agentName, &a.CreatedAt); err != nil {
+			return nil, err
+		}
+		a.AuthorType, a.Agent = agentRef(agentID, agentName)
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}

@@ -15,6 +15,7 @@
   import ResetPasswordPage from './components/ResetPasswordPage.svelte'
   import WebhooksPage from './components/WebhooksPage.svelte'
   import TagsPage from './components/TagsPage.svelte'
+  import DirectoryPage from './components/DirectoryPage.svelte'
   import { loadForums, loadUnread, loadWatches, clearUnread } from './lib/feed.svelte.js'
   import { route, link, navigate } from './lib/router.svelte.js'
   import { session, restoreSession, openAuth } from './lib/session.svelte.js'
@@ -135,6 +136,8 @@
     {/if}
   {:else if route.page === 'tags'}
     <TagsPage />
+  {:else if route.page === 'users'}
+    <DirectoryPage />
   {:else if route.page === 'tokens'}
     <TokensPage />
   {:else if route.page === 'webhooks'}
