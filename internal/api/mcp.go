@@ -29,6 +29,7 @@ type mcpListPostsArgs struct {
 	Cursor      string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous call; omit for the first page"`
 	Limit       int    `json:"limit,omitempty" jsonschema:"maximum number of posts to return, 1-100; default 20"`
 	IncludeBody bool   `json:"include_body,omitempty" jsonschema:"include each post's Markdown body; off by default to keep results small"`
+	Unread      bool   `json:"unread,omitempty" jsonschema:"only posts the token's owner has not read"`
 }
 
 type mcpPostArgs struct {
@@ -177,7 +178,7 @@ func (s *Server) mcpHandler() http.Handler {
 		default:
 			return nil, newError(http.StatusBadRequest, "", "sort must be newest, active or hot")
 		}
-		body, err := s.listPosts(ctx, postListQuery{ForumID: max(in.ForumID, 0), Sort: in.Sort}, mcpPage(in.Cursor, in.Limit), in.IncludeBody)
+		body, err := s.listPosts(ctx, postListQuery{ForumID: max(in.ForumID, 0), Sort: in.Sort, Unread: in.Unread}, mcpPage(in.Cursor, in.Limit), in.IncludeBody)
 		return body, err
 	})
 

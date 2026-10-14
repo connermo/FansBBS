@@ -11,7 +11,7 @@
   import Webhook from '@lucide/svelte/icons/webhook'
   import Avatar from './Avatar.svelte'
   import logo from '../assets/logo.png'
-  import { forums, loadForums, unread } from '../lib/feed.svelte.js'
+  import { forums, loadForums, unread, setFilter } from '../lib/feed.svelte.js'
   import { route, link, navigate, forumPath, userPath } from '../lib/router.svelte.js'
   import { session, openAuth, logout, isAdmin, isStaff } from '../lib/session.svelte.js'
   import { ui } from '../lib/ui.svelte.js'
@@ -42,8 +42,19 @@
   }}
 />
 
-{#snippet count(n, unit = '篇')}
-  {#if n > 0}<span class="count" aria-label="{n} {unit}未读">{n > 99 ? '99+' : n}</span>{/if}
+<!-- A post count opens the list it is in showing only unread posts: the
+     click goes on to the link around it. -->
+{#snippet count(n, unit = '篇', posts = true)}
+  {#if n > 0}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <span
+      class="count"
+      class:posts
+      aria-label="{n} {unit}未读"
+      title={posts ? '只看未读' : undefined}
+      onclick={posts ? () => setFilter('unread') : undefined}>{n > 99 ? '99+' : n}</span
+    >
+  {/if}
 {/snippet}
 
 <aside class:open={ui.drawer} aria-label="版块">
@@ -57,7 +68,7 @@
       <a href={userPath(session.user.username)} class="item" class:current={mine} onclick={go}><FileText size={16} />我的帖子</a>
       <a href="/bookmarks" class="item" class:current={listing && route.kind === 'bookmarks'} onclick={go}><Bookmark size={16} />我的收藏</a>
       <a href="/notifications" class="item" class:current={listing && route.kind === 'notifications'} onclick={go}>
-        <Bell size={16} /><span class="label">通知</span>{@render count(unread.notifications, '条')}
+        <Bell size={16} /><span class="label">通知</span>{@render count(unread.notifications, '条', false)}
       </a>
     {/if}
 
@@ -198,6 +209,10 @@
     font-variant-numeric: tabular-nums;
     line-height: 20px;
     text-align: center;
+  }
+
+  .count.posts:hover {
+    background: var(--accent-strong);
   }
 
   .skeleton {

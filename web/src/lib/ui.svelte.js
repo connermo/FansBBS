@@ -1,6 +1,7 @@
 // State shared by components that are far apart in the tree.
 
-export const ui = $state({ drawer: false, toast: '' })
+// toastAction, when set, is a button in the toast: { label, run }.
+export const ui = $state({ drawer: false, toast: '', toastAction: null })
 
 // The post editor. post is set when editing; onSaved gets the saved post.
 // title is what the title field holds, for the list to show beside it.
@@ -24,8 +25,23 @@ export function openReport(target) {
 
 let toastTimer
 
-export function toast(message) {
+// Shows a message for a few seconds. An action stays a little longer, so
+// there is time to reach it.
+export function toast(message, action = null) {
   ui.toast = message
+  ui.toastAction = action
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => (ui.toast = ''), 3000)
+  toastTimer = setTimeout(
+    () => {
+      ui.toast = ''
+      ui.toastAction = null
+    },
+    action ? 6000 : 3000,
+  )
+}
+
+export function dismissToast() {
+  clearTimeout(toastTimer)
+  ui.toast = ''
+  ui.toastAction = null
 }

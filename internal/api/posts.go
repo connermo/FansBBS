@@ -32,6 +32,7 @@ type listPostsInput struct {
 	Author      string `query:"author" maxLength:"32" doc:"Only posts by this username."`
 	Sort        string `query:"sort" enum:"newest,active,hot" default:"newest" doc:"newest: by publication. active: by latest reply. hot: by likes and replies. Within one forum, pinned posts come first."`
 	IncludeBody bool   `query:"include_body" doc:"Include each post's Markdown body. Off by default to keep lists small."`
+	Unread      bool   `query:"unread" doc:"Only posts you have not read. Needs a token."`
 }
 
 type listForumPostsInput struct {
@@ -39,6 +40,7 @@ type listForumPostsInput struct {
 	ID          int64  `path:"id"`
 	Sort        string `query:"sort" enum:"newest,active,hot" default:"newest" doc:"newest: by publication. active: by latest reply. hot: by likes and replies. Pinned posts come first."`
 	IncludeBody bool   `query:"include_body" doc:"Include each post's Markdown body. Off by default to keep lists small."`
+	Unread      bool   `query:"unread" doc:"Only posts you have not read. Needs a token."`
 }
 
 type postIDInput struct {
@@ -72,6 +74,8 @@ type postListQuery struct {
 	Sort    string
 	// Bookmarks lists the caller's bookmarks instead, most recent first.
 	Bookmarks int64
+	// Unread keeps only posts the caller has not read.
+	Unread bool
 }
 
 // Post list cursors carry what the ordering needs to continue: the last
@@ -137,9 +141,17 @@ func (s *Server) listPosts(ctx context.Context, q postListQuery, page PageInput,
 	if err != nil {
 		return nil, err
 	}
+	var unreadFor int64
+	if q.Unread {
+		p, err := requireAuth(ctx)
+		if err != nil {
+			return nil, err
+		}
+		unreadFor = p.User.ID
+	}
 	// One extra row tells whether another page follows.
 	posts, err := s.store.ListPosts(ctx, store.PostQuery{
-		ForumID: q.ForumID, Author: q.Author, BookmarkedBy: q.Bookmarks, Sort: q.Sort,
+		ForumID: q.ForumID, Author: q.Author, BookmarkedBy: q.Bookmarks, UnreadFor: unreadFor, Sort: q.Sort,
 		After: after, Offset: offset, Limit: page.Limit + 1,
 	})
 	if err != nil {
@@ -219,7 +231,7 @@ func (s *Server) registerPosts(api huma.API) {
 		Summary:     "List posts across forums, newest first",
 		Tags:        []string{"posts"},
 	}, func(ctx context.Context, in *listPostsInput) (*postListOutput, error) {
-		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ForumID, Author: in.Author, Sort: in.Sort}, in.PageInput, in.IncludeBody)
+		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ForumID, Author: in.Author, Sort: in.Sort, Unread: in.Unread}, in.PageInput, in.IncludeBody)
 		if err != nil {
 			return nil, err
 		}
@@ -236,7 +248,7 @@ func (s *Server) registerPosts(api huma.API) {
 		if _, err := s.store.GetForum(ctx, in.ID); err != nil {
 			return nil, storeError(ctx, err, "forum")
 		}
-		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ID, Sort: in.Sort}, in.PageInput, in.IncludeBody)
+		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ID, Sort: in.Sort, Unread: in.Unread}, in.PageInput, in.IncludeBody)
 		if err != nil {
 			return nil, err
 		}

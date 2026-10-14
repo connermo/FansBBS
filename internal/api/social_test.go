@@ -104,11 +104,11 @@ func TestLikesBookmarksUnread(t *testing.T) {
 	if v := viewer(reader, a); v["unread"] != false {
 		t.Errorf("post is unread right after replying to it: %v", v)
 	}
-	reader.do("POST", "/api/v1/me/read-all", map[string]any{"forum_id": s.kernel}).want(t, 204, "")
+	reader.do("POST", "/api/v1/me/read-all", map[string]any{"forum_id": s.kernel}).want(t, 200, "")
 	if total, _ := unread(reader); total != 1 {
 		t.Errorf("unread after read-all in another forum = %v, want 1", total)
 	}
-	reader.do("POST", "/api/v1/me/read-all", map[string]any{}).want(t, 204, "")
+	reader.do("POST", "/api/v1/me/read-all", map[string]any{}).want(t, 200, "")
 	if total, _ := unread(reader); total != 0 {
 		t.Errorf("unread after read-all = %v", total)
 	}
@@ -126,7 +126,7 @@ func TestLikesBookmarksUnread(t *testing.T) {
 	if v := viewer(reader, byBot); v["unread"] != true {
 		t.Errorf("a reply by the user's agent left the post read: %v", v)
 	}
-	reader.do("POST", "/api/v1/me/read-all", map[string]any{}).want(t, 204, "")
+	reader.do("POST", "/api/v1/me/read-all", map[string]any{}).want(t, 200, "")
 
 	// Comment likes and quoted replies.
 	first := s.user.do("POST", postPath(a)+"/comments", map[string]any{"body": "被引用的回复，内容比较长。"}).want(t, 201, "").id()

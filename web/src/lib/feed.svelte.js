@@ -30,7 +30,17 @@ function storedSort() {
   }
 }
 
-export const prefs = $state({ sort: storedSort() })
+// filter is 'all' or 'unread': the latter shows only posts the visitor has
+// not read, in lists that can be sorted.
+function storedFilter() {
+  try {
+    return localStorage.getItem('fansbbs.filter') === 'unread' ? 'unread' : 'all'
+  } catch {
+    return 'all'
+  }
+}
+
+export const prefs = $state({ sort: storedSort(), filter: storedFilter() })
 
 export function setSort(sort) {
   prefs.sort = sort
@@ -38,6 +48,15 @@ export function setSort(sort) {
     localStorage.setItem('fansbbs.sort', sort)
   } catch {
     // The choice then lasts until the page is closed.
+  }
+}
+
+export function setFilter(filter) {
+  prefs.filter = filter
+  try {
+    localStorage.setItem('fansbbs.filter', filter)
+  } catch {
+    // See setSort.
   }
 }
 
@@ -60,9 +79,11 @@ export function loadFeed(key, source) {
 
 async function fetchPage(source, cursor) {
   const page = { cursor, limit: 30 }
+  // Only sent when on: a visitor's list has no read state.
+  const unread = source.unread ? true : undefined
   switch (source.kind) {
     case 'forum':
-      return api('GET', `/api/v1/forums/${source.forumId}/posts`, { query: { ...page, sort: source.sort } })
+      return api('GET', `/api/v1/forums/${source.forumId}/posts`, { query: { ...page, sort: source.sort, unread } })
     case 'user':
       return api('GET', '/api/v1/posts', { query: { ...page, author: source.username } })
     case 'bookmarks':
@@ -78,7 +99,7 @@ async function fetchPage(source, cursor) {
       return { items: [...posts.values()] }
     }
     default:
-      return api('GET', '/api/v1/posts', { query: { ...page, sort: source.sort } })
+      return api('GET', '/api/v1/posts', { query: { ...page, sort: source.sort, unread } })
   }
 }
 
@@ -200,10 +221,31 @@ export async function markRead(post) {
   }
 }
 
+// Marks every post read, in one forum or everywhere. Returns what the server
+// says was done, to hand back to undoReadAll. Posts in view stay in the list,
+// shown as read.
 export async function markAllRead(forumId) {
-  await api('POST', '/api/v1/me/read-all', { body: forumId ? { forum_id: forumId } : {} })
+  const done = await api('POST', '/api/v1/me/read-all', { body: forumId ? { forum_id: forumId } : {} })
   for (const post of feed.items) {
     if (post.viewer && (!forumId || post.forum_id === forumId)) post.viewer.unread = false
   }
+  await loadUnread()
+  return done
+}
+
+export async function undoReadAll(done) {
+  await api('POST', '/api/v1/me/read-all/undo', { body: done })
+  await loadUnread()
+  // Which posts are unread again is the server's to say.
+  if (feed.source) loadFeed(feed.key, feed.source)
+}
+
+// Puts a post back among the unread, until it is opened again.
+export async function markUnread(post) {
+  await api('DELETE', `/api/v1/posts/${post.id}/read`)
+  if (lastRead === post.id) lastRead = null
+  post.viewer = { ...post.viewer, unread: true }
+  const listed = feed.items.find((p) => p.id === post.id)
+  if (listed?.viewer) listed.viewer.unread = true
   await loadUnread()
 }

@@ -16,7 +16,7 @@ const insertEvent = `INSERT INTO events (type, forum_id, post_id, comment_id) VA
 
 // markRead records that the user has seen the post as it now stands.
 const markRead = `INSERT INTO post_reads (user_id, post_id) VALUES ($1, $2)
-	ON CONFLICT (user_id, post_id) DO UPDATE SET read_at = now()`
+	ON CONFLICT (user_id, post_id) DO UPDATE SET read_at = now(), marked_unread = false`
 
 // Posts and comments are selected with their author and, when present, the agent token so
 // that every post and comment carries who wrote it and on whose behalf.
@@ -77,7 +77,9 @@ type PostQuery struct {
 	// BookmarkedBy lists that user's bookmarks, most recently added first,
 	// instead of applying Sort.
 	BookmarkedBy int64
-	Sort         string
+	// UnreadFor keeps only posts that user has not read.
+	UnreadFor int64
+	Sort      string
 	// After continues SortNewest and SortActive; Offset continues SortHot and
 	// bookmark lists, whose order has no stable key.
 	After  *PostPosition
@@ -107,6 +109,9 @@ func (s *Store) ListPosts(ctx context.Context, q PostQuery) ([]Post, error) {
 	}
 	if q.Author != "" {
 		sql.WriteString(" AND lower(u.username) = lower(" + arg(q.Author) + ")")
+	}
+	if q.UnreadFor != 0 {
+		sql.WriteString(" AND EXISTS (SELECT 1 FROM users v WHERE v.id = " + arg(q.UnreadFor) + " AND " + unreadFor("v") + ")")
 	}
 
 	// The keyset comparisons below treat pinned as a number, like pin.

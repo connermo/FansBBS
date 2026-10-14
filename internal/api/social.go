@@ -3,8 +3,11 @@ package api
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"git.cocotask.com/connermo/fansbbs/internal/store"
 )
 
 type likeOutput struct {
@@ -32,6 +35,16 @@ type forumUnread struct {
 type readAllInput struct {
 	Body struct {
 		ForumID int64 `json:"forum_id,omitempty" minimum:"1" doc:"Only this forum. Omit for all forums."`
+	}
+}
+
+type readAllOutput struct {
+	Body store.ReadAll
+}
+
+type undoReadAllInput struct {
+	Body struct {
+		store.ReadAll
 	}
 }
 
@@ -134,19 +147,71 @@ func (s *Server) registerSocial(api huma.API) {
 	})
 
 	huma.Register(api, huma.Operation{
-		OperationID:   "mark-all-read",
-		Method:        http.MethodPost,
-		Path:          "/api/v1/me/read-all",
-		Summary:       "Mark every unread post as read",
-		Tags:          []string{"me"},
-		Security:      bearerAuth,
-		DefaultStatus: http.StatusNoContent,
-	}, func(ctx context.Context, in *readAllInput) (*struct{}, error) {
+		OperationID: "mark-all-read",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/me/read-all",
+		Summary:     "Mark every post read, in one forum or everywhere",
+		Description: "Posts with no activity after now count as read. The response says how many were unread, " +
+			"and can be sent back unchanged to POST /api/v1/me/read-all/undo.",
+		Tags:     []string{"me"},
+		Security: bearerAuth,
+	}, func(ctx context.Context, in *readAllInput) (*readAllOutput, error) {
 		p, err := requireAuth(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if err := s.store.MarkAllRead(ctx, p.User.ID, in.Body.ForumID); err != nil {
+		r, err := s.store.MarkAllRead(ctx, p.User.ID, in.Body.ForumID)
+		if err != nil {
+			return nil, storeError(ctx, err, "post")
+		}
+		return &readAllOutput{Body: *r}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "undo-mark-all-read",
+		Method:        http.MethodPost,
+		Path:          "/api/v1/me/read-all/undo",
+		Summary:       "Undo marking all read",
+		Description:   "Takes what POST /api/v1/me/read-all returned. Posts read one by one since then stay read.",
+		Tags:          []string{"me"},
+		Security:      bearerAuth,
+		DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *undoReadAllInput) (*struct{}, error) {
+		p, err := requireAuth(ctx)
+		if err != nil {
+			return nil, err
+		}
+		r := in.Body.ReadAll
+		if r.ReadBefore != nil && r.ReadBefore.After(time.Now()) {
+			return nil, newError(http.StatusUnprocessableEntity, "", "read_before cannot be in the future")
+		}
+		if len(r.PostIDs) > 10000 {
+			return nil, newError(http.StatusUnprocessableEntity, "", "too many post_ids")
+		}
+		if r.PostIDs == nil {
+			r.PostIDs = []int64{}
+		}
+		if err := s.store.UndoReadAll(ctx, p.User.ID, r); err != nil {
+			return nil, storeError(ctx, err, "post")
+		}
+		return nil, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "mark-post-unread",
+		Method:        http.MethodDelete,
+		Path:          "/api/v1/posts/{id}/read",
+		Summary:       "Mark a post as unread",
+		Description:   "It stays unread, even under mark-all-read, until it is marked read again.",
+		Tags:          []string{"posts"},
+		Security:      bearerAuth,
+		DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *postIDInput) (*struct{}, error) {
+		p, err := requireAuth(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.store.MarkUnread(ctx, p.User.ID, in.ID); err != nil {
 			return nil, storeError(ctx, err, "post")
 		}
 		return nil, nil

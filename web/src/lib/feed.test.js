@@ -4,8 +4,24 @@ vi.mock('./api.js', () => ({ api: vi.fn() }))
 
 const { api } = await import('./api.js')
 const { navigate } = await import('./router.svelte.js')
-const { feed, unread, loadFeed, loadMore, postAdded, postChanged, postRemoved, markRead, markAllRead, loadUnread, clearUnread, sortable } =
-  await import('./feed.svelte.js')
+const {
+  feed,
+  unread,
+  prefs,
+  setFilter,
+  loadFeed,
+  loadMore,
+  postAdded,
+  postChanged,
+  postRemoved,
+  markRead,
+  markAllRead,
+  undoReadAll,
+  markUnread,
+  loadUnread,
+  clearUnread,
+  sortable,
+} = await import('./feed.svelte.js')
 
 const post = (id, fields = {}) => ({ id, forum_id: 1, title: `帖子 ${id}`, author: { username: 'alice' }, ...fields })
 const ids = () => feed.items.map((p) => p.id)
@@ -188,6 +204,49 @@ describe('feed', () => {
     await markAllRead()
     expect(api).toHaveBeenCalledWith('POST', '/api/v1/me/read-all', { body: {} })
     expect(feed.items.map((p) => p.viewer.unread)).toEqual([false, false])
+  })
+
+  it('asks for unread posts only when the filter is on, and remembers it', async () => {
+    api.mockResolvedValue({ items: [] })
+    await loadFeed('a', { kind: 'all', sort: 'active', unread: true })
+    expect(api).toHaveBeenLastCalledWith('GET', '/api/v1/posts', { query: { cursor: '', limit: 30, sort: 'active', unread: true } })
+    await loadFeed('f', { kind: 'forum', forumId: 4, sort: 'newest', unread: true })
+    expect(api).toHaveBeenLastCalledWith('GET', '/api/v1/forums/4/posts', { query: { cursor: '', limit: 30, sort: 'newest', unread: true } })
+    setFilter('unread')
+    expect([prefs.filter, localStorage.getItem('fansbbs.filter')]).toEqual(['unread', 'unread'])
+    setFilter('all')
+    expect(localStorage.getItem('fansbbs.filter')).toBe('all')
+  })
+
+  it('hands back what mark-all-read did, and undoes it', async () => {
+    const done = { forum_id: 0, marked: 2, post_ids: [7] }
+    serve({
+      'GET /api/v1/posts': { items: [post(1, { viewer: { unread: true } })] },
+      'POST /api/v1/me/read-all': done,
+      'POST /api/v1/me/read-all/undo': null,
+      'GET /api/v1/me/unread': { forums: [], total: 0 },
+    })
+    await loadFeed('a', { kind: 'all', sort: 'newest', unread: true })
+    expect(await markAllRead()).toEqual(done)
+    // Still listed, now as read.
+    expect(feed.items.map((p) => [p.id, p.viewer.unread])).toEqual([[1, false]])
+    await undoReadAll(done)
+    expect(api).toHaveBeenCalledWith('POST', '/api/v1/me/read-all/undo', { body: done })
+    await vi.waitFor(() => expect(feed.items[0]?.viewer.unread).toBe(true))
+  })
+
+  it('marks a read post unread again', async () => {
+    serve({
+      'GET /api/v1/posts': { items: [post(1, { viewer: { unread: false } })] },
+      'DELETE /api/v1/posts/1/read': null,
+      'GET /api/v1/me/unread': { forums: [{ forum_id: 1, count: 1 }], total: 1 },
+    })
+    await loadFeed('a', { kind: 'all', sort: 'newest' })
+    const open = post(1, { viewer: { unread: false, liked: true } })
+    await markUnread(open)
+    expect(open.viewer).toEqual({ unread: true, liked: true })
+    expect(feed.items[0].viewer.unread).toBe(true)
+    expect(unread.total).toBe(1)
   })
 
   it('sorts only the lists that have more than one order', () => {

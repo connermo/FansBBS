@@ -13,7 +13,20 @@
   import Avatar from './Avatar.svelte'
   import Byline from './Byline.svelte'
   import { api } from '../lib/api.js'
-  import { forums, feed, prefs, sorts, setSort, sortable, loadFeed, loadMore, unread, markAllRead } from '../lib/feed.svelte.js'
+  import {
+    forums,
+    feed,
+    prefs,
+    sorts,
+    setSort,
+    setFilter,
+    sortable,
+    loadFeed,
+    loadMore,
+    unread,
+    markAllRead,
+    undoReadAll,
+  } from '../lib/feed.svelte.js'
   import { route, link, navigate, postHref, searchPath } from '../lib/router.svelte.js'
   import { session, requireLogin, openAuth } from '../lib/session.svelte.js'
   import { ui, composer, openComposer, toast } from '../lib/ui.svelte.js'
@@ -59,11 +72,13 @@
   const needsLogin = $derived(route.kind === 'bookmarks' && !session.user)
   const missing = $derived(feed.error?.status === 404 || noSuchUser)
   const unreadHere = $derived(route.kind === 'forum' ? (unread.forums[route.forumId] ?? 0) : route.kind === 'all' ? unread.total : 0)
+  // Showing only posts the visitor has not read.
+  const onlyUnread = $derived(sortable(route.kind) && !!session.user && prefs.filter === 'unread')
 
   // What the list shows. Logging in or out reloads it, because each post
   // carries the visitor's own state.
   const key = $derived(
-    [route.kind, route.forumId, route.username, route.q, sortable(route.kind) ? prefs.sort : '', session.user?.id ?? 0].join('|'),
+    [route.kind, route.forumId, route.username, route.q, sortable(route.kind) ? prefs.sort : '', onlyUnread, session.user?.id ?? 0].join('|'),
   )
 
   $effect(() => {
@@ -72,7 +87,14 @@
     untrack(() => {
       if (wait) return
       if (feed.key !== key) {
-        loadFeed(key, { kind: route.kind, forumId: route.forumId, username: route.username, q: route.q, sort: prefs.sort })
+        loadFeed(key, {
+          kind: route.kind,
+          forumId: route.forumId,
+          username: route.username,
+          q: route.q,
+          sort: prefs.sort,
+          unread: onlyUnread,
+        })
         scroller?.scrollTo(0, 0)
       }
     })
@@ -106,9 +128,20 @@
   }
 
   async function readAll() {
+    const where = route.kind === 'forum' ? `「${forum?.name ?? '版块'}」里` : '所有版块的'
     try {
-      await markAllRead(route.forumId)
-      toast('已全部标为已读')
+      const done = await markAllRead(route.forumId)
+      toast(`已将${where} ${done.marked} 篇帖子标为已读`, {
+        label: '撤销',
+        run: async () => {
+          try {
+            await undoReadAll(done)
+            toast('已撤销')
+          } catch (err) {
+            toast(err.message)
+          }
+        },
+      })
     } catch (err) {
       toast(err.message)
     }
@@ -159,6 +192,14 @@
                 <span class="check">{#if prefs.sort === value}<Check size={15} />{/if}</span>{label}
               </button>
             {/each}
+            {#if session.user}
+              <div class="sep" role="separator"></div>
+              {#each [['all', '全部帖子'], ['unread', '只看未读']] as [value, label]}
+                <button role="menuitemradio" aria-checked={prefs.filter === value} onclick={() => setFilter(value)}>
+                  <span class="check">{#if prefs.filter === value}<Check size={15} />{/if}</span>{label}
+                </button>
+              {/each}
+            {/if}
           </div>
         {/if}
       </div>
@@ -171,7 +212,10 @@
 
   <div class="heading">
     <h1>{title}</h1>
-    <p>{subtitle}</p>
+    <p>
+      {#if onlyUnread}<button class="filter" title="显示全部帖子" onclick={() => setFilter('all')}>只看未读<X size={12} /></button>{/if}
+      {subtitle}
+    </p>
   </div>
 
   <div class="list" bind:this={scroller}>
@@ -281,6 +325,9 @@
         <div class="state">
           {#if route.kind === 'search'}
             <p>{route.q ? '没有找到相关的帖子，换个说法试试。' : '输入关键词或一句话来搜索。'}</p>
+          {:else if onlyUnread}
+            <p>没有未读的帖子了。</p>
+            <button class="btn" onclick={() => setFilter('all')}>查看全部帖子</button>
           {:else if route.kind === 'bookmarks'}
             <p>还没有收藏。读帖时点「收藏」，帖子会出现在这里。</p>
           {:else if route.kind === 'user'}
@@ -387,6 +434,28 @@
 
   .menu button:hover {
     background: rgb(0 0 0 / 6%);
+  }
+
+  .menu .sep {
+    height: 1px;
+    margin: 4px 0;
+    background: var(--border);
+  }
+
+  .filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-right: 6px;
+    padding: 0 4px 0 6px;
+    border: 0;
+    border-radius: 4px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font: inherit;
+    font-size: 12px;
+    line-height: 18px;
+    cursor: pointer;
   }
 
   .menu [aria-checked='true'] {

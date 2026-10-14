@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -47,11 +48,20 @@ func (s *Store) FillPostViewer(ctx context.Context, userID int64, posts []Post) 
 	return nil
 }
 
-// unreadCondition is true for a post p that user u has not seen in its
-// current state. Posts that were already quiet when the account was created
-// do not count: a new member is not handed the whole archive as unread.
-const unreadCondition = `(p.last_activity_at > u.created_at AND NOT EXISTS (
-	SELECT 1 FROM post_reads r WHERE r.post_id = p.id AND r.user_id = u.id AND r.read_at >= p.last_activity_at))`
+// unreadFor is true for a post p that the user row v has not seen in its
+// current state. A post is read when the user opened it since its latest
+// activity, or when that activity is no later than a read mark of theirs
+// ("mark all read") or than their joining: a new member is not handed the
+// whole archive as unread. A post marked unread stays so until opened.
+func unreadFor(v string) string {
+	return `(EXISTS (SELECT 1 FROM post_reads r WHERE r.post_id = p.id AND r.user_id = ` + v + `.id AND r.marked_unread)
+		OR (p.last_activity_at > GREATEST(` + v + `.created_at,
+				(SELECT max(m.read_before) FROM read_marks m WHERE m.user_id = ` + v + `.id AND m.forum_id IN (0, p.forum_id)))
+			AND NOT EXISTS (SELECT 1 FROM post_reads r
+				WHERE r.post_id = p.id AND r.user_id = ` + v + `.id AND r.read_at >= p.last_activity_at)))`
+}
+
+var unreadCondition = unreadFor("u")
 
 func (s *Store) FillCommentViewer(ctx context.Context, userID int64, comments []Comment) error {
 	if len(comments) == 0 {
@@ -170,14 +180,95 @@ func (s *Store) MarkRead(ctx context.Context, userID, postID int64) error {
 	return err
 }
 
-// MarkAllRead marks every unread post as read, in one forum or (forumID 0)
-// everywhere.
-func (s *Store) MarkAllRead(ctx context.Context, userID, forumID int64) error {
+// ReadAll is what marking all read did, and what undoing it needs.
+type ReadAll struct {
+	ForumID int64 `json:"forum_id" doc:"0 for every forum."`
+	// Marked is how many posts were unread before.
+	Marked int `json:"marked"`
+	// ReadBefore is the read mark the scope had before, if any.
+	ReadBefore *time.Time `json:"read_before,omitempty"`
+	// PostIDs are the posts that had been marked unread one by one.
+	PostIDs []int64 `json:"post_ids"`
+}
+
+// MarkAllRead marks every post read, in one forum or (forumID 0) everywhere,
+// by moving the scope's read mark to now.
+func (s *Store) MarkAllRead(ctx context.Context, userID, forumID int64) (*ReadAll, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	out := &ReadAll{ForumID: forumID, PostIDs: []int64{}}
+	if err := tx.QueryRow(ctx,
+		`SELECT count(*) FROM posts p JOIN users u ON u.id = $1
+		 WHERE p.deleted_at IS NULL AND ($2::bigint = 0 OR p.forum_id = $2) AND `+unreadCondition,
+		userID, forumID).Scan(&out.Marked); err != nil {
+		return nil, err
+	}
+	err = tx.QueryRow(ctx, `SELECT read_before FROM read_marks WHERE user_id = $1 AND forum_id = $2`, userID, forumID).
+		Scan(&out.ReadBefore)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO read_marks (user_id, forum_id, read_before) VALUES ($1, $2, now())
+		 ON CONFLICT (user_id, forum_id) DO UPDATE SET read_before = now()`, userID, forumID); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx,
+		`UPDATE post_reads r SET marked_unread = false, read_at = now()
+		 FROM posts p WHERE p.id = r.post_id AND r.user_id = $1 AND r.marked_unread
+		   AND ($2::bigint = 0 OR p.forum_id = $2)
+		 RETURNING r.post_id`, userID, forumID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out.PostIDs = append(out.PostIDs, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, tx.Commit(ctx)
+}
+
+// UndoReadAll puts back what MarkAllRead changed: the scope's read mark,
+// and the posts that had been marked unread.
+func (s *Store) UndoReadAll(ctx context.Context, userID int64, r ReadAll) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if r.ReadBefore == nil {
+		_, err = tx.Exec(ctx, `DELETE FROM read_marks WHERE user_id = $1 AND forum_id = $2`, userID, r.ForumID)
+	} else {
+		_, err = tx.Exec(ctx, `UPDATE read_marks SET read_before = $3 WHERE user_id = $1 AND forum_id = $2`,
+			userID, r.ForumID, *r.ReadBefore)
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE post_reads SET marked_unread = true WHERE user_id = $1 AND post_id = ANY($2)`, userID, r.PostIDs); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// MarkUnread makes a post unread for the user until they open it again.
+func (s *Store) MarkUnread(ctx context.Context, userID, postID int64) error {
+	if err := s.livePost(ctx, postID); err != nil {
+		return err
+	}
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO post_reads (user_id, post_id)
-		 SELECT u.id, p.id FROM posts p JOIN users u ON u.id = $1
-		 WHERE p.deleted_at IS NULL AND ($2::bigint = 0 OR p.forum_id = $2) AND `+unreadCondition+`
-		 ON CONFLICT (user_id, post_id) DO UPDATE SET read_at = now()`, userID, forumID)
+		`INSERT INTO post_reads (user_id, post_id, marked_unread) VALUES ($1, $2, true)
+		 ON CONFLICT (user_id, post_id) DO UPDATE SET marked_unread = true`, userID, postID)
 	return err
 }
 

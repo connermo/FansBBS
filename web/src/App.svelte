@@ -18,7 +18,7 @@
   import { route, link, navigate } from './lib/router.svelte.js'
   import { session, restoreSession, openAuth } from './lib/session.svelte.js'
   import { loadSite } from './lib/site.svelte.js'
-  import { ui, composer } from './lib/ui.svelte.js'
+  import { ui, composer, dismissToast } from './lib/ui.svelte.js'
 
   // Going anywhere else puts the editor away. A new post's draft is kept.
   $effect(() => {
@@ -180,7 +180,18 @@
 <ReportDialog />
 
 {#if ui.toast}
-  <div class="toast" role="status">{ui.toast}</div>
+  <div class="toast" role="status">
+    {ui.toast}
+    {#if ui.toastAction}
+      <button
+        onclick={() => {
+          const run = ui.toastAction.run
+          dismissToast()
+          run()
+        }}>{ui.toastAction.label}</button
+      >
+    {/if}
+  </div>
 {/if}
 
 <style>
@@ -266,6 +277,17 @@
     background: #26292d;
     color: #fff;
     box-shadow: 0 6px 20px rgb(0 0 0 / 25%);
+  }
+
+  .toast button {
+    margin-left: 12px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #9fd8b9;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
   }
 
   @media (max-width: 1199px) {

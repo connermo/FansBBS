@@ -3,6 +3,7 @@
   import ChevronUp from '@lucide/svelte/icons/chevron-up'
   import Bookmark from '@lucide/svelte/icons/bookmark'
   import Ellipsis from '@lucide/svelte/icons/ellipsis'
+  import EyeOff from '@lucide/svelte/icons/eye-off'
   import Flag from '@lucide/svelte/icons/flag'
   import FolderInput from '@lucide/svelte/icons/folder-input'
   import MessageSquare from '@lucide/svelte/icons/message-square'
@@ -21,7 +22,7 @@
   import Dialog from './Dialog.svelte'
   import Markdown from './Markdown.svelte'
   import { api } from '../lib/api.js'
-  import { forums, feed, postChanged, postRemoved, markRead } from '../lib/feed.svelte.js'
+  import { forums, feed, postChanged, postRemoved, markRead, markUnread } from '../lib/feed.svelte.js'
   import { route, navigate, link, listHref, postHref } from '../lib/router.svelte.js'
   import { session, requireLogin, canModify, isStaff } from '../lib/session.svelte.js'
   import { openComposer, openReport, toast } from '../lib/ui.svelte.js'
@@ -200,6 +201,19 @@
       confirm.busy = false
     }
   }
+
+  // Back among the unread, to come back to later. The list it was opened
+  // from comes back into view.
+  async function keepUnread() {
+    menu = false
+    try {
+      await markUnread(post)
+      toast('已标为未读')
+      navigate(listHref())
+    } catch (err) {
+      toast(err.message)
+    }
+  }
 </script>
 
 <svelte:window onclick={() => (menu = false)} onkeydown={menuKey} />
@@ -288,6 +302,9 @@
               {/if}
               <button role="menuitem" onclick={edit}><Pencil size={15} />编辑</button>
               <button role="menuitem" class="danger" onclick={() => askDelete()}><Trash size={15} />删除</button>
+            {/if}
+            {#if session.user && post.viewer && !post.viewer.unread}
+              <button role="menuitem" onclick={keepUnread}><EyeOff size={15} />标为未读</button>
             {/if}
             <button role="menuitem" onclick={() => requireLogin(() => openReport({ postId: post.id }))}><Flag size={15} />举报</button>
           </div>
