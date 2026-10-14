@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"golang.org/x/crypto/bcrypt"
 
 	"git.cocotask.com/connermo/fansbbs/internal/store"
 )
@@ -192,12 +191,8 @@ func (s *Server) registerEmail(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		hash, err := s.store.PasswordHash(ctx, p.User.ID)
-		if err != nil {
-			return nil, storeError(ctx, err, "user")
-		}
-		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Body.Password)) != nil {
-			return nil, newError(http.StatusForbidden, "wrong_password", "the password is not right")
+		if err := s.checkPassword(ctx, p.User.ID, in.Body.Password); err != nil {
+			return nil, err
 		}
 		email := strings.TrimSpace(in.Body.Email)
 		out := &emailOutput{}

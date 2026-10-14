@@ -25,6 +25,8 @@ var (
 	// ErrInvalidInvite means the invite code is unknown, revoked, expired
 	// or used up.
 	ErrInvalidInvite = errors.New("invalid invite")
+	// ErrTooSoon means the change was made too recently to be made again.
+	ErrTooSoon = errors.New("changed too recently")
 )
 
 // ConflictError reports a unique-constraint violation on Field.

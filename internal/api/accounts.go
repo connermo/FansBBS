@@ -131,8 +131,8 @@ func (s *Server) registerAuth(api huma.API) {
 		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Body.Password)) != nil || user == nil {
 			return nil, newError(http.StatusUnauthorized, "invalid_credentials", "wrong login or password")
 		}
-		if user.SuspendedAt != nil {
-			return nil, errSuspended(user.SuspendReason)
+		if user.Suspended() {
+			return nil, errSuspended(user)
 		}
 		return s.newSession(ctx, user)
 	})
@@ -154,6 +154,28 @@ func (s *Server) registerAuth(api huma.API) {
 			return nil, storeError(ctx, err, "token")
 		}
 		return nil, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "logout-everywhere",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/auth/logout-all",
+		Summary:     "Log out on every device",
+		Description: "Revokes every login session of the user, the one in use included. Agent tokens keep working.",
+		Tags:        []string{"auth"},
+		Security:    bearerAuth,
+	}, func(ctx context.Context, _ *struct{}) (*revokedOutput, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		n, err := s.store.RevokeSessions(ctx, p.User.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "token")
+		}
+		out := &revokedOutput{}
+		out.Body.Revoked = n
+		return out, nil
 	})
 
 	huma.Register(api, huma.Operation{

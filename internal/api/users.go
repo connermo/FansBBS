@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"golang.org/x/crypto/bcrypt"
 
 	"git.cocotask.com/connermo/fansbbs/internal/store"
 )
@@ -43,13 +44,33 @@ type userListOutput struct {
 	}
 }
 
+type renameInput struct {
+	Body struct {
+		Username string `json:"username" pattern:"^[A-Za-z0-9_-]{3,32}$" doc:"3-32 letters, digits, underscores or hyphens."`
+		Password string `json:"password" minLength:"1" maxLength:"72" doc:"The current password."`
+	}
+}
+
+type userIDInput struct {
+	ID int64 `path:"id"`
+}
+
+type revokedOutput struct {
+	Body struct {
+		Revoked int64 `json:"revoked" doc:"How many login sessions were ended."`
+	}
+}
+
 type updateUserInput struct {
 	ID   int64 `path:"id"`
 	Body struct {
 		Role          *string `json:"role,omitempty" enum:"user,moderator,admin"`
+		Username      *string `json:"username,omitempty" pattern:"^[A-Za-z0-9_-]{3,32}$" doc:"Rename the account."`
 		MuteDays      *int    `json:"mute_days,omitempty" minimum:"0" maximum:"3650" doc:"Bar the user from posting and replying for this many days. 0 lifts the mute."`
+		MuteReason    string  `json:"mute_reason,omitempty" maxLength:"500" doc:"Shown to the user when they try to post."`
 		EmailVerified *bool   `json:"email_verified,omitempty" doc:"true marks the user's email address confirmed without the link. false is ignored: a confirmed address is not taken back."`
 		Suspended     *bool   `json:"suspended,omitempty" doc:"true bars the account from the site: it cannot log in and its tokens stop working. false lifts the suspension."`
+		SuspendDays   int     `json:"suspend_days,omitempty" minimum:"0" maximum:"3650" doc:"With suspended true, lift the suspension by itself after this many days. 0 lasts until lifted."`
 		SuspendReason string  `json:"suspend_reason,omitempty" maxLength:"500" doc:"Shown to the account when it tries to log in."`
 	}
 }
@@ -150,15 +171,20 @@ func (s *Server) registerUsers(api huma.API) {
 		if in.ID == currentPrincipal(ctx).User.ID && in.Body.Suspended != nil && *in.Body.Suspended {
 			return nil, newError(http.StatusUnprocessableEntity, "own_role", "you cannot suspend yourself")
 		}
-		patch := store.UserPatch{Role: in.Body.Role, VerifyEmail: in.Body.EmailVerified != nil && *in.Body.EmailVerified}
+		patch := store.UserPatch{Role: in.Body.Role, VerifyEmail: in.Body.EmailVerified != nil && *in.Body.EmailVerified, Username: in.Body.Username}
 		if in.Body.Suspended != nil {
 			patch.SetSuspended, patch.Suspended, patch.SuspendReason = true, *in.Body.Suspended, strings.TrimSpace(in.Body.SuspendReason)
+			if *in.Body.Suspended && in.Body.SuspendDays > 0 {
+				until := time.Now().AddDate(0, 0, in.Body.SuspendDays)
+				patch.SuspendedUntil = &until
+			}
 		}
 		if days := in.Body.MuteDays; days != nil {
 			patch.SetMute = true
 			if *days > 0 {
 				until := time.Now().AddDate(0, 0, *days)
 				patch.MutedUntil = &until
+				patch.MuteReason = strings.TrimSpace(in.Body.MuteReason)
 			}
 		}
 		user, err := s.store.UpdateUser(ctx, in.ID, patch)
@@ -167,4 +193,61 @@ func (s *Server) registerUsers(api huma.API) {
 		}
 		return &userOutput{Body: *user}, nil
 	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "log-out-user",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/users/{id}/logout",
+		Summary:     "Log a user out everywhere (administrators)",
+		Description: "Ends every login session of the user. Their agent tokens keep working; revoke those under /api/v1/admin/tokens.",
+		Tags:        []string{"users"},
+		Security:    bearerAuth,
+	}, func(ctx context.Context, in *userIDInput) (*revokedOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		n, err := s.store.RevokeSessions(ctx, in.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "user")
+		}
+		out := &revokedOutput{}
+		out.Body.Revoked = n
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "change-username",
+		Method:      http.MethodPut,
+		Path:        "/api/v1/me/username",
+		Summary:     "Change your username",
+		Description: "Needs the current password. A username can be changed once every 7 days; the old one is then free for anyone to take. " +
+			"Links to the old profile stop working.",
+		Tags:     []string{"me"},
+		Security: bearerAuth,
+	}, func(ctx context.Context, in *renameInput) (*userOutput, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.checkPassword(ctx, p.User.ID, in.Body.Password); err != nil {
+			return nil, err
+		}
+		user, err := s.store.RenameSelf(ctx, p.User.ID, in.Body.Username)
+		if err != nil {
+			return nil, storeError(ctx, err, "user")
+		}
+		return &userOutput{Body: *user}, nil
+	})
+}
+
+// checkPassword confirms the user's current password.
+func (s *Server) checkPassword(ctx context.Context, userID int64, password string) error {
+	hash, err := s.store.PasswordHash(ctx, userID)
+	if err != nil {
+		return storeError(ctx, err, "user")
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
+		return newError(http.StatusForbidden, "wrong_password", "the password is not right")
+	}
+	return nil
 }

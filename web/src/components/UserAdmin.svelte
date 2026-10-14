@@ -33,24 +33,69 @@
   }
 
   const muted = (user) => user.muted_until && new Date(user.muted_until) > new Date()
+  const suspended = (user) => user.suspended_at && (!user.suspended_until || new Date(user.suspended_until) > new Date())
 
-  let suspending = $state({ open: false, user: null, reason: '', busy: false, error: '' })
+  // Muting and suspending ask for how long and why, in the same dialog.
+  const limits = {
+    mute: { title: '禁言', verb: '禁言', done: '已禁言' },
+    suspend: { title: '暂停账号', verb: '暂停', done: '账号已暂停' },
+  }
+  const durations = [
+    { value: 1, label: '1 天' },
+    { value: 7, label: '7 天' },
+    { value: 30, label: '30 天' },
+    { value: 0, label: '直到手动解除' },
+  ]
+  let limiting = $state({ open: false, kind: 'mute', user: null, days: 7, reason: '', busy: false, error: '' })
 
-  async function suspend() {
-    suspending.busy = true
-    suspending.error = ''
+  function openLimit(kind, user) {
+    limiting = { open: true, kind, user, days: kind === 'mute' ? 7 : 0, reason: '', busy: false, error: '' }
+  }
+
+  async function limit() {
+    limiting.busy = true
+    limiting.error = ''
+    const reason = limiting.reason.trim()
+    const body =
+      limiting.kind === 'mute'
+        ? { mute_days: limiting.days || 3650, mute_reason: reason }
+        : { suspended: true, suspend_days: limiting.days, suspend_reason: reason }
     try {
-      const saved = await api('PATCH', `/api/v1/users/${suspending.user.id}`, { body: { suspended: true, suspend_reason: suspending.reason.trim() } })
+      const saved = await api('PATCH', `/api/v1/users/${limiting.user.id}`, { body })
       const i = list.items.findIndex((u) => u.id === saved.id)
       if (i >= 0) list.items[i] = saved
-      suspending.open = false
-      toast('账号已暂停')
+      limiting.open = false
+      toast(limits[limiting.kind].done)
     } catch (err) {
-      suspending.error = err.message
+      limiting.error = err.message
     } finally {
-      suspending.busy = false
+      limiting.busy = false
     }
   }
+
+  async function logOut(user) {
+    try {
+      const { revoked } = await api('POST', `/api/v1/users/${user.id}/logout`)
+      toast(revoked ? `已让「${user.display_name}」在 ${revoked} 处退出登录` : `「${user.display_name}」没有登录中的设备`)
+    } catch (err) {
+      toast(err.message)
+    }
+  }
+
+  function act(user, action) {
+    if (action === 'mute' || action === 'suspend') openLimit(action, user)
+    else if (action === 'logout') logOut(user)
+    else if (action === 'verify') change(user, { email_verified: true }, '已标记为已验证')
+  }
+
+  const actions = (user) => [
+    ...(muted(user) ? [] : [{ value: 'mute', label: '禁言…' }]),
+    ...(suspended(user) || user.id === session.user?.id ? [] : [{ value: 'suspend', label: '暂停账号…' }]),
+    { value: 'logout', label: '退出所有登录' },
+    ...(user.email_verified ? [] : [{ value: 'verify', label: '标记邮箱已验证' }]),
+  ]
+
+  const until = (time) => (time ? `至 ${fullTime(time).slice(0, 16)}` : '')
 
   async function change(user, body, done) {
     try {
@@ -85,19 +130,17 @@
         <div class="name">
           <a href={userPath(user.username)} onclick={link}>{user.display_name}</a>
           <span class="muted">@{user.username}</span>
-          {#if muted(user)}<span class="tag">禁言至 {fullTime(user.muted_until)}</span>{/if}
+          {#if muted(user)}<span class="tag">禁言{until(user.muted_until)}{user.mute_reason ? `：${user.mute_reason}` : ''}</span>{/if}
           {#if !user.email_verified}<span class="tag">邮箱未验证</span>{/if}
-          {#if user.suspended_at}<span class="tag">已暂停{user.suspend_reason ? `：${user.suspend_reason}` : ''}</span>{/if}
+          {#if suspended(user)}<span class="tag">已暂停{until(user.suspended_until)}{user.suspend_reason ? `：${user.suspend_reason}` : ''}</span>{/if}
         </div>
         <div class="muted">{user.email} · {fullTime(user.created_at).slice(0, 10)} 注册</div>
       </div>
-      {#if !user.email_verified}
-        <button class="btn small" onclick={() => change(user, { email_verified: true }, '已标记为已验证')}>标记已验证</button>
-      {/if}
-      {#if user.suspended_at}
+      {#if suspended(user)}
         <button class="btn small" onclick={() => change(user, { suspended: false }, '已恢复账号')}>恢复账号</button>
-      {:else if user.id !== session.user?.id}
-        <button class="btn small" onclick={() => (suspending = { open: true, user, reason: '', busy: false, error: '' })}>暂停</button>
+      {/if}
+      {#if muted(user)}
+        <button class="btn small" onclick={() => change(user, { mute_days: 0 }, '已解除禁言')}>解除禁言</button>
       {/if}
       <span class="role">
         <Select
@@ -109,24 +152,9 @@
           onchange={(role) => change(user, { role }, '角色已修改')}
         />
       </span>
-      {#if muted(user)}
-        <button class="btn small" onclick={() => change(user, { mute_days: 0 }, '已解除禁言')}>解除禁言</button>
-      {:else}
-        <span class="mute">
-          <Select
-            label="禁言 {user.display_name}"
-            action
-            placeholder="禁言…"
-            options={[
-              { value: 1, label: '1 天' },
-              { value: 7, label: '7 天' },
-              { value: 30, label: '30 天' },
-              { value: 3650, label: '长期' },
-            ]}
-            onchange={(days) => change(user, { mute_days: days }, `已禁言 ${days} 天`)}
-          />
-        </span>
-      {/if}
+      <span class="act">
+        <Select label="处理 {user.display_name}" action placeholder="处理…" options={actions(user)} onchange={(action) => act(user, action)} />
+      </span>
     </li>
   {/each}
 </ul>
@@ -141,18 +169,26 @@
   <button class="btn more" onclick={() => load(false)}>加载更多</button>
 {/if}
 
-<Dialog bind:open={suspending.open} title="暂停账号">
-  <p>暂停「{suspending.user?.display_name}」后，这个账号不能登录，它的 Agent 令牌立即失效；已发布的内容保留。随时可以恢复。</p>
+<Dialog bind:open={limiting.open} title={limits[limiting.kind].title}>
+  {#if limiting.kind === 'mute'}
+    <p>禁言期间，「{limiting.user?.display_name}」和其 Agent 不能发帖和回复，但可以登录和浏览。</p>
+  {:else}
+    <p>暂停期间，「{limiting.user?.display_name}」不能登录，其 Agent 令牌也一并失效；已发布的内容保留。随时可以恢复。</p>
+  {/if}
+  <div class="field">
+    <span>期限</span>
+    <Select label="期限" value={limiting.days} options={durations} onchange={(days) => (limiting.days = days)} />
+  </div>
   <label class="field">
-    <span>原因（会在对方尝试登录时显示，可留空）</span>
-    <input class="input" bind:value={suspending.reason} maxlength="500" />
+    <span>原因（会显示给对方，可留空）</span>
+    <input class="input" bind:value={limiting.reason} maxlength="500" />
   </label>
-  {#if suspending.error}
-    <p class="error-text" role="alert">{suspending.error}</p>
+  {#if limiting.error}
+    <p class="error-text" role="alert">{limiting.error}</p>
   {/if}
   <div class="actions">
-    <button class="btn" onclick={() => (suspending.open = false)}>取消</button>
-    <button class="btn danger" disabled={suspending.busy} onclick={suspend}>{suspending.busy ? '处理中…' : '暂停'}</button>
+    <button class="btn" onclick={() => (limiting.open = false)}>取消</button>
+    <button class="btn danger" disabled={limiting.busy} onclick={limit}>{limiting.busy ? '处理中…' : limits[limiting.kind].verb}</button>
   </div>
 </Dialog>
 
@@ -216,7 +252,7 @@
   }
 
   .role,
-  .mute {
+  .act {
     flex: none;
     width: 104px;
     font-size: 13px;

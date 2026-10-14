@@ -112,17 +112,23 @@ func requireWriter(ctx context.Context) (*principal, error) {
 		return nil, err
 	}
 	if p.User.Muted() {
-		return nil, newError(http.StatusForbidden, "muted",
-			"this account may not post or reply until "+p.User.MutedUntil.UTC().Format(time.RFC3339))
+		msg := "this account may not post or reply until " + p.User.MutedUntil.UTC().Format(time.RFC3339)
+		if p.User.MuteReason != "" {
+			msg += ": " + p.User.MuteReason
+		}
+		return nil, newError(http.StatusForbidden, "muted", msg)
 	}
 	return p, nil
 }
 
 // errSuspended is the answer to any request by a suspended account.
-func errSuspended(reason string) *APIError {
+func errSuspended(u *store.User) *APIError {
 	msg := "this account is suspended"
-	if reason != "" {
-		msg += ": " + reason
+	if u != nil && u.SuspendedUntil != nil {
+		msg += " until " + u.SuspendedUntil.UTC().Format(time.RFC3339)
+	}
+	if u != nil && u.SuspendReason != "" {
+		msg += ": " + u.SuspendReason
 	}
 	return newError(http.StatusForbidden, "account_suspended", msg)
 }
@@ -162,7 +168,7 @@ func (s *Server) admit(ctx context.Context, authorization, clientIP string) admi
 			return admission{err: newError(http.StatusUnauthorized, "", "token is invalid, expired or revoked")}
 		}
 		if errors.Is(err, store.ErrSuspended) {
-			return admission{err: errSuspended("")}
+			return admission{err: errSuspended(nil)}
 		}
 		if err != nil {
 			return admission{err: newError(http.StatusInternalServerError, "", "internal error")}

@@ -3,7 +3,7 @@
   import Page from './Page.svelte'
   import { api, uploadImage } from '../lib/api.js'
   import { link, userPath } from '../lib/router.svelte.js'
-  import { session, openAuth, updateUser, changeEmail, resendVerification, changePassword } from '../lib/session.svelte.js'
+  import { session, openAuth, updateUser, changeEmail, resendVerification, changePassword, changeUsername, logoutEverywhere } from '../lib/session.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
 
   let form = $state({ displayName: '', bio: '' })
@@ -104,6 +104,38 @@
     }
   }
 
+  let rename = $state({ username: '', password: '', busy: false, error: '' })
+
+  async function saveUsername(event) {
+    event.preventDefault()
+    if (rename.busy) return
+    rename.busy = true
+    rename.error = ''
+    try {
+      await changeUsername(rename.username.trim(), rename.password)
+      toast('用户名已更改')
+      rename = { username: '', password: '', busy: false, error: '' }
+    } catch (err) {
+      rename.error = err.code === 'too_soon' ? '用户名 7 天内只能更改一次' : err.code === 'username_taken' ? '这个用户名已被占用' : err.message
+    } finally {
+      rename.busy = false
+    }
+  }
+
+  let leaving = $state(false)
+
+  async function leaveEverywhere() {
+    leaving = true
+    try {
+      await logoutEverywhere()
+      toast('已在所有设备上退出登录')
+    } catch (err) {
+      toast(err.message)
+    } finally {
+      leaving = false
+    }
+  }
+
   async function save(event) {
     event.preventDefault()
     if (busy) return
@@ -144,10 +176,6 @@
         <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden aria-label="选择头像图片" bind:this={picker} onchange={pickAvatar} />
       </div>
       <label class="field">
-        <span>用户名（不能修改）</span>
-        <input class="input" value={session.user.username} disabled />
-      </label>
-      <label class="field">
         <span>昵称</span>
         <input class="input" bind:value={form.displayName} required maxlength="64" />
       </label>
@@ -161,6 +189,25 @@
       <div class="actions">
         <button class="btn primary" disabled={busy || !form.displayName.trim()}>{busy ? '保存中…' : '保存'}</button>
         <a class="btn" href={userPath(session.user.username)} onclick={link}>查看我的主页</a>
+      </div>
+    </form>
+
+    <form class="section" onsubmit={saveUsername} aria-labelledby="username-heading">
+      <h2 id="username-heading">用户名</h2>
+      <p class="muted">现在是 @{session.user.username}。更改后，旧用户名可以被别人注册，指向旧主页的链接会失效；7 天内只能改一次。</p>
+      <label class="field">
+        <span>新用户名（3–32 位字母、数字、下划线或连字符）</span>
+        <input class="input" autocomplete="username" bind:value={rename.username} required pattern="[A-Za-z0-9_\-]{'{'}3,32{'}'}" maxlength="32" />
+      </label>
+      <label class="field">
+        <span>当前密码</span>
+        <input class="input" type="password" autocomplete="current-password" bind:value={rename.password} required maxlength="72" />
+      </label>
+      {#if rename.error}
+        <p class="error-text" role="alert">{rename.error}</p>
+      {/if}
+      <div class="actions">
+        <button class="btn primary" disabled={rename.busy || !rename.username.trim() || !rename.password}>更改用户名</button>
       </div>
     </form>
 
@@ -216,6 +263,14 @@
         <button class="btn primary" disabled={pw.busy || !pw.current || pw.next.length < 8 || !pw.again}>修改密码</button>
       </div>
     </form>
+
+    <section class="section" aria-labelledby="sessions-heading">
+      <h2 id="sessions-heading">登录设备</h2>
+      <p class="muted">在所有设备上退出登录，包括这里。Agent 令牌不受影响，需要的话在「Agent 令牌」页逐个吊销。</p>
+      <div class="actions">
+        <button class="btn" disabled={leaving} onclick={leaveEverywhere}>{leaving ? '请稍候…' : '退出所有设备'}</button>
+      </div>
+    </section>
   {/if}
 </Page>
 
@@ -236,8 +291,10 @@
     font-size: 13px;
   }
 
+  .section,
   .email,
   .password {
+    max-width: 420px;
     margin-top: 36px;
     padding-top: 24px;
     border-top: 1px solid var(--border);
@@ -257,6 +314,7 @@
     margin-bottom: 12px;
   }
 
+  .section .muted,
   .email .muted,
   .password .muted {
     margin-bottom: 12px;

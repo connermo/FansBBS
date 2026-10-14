@@ -115,6 +115,13 @@ export async function logout() {
   clear()
 }
 
+// Ends every login session, this one too. Agent tokens keep working.
+export async function logoutEverywhere() {
+  const { revoked } = await api('POST', '/api/v1/auth/logout-all')
+  clear()
+  return revoked
+}
+
 export function openAuth(mode = 'login', then = null, invite = '') {
   authDialog.mode = mode
   authDialog.then = then
@@ -145,6 +152,10 @@ export function updateUser(user) {
   } catch {
     // See save.
   }
+}
+
+export async function changeUsername(username, password) {
+  updateUser(await api('PUT', '/api/v1/me/username', { body: { username, password } }))
 }
 
 // Mails the link that confirms the address again.

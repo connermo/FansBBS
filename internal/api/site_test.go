@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"git.cocotask.com/connermo/fansbbs/internal/api"
 )
@@ -103,4 +104,77 @@ func TestInvites(t *testing.T) {
 	s.admin.do("PATCH", "/api/v1/site", map[string]any{"registration": "open"}).want(t, 200, "")
 	reg("hank", "").want(t, 201, "")
 	reg("ivy", forever).want(t, 403, "invalid_invite")
+}
+
+func TestAccountLimits(t *testing.T) {
+	s, _ := newSite(t)
+	me := s.user.do("GET", "/api/v1/me", nil).want(t, 200, "")
+	userPath := "/api/v1/users/" + fmt.Sprint(int64(me.body["user"].(map[string]any)["id"].(float64)))
+
+	// A suspension can end by itself.
+	r := s.admin.do("PATCH", userPath, map[string]any{"suspended": true, "suspend_days": 3, "suspend_reason": "冷静一下"}).want(t, 200, "")
+	until, err := time.Parse(time.RFC3339, r.body["suspended_until"].(string))
+	if err != nil || until.Before(time.Now().Add(71*time.Hour)) || until.After(time.Now().Add(73*time.Hour)) {
+		t.Fatalf("suspended_until: %v", r.body["suspended_until"])
+	}
+	r = s.anon.do("POST", "/api/v1/auth/login", map[string]any{"login": "user", "password": "correct horse"}).want(t, 403, "account_suspended")
+	if msg := r.body["message"].(string); !strings.Contains(msg, "冷静一下") || !strings.Contains(msg, "until") {
+		t.Fatalf("login message: %v", msg)
+	}
+	r = s.admin.do("PATCH", userPath, map[string]any{"suspended": false}).want(t, 200, "")
+	if r.body["suspended_until"] != nil {
+		t.Fatalf("lifted: %v", r.body)
+	}
+
+	// A mute carries its reason to the writer.
+	r = s.admin.do("PATCH", userPath, map[string]any{"mute_days": 1, "mute_reason": "人身攻击"}).want(t, 200, "")
+	if r.body["mute_reason"] != "人身攻击" {
+		t.Fatalf("muted: %v", r.body)
+	}
+	r = s.user.do("POST", "/api/v1/posts", map[string]any{"forum_id": s.kernel, "title": "t", "body": "b"}).want(t, 403, "muted")
+	if !strings.Contains(r.body["message"].(string), "人身攻击") {
+		t.Fatalf("mute message: %v", r.body["message"])
+	}
+	r = s.admin.do("PATCH", userPath, map[string]any{"mute_days": 0}).want(t, 200, "")
+	if r.body["mute_reason"] != nil {
+		t.Fatalf("unmuted: %v", r.body)
+	}
+
+	// Renaming needs the password, keeps names unique and waits a week
+	// between changes. Content follows the account.
+	post := s.post(t, s.user, s.kernel, "改名前的帖子")
+	s.user.do("PUT", "/api/v1/me/username", map[string]any{"username": "renamed", "password": "wrong"}).want(t, 403, "wrong_password")
+	s.user.do("PUT", "/api/v1/me/username", map[string]any{"username": "ADMIN", "password": "correct horse"}).want(t, 409, "username_taken")
+	r = s.user.do("PUT", "/api/v1/me/username", map[string]any{"username": "renamed", "password": "correct horse"}).want(t, 200, "")
+	if r.body["username"] != "renamed" {
+		t.Fatalf("renamed: %v", r.body)
+	}
+	r = s.anon.do("GET", fmt.Sprintf("/api/v1/posts/%d", post), nil).want(t, 200, "")
+	if r.body["author"].(map[string]any)["username"] != "renamed" {
+		t.Fatalf("author: %v", r.body["author"])
+	}
+	s.anon.do("GET", "/api/v1/users/user", nil).want(t, 404, "")
+	s.anon.do("POST", "/api/v1/auth/login", map[string]any{"login": "renamed", "password": "correct horse"}).want(t, 200, "")
+	s.user.do("PUT", "/api/v1/me/username", map[string]any{"username": "renamed", "password": "correct horse"}).want(t, 200, "")
+	s.user.do("PUT", "/api/v1/me/username", map[string]any{"username": "again", "password": "correct horse"}).want(t, 429, "too_soon")
+	// An administrator is not held to the wait.
+	s.admin.do("PATCH", userPath, map[string]any{"username": "again"}).want(t, 200, "")
+	s.admin.do("PATCH", userPath, map[string]any{"username": "mod"}).want(t, 409, "username_taken")
+
+	// Logging out everywhere ends every session but leaves agent tokens.
+	agent, _ := agentToken(t, s.user, "bot", "read")
+	other := s.anon.as(s.anon.do("POST", "/api/v1/auth/login", map[string]any{"login": "again", "password": "correct horse"}).want(t, 200, "").body["token"].(string))
+	r = s.user.do("POST", "/api/v1/auth/logout-all", nil).want(t, 200, "")
+	if r.body["revoked"].(float64) < 2 {
+		t.Fatalf("revoked: %v", r.body)
+	}
+	s.user.do("GET", "/api/v1/me", nil).want(t, 401, "")
+	other.do("GET", "/api/v1/me", nil).want(t, 401, "")
+	s.anon.as(agent).do("GET", "/api/v1/me", nil).want(t, 200, "")
+
+	// And an administrator can do the same to anyone.
+	again := s.anon.as(s.anon.do("POST", "/api/v1/auth/login", map[string]any{"login": "again", "password": "correct horse"}).want(t, 200, "").body["token"].(string))
+	s.mod.do("POST", userPath+"/logout", nil).want(t, 403, "")
+	s.admin.do("POST", userPath+"/logout", nil).want(t, 200, "")
+	again.do("GET", "/api/v1/me", nil).want(t, 401, "")
 }

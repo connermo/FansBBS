@@ -250,6 +250,8 @@ func storeError(ctx context.Context, err error, what string) error {
 			"this Idempotency-Key was already used for a different or deleted resource")
 	case errors.Is(err, store.ErrInvalidInvite):
 		return newError(http.StatusForbidden, "invalid_invite", "the invite is unknown, revoked, expired or used up")
+	case errors.Is(err, store.ErrTooSoon):
+		return newError(http.StatusTooManyRequests, "too_soon", "the username was changed less than 7 days ago")
 	case errors.As(err, &conflict):
 		return newError(http.StatusConflict, conflict.Field+"_taken", conflict.Error())
 	case errors.Is(err, context.Canceled):

@@ -27,16 +27,24 @@ type User struct {
 	Role          string `json:"role" enum:"user,moderator,admin"`
 	// MutedUntil is set while the user may not post or reply.
 	MutedUntil *time.Time `json:"muted_until,omitempty"`
+	MuteReason string     `json:"mute_reason,omitempty"`
 	// SuspendedAt is set while the account is barred from the site
-	// altogether: it cannot log in and its tokens do not work.
-	SuspendedAt   *time.Time `json:"suspended_at,omitempty"`
-	SuspendReason string     `json:"suspend_reason,omitempty"`
-	CreatedAt     time.Time  `json:"created_at"`
+	// altogether: it cannot log in and its tokens do not work. It ends by
+	// itself at SuspendedUntil, or when lifted if that is not set.
+	SuspendedAt    *time.Time `json:"suspended_at,omitempty"`
+	SuspendedUntil *time.Time `json:"suspended_until,omitempty"`
+	SuspendReason  string     `json:"suspend_reason,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
 }
 
 // Muted reports whether the user is currently barred from writing.
 func (u *User) Muted() bool {
 	return u.MutedUntil != nil && u.MutedUntil.After(time.Now())
+}
+
+// Suspended reports whether the account is currently barred from the site.
+func (u *User) Suspended() bool {
+	return u.SuspendedAt != nil && (u.SuspendedUntil == nil || u.SuspendedUntil.After(time.Now()))
 }
 
 // Profile is what anyone may see of a user.

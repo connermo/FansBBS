@@ -8,11 +8,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const userColumns = `id, username, email, email_verified_at IS NOT NULL, display_name, bio, avatar_url, role, muted_until, suspended_at, suspend_reason, created_at`
+const userColumns = `id, username, email, email_verified_at IS NOT NULL, display_name, bio, avatar_url, role, muted_until, mute_reason, suspended_at, suspended_until, suspend_reason, created_at`
 
 // fields are where a row of userColumns is scanned to, in order.
 func (u *User) fields() []any {
-	return []any{&u.ID, &u.Username, &u.Email, &u.EmailVerified, &u.DisplayName, &u.Bio, &u.AvatarURL, &u.Role, &u.MutedUntil, &u.SuspendedAt, &u.SuspendReason, &u.CreatedAt}
+	return []any{&u.ID, &u.Username, &u.Email, &u.EmailVerified, &u.DisplayName, &u.Bio, &u.AvatarURL, &u.Role, &u.MutedUntil, &u.MuteReason, &u.SuspendedAt, &u.SuspendedUntil, &u.SuspendReason, &u.CreatedAt}
 }
 
 func scanUser(row pgx.Row) (*User, error) {
@@ -157,20 +157,60 @@ type UserPatch struct {
 	// SetMute changes the mute; MutedUntil nil then lifts it.
 	SetMute    bool
 	MutedUntil *time.Time
+	MuteReason string
 	// VerifyEmail marks the address confirmed.
 	VerifyEmail bool
 	// SetSuspended changes the suspension; Suspended false then lifts it.
-	SetSuspended  bool
-	Suspended     bool
-	SuspendReason string
+	SetSuspended bool
+	Suspended    bool
+	// SuspendedUntil ends the suspension by itself; nil lasts until lifted.
+	SuspendedUntil *time.Time
+	SuspendReason  string
+	// Username renames the account.
+	Username *string
 }
 
 func (s *Store) UpdateUser(ctx context.Context, id int64, p UserPatch) (*User, error) {
-	return scanUser(s.pool.QueryRow(ctx,
+	u, err := scanUser(s.pool.QueryRow(ctx,
 		`UPDATE users SET role = COALESCE($2, role),
 		        muted_until = CASE WHEN $3 THEN $4::timestamptz ELSE muted_until END,
-		        email_verified_at = CASE WHEN $5 THEN COALESCE(email_verified_at, now()) ELSE email_verified_at END,
-		        suspended_at = CASE WHEN NOT $6 THEN suspended_at WHEN $7 THEN COALESCE(suspended_at, now()) END,
-		        suspend_reason = CASE WHEN NOT $6 THEN suspend_reason WHEN $7 THEN $8 ELSE '' END
-		 WHERE id = $1 RETURNING `+userColumns, id, p.Role, p.SetMute, p.MutedUntil, p.VerifyEmail, p.SetSuspended, p.Suspended, p.SuspendReason))
+		        mute_reason = CASE WHEN NOT $3 THEN mute_reason WHEN $4::timestamptz IS NULL THEN '' ELSE $5 END,
+		        email_verified_at = CASE WHEN $6 THEN COALESCE(email_verified_at, now()) ELSE email_verified_at END,
+		        suspended_at = CASE WHEN NOT $7 THEN suspended_at WHEN $8 THEN now() END,
+		        suspended_until = CASE WHEN NOT $7 THEN suspended_until WHEN $8 THEN $9::timestamptz END,
+		        suspend_reason = CASE WHEN NOT $7 THEN suspend_reason WHEN $8 THEN $10 ELSE '' END,
+		        username = COALESCE($11, username)
+		 WHERE id = $1 RETURNING `+userColumns, id, p.Role, p.SetMute, p.MutedUntil, p.MuteReason, p.VerifyEmail,
+		p.SetSuspended, p.Suspended, p.SuspendedUntil, p.SuspendReason, p.Username))
+	if _, ok := uniqueViolation(err); ok {
+		return nil, &ConflictError{Field: "username"}
+	}
+	return u, err
+}
+
+// usernameGap is how long a user waits between changing their own username.
+const usernameGap = 7 * 24 * time.Hour
+
+// RenameSelf changes the user's own username, at most once in usernameGap.
+func (s *Store) RenameSelf(ctx context.Context, userID int64, username string) (*User, error) {
+	u, err := scanUser(s.pool.QueryRow(ctx,
+		`UPDATE users SET username = $2,
+		        username_changed_at = CASE WHEN username = $2 THEN username_changed_at ELSE now() END
+		 WHERE id = $1 AND (username = $2 OR username_changed_at IS NULL OR username_changed_at < now() - $3::interval)
+		 RETURNING `+userColumns, userID, username, usernameGap))
+	if _, ok := uniqueViolation(err); ok {
+		return nil, &ConflictError{Field: "username"}
+	}
+	if errors.Is(err, ErrNotFound) {
+		return nil, ErrTooSoon
+	}
+	return u, err
+}
+
+// RevokeSessions logs the user out everywhere. Agent tokens keep working:
+// they are revoked one by one.
+func (s *Store) RevokeSessions(ctx context.Context, userID int64) (int64, error) {
+	tag, err := s.pool.Exec(ctx,
+		`UPDATE tokens SET revoked_at = now() WHERE user_id = $1 AND kind = $2 AND revoked_at IS NULL`, userID, TokenSession)
+	return tag.RowsAffected(), err
 }
