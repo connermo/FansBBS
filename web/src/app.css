@@ -39,17 +39,38 @@
 .scrollbar {
   position: fixed;
   z-index: 60;
-  width: 6px;
-  border-radius: 3px;
-  background: rgb(0 0 0 / 28%);
+  /* The area the pointer can hit; the bar drawn in it is thinner. */
+  width: 10px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.5s ease;
 }
 
+.scrollbar::after {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  bottom: 0;
+  width: 6px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 28%);
+  content: '';
+  transition:
+    width 0.15s ease,
+    background 0.15s ease;
+}
+
+/* Only a bar in view can be grabbed. */
 .scrollbar.shown {
   opacity: 1;
+  pointer-events: auto;
   transition-duration: 0.15s;
+}
+
+.scrollbar.shown:hover::after,
+.scrollbar.held::after {
+  width: 8px;
+  background: rgb(0 0 0 / 42%);
 }
 
 html,

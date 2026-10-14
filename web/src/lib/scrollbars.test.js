@@ -35,11 +35,11 @@ describe('scrollbars', () => {
     const el = box({ scrollTop: 400 })
     el.dispatchEvent(new Event('scroll'))
     expect(bar().classList.contains('shown')).toBe(true)
-    // Track 196px from y 102; bar 196 * 200 / 1000 = 39.2px long; 400 of 800
+    // Track 198px from y 101; bar 198 * 200 / 1000 = 39.6px long; 400 of 800
     // scrolled puts it half way along the rest.
-    expect(parseFloat(bar().style.height)).toBeCloseTo(39.2)
-    expect(parseFloat(bar().style.top)).toBeCloseTo(102 + (196 - 39.2) / 2)
-    expect(bar().style.left).toBe('342px')
+    expect(parseFloat(bar().style.height)).toBeCloseTo(39.6)
+    expect(parseFloat(bar().style.top)).toBeCloseTo(101 + (198 - 39.6) / 2)
+    expect(bar().style.left).toBe('339px')
   })
 
   it('fades once scrolling stops, then goes', () => {
@@ -64,6 +64,30 @@ describe('scrollbars', () => {
     document.body.innerHTML = ''
     box({ scrollHeight: 200 }).dispatchEvent(new Event('scroll'))
     expect(bar()).toBeNull()
+  })
+
+  it('stays while the pointer is on it, and follows a drag', () => {
+    const el = box()
+    el.dispatchEvent(new Event('scroll'))
+    const b = bar()
+    b.setPointerCapture = vi.fn()
+    b.hasPointerCapture = () => true
+    b.releasePointerCapture = vi.fn()
+    b.dispatchEvent(new PointerEvent('pointerenter'))
+    vi.advanceTimersByTime(3000)
+    expect(b.classList.contains('shown')).toBe(true)
+
+    // Track 198 - bar 39.6 = 158.4px of travel for 800px of content.
+    b.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientY: 150, pointerId: 1 }))
+    b.dispatchEvent(new PointerEvent('pointermove', { clientY: 229.2, pointerId: 1 }))
+    expect(el.scrollTop).toBeCloseTo(400)
+    // Held, it stays even with the pointer off it.
+    b.dispatchEvent(new PointerEvent('pointerleave'))
+    vi.advanceTimersByTime(3000)
+    expect(b.classList.contains('shown')).toBe(true)
+    b.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }))
+    vi.advanceTimersByTime(900)
+    expect(b.classList.contains('shown')).toBe(false)
   })
 
   it('draws inside the dialog it scrolls in', () => {
