@@ -260,7 +260,6 @@ func (s *Store) Restore(ctx context.Context, r io.ReaderAt, size int64) (*Backup
 	return &m, tx.Commit(ctx)
 }
 
-
 // BackupRecord is one backup taken through the site.
 type BackupRecord struct {
 	ID        int64     `json:"id"`
