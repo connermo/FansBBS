@@ -2,7 +2,7 @@
   // Site settings and invite links, for administrators.
   import Dialog from './Dialog.svelte'
   import Select from './Select.svelte'
-  import { api } from '../lib/api.js'
+  import { api, download } from '../lib/api.js'
   import { site } from '../lib/site.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
   import { fullTime, relativeTime } from '../lib/time.js'
@@ -84,6 +84,38 @@
     if (invite.max_uses > 0 && invite.uses >= invite.max_uses) return '已用完'
     return ''
   }
+
+  // Backups are taken by downloading them; the list is the record.
+  let backups = $state({ items: [], loading: true })
+  let backingUp = $state(false)
+
+  async function loadBackups() {
+    try {
+      backups.items = (await api('GET', '/api/v1/admin/backups')).items
+    } catch (err) {
+      toast(err.message)
+    } finally {
+      backups.loading = false
+    }
+  }
+  loadBackups()
+
+  async function backup() {
+    backingUp = true
+    try {
+      const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
+      await download('/api/v1/admin/backup', `fansbbs-backup-${stamp}.zip`)
+      toast('备份已下载')
+      loadBackups()
+    } catch (err) {
+      toast(err.message)
+    } finally {
+      backingUp = false
+    }
+  }
+
+  const size = (bytes) =>
+    bytes >= 1 << 30 ? `${(bytes / (1 << 30)).toFixed(1)} GB` : bytes >= 1 << 20 ? `${(bytes / (1 << 20)).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`
 </script>
 
 <h2>注册</h2>
@@ -159,7 +191,41 @@
   </form>
 </Dialog>
 
+<h2>
+  备份
+  <button class="btn small" disabled={backingUp} onclick={backup}>{backingUp ? '备份中…' : '备份并下载'}</button>
+</h2>
+<p class="muted">下载整个站点的数据（所有帖子、回复、私信、用户、图片和知识库索引）。文件里有密码和令牌的哈希，请妥善保存。恢复时在新数据库上运行 <code>fansbbs restore 文件名</code>。</p>
+{#if backups.loading}
+  <p class="muted" aria-busy="true">加载中…</p>
+{:else if backups.items.length === 0}
+  <p class="muted">还没有备份过。</p>
+{:else}
+  <ul class="backups">
+    {#each backups.items as b (b.id)}
+      <li>
+        <span>{fullTime(b.created_at).slice(0, 16)}</span>
+        <span class="muted">{b.by.display_name} · {b.rows} 行 · {size(b.bytes)}</span>
+      </li>
+    {/each}
+  </ul>
+{/if}
+
 <style>
+  .backups {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .backups li {
+    display: flex;
+    gap: 12px;
+    padding: 6px 0;
+    border-top: 1px solid var(--border);
+    font-size: 13px;
+  }
+
   h2 {
     display: flex;
     align-items: center;

@@ -225,6 +225,20 @@ curl -X PATCH "$B/api/v1/me" -H "Authorization: Bearer $TOKEN" -H 'Content-Type:
 
 接受 PNG、JPEG、GIF、WebP，单张不超过 5 MB，每个用户 24 小时内最多 200 张。类型按文件内容判断，不看 `Content-Type`；SVG 不接受。图片存在数据库里，地址由内容的哈希决定，相同的图片只存一份。网页发帖时可以点「插入图片」，也可以直接粘贴或拖入。
 
+## 备份与恢复
+
+管理后台「站点」页的「备份并下载」把整个站点下载成一个 zip：每张表一份 PostgreSQL `COPY` 文本，取自同一个一致的快照，另有记录迁移版本的 `manifest.json`。图片存在数据库里，也一并包含。文件里有密码和令牌的哈希，要妥善保管。页面上会列出历次备份的时间、操作人和大小；备份文件本身不留在服务器上。接口是 `GET /api/v1/admin/backup`（只限管理员的登录会话）。
+
+恢复到一个新的数据库（服务版本要与备份时相同，库里还没有账号）：
+
+```sh
+DATABASE_URL=postgres://.../新库 fansbbs restore fansbbs-backup-20261014-120000.zip
+# 用 Docker Compose 时：
+docker compose run --rm -v "$PWD":/backup app restore /backup/fansbbs-backup-20261014-120000.zip
+```
+
+恢复在一个事务里完成，要么全部载入，要么什么都不改。
+
 ## 导出
 
 ```sh

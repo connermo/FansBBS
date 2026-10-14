@@ -1204,10 +1204,20 @@ await pick(bobRow.getByLabel(/^处理/), '注销账号（保留内容）…')
 await page.getByRole('button', { name: '注销', exact: true }).last().click()
 await page.getByText('账号已注销').waitFor()
 await assert.rejects(call('POST', '/api/v1/auth/login', { login: 'bob', password: 'correct horse' }), /401/)
+
+// A backup of the whole site, downloaded from the site page.
+await page.goto(B + '/admin/site')
+const backingUp = page.waitForEvent('download')
+await page.getByRole('button', { name: '备份并下载' }).click()
+const backupFile = readFileSync(await (await backingUp).path())
+assert.equal(backupFile.subarray(0, 2).toString(), 'PK')
+assert.ok(backupFile.includes(Buffer.from('manifest.json')))
+await page.locator('.backups li', { hasText: 'Conner Mo' }).waitFor()
+await shot('23-backup')
 await page.locator('aside summary').click()
 await page.getByRole('menuitem', { name: '退出登录' }).click()
 await page.waitForURL(B + '/')
-step('accounts: closed by their owner from the settings, and by an administrator; posts stay')
+step('accounts: closed by their owner and by an administrator, posts stay; a backup downloaded')
 
 // Column widths.
 await page.goto(B + '/')

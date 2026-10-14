@@ -55,6 +55,8 @@ func run(args []string) error {
 			return setRole(ctx, st, args[1:])
 		case "verify-email":
 			return verifyEmail(ctx, st, args[1:])
+		case "restore":
+			return restore(ctx, st, args[1:])
 		default:
 			return fmt.Errorf("unknown command %q", args[0])
 		}
@@ -79,6 +81,36 @@ func setRole(ctx context.Context, st *store.Store, args []string) error {
 		return err
 	}
 	fmt.Printf("%s is now %s\n", user.Username, user.Role)
+	return nil
+}
+
+// restore loads a backup downloaded from the admin pages into this
+// database, which must be new: migrated, with no accounts yet.
+func restore(ctx context.Context, st *store.Store, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: fansbbs restore <backup.zip>")
+	}
+	f, err := os.Open(args[0])
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	m, err := st.Restore(ctx, f, info.Size())
+	if errors.Is(err, store.ErrNotEmpty) {
+		return errors.New("this database already has accounts; restore into a new one")
+	}
+	if err != nil {
+		return err
+	}
+	var rows int64
+	for _, t := range m.Tables {
+		rows += t.Rows
+	}
+	fmt.Printf("restored %d rows in %d tables from a backup of %s\n", rows, len(m.Tables), m.CreatedAt.Format(time.RFC3339))
 	return nil
 }
 

@@ -147,6 +147,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerUploads(api)
 	s.registerWebhooks(api)
 	s.registerExport(api)
+	s.registerBackup(api)
 
 	// MCP tool calls are audited one by one inside the handler.
 	mux.Handle("/mcp", s.admitHTTP("", s.mcpHandler()))
