@@ -17,7 +17,10 @@
   import Webhook from '@lucide/svelte/icons/webhook'
   import Avatar from './Avatar.svelte'
   import { forumTree, iconOf, unreadIn } from '../lib/forums.js'
+  // logo-256.png is the drawing these are made from, for when another size
+  // is needed; it is not part of the page.
   import logo from '../assets/logo.png'
+  import logo2x from '../assets/logo@2x.png'
   import { forums, loadForums, unread, setFilter } from '../lib/feed.svelte.js'
   import { route, link, navigate, forumPath, userPath } from '../lib/router.svelte.js'
   import { session, openAuth, logout, isAdmin, moderatesAny } from '../lib/session.svelte.js'
@@ -68,7 +71,7 @@
 {/snippet}
 
 <aside class:open={ui.drawer} class:collapsed={ui.sideCollapsed} aria-label="版块">
-  <a class="brand" href="/" title={tip('LinuxFans')} onclick={go}><img src={logo} alt="" width="30" height="30" /><span class="label">LinuxFans</span></a>
+  <a class="brand" href="/" title={tip('LinuxFans')} onclick={go}><img src={logo} srcset="{logo} 1x, {logo2x} 2x" alt="" width="30" height="30" /><span class="label">LinuxFans</span></a>
 
   <nav>
     <a href="/" class="item" class:current={listing && route.kind === 'all'} title={tip('所有帖子')} onclick={go}>
