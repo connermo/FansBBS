@@ -26,22 +26,19 @@
   box-sizing: border-box;
 }
 
-/* Scrollbars stay out of sight until the pointer is over what scrolls, and
-   are thin when they show. Their room is kept either way, so nothing moves
-   when they appear. */
+/* Scrollbars show only while something scrolls (lib/scrollbars.js marks it
+   with the scrolling class), and are thin. Their room is kept either way, so
+   nothing moves when they appear. */
 * {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
-  /* Fades out after a pause, so that it does not blink when the pointer
-     only passes through. */
-  transition: scrollbar-color 0.4s ease 0.3s;
+  /* Fades out once scrolling has stopped. */
+  transition: scrollbar-color 0.5s ease;
 }
 
-*:hover,
-*:focus-within {
+.scrolling {
   scrollbar-color: rgb(0 0 0 / 22%) transparent;
-  /* Fades in after a short wait. */
-  transition: scrollbar-color 0.3s ease 0.15s;
+  transition: scrollbar-color 0.15s ease;
 }
 
 html,
