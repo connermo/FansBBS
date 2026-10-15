@@ -1,4 +1,6 @@
 <script>
+  import Check from '@lucide/svelte/icons/check'
+  import X from '@lucide/svelte/icons/x'
   import AdminToolbar from './AdminToolbar.svelte'
   import Byline from './Byline.svelte'
   import DataTable from './DataTable.svelte'
@@ -64,8 +66,8 @@
     {/if}
   {/snippet}
   {#snippet actions(item)}
-    <button class="btn primary small" disabled={busy !== null} onclick={() => decide(item, 'approve')}>通过</button>
-    <button class="btn small" disabled={busy !== null} onclick={() => decide(item, 'reject')}>拒绝</button>
+    <button class="icon-btn row" aria-label="通过" title="通过" disabled={busy !== null} onclick={() => decide(item, 'approve')}><Check size={16} /></button>
+    <button class="icon-btn row danger" aria-label="拒绝" title="拒绝" disabled={busy !== null} onclick={() => decide(item, 'reject')}><X size={16} /></button>
   {/snippet}
 </DataTable>
 

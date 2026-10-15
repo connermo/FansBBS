@@ -1,4 +1,6 @@
 <script>
+  import Ban from '@lucide/svelte/icons/ban'
+  import ScrollText from '@lucide/svelte/icons/scroll-text'
   import AdminToolbar from './AdminToolbar.svelte'
   import DataTable from './DataTable.svelte'
   import Dialog from './Dialog.svelte'
@@ -108,9 +110,9 @@
     {/if}
   {/snippet}
   {#snippet actions(token)}
-    <button class="btn small" onclick={() => loadAudit(true, token)}>调用记录</button>
+    <button class="icon-btn row" aria-label="调用记录" title="调用记录" onclick={() => loadAudit(true, token)}><ScrollText size={16} /></button>
     {#if !token.revoked_at}
-      <button class="btn small" onclick={() => (banning = { open: true, token, busy: false, error: '' })}>封禁</button>
+      <button class="icon-btn row danger" aria-label="封禁" title="封禁" onclick={() => (banning = { open: true, token, busy: false, error: '' })}><Ban size={16} /></button>
     {/if}
   {/snippet}
 </DataTable>

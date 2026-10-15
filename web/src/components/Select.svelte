@@ -8,8 +8,9 @@
   // options are { value, label }. placeholder is shown when no option has the
   // value. action makes this a menu of one-off actions: choosing one calls
   // onchange and leaves nothing selected. small is the compact form used
-  // inside a line of text.
-  let { value = $bindable(), options, label = '', placeholder = '', disabled = false, title = '', small = false, action = false, onchange } = $props()
+  // inside a line of text. icon, an icon component, makes the button that
+  // icon alone, as in the actions at the end of a table row.
+  let { value = $bindable(), options, label = '', placeholder = '', disabled = false, title = '', small = false, action = false, icon = null, onchange } = $props()
 
   let open = $state(false)
   let button = $state()
@@ -91,22 +92,40 @@
 <svelte:window onpointerdown={outside} onscrollcapture={scrolled} onresize={() => close()} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<span class="select" class:small onkeydown={keys}>
-  <button
-    type="button"
-    class="trigger"
-    class:open
-    bind:this={button}
-    aria-haspopup="listbox"
-    aria-expanded={open}
-    aria-label={label ? `${label}：${current?.label ?? placeholder}` : undefined}
-    {disabled}
-    {title}
-    onclick={() => (open ? close() : show())}
-  >
-    <span class="value" class:empty={!current}>{current?.label ?? placeholder}</span>
-    <ChevronDown size={small ? 13 : 15} />
-  </button>
+<span class="select" class:small class:iconic={icon} onkeydown={keys}>
+  {#if icon}
+    {@const Icon = icon}
+    <button
+      type="button"
+      class="icon-btn row"
+      class:on={open}
+      bind:this={button}
+      aria-haspopup="listbox"
+      aria-expanded={open}
+      aria-label={label}
+      {disabled}
+      title={title || label}
+      onclick={() => (open ? close() : show())}
+    >
+      <Icon size={16} />
+    </button>
+  {:else}
+    <button
+      type="button"
+      class="trigger"
+      class:open
+      bind:this={button}
+      aria-haspopup="listbox"
+      aria-expanded={open}
+      aria-label={label ? `${label}：${current?.label ?? placeholder}` : undefined}
+      {disabled}
+      {title}
+      onclick={() => (open ? close() : show())}
+    >
+      <span class="value" class:empty={!current}>{current?.label ?? placeholder}</span>
+      <ChevronDown size={small ? 13 : 15} />
+    </button>
+  {/if}
   {#if open}
     <div
       class="menu"
@@ -133,7 +152,7 @@
     max-width: 100%;
   }
 
-  .select:not(.small) {
+  .select:not(.small, .iconic) {
     width: 100%;
   }
 

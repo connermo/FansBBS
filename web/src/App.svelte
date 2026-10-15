@@ -23,12 +23,18 @@
   import { route, link, navigate } from './lib/router.svelte.js'
   import { session, restoreSession, openAuth } from './lib/session.svelte.js'
   import { loadSite } from './lib/site.svelte.js'
-  import { ui, composer, dismissToast } from './lib/ui.svelte.js'
+  import { ui, composer, dismissToast, placeSide } from './lib/ui.svelte.js'
 
   // Going anywhere else puts the editor away. A new post's draft is kept.
   $effect(() => {
     route.page, route.kind, route.forumId, route.postId, route.username, route.tag, route.q, route.conversationId
     untrack(() => (composer.open = false))
+  })
+
+  // The admin pages fold the forum column to its icons.
+  $effect(() => {
+    route.page
+    untrack(placeSide)
   })
 
   restoreSession()

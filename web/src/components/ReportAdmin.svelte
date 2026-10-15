@@ -1,4 +1,7 @@
 <script>
+  import Check from '@lucide/svelte/icons/check'
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
+  import X from '@lucide/svelte/icons/x'
   import { untrack } from 'svelte'
   import AdminToolbar from './AdminToolbar.svelte'
   import DataTable from './DataTable.svelte'
@@ -104,10 +107,10 @@
   {/snippet}
   {#snippet actions(report)}
     {#if report.status === 'open'}
-      <button class="btn small primary" onclick={() => close(report, 'resolved')}>已处理</button>
-      <button class="btn small" onclick={() => close(report, 'dismissed')}>驳回</button>
+      <button class="icon-btn row" aria-label="已处理" title="已处理" onclick={() => close(report, 'resolved')}><Check size={16} /></button>
+      <button class="icon-btn row" aria-label="驳回" title="驳回" onclick={() => close(report, 'dismissed')}><X size={16} /></button>
     {:else}
-      <button class="btn small" onclick={() => close(report, 'open')}>重新打开</button>
+      <button class="icon-btn row" aria-label="重新打开" title="重新打开" onclick={() => close(report, 'open')}><RotateCcw size={16} /></button>
     {/if}
   {/snippet}
 </DataTable>

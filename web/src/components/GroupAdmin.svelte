@@ -1,4 +1,6 @@
 <script>
+  import Settings2 from '@lucide/svelte/icons/settings-2'
+  import Trash from '@lucide/svelte/icons/trash'
   import { api } from '../lib/api.js'
   import { loadForums } from '../lib/feed.svelte.js'
   import AdminToolbar from './AdminToolbar.svelte'
@@ -140,8 +142,8 @@
     {/if}
   {/snippet}
   {#snippet actions(group)}
-    <button class="btn small" onclick={() => open(group)}>成员和设置</button>
-    <button class="btn small" onclick={() => (removing = { open: true, group, busy: false, error: '' })}>删除</button>
+    <button class="icon-btn row" aria-label="成员和设置" title="成员和设置" onclick={() => open(group)}><Settings2 size={16} /></button>
+    <button class="icon-btn row danger" aria-label="删除" title="删除" onclick={() => (removing = { open: true, group, busy: false, error: '' })}><Trash size={16} /></button>
   {/snippet}
 </DataTable>
 

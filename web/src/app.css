@@ -186,12 +186,27 @@ textarea {
   cursor: pointer;
 }
 
-.icon-btn:hover:not([aria-disabled='true']) {
+.icon-btn:hover:not([aria-disabled='true'], :disabled) {
   background: var(--tint);
   color: var(--text);
 }
 
 .icon-btn[aria-disabled='true'] {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* The actions at the end of a table row. */
+.icon-btn.row {
+  width: 30px;
+  height: 30px;
+}
+
+.icon-btn.row.danger:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+.icon-btn:disabled {
   opacity: 0.35;
   cursor: default;
 }

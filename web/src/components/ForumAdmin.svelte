@@ -1,4 +1,6 @@
 <script>
+  import Ellipsis from '@lucide/svelte/icons/ellipsis'
+  import Pencil from '@lucide/svelte/icons/pencil'
   import { api, download } from '../lib/api.js'
   import { forums, loadForums } from '../lib/feed.svelte.js'
   import AdminToolbar from './AdminToolbar.svelte'
@@ -265,22 +267,21 @@
     {/if}
   {/snippet}
   {#snippet actions(forum)}
-    <button class="btn small" onclick={() => openEditor(forum)}>编辑</button>
-    <span class="more">
-      <Select
-        small
-        action
-        label="{forum.name} 的更多操作"
-        placeholder={exporting === forum.id ? '导出中…' : '更多'}
-        options={[
-          { value: 'moderators', label: '版主…' },
-          { value: 'access', label: '权限…' },
-          { value: 'export', label: '导出为 Markdown' },
-          { value: 'delete', label: '删除…' },
-        ]}
-        onchange={(action) => act(forum, action)}
-      />
-    </span>
+    <button class="icon-btn row" aria-label="编辑" title="编辑" onclick={() => openEditor(forum)}><Pencil size={16} /></button>
+    <Select
+      icon={Ellipsis}
+      action
+      label="{forum.name} 的更多操作"
+      disabled={exporting === forum.id}
+      title={exporting === forum.id ? '导出中…' : '更多操作'}
+      options={[
+        { value: 'moderators', label: '版主…' },
+        { value: 'access', label: '权限…' },
+        { value: 'export', label: '导出为 Markdown' },
+        { value: 'delete', label: '删除…' },
+      ]}
+      onchange={(action) => act(forum, action)}
+    />
   {/snippet}
 </DataTable>
 
@@ -476,10 +477,6 @@
   code {
     font-family: var(--mono);
     font-size: 13px;
-  }
-
-  .more {
-    display: inline-block;
   }
 
   .row2 {

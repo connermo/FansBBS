@@ -37,7 +37,7 @@
           {#each columns as col (col.key)}
             <td class:right={col.align === 'right'} data-label={col.label}>{@render cell(row, col.key)}</td>
           {/each}
-          {#if actions}<td class="actions">{@render actions(row)}</td>{/if}
+          {#if actions}<td class="actions"><div class="acts">{@render actions(row)}</div></td>{/if}
         </tr>
       {/each}
     </tbody>
@@ -108,10 +108,10 @@
     white-space: nowrap;
   }
 
-  .actions :global(.btn + .btn),
-  .actions :global(.btn + span),
-  .actions :global(span + .btn) {
-    margin-left: 4px;
+  .acts {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
   }
 
   .sr {

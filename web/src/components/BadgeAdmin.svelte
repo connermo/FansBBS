@@ -1,4 +1,8 @@
 <script>
+  import BadgeMinus from '@lucide/svelte/icons/badge-minus'
+  import BadgePlus from '@lucide/svelte/icons/badge-plus'
+  import Pencil from '@lucide/svelte/icons/pencil'
+  import Trash from '@lucide/svelte/icons/trash'
   import Award from '@lucide/svelte/icons/award'
   import AdminToolbar from './AdminToolbar.svelte'
   import DataTable from './DataTable.svelte'
@@ -136,10 +140,10 @@
     {/if}
   {/snippet}
   {#snippet actions(b)}
-    <button class="btn small" onclick={() => (granting = { open: true, badge: b, username: '', reason: '', revoke: false, busy: false, error: '' })}>授予</button>
-    <button class="btn small" onclick={() => (granting = { open: true, badge: b, username: '', reason: '', revoke: true, busy: false, error: '' })}>收回</button>
-    <button class="btn small" onclick={() => edit(b)}>编辑</button>
-    <button class="btn small" onclick={() => (removing = { open: true, badge: b, busy: false })}>删除</button>
+    <button class="icon-btn row" aria-label="授予" title="授予" onclick={() => (granting = { open: true, badge: b, username: '', reason: '', revoke: false, busy: false, error: '' })}><BadgePlus size={16} /></button>
+    <button class="icon-btn row" aria-label="收回" title="收回" onclick={() => (granting = { open: true, badge: b, username: '', reason: '', revoke: true, busy: false, error: '' })}><BadgeMinus size={16} /></button>
+    <button class="icon-btn row" aria-label="编辑" title="编辑" onclick={() => edit(b)}><Pencil size={16} /></button>
+    <button class="icon-btn row danger" aria-label="删除" title="删除" onclick={() => (removing = { open: true, badge: b, busy: false })}><Trash size={16} /></button>
   {/snippet}
 </DataTable>
 

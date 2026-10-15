@@ -1,4 +1,5 @@
 <script>
+  import Ban from '@lucide/svelte/icons/ban'
   // Site settings and invite links, for administrators.
   import AdminToolbar from './AdminToolbar.svelte'
   import DataTable from './DataTable.svelte'
@@ -204,7 +205,7 @@
       {/if}
     {/snippet}
     {#snippet actions(invite)}
-      {#if !status(invite)}<button class="btn small" onclick={() => revoke(invite)}>撤销</button>{/if}
+      {#if !status(invite)}<button class="icon-btn row danger" aria-label="撤销" title="撤销" onclick={() => revoke(invite)}><Ban size={16} /></button>{/if}
     {/snippet}
   </DataTable>
 </section>

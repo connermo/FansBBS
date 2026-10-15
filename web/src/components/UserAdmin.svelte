@@ -1,4 +1,8 @@
 <script>
+  import Ellipsis from '@lucide/svelte/icons/ellipsis'
+  import Pencil from '@lucide/svelte/icons/pencil'
+  import Undo2 from '@lucide/svelte/icons/undo-2'
+  import Volume2 from '@lucide/svelte/icons/volume-2'
   import { api } from '../lib/api.js'
   import AdminToolbar from './AdminToolbar.svelte'
   import Avatar from './Avatar.svelte'
@@ -185,12 +189,12 @@
   }
 
   const columns = [
-    { key: 'user', label: '用户' },
+    { key: 'user', label: '用户', width: '30%' },
     { key: 'email', label: '邮箱' },
-    { key: 'role', label: '角色', width: '88px' },
-    { key: 'trust', label: '信任', width: '56px', align: 'right' },
-    { key: 'state', label: '状态' },
-    { key: 'joined', label: '注册', width: '100px' },
+    { key: 'role', label: '角色', width: '96px' },
+    { key: 'trust', label: '信任', width: '64px', align: 'right' },
+    { key: 'state', label: '状态', width: '120px' },
+    { key: 'joined', label: '注册', width: '112px' },
   ]
 </script>
 
@@ -231,21 +235,25 @@
       {#if suspended(user)}<span class="tag danger" title={user.suspend_reason}>已暂停{until(user.suspended_until)}</span>{/if}
       {#if !user.anonymized && !muted(user) && !suspended(user)}<span class="muted">正常</span>{/if}
     {:else if key === 'joined'}
-      <span title={fullTime(user.created_at)}>{fullTime(user.created_at).slice(0, 10)}</span>
+      <span class="date" title={fullTime(user.created_at)}>{fullTime(user.created_at).slice(0, 10)}</span>
     {/if}
   {/snippet}
   {#snippet actions(user)}
     {#if !user.anonymized}
       {#if suspended(user)}
-        <button class="btn small" onclick={() => change(user, { suspended: false }, '已恢复账号')}>恢复账号</button>
+        <button class="icon-btn row" aria-label="恢复账号" title="恢复账号" onclick={() => change(user, { suspended: false }, '已恢复账号')}><Undo2 size={16} /></button>
       {/if}
       {#if muted(user)}
-        <button class="btn small" onclick={() => change(user, { mute_days: 0 }, '已解除禁言')}>解除禁言</button>
+        <button class="icon-btn row" aria-label="解除禁言" title="解除禁言" onclick={() => change(user, { mute_days: 0 }, '已解除禁言')}><Volume2 size={16} /></button>
       {/if}
-      <button class="btn small" disabled={user.id === session.user?.id} title={user.id === session.user?.id ? '不能修改自己的角色' : ''} onclick={() => openEdit(user)}>编辑</button>
-      <span class="act">
-        <Select small label="处理 {user.display_name}" action placeholder="处理…" options={menuFor(user)} onchange={(action) => act(user, action)} />
-      </span>
+      <button
+        class="icon-btn row"
+        aria-label="编辑"
+        disabled={user.id === session.user?.id}
+        title={user.id === session.user?.id ? '不能修改自己的角色' : '编辑角色和信任等级'}
+        onclick={() => openEdit(user)}><Pencil size={16} /></button
+      >
+      <Select icon={Ellipsis} label="处理 {user.display_name}" action options={menuFor(user)} onchange={(action) => act(user, action)} />
     {/if}
   {/snippet}
 </DataTable>
@@ -342,6 +350,10 @@
     overflow-wrap: anywhere;
   }
 
+  .date {
+    white-space: nowrap;
+  }
+
   .tag {
     display: inline-block;
     margin: 0 4px 0 0;
@@ -362,10 +374,6 @@
   .tag.danger {
     background: var(--danger-soft);
     color: var(--danger);
-  }
-
-  .act {
-    display: inline-block;
   }
 
   .actions {
