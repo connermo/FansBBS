@@ -61,9 +61,8 @@ services:
     volumes:
       - s3data:/data
       - ./deploy/s3.json:/etc/seaweedfs/s3.json:ro
-    # Browsers send large files straight here, by links the app signs.
-    ports:
-      - "${FANSBBS_S3_PORT:-8333}:8333"
+    # Browsers fetch files, and send large ones, by links the app signs;
+    # those go through the proxy below, on the site's own address.
     restart: unless-stopped
 
   # Several instances behind the proxy below. Any number works: they share
@@ -82,8 +81,10 @@ services:
       FANSBBS_MAIL_FROM: ${FANSBBS_MAIL_FROM:-}
       FANSBBS_S3_BUCKET: fansbbs
       FANSBBS_S3_ENDPOINT: s3:8333
-      # How browsers reach the storage, for the links they are given.
-      FANSBBS_S3_PUBLIC_ENDPOINT: ${FANSBBS_S3_PUBLIC_ENDPOINT:-localhost:8333}
+      # How browsers reach the storage, for the links they are given:
+      # "origin" is through the proxy, at whatever address they opened the
+      # site at. Set host:port for storage they reach on its own.
+      FANSBBS_S3_PUBLIC_ENDPOINT: ${FANSBBS_S3_PUBLIC_ENDPOINT:-origin}
       FANSBBS_S3_ACCESS_KEY: fansbbs
       FANSBBS_S3_SECRET_KEY: fansbbs-s3-secret
       FANSBBS_S3_INSECURE: "true"

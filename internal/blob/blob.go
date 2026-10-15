@@ -18,7 +18,9 @@ type Config struct {
 	// Endpoint is host[:port] as the server reaches it.
 	Endpoint string
 	// PublicEndpoint is host[:port] as browsers reach it, for the signed
-	// links handed to them; Endpoint when empty.
+	// links handed to them; Endpoint when empty. "origin" signs them for
+	// the address the browser reached the site at, for a site that passes
+	// /<bucket>/ on to the storage itself, keeping the Host header.
 	PublicEndpoint string
 	Bucket         string
 	AccessKey      string
@@ -33,6 +35,10 @@ type Store struct {
 	client *minio.Client // for the server's own requests
 	signer *minio.Client // for links that browsers follow
 	bucket string
+	// sameOrigin signs links for the site's own address, as given to
+	// GetURL and PutURL.
+	sameOrigin bool
+	config     Config
 }
 
 // ErrNotFound means there is no object under the key.
@@ -59,7 +65,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 		return nil, err
 	}
 	public := c.PublicEndpoint
-	if public == "" {
+	if public == "" || public == "origin" {
 		public = c.Endpoint
 	}
 	signer, err := newClient(public, c)
@@ -75,7 +81,23 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 			return nil, fmt.Errorf("make bucket %s: %w", c.Bucket, err)
 		}
 	}
-	return &Store{client: client, signer: signer, bucket: c.Bucket}, nil
+	return &Store{client: client, signer: signer, bucket: c.Bucket, sameOrigin: c.PublicEndpoint == "origin", config: c}, nil
+}
+
+// signerFor is the client that signs links for a browser that reached the
+// site at origin, scheme://host[:port]. Making one does not touch the
+// network, the region being known.
+func (s *Store) signerFor(origin string) (*minio.Client, error) {
+	if !s.sameOrigin {
+		return s.signer, nil
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" {
+		return s.signer, nil
+	}
+	c := s.config
+	c.Insecure = u.Scheme != "https"
+	return newClient(u.Host, c)
 }
 
 // Put stores size bytes from r under key.
@@ -101,23 +123,33 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 }
 
 // GetURL is a link that serves the object for ttl, with the given type
-// and, when disposition is set, Content-Disposition.
-func (s *Store) GetURL(ctx context.Context, key, contentType, disposition string, ttl time.Duration) (string, error) {
+// and, when disposition is set, Content-Disposition. origin is where the
+// browser reached the site.
+func (s *Store) GetURL(ctx context.Context, origin, key, contentType, disposition string, ttl time.Duration) (string, error) {
 	params := url.Values{}
 	params.Set("response-content-type", contentType)
 	if disposition != "" {
 		params.Set("response-content-disposition", disposition)
 	}
-	u, err := s.signer.PresignedGetObject(ctx, s.bucket, key, ttl, params)
+	signer, err := s.signerFor(origin)
+	if err != nil {
+		return "", err
+	}
+	u, err := signer.PresignedGetObject(ctx, s.bucket, key, ttl, params)
 	if err != nil {
 		return "", err
 	}
 	return u.String(), nil
 }
 
-// PutURL is a link a browser may PUT the object to, for ttl.
-func (s *Store) PutURL(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	u, err := s.signer.PresignedPutObject(ctx, s.bucket, key, ttl)
+// PutURL is a link a browser that reached the site at origin may PUT the
+// object to, for ttl.
+func (s *Store) PutURL(ctx context.Context, origin, key string, ttl time.Duration) (string, error) {
+	signer, err := s.signerFor(origin)
+	if err != nil {
+		return "", err
+	}
+	u, err := signer.PresignedPutObject(ctx, s.bucket, key, ttl)
 	if err != nil {
 		return "", err
 	}

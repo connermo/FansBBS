@@ -19,7 +19,7 @@ curl http://localhost:8080/healthz
 
 服务启动时自动执行数据库迁移。端口和数据库密码可用环境变量 `FANSBBS_PORT`、`POSTGRES_PASSWORD` 覆盖。
 
-默认起两个应用实例，前面是 nginx（`deploy/nginx.conf`），实例之间通过 Redis 共享限流计数和缓存。上传的文件存在一同启动的 S3 兼容存储（SeaweedFS，端口 8333，浏览器直传大文件时直接访问它）；`deploy/s3.json` 里的密钥只适合本地使用，公开部署时要换掉，并把 `-s3.allowedOrigins` 改成站点地址，或者换成云厂商的对象存储。实例数用 `FANSBBS_INSTANCES` 指定，运行中也可以 `docker compose up -d --scale app=4` 增减，nginx 会自动发现新实例。索引、发信、Webhook 等后台任务经数据库认领，多实例下每项只执行一次。
+默认起两个应用实例，前面是 nginx（`deploy/nginx.conf`），实例之间通过 Redis 共享限流计数和缓存。上传的文件存在一同启动的 S3 兼容存储（SeaweedFS）。浏览器取文件和直传大文件都经 nginx 的 `/fansbbs/` 路径转发过去，签名链接按浏览器打开站点时用的地址生成，所以用 localhost、局域网 IP 还是域名访问都能正常显示；`deploy/s3.json` 里的密钥只适合本地使用，公开部署时要换掉，并把 `-s3.allowedOrigins` 改成站点地址，或者换成云厂商的对象存储。实例数用 `FANSBBS_INSTANCES` 指定，运行中也可以 `docker compose up -d --scale app=4` 增减，nginx 会自动发现新实例。索引、发信、Webhook 等后台任务经数据库认领，多实例下每项只执行一次。
 
 未登录访客的读取请求（帖子列表、帖子、回复、版块、标签、用户排行等）在实例内存里缓存：内容没变时直接返回，任何一次写入都会让所有实例的缓存立即失效；与写入无关的变化（入库状态、定时关闭、置顶到期）最多晚 `FANSBBS_CACHE_SECONDS` 秒出现。响应头 `X-Cache` 显示是否命中。登录用户的请求不走这层缓存。用户排行另在 Redis 里缓存 `FANSBBS_RANKING_CACHE_SECONDS` 秒，对所有人生效。
 
@@ -347,7 +347,7 @@ claude mcp add --transport http fansbbs http://localhost:8080/mcp --header "Auth
 | `FANSBBS_INSTANCES` | `2` | Docker Compose 起几个应用实例 |
 | `FANSBBS_S3_BUCKET` | 空 | 对象存储的桶名；设置后上传的文件存到对象存储，桶不存在时自动创建 |
 | `FANSBBS_S3_ENDPOINT` | `s3.amazonaws.com` | 服务端访问对象存储的地址（主机名加端口，不带协议） |
-| `FANSBBS_S3_PUBLIC_ENDPOINT` | 同上 | 浏览器访问对象存储的地址，用于签名链接；服务端走内网时要单独设 |
+| `FANSBBS_S3_PUBLIC_ENDPOINT` | 同上 | 浏览器访问对象存储的地址（host:port），用于签名链接；服务端走内网时要单独设。设为 `origin` 时按浏览器访问站点的地址签名，需要站点把 `/<桶名>/` 原样转发给存储并保留 Host 头（Compose 默认如此） |
 | `FANSBBS_S3_ACCESS_KEY`、`FANSBBS_S3_SECRET_KEY` | 空 | 访问密钥 |
 | `FANSBBS_S3_REGION` | `us-east-1` | 区域 |
 | `FANSBBS_S3_INSECURE` | `false` | 设为 `true` 时用 HTTP 而不是 HTTPS，只用于内网的存储 |

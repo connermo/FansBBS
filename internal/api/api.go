@@ -178,7 +178,30 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	if cfg.Web != nil {
 		mux.Handle("/", cfg.Web)
 	}
-	return mux
+	return withOrigin(mux)
+}
+
+type originKey struct{}
+
+// withOrigin notes where the browser reached the site, for links into
+// object storage signed for that same address.
+func withOrigin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		scheme := "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
+		if p := r.Header.Get("X-Forwarded-Proto"); p == "http" || p == "https" {
+			scheme = p
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), originKey{}, scheme+"://"+r.Host)))
+	})
+}
+
+// requestOrigin is scheme://host[:port] as the browser reached the site.
+func requestOrigin(ctx context.Context) string {
+	origin, _ := ctx.Value(originKey{}).(string)
+	return origin
 }
 
 func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {

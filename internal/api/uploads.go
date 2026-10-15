@@ -234,7 +234,7 @@ func (s *Server) registerUploads(api huma.API) {
 		}); err != nil {
 			return nil, storeError(ctx, err, "upload")
 		}
-		link, err := s.blobs.PutURL(ctx, key, directLinkTTL)
+		link, err := s.blobs.PutURL(ctx, requestOrigin(ctx), key, directLinkTTL)
 		if err != nil {
 			return nil, storeError(ctx, err, "upload")
 		}
@@ -335,7 +335,7 @@ func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request) {
 		if attachment {
 			d = disposition(upload.Filename)
 		}
-		link, err := s.blobs.GetURL(r.Context(), upload.SHA256, upload.ContentType, d, mediaLinkTTL)
+		link, err := s.blobs.GetURL(r.Context(), requestOrigin(r.Context()), upload.SHA256, upload.ContentType, d, mediaLinkTTL)
 		if err != nil {
 			writeError(w, newError(http.StatusBadGateway, "", "object storage did not answer"))
 			return
