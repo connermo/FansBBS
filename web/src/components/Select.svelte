@@ -21,13 +21,16 @@
   const current = $derived(options.find((o) => o.value === value))
 
   // Places the list against the button, below it or, without room there,
-  // above it.
+  // above it; lined up with its left edge, or its right one when the list
+  // would run past the window.
   function measure() {
     const box = button.getBoundingClientRect()
     const room = window.innerHeight - box.bottom
     const need = Math.min(options.length * 34 + 10, 280)
     const up = room < need && box.top > room
-    place = { left: box.left, width: box.width, up, top: up ? window.innerHeight - box.top + 4 : box.bottom + 4 }
+    const wide = list?.offsetWidth ?? 0
+    const left = box.left + wide > window.innerWidth - 8 ? Math.max(8, box.right - wide) : box.left
+    place = { left, width: box.width, up, top: up ? window.innerHeight - box.top + 4 : box.bottom + 4 }
     return box
   }
 
@@ -36,6 +39,8 @@
     measure()
     open = true
     await tick()
+    // Now that the list has a width.
+    measure()
     // Focusing must not scroll the page behind the list.
     const first = list?.querySelector('[aria-selected="true"]') ?? list?.querySelector('button')
     first?.focus({ preventScroll: true })
