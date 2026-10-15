@@ -2,8 +2,8 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
-	"slices"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -62,15 +62,64 @@ type groupMemberInput struct {
 type setForumAccessInput struct {
 	ID   int64 `path:"id"`
 	Body struct {
-		EveryoneAccess string `json:"everyone_access" enum:"none,read,reply,post" doc:"What every visitor may do; those not signed in can at most read. none keeps the forum to the groups below and its moderators."`
-		GroupAccess    []struct {
-			GroupID int64  `json:"group_id" minimum:"1"`
-			Level   string `json:"level" enum:"read,reply,post"`
-		} `json:"group_access,omitempty" maxItems:"100" doc:"Groups given more than everyone. Replaces those given before."`
+		Permissions store.ForumPermissions `json:"permissions" doc:"Replaces who may do what in the forum. Each action lists subjects: everyone (visitors not signed in included, who can only ever view), users (all signed in), trust:N (trust level N or above, 0 to 4) or group:ID."`
+	}
+}
+
+type forumAccessForInput struct {
+	ID       int64  `path:"id"`
+	Username string `path:"username"`
+}
+
+type forumAccessForOutput struct {
+	Body struct {
+		Viewer     store.ForumViewer `json:"viewer" doc:"What the user may do in the forum."`
+		Role       string            `json:"role"`
+		TrustLevel int               `json:"trust_level"`
+		GroupIDs   []int64           `json:"group_ids" doc:"The groups the user is in."`
 	}
 }
 
 func (s *Server) registerGroups(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID: "get-forum-access-for",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/forums/{id}/access/{username}",
+		Summary:     "What a user may do in a forum (administrators)",
+		Description: "With what decides it: their role, trust level and groups. Being named moderator of the forum shows as viewer.moderator.",
+		Tags:        []string{"forums"},
+		Security:    bearerAuth,
+	}, func(ctx context.Context, in *forumAccessForInput) (*forumAccessForOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		user, err := s.store.UserByName(ctx, in.Username)
+		if err != nil {
+			return nil, storeError(ctx, err, "user")
+		}
+		// An administrator moderates every forum there is.
+		if mine, err := s.forumAccess(ctx, in.ID); err != nil || !mine.Moderator {
+			if err == nil {
+				err = storeError(ctx, store.ErrNotFound, "forum")
+			}
+			return nil, err
+		}
+		out := &forumAccessForOutput{}
+		if out.Body.Viewer, err = s.store.ForumAccess(ctx, user.ID, in.ID); err != nil {
+			return nil, err
+		}
+		groups, err := s.store.ListGroups(ctx, user.ID)
+		if err != nil {
+			return nil, err
+		}
+		out.Body.GroupIDs = []int64{}
+		for _, g := range groups {
+			out.Body.GroupIDs = append(out.Body.GroupIDs, g.ID)
+		}
+		out.Body.Role, out.Body.TrustLevel = user.Role, user.TrustLevel
+		return out, nil
+	})
+
 	huma.Register(api, huma.Operation{
 		OperationID: "list-groups",
 		Method:      http.MethodGet,
@@ -219,24 +268,28 @@ func (s *Server) registerGroups(api huma.API) {
 		OperationID: "set-forum-access",
 		Method:      http.MethodPut,
 		Path:        "/api/v1/forums/{id}/access",
-		Summary:     "Set who may read, reply and post in a forum (administrators)",
-		Description: "Each visitor gets the most of everyone_access and the levels of the groups they are in. " +
-			"Moderators of the forum, and staff, may do everything. A sub-forum is also closed to whoever cannot read its parent. " +
-			"Lists, posts, search, the event stream, webhooks and exports all leave out what the caller may not read.",
+		Summary:     "Set who may view, reply, post and attach files in a forum (administrators)",
+		Description: "Each action is given to the subjects listed for it; a visitor may do it when any of them includes them. " +
+			"An action with nobody listed is left to the forum's moderators and staff, who may do everything. " +
+			"Replying, posting and attaching need viewing too, and a sub-forum is also closed to whoever cannot view its parent. " +
+			"Lists, posts, search, the event stream, webhooks and exports all leave out what the caller may not view.",
 		Tags:     []string{"forums"},
 		Security: bearerAuth,
 	}, func(ctx context.Context, in *setForumAccessInput) (*forumOutput, error) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
 		}
-		var groups []store.GroupAccess
-		for _, g := range in.Body.GroupAccess {
-			if slices.ContainsFunc(groups, func(h store.GroupAccess) bool { return h.GroupID == g.GroupID }) {
-				return nil, newError(http.StatusUnprocessableEntity, "", "each group can be given only one level")
+		perms := in.Body.Permissions
+		for _, list := range [][]string{perms.View, perms.Reply, perms.Post, perms.Upload} {
+			if len(list) > 100 {
+				return nil, newError(http.StatusUnprocessableEntity, "", "at most 100 subjects an action")
 			}
-			groups = append(groups, store.GroupAccess{GroupID: g.GroupID, Level: g.Level})
 		}
-		if err := s.store.SetForumAccess(ctx, in.ID, in.Body.EveryoneAccess, groups); err != nil {
+		if err := s.store.SetForumPermissions(ctx, in.ID, perms); err != nil {
+			switch {
+			case errors.Is(err, store.ErrBadSubject):
+				return nil, newError(http.StatusUnprocessableEntity, "", "a subject is everyone, users, trust:0 to trust:4 or group:ID")
+			}
 			return nil, storeError(ctx, err, "forum")
 		}
 		return s.forum(ctx, in.ID)

@@ -384,3 +384,34 @@ func (s *Server) checkAvatar(ctx context.Context, path string) error {
 	}
 	return nil
 }
+
+// mediaLink is a link to an uploaded file in what someone writes.
+var mediaLink = regexp.MustCompile(`/media/([0-9a-f]{64})\.`)
+
+var errNoUploads = newError(http.StatusForbidden, "forum_no_uploads", "you may not attach files of your own in this forum")
+
+// checkUploads says whether the caller may publish body in the forum as
+// far as its files go: those they uploaded themselves need the forum to let
+// them attach files. Files of others, quoted or linked to, do not count.
+func (s *Server) checkUploads(ctx context.Context, forumID int64, body string) error {
+	found := mediaLink.FindAllStringSubmatch(body, 200)
+	if len(found) == 0 {
+		return nil
+	}
+	access, err := s.forumAccess(ctx, forumID)
+	if err != nil || access.Upload {
+		return err
+	}
+	hashes := make([]string, len(found))
+	for i, m := range found {
+		hashes[i] = m[1]
+	}
+	owns, err := s.store.OwnsAnyUpload(ctx, viewerID(ctx), hashes)
+	if err != nil {
+		return err
+	}
+	if owns {
+		return errNoUploads
+	}
+	return nil
+}

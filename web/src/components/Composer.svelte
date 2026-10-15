@@ -24,7 +24,7 @@
 
   const draftKey = 'fansbbs.draft'
   // The forums the visitor may publish in.
-  const postable = () => forums.items.filter((f) => forumAccess(f.id) === 'post')
+  const postable = () => forums.items.filter((f) => forumAccess(f.id).post)
 
   const blank = () => ({ forumId: null, title: '', body: '', tags: [], key: crypto.randomUUID() })
 
@@ -159,12 +159,19 @@
   let bodyBox = $state()
   let picker = $state()
   let uploading = $state(0)
+  // Whether files of one's own may go into the forum written in.
+  const canUpload = $derived(forumAccess(post ? post.forum_id : draft.forumId).upload)
+  const noUploads = '这个版块不能上传图片和附件'
 
   // Uploads the images and puts each where the cursor is. A placeholder holds
   // the place meanwhile, so that typing on does not move it.
   async function insertImages(files) {
     const images = [...files].filter((f) => f.type.startsWith('image/'))
     if (images.length === 0) return
+    if (!canUpload) {
+      error = noUploads
+      return
+    }
     error = ''
     for (const file of images) {
       const alt = file.name.replace(/\.[^.]*$/, '').replace(/[\[\]]/g, '')
@@ -205,6 +212,10 @@
 
   // Attaches files other than images, as links where the cursor is.
   async function attachFiles(files) {
+    if (!canUpload) {
+      error = noUploads
+      return
+    }
     error = ''
     for (const file of files) {
       const name = file.name.replace(/[\[\]]/g, '')
@@ -289,14 +300,16 @@
         <button type="button" role="tab" aria-selected={mode === 'rich'} class:on={mode === 'rich'} onclick={() => setMode('rich')}>所见即所得</button>
         <button type="button" role="tab" aria-selected={mode === 'markdown'} class:on={mode === 'markdown'} onclick={() => setMode('markdown')}>Markdown</button>
       </div>
-      {#if mode === 'markdown'}
+      {#if mode === 'markdown' && canUpload}
         <button class="icon-btn" type="button" aria-label="插入图片" title={uploading ? '上传中…' : '插入图片，也可以直接粘贴或拖入'} aria-disabled={uploading > 0} onclick={() => uploading || picker.click()}>
           <ImagePlus size={19} />
         </button>
       {/if}
-      <button class="icon-btn" type="button" aria-label="添加附件" title={uploading ? '上传中…' : '添加附件：文档、压缩包、日志、补丁等'} aria-disabled={uploading > 0} onclick={() => uploading || filePicker.click()}>
-        <Paperclip size={19} />
-      </button>
+      {#if canUpload}
+        <button class="icon-btn" type="button" aria-label="添加附件" title={uploading ? '上传中…' : '添加附件：文档、压缩包、日志、补丁等'} aria-disabled={uploading > 0} onclick={() => uploading || filePicker.click()}>
+          <Paperclip size={19} />
+        </button>
+      {/if}
       <input
         type="file"
         multiple
@@ -334,7 +347,7 @@
           {:else}
             <span>发布到</span>
             <Select small label="版块" bind:value={draft.forumId} options={forumTree(forums.items)
-              .filter(({ forum }) => forumAccess(forum.id) === 'post')
+              .filter(({ forum }) => forumAccess(forum.id).post)
               .map(({ forum }) => ({ value: forum.id, label: forumLabel(forum, forums.items) }))} />
             <span>· 草稿自动保存在本机</span>
           {/if}
@@ -375,7 +388,7 @@
                 bind:this={rich}
                 bind:value={form.body}
                 onfiles={insertImages}
-                onpick={() => picker.click()}
+                onpick={() => (canUpload ? picker.click() : (error = noUploads))}
                 {uploading}
                 placeholder="正文。长文可以用工具栏的 H2、H3 分出小标题。"
               />

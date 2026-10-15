@@ -46,12 +46,11 @@ func TestPrivateForum(t *testing.T) {
 	// itself says nothing about access.
 	sub := s.admin.do("POST", "/api/v1/forums", map[string]any{"slug": "drivers", "name": "驱动", "parent_id": s.kernel}).want(t, 201, "").id()
 	access := fmt.Sprintf("/api/v1/forums/%d/access", s.kernel)
-	s.mod.do("PUT", access, map[string]any{"everyone_access": "none"}).want(t, 403, "forbidden")
-	s.admin.do("PUT", access, map[string]any{"everyone_access": "none", "group_access": []any{map[string]any{"group_id": 999, "level": "read"}}}).want(t, 422, "unknown_group")
-	got := s.admin.do("PUT", access, map[string]any{
-		"everyone_access": "none", "group_access": []any{map[string]any{"group_id": group, "level": "post"}},
-	}).want(t, 200, "")
-	if got.body["everyone_access"] != "none" || len(got.body["group_access"].([]any)) != 1 {
+	g := fmt.Sprintf("group:%d", group)
+	s.mod.do("PUT", access, perms(nil, nil, nil, nil)).want(t, 403, "forbidden")
+	s.admin.do("PUT", access, perms([]string{"group:999"}, nil, nil, nil)).want(t, 422, "unknown_group")
+	got := s.admin.do("PUT", access, perms([]string{g}, []string{g}, []string{g}, []string{g})).want(t, 200, "")
+	if p := got.body["permissions"].(map[string]any); fmt.Sprint(p["view"]) != "["+g+"]" || fmt.Sprint(p["post"]) != "["+g+"]" {
 		t.Fatalf("forum after setting access = %v", got.body)
 	}
 
@@ -93,7 +92,7 @@ func TestPrivateForum(t *testing.T) {
 		t.Errorf("moderator sees %v in the private forum, want both posts", ids)
 	}
 	forum := member.do("GET", fmt.Sprintf("/api/v1/forums/%d", s.kernel), nil).want(t, 200, "")
-	if v := forum.body["viewer"].(map[string]any); v["access"] != "post" || v["moderator"] != false {
+	if v := forum.body["viewer"].(map[string]any); v["view"] != true || v["post"] != true || v["moderator"] != false {
 		t.Errorf("member's viewer = %v", v)
 	}
 	// The mention reached nobody outside: the notification is not shown.
@@ -164,10 +163,8 @@ func TestPrivateForum(t *testing.T) {
 		t.Errorf("exported file = %s", content)
 	}
 
-	// Read-only and reply-only levels.
-	s.admin.do("PUT", access, map[string]any{
-		"everyone_access": "read", "group_access": []any{map[string]any{"group_id": group, "level": "reply"}},
-	}).want(t, 200, "")
+	// Read-only for everyone, replying for the group.
+	s.admin.do("PUT", access, perms([]string{"everyone"}, []string{g}, nil, nil)).want(t, 200, "")
 	s.anon.do("GET", post, nil).want(t, 200, "")
 	outsider.do("POST", post+"/comments", map[string]any{"body": "x"}).want(t, 403, "forum_restricted")
 	member.do("POST", post+"/comments", map[string]any{"body": "可以回复"}).want(t, 201, "")
@@ -175,16 +172,89 @@ func TestPrivateForum(t *testing.T) {
 	s.mod.do("POST", "/api/v1/posts", map[string]any{"forum_id": s.kernel, "title": "版主发帖", "body": "y"}).want(t, 201, "")
 
 	// Leaving the group, or the group going, takes access away.
-	s.admin.do("PUT", access, map[string]any{
-		"everyone_access": "none", "group_access": []any{map[string]any{"group_id": group, "level": "post"}},
-	}).want(t, 200, "")
+	s.admin.do("PUT", access, perms([]string{g}, []string{g}, []string{g}, nil)).want(t, 200, "")
 	s.admin.do("DELETE", groupPath+"/members/member", nil).want(t, 204, "")
 	member.do("GET", post, nil).want(t, 404, "not_found")
 	s.admin.do("PUT", groupPath+"/members/member", nil).want(t, 204, "")
 	member.do("GET", post, nil).want(t, 200, "")
 	s.admin.do("DELETE", groupPath, nil).want(t, 204, "")
 	member.do("GET", post, nil).want(t, 404, "not_found")
-	if g := s.admin.do("GET", fmt.Sprintf("/api/v1/forums/%d", s.kernel), nil).want(t, 200, ""); len(g.body["group_access"].([]any)) != 0 {
-		t.Errorf("a deleted group still has access: %v", g.body["group_access"])
+	if f := s.admin.do("GET", fmt.Sprintf("/api/v1/forums/%d", s.kernel), nil).want(t, 200, ""); len(f.body["permissions"].(map[string]any)["view"].([]any)) != 0 {
+		t.Errorf("a deleted group still has access: %v", f.body["permissions"])
 	}
+}
+
+// perms is the body that sets who may do each action in a forum.
+func perms(view, reply, post, upload []string) map[string]any {
+	list := func(l []string) []string {
+		if l == nil {
+			return []string{}
+		}
+		return l
+	}
+	return map[string]any{"permissions": map[string]any{"view": list(view), "reply": list(reply), "post": list(post), "upload": list(upload)}}
+}
+
+// Each action is given on its own, to signed-in users, to trust levels and
+// to groups; files of one's own need attaching to be allowed.
+func TestForumPermissionsByAction(t *testing.T) {
+	s, _ := newSite(t)
+	carol := s.anon.as(register(t, s.anon, "carol"))
+	carolID := int64(carol.do("GET", "/api/v1/me", nil).want(t, 200, "").body["user"].(map[string]any)["id"].(float64))
+	access := fmt.Sprintf("/api/v1/forums/%d/access", s.kernel)
+
+	// A new forum is open to all, and those signed in do everything.
+	made := s.admin.do("POST", "/api/v1/forums", map[string]any{"slug": "fresh", "name": "新版块"}).want(t, 201, "")
+	if p := fmt.Sprint(made.body["permissions"]); p != "map[post:[users] reply:[users] upload:[users] view:[everyone]]" {
+		t.Errorf("a new forum's permissions = %s", p)
+	}
+	s.admin.do("PUT", access, perms([]string{"everyone", "nobody"}, nil, nil, nil)).want(t, 422, "")
+	s.admin.do("PUT", access, perms([]string{"trust:5"}, nil, nil, nil)).want(t, 422, "")
+
+	// Posting from trust level 2, replying for everyone signed in, files for
+	// nobody.
+	got := s.admin.do("PUT", access, perms([]string{"everyone"}, []string{"users"}, []string{"trust:2"}, nil)).want(t, 200, "")
+	if p := fmt.Sprint(got.body["permissions"]); p != "map[post:[trust:2] reply:[users] upload:[] view:[everyone]]" {
+		t.Errorf("permissions = %s", p)
+	}
+	viewer := func(c client) string {
+		return fmt.Sprint(c.do("GET", fmt.Sprintf("/api/v1/forums/%d", s.kernel), nil).want(t, 200, "").body["viewer"])
+	}
+	if v := viewer(carol); v != "map[moderator:false post:false reply:true upload:false view:true]" {
+		t.Errorf("carol at trust level 1: %s", v)
+	}
+	if v := viewer(s.anon); v != "map[moderator:false post:false reply:false upload:false view:true]" {
+		t.Errorf("someone not signed in: %s", v)
+	}
+	carol.do("POST", "/api/v1/posts", map[string]any{"forum_id": s.kernel, "title": "x", "body": "y"}).want(t, 403, "forum_restricted")
+	post := s.post(t, s.admin, s.kernel, "门槛版块")
+	comments := fmt.Sprintf("/api/v1/posts/%d/comments", post)
+	carol.do("POST", comments, map[string]any{"body": "可以回复"}).want(t, 201, "")
+
+	s.admin.do("PATCH", fmt.Sprintf("/api/v1/users/%d", carolID), map[string]any{"trust_level": 2}).want(t, 200, "")
+	carol.do("POST", "/api/v1/posts", map[string]any{"forum_id": s.kernel, "title": "二级可以发帖", "body": "y"}).want(t, 201, "")
+	for_ := s.admin.do("GET", access+"/carol", nil).want(t, 200, "")
+	if v := fmt.Sprint(for_.body["viewer"]); v != "map[moderator:false post:true reply:true upload:false view:true]" || for_.body["trust_level"] != float64(2) {
+		t.Errorf("carol's access as an administrator sees it: %v", for_.body)
+	}
+	s.mod.do("GET", access+"/carol", nil).want(t, 403, "forbidden")
+	s.admin.do("GET", access+"/nobody", nil).want(t, 404, "not_found")
+	s.admin.do("GET", "/api/v1/forums/999/access/carol", nil).want(t, 404, "not_found")
+
+	// Her own file is refused here, in a post, a reply and an edit; someone
+	// else's is only a link, and the desktop forum takes hers.
+	_, file := uploadFile(t, carol, "笔记.txt", []byte("carol 的笔记"))
+	_, other := uploadFile(t, s.admin, "管理员.txt", []byte("管理员的文件"))
+	mine, theirs := file["markdown"].(string), other["markdown"].(string)
+	carol.do("POST", "/api/v1/posts", map[string]any{"forum_id": s.kernel, "title": "带附件", "body": mine}).want(t, 403, "forum_no_uploads")
+	carol.do("POST", comments, map[string]any{"body": "附件 " + mine}).want(t, 403, "forum_no_uploads")
+	reply := carol.do("POST", comments, map[string]any{"body": "转发 " + theirs}).want(t, 201, "").id()
+	carol.do("PATCH", fmt.Sprintf("/api/v1/comments/%d", reply), map[string]any{"body": mine}).want(t, 403, "forum_no_uploads")
+	carol.do("POST", "/api/v1/posts", map[string]any{"forum_id": s.desktop, "title": "桌面附件", "body": mine}).want(t, 201, "")
+	s.mod.do("POST", "/api/v1/posts", map[string]any{"forum_id": s.kernel, "title": "版主带附件", "body": theirs}).want(t, 201, "")
+
+	// Replying alone, without viewing, gives nothing.
+	s.admin.do("PUT", access, perms(nil, []string{"users"}, []string{"users"}, nil)).want(t, 200, "")
+	carol.do("GET", fmt.Sprintf("/api/v1/posts/%d", post), nil).want(t, 404, "not_found")
+	carol.do("POST", comments, map[string]any{"body": "x"}).want(t, 404, "not_found")
 }

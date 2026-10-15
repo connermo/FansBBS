@@ -120,18 +120,21 @@ describe('session', () => {
   })
 
   it('knows which forums a moderator named for some of them moderates', async () => {
+    const open = { view: ['everyone'], reply: ['users'], post: ['users'], upload: ['users'] }
+    const all = { view: true, reply: true, post: true, upload: true }
     const forums = [
-      { id: 1, everyone_access: 'post', viewer: { access: 'post', moderator: true } },
-      { id: 2, everyone_access: 'reply', viewer: { access: 'post', moderator: true } },
-      { id: 3, everyone_access: 'none', viewer: { access: 'read', moderator: false } },
+      { id: 1, permissions: open, viewer: { ...all, moderator: true } },
+      { id: 2, permissions: { ...open, post: [] }, viewer: { ...all, moderator: true } },
+      { id: 3, permissions: { view: [], reply: [], post: [], upload: [] }, viewer: { view: true, reply: false, post: false, upload: false, moderator: false } },
     ]
     expect(moderatesAny(forums)).toBe(false)
-    // Signed out, the forum's own level stands for what logging in gives.
-    expect([1, 2, 3, 99].map((id) => forumAccess(id, forums))).toEqual(['post', 'reply', 'read', 'post'])
+    // Signed out, whether anyone may stands for what logging in could give.
+    expect([1, 2, 3, 99].map((id) => forumAccess(id, forums).post)).toEqual([true, false, false, true])
+    expect(forumAccess(3, forums).reply).toBe(false)
     api.mockResolvedValueOnce({ token: 't', user: alice })
     await login('alice', 'pw')
     expect([1, 2, 3].map((id) => moderatesForum(id, forums))).toEqual([true, true, false])
-    expect([1, 2, 3].map((id) => forumAccess(id, forums))).toEqual(['post', 'post', 'read'])
+    expect([1, 2, 3].map((id) => forumAccess(id, forums).post)).toEqual([true, true, false])
     expect(moderatesAny(forums)).toBe(true)
     expect(moderatesAny(forums.slice(2))).toBe(false)
   })

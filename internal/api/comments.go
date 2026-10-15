@@ -52,6 +52,9 @@ func (s *Server) createComment(ctx context.Context, postID int64, body string, q
 	if err := s.checkReply(ctx, post); err != nil {
 		return nil, err
 	}
+	if err := s.checkUploads(ctx, post.ForumID, body); err != nil {
+		return nil, err
+	}
 	pending, err := s.needsReview(ctx, post.ForumID)
 	if err != nil {
 		return nil, err
@@ -297,6 +300,9 @@ func (s *Server) registerComments(api huma.API) {
 		if err := s.authorizeComment(ctx, in.ID); err != nil {
 			return nil, err
 		}
+		if err := s.checkCommentUploads(ctx, in.ID, in.Body.Body); err != nil {
+			return nil, err
+		}
 		comment, err := s.store.UpdateComment(ctx, in.ID, in.Body.Body)
 		if err != nil {
 			return nil, storeError(ctx, err, "comment")
@@ -323,4 +329,17 @@ func (s *Server) registerComments(api huma.API) {
 		s.kb.Wake()
 		return nil, nil
 	})
+}
+
+// checkCommentUploads is checkUploads for a new text of the comment.
+func (s *Server) checkCommentUploads(ctx context.Context, commentID int64, body string) error {
+	comment, err := s.store.GetComment(ctx, commentID)
+	if err != nil {
+		return storeError(ctx, err, "comment")
+	}
+	post, err := s.store.GetPost(ctx, comment.PostID)
+	if err != nil {
+		return storeError(ctx, err, "post")
+	}
+	return s.checkUploads(ctx, post.ForumID, body)
 }

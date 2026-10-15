@@ -127,7 +127,7 @@
           {:else}
             <span class="icon" style:color={forum.color || null}><Icon size={depth ? 14 : 16} /></span>
           {/if}<span class="label">{forum.name}</span
-          >{#if forum.everyone_access === 'none'}<span class="private" title="不公开的版块"><Lock size={12} /></span>{/if}{@render count(
+          >{#if !forum.permissions.view.includes('everyone')}<span class="private" title="不公开的版块"><Lock size={12} /></span>{/if}{@render count(
             unreadIn(forum, forums.items, unread.forums),
           )}
         </a>

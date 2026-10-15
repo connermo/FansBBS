@@ -195,14 +195,18 @@ export function moderatesForum(forumId, list = forums.items) {
   return isStaff() || !!list.find((f) => f.id === forumId)?.viewer?.moderator
 }
 
-// What the visitor may do in a forum: read, reply or post. Someone not
-// signed in is told what signing in would give, so that replying leads
-// them to log in. An unknown forum is left to the server.
+// What the visitor may do in a forum: { view, reply, post, upload }.
+// Someone not signed in is told what signing in could give, that is
+// whether anyone at all may do it, so that replying leads them to log in.
+// An unknown forum is left to the server.
 export function forumAccess(forumId, list = forums.items) {
   const forum = list.find((f) => f.id === forumId)
-  if (!forum) return 'post'
-  if (!session.user) return forum.everyone_access === 'none' ? 'read' : forum.everyone_access
-  return forum.viewer.access
+  if (!forum) return { view: true, reply: true, post: true, upload: true }
+  if (!session.user) {
+    const p = forum.permissions
+    return { view: true, reply: p.reply.length > 0, post: p.post.length > 0, upload: p.upload.length > 0 }
+  }
+  return forum.viewer
 }
 
 // Whether the visitor moderates any forum at all.
@@ -220,7 +224,7 @@ export function canModify(authorId, forumId) {
 // moderators are held to none of it.
 export function canReply(post) {
   if (moderatesForum(post.forum_id)) return true
-  return forumAccess(post.forum_id) !== 'read' && !post.closed && !post.archived
+  return forumAccess(post.forum_id).reply && !post.closed && !post.archived
 }
 
 export function canChangePost(post) {

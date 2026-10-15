@@ -134,3 +134,11 @@ func (s *Store) MovedToS3(ctx context.Context, sha256 string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE uploads SET storage = 's3', data = NULL WHERE sha256 = $1`, sha256)
 	return err
 }
+
+// OwnsAnyUpload says whether the user uploaded any of the files, by hash.
+// A file someone else uploaded first counts as theirs.
+func (s *Store) OwnsAnyUpload(ctx context.Context, userID int64, hashes []string) (bool, error) {
+	var owns bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM uploads WHERE sha256 = ANY($2) AND user_id = $1)`, userID, hashes).Scan(&owns)
+	return owns, err
+}

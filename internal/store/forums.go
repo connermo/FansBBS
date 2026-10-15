@@ -21,7 +21,7 @@ var (
 	ErrUnknownUser = errors.New("unknown user")
 )
 
-const forumColumns = `id, slug, name, description, position, parent_id, color, icon, everyone_access, created_at`
+const forumColumns = `id, slug, name, description, position, parent_id, color, icon, created_at`
 
 // inForum is the condition that post p is in the forum given by arg, or in
 // one of its sub-forums.
@@ -40,9 +40,9 @@ func scanForum(row pgx.Row) (*Forum, error) {
 
 // scanForumWith scans a row of forumColumns followed by extra columns.
 func scanForumWith(row pgx.Row, extra ...any) (*Forum, error) {
-	f := Forum{Moderators: []Author{}, GroupAccess: []GroupAccess{}}
+	f := Forum{Moderators: []Author{}, Permissions: ForumPermissions{View: []string{}, Reply: []string{}, Post: []string{}, Upload: []string{}}}
 	err := row.Scan(append([]any{&f.ID, &f.Slug, &f.Name, &f.Description, &f.Position, &f.ParentID, &f.Color, &f.Icon,
-		&f.EveryoneAccess, &f.CreatedAt}, extra...)...)
+		&f.CreatedAt}, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -71,33 +71,34 @@ func (s *Store) GetForum(ctx context.Context, id, viewer int64) (*Forum, error) 
 }
 
 func (s *Store) listForums(ctx context.Context, viewer, id int64) ([]Forum, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+forumColumns+`, a.rank FROM forums f JOIN forum_access($1) a ON a.forum_id = f.id
-		WHERE f.deleted_at IS NULL AND a.rank >= 1 AND ($2::bigint = 0 OR f.id = $2) ORDER BY position, id`, viewer, id)
+	rows, err := s.pool.Query(ctx, `SELECT `+forumColumns+`, a.view, a.reply, a.post, a.upload, a.moderate
+		FROM forums f JOIN forum_permits($1) a ON a.forum_id = f.id
+		WHERE f.deleted_at IS NULL AND a.view AND ($2::bigint = 0 OR f.id = $2) ORDER BY position, id`, viewer, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	forums := []Forum{}
 	for rows.Next() {
-		var rank int
-		f, err := scanForumWith(rows, &rank)
+		var v ForumViewer
+		f, err := scanForumWith(rows, &v.View, &v.Reply, &v.Post, &v.Upload, &v.Moderator)
 		if err != nil {
 			return nil, err
 		}
-		f.Viewer = ForumViewer{Access: AccessNames[min(rank, AccessPost)], Moderator: rank == AccessModerate}
+		f.Viewer = v
 		forums = append(forums, *f)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if err := s.fillGroupAccess(ctx, forums); err != nil {
+	if err := s.fillPermissions(ctx, forums); err != nil {
 		return nil, err
 	}
 	return forums, s.fillModerators(ctx, forums)
 }
 
-// fillGroupAccess adds what each forum gives to groups.
-func (s *Store) fillGroupAccess(ctx context.Context, forums []Forum) error {
+// fillPermissions adds who may do what in each forum.
+func (s *Store) fillPermissions(ctx context.Context, forums []Forum) error {
 	ids := make([]int64, len(forums))
 	at := make(map[int64]int, len(forums))
 	for i, f := range forums {
@@ -105,20 +106,21 @@ func (s *Store) fillGroupAccess(ctx context.Context, forums []Forum) error {
 		at[f.ID] = i
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT a.forum_id, g.id, g.name, a.level FROM forum_group_access a JOIN groups g ON g.id = a.group_id
-		 WHERE a.forum_id = ANY($1) ORDER BY lower(g.name)`, ids)
+		`SELECT forum_id, action, subject, trust_level, group_id FROM forum_permissions WHERE forum_id = ANY($1)
+		 ORDER BY array_position(ARRAY['everyone', 'users', 'trust', 'group'], subject), trust_level, group_id`, ids)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var forumID int64
-		var g GroupAccess
-		if err := rows.Scan(&forumID, &g.GroupID, &g.GroupName, &g.Level); err != nil {
+		var action string
+		var sub subject
+		if err := rows.Scan(&forumID, &action, &sub.kind, &sub.trust, &sub.group); err != nil {
 			return err
 		}
-		f := &forums[at[forumID]]
-		f.GroupAccess = append(f.GroupAccess, g)
+		list := forums[at[forumID]].Permissions.list(action)
+		*list = append(*list, sub.String())
 	}
 	return rows.Err()
 }
@@ -252,6 +254,10 @@ func (s *Store) CreateForum(ctx context.Context, n NewForum) (*Forum, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := setPermissions(ctx, tx, f.ID, DefaultForumPermissions()); err != nil {
+		return nil, err
+	}
+	f.Permissions = DefaultForumPermissions()
 	return f, tx.Commit(ctx)
 }
 

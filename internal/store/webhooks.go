@@ -75,7 +75,7 @@ func (s *Store) CreateWebhook(ctx context.Context, w NewWebhook, max int) (*Webh
 	if w.ForumID != nil {
 		var exists bool
 		if err := tx.QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM forum_access($2) WHERE forum_id = $1 AND rank >= 1)`, *w.ForumID, w.UserID).Scan(&exists); err != nil {
+			`SELECT EXISTS (SELECT 1 FROM forum_permits($2) WHERE forum_id = $1 AND view)`, *w.ForumID, w.UserID).Scan(&exists); err != nil {
 			return nil, err
 		}
 		if !exists {

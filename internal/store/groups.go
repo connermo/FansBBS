@@ -3,41 +3,35 @@ package store
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
-
-// What someone may do in a forum, each level including those before it.
-const (
-	AccessNone = iota
-	AccessRead
-	AccessReply
-	AccessPost
-	AccessModerate
-)
-
-// AccessNames are the API's names for the access levels, by level.
-var AccessNames = []string{"none", "read", "reply", "post", "moderate"}
 
 // readable is the condition that post p's forum is open to the viewer given
 // by arg: 0 for someone not signed in. The forums are worked out once per
 // query, into an array, so that the planner still walks an index for the
 // posts instead of joining against a function it cannot estimate.
 func readable(viewer string) string {
-	return `p.forum_id = ANY(ARRAY(SELECT forum_id FROM forum_access(` + viewer + `::bigint) WHERE rank >= 1))`
+	return `p.forum_id = ANY(ARRAY(SELECT forum_id FROM forum_permits(` + viewer + `::bigint) WHERE view))`
 }
 
-// ForumAccess returns what the viewer may do in the forum: one of the
-// Access levels, AccessNone for a forum that does not exist.
-func (s *Store) ForumAccess(ctx context.Context, viewer, forumID int64) (int, error) {
-	var rank int
-	err := s.pool.QueryRow(ctx, `SELECT COALESCE((SELECT rank FROM forum_access($1) WHERE forum_id = $2), 0)`, viewer, forumID).Scan(&rank)
-	return rank, err
+// ForumAccess returns what the viewer may do in the forum; nothing for a
+// forum that does not exist.
+func (s *Store) ForumAccess(ctx context.Context, viewer, forumID int64) (ForumViewer, error) {
+	var v ForumViewer
+	err := s.pool.QueryRow(ctx, `SELECT view, reply, post, upload, moderate FROM forum_permits($1) WHERE forum_id = $2`, viewer, forumID).
+		Scan(&v.View, &v.Reply, &v.Post, &v.Upload, &v.Moderator)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ForumViewer{}, nil
+	}
+	return v, err
 }
 
-// ReadableForums returns the forums the viewer may read.
+// ReadableForums returns the forums the viewer may view.
 func (s *Store) ReadableForums(ctx context.Context, viewer int64) (map[int64]bool, error) {
-	rows, err := s.pool.Query(ctx, `SELECT forum_id FROM forum_access($1) WHERE rank >= 1`, viewer)
+	rows, err := s.pool.Query(ctx, `SELECT forum_id FROM forum_permits($1) WHERE view`, viewer)
 	if err != nil {
 		return nil, err
 	}
@@ -189,39 +183,118 @@ func (s *Store) SetGroupMember(ctx context.Context, groupID int64, username stri
 	return err
 }
 
-// GroupAccess is what a forum gives one group.
-type GroupAccess struct {
-	GroupID   int64  `json:"group_id"`
-	GroupName string `json:"group_name" readOnly:"true"`
-	Level     string `json:"level" enum:"read,reply,post"`
+// Forum actions that can be given, in the order they are shown.
+var ForumActions = []string{"view", "reply", "post", "upload"}
+
+// ForumPermissions say who may do each action in a forum. Each is a list
+// of subjects: "everyone", "users" (signed in), "trust:N" (trust level N
+// or above) or "group:ID".
+type ForumPermissions struct {
+	View   []string `json:"view" doc:"Who may see the forum and read its posts."`
+	Reply  []string `json:"reply" doc:"Who may reply to posts."`
+	Post   []string `json:"post" doc:"Who may publish posts."`
+	Upload []string `json:"upload" doc:"Who may attach files and images of their own to what they write here."`
 }
 
-// SetForumAccess replaces who may do what in the forum. Each group is to
-// be given once.
-func (s *Store) SetForumAccess(ctx context.Context, forumID int64, everyone string, groups []GroupAccess) error {
+func (p *ForumPermissions) list(action string) *[]string {
+	switch action {
+	case "view":
+		return &p.View
+	case "reply":
+		return &p.Reply
+	case "post":
+		return &p.Post
+	default:
+		return &p.Upload
+	}
+}
+
+// DefaultForumPermissions are those of a new forum: anyone views it, and
+// those signed in do everything else.
+func DefaultForumPermissions() ForumPermissions {
+	return ForumPermissions{View: []string{"everyone"}, Reply: []string{"users"}, Post: []string{"users"}, Upload: []string{"users"}}
+}
+
+// ErrBadSubject is returned for a subject that is none of those described
+// at ForumPermissions.
+var ErrBadSubject = errors.New("bad subject")
+
+type subject struct {
+	kind  string
+	trust *int
+	group *int64
+}
+
+func parseSubject(s string) (subject, error) {
+	switch {
+	case s == "everyone" || s == "users":
+		return subject{kind: s}, nil
+	case strings.HasPrefix(s, "trust:"):
+		n, err := strconv.Atoi(strings.TrimPrefix(s, "trust:"))
+		if err != nil || n < 0 || n > 4 {
+			return subject{}, ErrBadSubject
+		}
+		return subject{kind: "trust", trust: &n}, nil
+	case strings.HasPrefix(s, "group:"):
+		n, err := strconv.ParseInt(strings.TrimPrefix(s, "group:"), 10, 64)
+		if err != nil || n < 1 {
+			return subject{}, ErrBadSubject
+		}
+		return subject{kind: "group", group: &n}, nil
+	}
+	return subject{}, ErrBadSubject
+}
+
+func (sub subject) String() string {
+	switch sub.kind {
+	case "trust":
+		return "trust:" + strconv.Itoa(*sub.trust)
+	case "group":
+		return "group:" + strconv.FormatInt(*sub.group, 10)
+	}
+	return sub.kind
+}
+
+// setPermissions replaces who may do what in the forum.
+func setPermissions(ctx context.Context, tx pgx.Tx, forumID int64, perms ForumPermissions) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM forum_permissions WHERE forum_id = $1`, forumID); err != nil {
+		return err
+	}
+	for _, action := range ForumActions {
+		for _, raw := range *perms.list(action) {
+			sub, err := parseSubject(raw)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx,
+				`INSERT INTO forum_permissions (forum_id, action, subject, trust_level, group_id) VALUES ($1, $2, $3, $4, $5)
+				 ON CONFLICT DO NOTHING`, forumID, action, sub.kind, sub.trust, sub.group); err != nil {
+				if isForeignKeyViolation(err) {
+					return ErrUnknownGroup
+				}
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// SetForumPermissions replaces who may do what in the forum.
+func (s *Store) SetForumPermissions(ctx context.Context, forumID int64, perms ForumPermissions) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	tag, err := tx.Exec(ctx, `UPDATE forums SET everyone_access = $2 WHERE id = $1 AND deleted_at IS NULL`, forumID, everyone)
-	if err != nil {
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM forums WHERE id = $1 AND deleted_at IS NULL)`, forumID).Scan(&exists); err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
+	if !exists {
 		return ErrNotFound
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM forum_group_access WHERE forum_id = $1`, forumID); err != nil {
+	if err := setPermissions(ctx, tx, forumID, perms); err != nil {
 		return err
-	}
-	for _, g := range groups {
-		if _, err := tx.Exec(ctx, `INSERT INTO forum_group_access (forum_id, group_id, level) VALUES ($1, $2, $3)`,
-			forumID, g.GroupID, g.Level); err != nil {
-			if isForeignKeyViolation(err) {
-				return ErrUnknownGroup
-			}
-			return err
-		}
 	}
 	return tx.Commit(ctx)
 }

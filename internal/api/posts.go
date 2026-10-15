@@ -254,7 +254,7 @@ func (s *Server) readablePost(ctx context.Context, id int64) (*store.Post, error
 		return nil, storeError(ctx, err, "post")
 	}
 	// A post in a forum the caller may not read is not there for them.
-	if rank, err := s.forumAccess(ctx, post.ForumID); err != nil || rank < store.AccessRead {
+	if access, err := s.forumAccess(ctx, post.ForumID); err != nil || !access.View {
 		if err == nil {
 			err = storeError(ctx, store.ErrNotFound, "post")
 		}
@@ -274,14 +274,13 @@ func (s *Server) readablePost(ctx context.Context, id int64) (*store.Post, error
 	return post, nil
 }
 
-// forumAccess is what the caller may do in the forum, as a store.Access
-// level.
-func (s *Server) forumAccess(ctx context.Context, forumID int64) (int, error) {
-	rank, err := s.store.ForumAccess(ctx, viewerID(ctx), forumID)
+// forumAccess is what the caller may do in the forum.
+func (s *Server) forumAccess(ctx context.Context, forumID int64) (store.ForumViewer, error) {
+	access, err := s.store.ForumAccess(ctx, viewerID(ctx), forumID)
 	if err != nil {
-		return 0, storeError(ctx, err, "forum")
+		return access, storeError(ctx, err, "forum")
 	}
-	return rank, nil
+	return access, nil
 }
 
 var (
@@ -300,7 +299,7 @@ func (s *Server) checkReply(ctx context.Context, post *store.Post) error {
 	if mod, err := s.moderatesForum(ctx, post.ForumID); err != nil || mod {
 		return err
 	}
-	if rank, err := s.forumAccess(ctx, post.ForumID); err != nil || rank < store.AccessReply {
+	if access, err := s.forumAccess(ctx, post.ForumID); err != nil || !access.Reply {
 		if err == nil {
 			err = errNoReplying
 		}
@@ -334,13 +333,16 @@ func (s *Server) createPost(ctx context.Context, forumID int64, title, body stri
 	if err != nil {
 		return nil, err
 	}
-	switch rank, err := s.forumAccess(ctx, forumID); {
+	switch access, err := s.forumAccess(ctx, forumID); {
 	case err != nil:
 		return nil, err
-	case rank == store.AccessNone:
+	case !access.View:
 		return nil, storeError(ctx, store.ErrNotFound, "forum")
-	case rank < store.AccessPost:
+	case !access.Post:
 		return nil, errNoPosting
+	}
+	if err := s.checkUploads(ctx, forumID, body); err != nil {
+		return nil, err
 	}
 	pending, err := s.needsReview(ctx, forumID)
 	if err != nil {
@@ -459,6 +461,15 @@ func (s *Server) registerPosts(api huma.API) {
 		// Everything is authorized before anything is changed.
 		if edits || !moderates {
 			if err := s.authorizePost(ctx, in.ID); err != nil {
+				return nil, err
+			}
+		}
+		if b.Body != nil {
+			post, err := s.store.GetPost(ctx, in.ID)
+			if err != nil {
+				return nil, storeError(ctx, err, "post")
+			}
+			if err := s.checkUploads(ctx, post.ForumID, *b.Body); err != nil {
 				return nil, err
 			}
 		}
