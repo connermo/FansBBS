@@ -8,6 +8,7 @@
   import { session, openAuth, moderatesAny } from '../lib/session.svelte.js'
   import { ui, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
+  import { copyText } from '../lib/browser.js'
 
   const scopeNames = { read: '读取', write: '发帖和回复', moderate: '管理他人内容', messages: '读写你的私信' }
   const mcpUrl = location.origin + '/mcp'
@@ -83,7 +84,7 @@
 
   async function copy(text) {
     try {
-      await navigator.clipboard.writeText(text)
+      await copyText(text)
       toast('已复制')
     } catch {
       toast('复制失败，请手动选择文本复制')

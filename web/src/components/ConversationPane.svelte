@@ -17,13 +17,14 @@
   import { session } from '../lib/session.svelte.js'
   import { toast, messagesChanged } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
+  import { randomId } from '../lib/browser.js'
 
   // One private conversation, beside the inbox: its messages, oldest first,
   // and a box to reply in.
   let conv = $state(null)
   let error = $state(null)
   let msgs = $state({ items: [], cursor: '', done: false, loading: false })
-  let reply = $state({ body: '', key: crypto.randomUUID(), busy: false, error: '' })
+  let reply = $state({ body: '', key: randomId(), busy: false, error: '' })
   let adding = $state({ open: false, people: [], groupIds: [], groups: [], busy: false, error: '' })
   let leaving = $state({ open: false, busy: false })
   let scroller = $state()
@@ -40,7 +41,7 @@
     conv = null
     error = null
     msgs = { items: [], cursor: '', done: false, loading: false }
-    reply = { body: '', key: crypto.randomUUID(), busy: false, error: '' }
+    reply = { body: '', key: randomId(), busy: false, error: '' }
     if (!id || !user) return
     try {
       const loaded = await api('GET', `/api/v1/messages/${id}`)
@@ -79,7 +80,7 @@
       const sent = await api('POST', `/api/v1/messages/${conv.id}/messages`, { body: { body: reply.body }, idempotencyKey: reply.key })
       // The list may not have reached the end; what was sent goes last.
       if (msgs.done) msgs.items.push(sent)
-      reply = { body: '', key: crypto.randomUUID(), busy: false, error: '' }
+      reply = { body: '', key: randomId(), busy: false, error: '' }
       messagesChanged()
       requestAnimationFrame(() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }))
     } catch (err) {

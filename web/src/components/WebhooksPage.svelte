@@ -8,6 +8,7 @@
   import { session, openAuth } from '../lib/session.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
+  import { copyText } from '../lib/browser.js'
 
   const eventNames = [
     ['post.created', '发帖'],
@@ -111,7 +112,7 @@
 
   async function copy(text) {
     try {
-      await navigator.clipboard.writeText(text)
+      await copyText(text)
       toast('已复制')
     } catch {
       toast('复制失败，请手动选择复制')

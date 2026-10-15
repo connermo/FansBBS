@@ -14,6 +14,7 @@
   import { tags, loadTags } from '../lib/tags.svelte.js'
   import { forumTree, forumLabel } from '../lib/forums.js'
   import { forumAccess } from '../lib/session.svelte.js'
+  import { randomId } from '../lib/browser.js'
 
   loadTags()
   const maxTags = 5
@@ -26,7 +27,7 @@
   // The forums the visitor may publish in.
   const postable = () => forums.items.filter((f) => forumAccess(f.id).post)
 
-  const blank = () => ({ forumId: null, title: '', body: '', tags: [], key: crypto.randomUUID() })
+  const blank = () => ({ forumId: null, title: '', body: '', tags: [], key: randomId() })
 
   function storedDraft() {
     try {
@@ -187,7 +188,7 @@
         }
         continue
       }
-      const mark = `![上传中 ${crypto.randomUUID().slice(0, 8)}…]()`
+      const mark = `![上传中 ${randomId().slice(0, 8)}…]()`
       const at = bodyBox?.selectionStart ?? form.body.length
       const before = form.body.slice(0, at)
       const lead = before && !before.endsWith('\n') ? '\n' : ''
@@ -271,7 +272,7 @@
         // A key that was already used returns the post it made back then.
         // That is not this text, so this is sent again as a new post.
         if (saved.title !== fields.title || saved.body !== fields.body) {
-          draft.key = crypto.randomUUID()
+          draft.key = randomId()
           saved = await create()
         }
         published = true

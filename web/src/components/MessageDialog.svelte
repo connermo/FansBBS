@@ -8,13 +8,14 @@
   import { api } from '../lib/api.js'
   import { navigate } from '../lib/router.svelte.js'
   import { messaging, toast, messagesChanged } from '../lib/ui.svelte.js'
+  import { randomId } from '../lib/browser.js'
 
   // Starts a private conversation with users and groups.
   let form = $state(blank())
   let groups = $state([])
 
   function blank(to = []) {
-    return { to: to.map((username) => ({ username, display_name: '' })), groupIds: [], title: '', body: '', key: crypto.randomUUID(), busy: false, error: '' }
+    return { to: to.map((username) => ({ username, display_name: '' })), groupIds: [], title: '', body: '', key: randomId(), busy: false, error: '' }
   }
 
   $effect(() => {

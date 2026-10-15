@@ -35,6 +35,7 @@
   import { relativeTime, fullTime } from '../lib/time.js'
   import { tagPath } from '../lib/tags.svelte.js'
   import { forumTree, forumLabel } from '../lib/forums.js'
+  import { copyText } from '../lib/browser.js'
 
   const kbLabels = { pending: '知识库：入库中', indexed: '知识库：已入库', failed: '知识库：入库失败' }
 
@@ -195,7 +196,7 @@
     // The link names the post's own forum, wherever it was opened from.
     const url = `${location.origin}/f/${post.forum_id}/p/${post.id}`
     try {
-      await navigator.clipboard.writeText(url)
+      await copyText(url)
       toast('链接已复制')
     } catch {
       toast('复制失败，请手动复制地址栏里的链接')

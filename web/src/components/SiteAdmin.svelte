@@ -9,6 +9,7 @@
   import { site } from '../lib/site.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
   import { fullTime, relativeTime } from '../lib/time.js'
+  import { copyText } from '../lib/browser.js'
 
   const registrations = [
     { value: 'open', label: '任何人都可以注册' },
@@ -92,7 +93,7 @@
 
   async function copy(text) {
     try {
-      await navigator.clipboard.writeText(text)
+      await copyText(text)
       toast('邀请链接已复制')
     } catch {
       toast('复制失败，请手动选择链接复制')

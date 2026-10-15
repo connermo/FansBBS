@@ -16,8 +16,9 @@
   import { session, requireLogin, canReply, canChangeComment } from '../lib/session.svelte.js'
   import { openReport, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
+  import { randomId } from '../lib/browser.js'
 
-  const newReply = () => ({ body: '', quote: null, key: crypto.randomUUID(), busy: false, error: '' })
+  const newReply = () => ({ body: '', quote: null, key: randomId(), busy: false, error: '' })
 
   // scroller is the element the post scrolls in. oncount is told the new
   // number of replies after one is added or deleted.
