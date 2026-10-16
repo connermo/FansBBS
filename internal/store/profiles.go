@@ -33,7 +33,7 @@ type ProfileSummary struct {
 	Following      int            `json:"following"`
 	Followed       bool           `json:"followed" doc:"The viewer follows them."`
 	Forums         []ProfileForum `json:"forums" doc:"The forums they write in most, up to three."`
-	Agents         []ProfileAgent `json:"agents" doc:"Their agents that wrote something, most active first."`
+	Agents         []ProfileAgent `json:"agents" doc:"Their agents that wrote something, latest first. Tokens of the same name count as one agent."`
 	Featured       []ProfilePost  `json:"featured" doc:"The posts they pinned, or else their most liked, up to three."`
 }
 
@@ -43,7 +43,7 @@ type ProfileForum struct {
 }
 
 type ProfileAgent struct {
-	ID      int64     `json:"id"`
+	ID      int64     `json:"id" doc:"The latest token of the name."`
 	Name    string    `json:"name"`
 	Posts   int       `json:"posts"`
 	Replies int       `json:"replies"`
@@ -131,11 +131,11 @@ func (s *Store) ProfileSummary(ctx context.Context, viewer int64, username strin
 	}
 
 	rows, err = s.pool.Query(ctx,
-		`SELECT t.id, t.name, count(*) FILTER (WHERE w.post), count(*) FILTER (WHERE NOT w.post), max(w.created_at)
+		`SELECT max(t.id), t.name, count(*) FILTER (WHERE w.post), count(*) FILTER (WHERE NOT w.post), max(w.created_at)
 		 FROM (SELECT agent_token_id, created_at, true AS post FROM (`+profilePosts+`) a
 		       UNION ALL SELECT agent_token_id, created_at, false FROM (`+profileReplies+`) b) w
 		 JOIN tokens t ON t.id = w.agent_token_id
-		 GROUP BY t.id, t.name ORDER BY max(w.created_at) DESC LIMIT 20`, id, forums)
+		 GROUP BY t.name ORDER BY max(w.created_at) DESC LIMIT 20`, id, forums)
 	if err != nil {
 		return nil, err
 	}

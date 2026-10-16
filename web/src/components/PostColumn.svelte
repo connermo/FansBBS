@@ -16,6 +16,10 @@
   import Byline from './Byline.svelte'
   import WatchMenu from './WatchMenu.svelte'
   import ActivityList from './ActivityList.svelte'
+  import ProfileView from './ProfileView.svelte'
+  import UserCheck from '@lucide/svelte/icons/user-check'
+  import UserPlus from '@lucide/svelte/icons/user-plus'
+  import { profile, loadProfile, setFollow } from '../lib/profile.svelte.js'
   import { unreadIn } from '../lib/forums.js'
   import { tags, loadTags } from '../lib/tags.svelte.js'
   import { api } from '../lib/api.js'
@@ -47,15 +51,19 @@
   let query = $state(route.q)
   // The list the visitor searched from, to return to when the search is cleared.
   let beforeSearch = $state('/')
-  let profile = $state(null)
-  // The badges of the user whose page this is, best first.
-  let badges = $state([])
   const tierNames = { gold: '金', silver: '银', bronze: '铜' }
-  let noSuchUser = $state(false)
+  const badges = $derived(profile.badges)
 
   const forum = $derived(forums.items.find((f) => f.id === route.forumId))
-  // On a user's page: their posts, or everything they posted and replied.
+  // On a user's page: their posts, their replies, what was liked most, or
+  // everything they posted and replied.
   let userTab = $state('posts')
+  const userTabs = [
+    ['posts', '帖子'],
+    ['replies', '回复'],
+    ['liked', '获赞'],
+    ['activity', '动态'],
+  ]
   $effect(() => {
     route.username
     userTab = 'posts'
@@ -74,7 +82,7 @@
       forum: forum?.name ?? '版块',
       bookmarks: '我的收藏',
       search: '搜索结果',
-      user: profile ? `${profile.display_name} 的帖子` : '用户的帖子',
+      user: profile.user ? `${profile.user.display_name} 的主页` : '用户的主页',
       tag: '#' + route.tag,
     }[route.kind],
   )
@@ -102,7 +110,7 @@
   // A new post being written is shown at the top of the list.
   const drafting = $derived(composer.open && !composer.post)
   const needsLogin = $derived(route.kind === 'bookmarks' && !session.user)
-  const missing = $derived(feed.error?.status === 404 || noSuchUser)
+  const missing = $derived(feed.error?.status === 404 || (route.kind === 'user' && profile.missing))
   const unreadHere = $derived(
     route.kind === 'forum' ? (forum ? unreadIn(forum, forums.items, unread.forums) : 0) : route.kind === 'all' ? unread.total : 0,
   )
@@ -150,29 +158,28 @@
     query = route.q
   })
 
+  // What a profile counts depends on who looks.
   $effect(() => {
     const username = route.kind === 'user' ? route.username : null
-    profile = null
-    badges = []
-    noSuchUser = false
-    if (!username) return
-    api('GET', `/api/v1/users/${username}/badges`).then(
-      (loaded) => {
-        if (route.username === username) badges = loaded.items
-      },
-      () => {
-        // The page reads well enough without them.
-      },
-    )
-    api('GET', `/api/v1/users/${username}`).then(
-      (loaded) => {
-        if (route.username === username) profile = loaded
-      },
-      (err) => {
-        if (route.username === username && err.status === 404) noSuchUser = true
-      },
-    )
+    session.user?.id
+    untrack(() => loadProfile(username))
   })
+
+  let following = $state(false)
+
+  async function follow() {
+    if (following) return
+    following = true
+    try {
+      const on = !profile.summary.followed
+      await setFollow(on)
+      toast(on ? `已关注 ${profile.user.display_name}，有新帖时会通知你` : '已取消关注')
+    } catch (err) {
+      toast(err.message)
+    } finally {
+      following = false
+    }
+  }
 
   function search(event) {
     event.preventDefault()
@@ -308,16 +315,20 @@
         <a class="btn" href="/" onclick={link}>查看所有帖子</a>
       </div>
     {:else}
-      {#if route.kind === 'user' && profile}
+      {#if route.kind === 'user' && profile.user}
+        {@const user = profile.user}
+        <!-- Who they are is in the reading pane beside the list, but for on
+             a phone. -->
         <div class="profile">
-          <Avatar user={profile} size={44} />
+          <Avatar {user} size={44} />
           <div>
             <div class="name">
-              {profile.display_name}
-              {#if profile.role !== 'user'}<span class="tag">{profile.role === 'admin' ? '管理员' : '版主'}</span>{/if}
+              {user.display_name}
+              {#if user.role !== 'user'}<span class="tag">{user.role === 'admin' ? '管理员' : '版主'}</span>{/if}
+              <span class="tag">信任 {user.trust_level} 级</span>
             </div>
-            <div class="muted">@{profile.username} · {fullTime(profile.created_at).slice(0, 10)} 加入</div>
-            {#if profile.bio}<p class="bio">{profile.bio}</p>{/if}
+            <div class="muted">@{user.username} · {fullTime(user.created_at).slice(0, 10)} 加入</div>
+            {#if user.bio}<p class="bio">{user.bio}</p>{/if}
             {#if badges.length}
               <div class="badges" aria-label="勋章">
                 {#each badges as badge (badge.id)}
@@ -327,21 +338,36 @@
                 {/each}
               </div>
             {/if}
-            {#if session.user && session.user.id !== profile.id}
-              <button class="btn small message" onclick={() => openMessage([profile.username])}><Mail size={14} />发私信</button>
+            {#if session.user?.id !== user.id && profile.summary}
+              <div class="profile-actions">
+                <button class="btn small" class:primary={!profile.summary.followed} disabled={following} onclick={() => requireLogin(follow)}>
+                  {#if profile.summary.followed}<UserCheck size={14} />已关注{:else}<UserPlus size={14} />关注{/if}
+                </button>
+                {#if session.user}
+                  <button class="btn small" onclick={() => openMessage([user.username])}><Mail size={14} />发私信</button>
+                {/if}
+              </div>
             {/if}
           </div>
         </div>
-      {/if}
+        <!-- On a phone the reading pane is not there to show the rest. -->
+        <div class="overview"><ProfileView compact /></div>
 
-      {#if route.kind === 'user' && profile}
         <div class="tabs" role="tablist" aria-label="内容">
-          <button role="tab" aria-selected={userTab === 'posts'} class:on={userTab === 'posts'} onclick={() => (userTab = 'posts')}>帖子</button>
-          <button role="tab" aria-selected={userTab === 'activity'} class:on={userTab === 'activity'} onclick={() => (userTab = 'activity')}>动态</button>
+          {#each userTabs as [key, label] (key)}
+            <button role="tab" aria-selected={userTab === key} class:on={userTab === key} onclick={() => (userTab = key)}>{label}</button>
+          {/each}
         </div>
       {/if}
-      {#if route.kind === 'user' && userTab === 'activity'}
-        {#key route.username}<ActivityList username={route.username} {scroller} />{/key}
+      {#if route.kind === 'user' && userTab !== 'posts'}
+        {#key route.username + userTab}
+          <ActivityList
+            username={route.username}
+            {scroller}
+            kind={userTab === 'replies' ? 'reply' : 'all'}
+            order={userTab === 'liked' ? 'likes' : 'new'}
+          />
+        {/key}
       {:else}
         {#if feed.items.length > 0 || drafting}
           <ul>
@@ -620,8 +646,30 @@
     font-weight: 600;
   }
 
-  .message {
+  .profile-actions {
+    display: flex;
+    gap: 6px;
     margin-top: 8px;
+  }
+
+  .profile-actions .btn {
+    gap: 4px;
+  }
+
+  .profile,
+  .overview {
+    display: none;
+  }
+
+  @media (max-width: 767px) {
+    .profile,
+    .overview {
+      display: block;
+    }
+
+    .profile {
+      display: flex;
+    }
   }
 
   .badges {

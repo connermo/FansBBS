@@ -8,12 +8,15 @@
   import { site } from '../lib/site.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
 
-  let form = $state({ displayName: '', bio: '' })
+  let form = $state({ displayName: '', bio: '', website: '', github: '', location: '' })
   let busy = $state(false)
   let error = $state('')
 
   $effect(() => {
-    if (session.user) form = { displayName: session.user.display_name, bio: session.user.bio ?? '' }
+    if (session.user) {
+      const u = session.user
+      form = { displayName: u.display_name, bio: u.bio ?? '', website: u.website ?? '', github: u.github ?? '', location: u.location ?? '' }
+    }
   })
 
   let picker = $state()
@@ -132,6 +135,7 @@
     ['like', '有人赞了我的帖子或回复'],
     ['watching', '我关注的帖子有新回复'],
     ['new_post', '我关注的版块有新帖'],
+    ['following', '我关注的人发了新帖'],
   ]
   let mailing = $state({ kinds: null, busy: false })
 
@@ -198,10 +202,17 @@
     busy = true
     error = ''
     try {
-      updateUser(await api('PATCH', '/api/v1/me', { body: { display_name: form.displayName.trim(), bio: form.bio.trim() } }))
+      const body = {
+        display_name: form.displayName.trim(),
+        bio: form.bio.trim(),
+        website: form.website.trim(),
+        github: form.github.trim().replace(/^@/, ''),
+        location: form.location.trim(),
+      }
+      updateUser(await api('PATCH', '/api/v1/me', { body }))
       toast('已保存')
     } catch (err) {
-      error = err.message
+      error = err.code === 'invalid_website' ? '网站要以 http:// 或 https:// 开头' : err.status === 422 && /github/.test(err.message) ? 'GitHub 用户名不对' : err.message
     } finally {
       busy = false
     }
@@ -239,6 +250,20 @@
         <span>简介（显示在你的主页上）</span>
         <textarea class="input" rows="4" bind:value={form.bio} maxlength="500"></textarea>
       </label>
+      <label class="field">
+        <span>个人网站</span>
+        <input class="input" type="url" bind:value={form.website} maxlength="200" placeholder="https://" />
+      </label>
+      <div class="pair">
+        <label class="field">
+          <span>GitHub 用户名</span>
+          <input class="input" bind:value={form.github} maxlength="40" autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="field">
+          <span>所在地</span>
+          <input class="input" bind:value={form.location} maxlength="64" />
+        </label>
+      </div>
       {#if error}
         <p class="error-text" role="alert">{error}</p>
       {/if}
@@ -383,6 +408,12 @@
   .avatar p {
     margin-top: 6px;
     font-size: 12px;
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
   }
 
   .section,

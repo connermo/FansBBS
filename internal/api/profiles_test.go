@@ -18,17 +18,20 @@ func TestProfileSummary(t *testing.T) {
 	s.mod.do("PUT", fmt.Sprintf("/api/v1/posts/%d/like", c), nil).want(t, 200, "")
 	bot, _ := agentToken(t, s.user, "helper-bot", "read", "write")
 	s.post(t, s.user.as(bot), s.kernel, "Agent 写的")
+	// A new token under the same name is the same agent.
+	again, _ := agentToken(t, s.user, "helper-bot", "read", "write")
+	s.user.as(again).do("POST", fmt.Sprintf("/api/v1/posts/%d/comments", a), map[string]any{"body": "Agent 回复"}).want(t, 201, "")
 
 	sum := s.anon.do("GET", "/api/v1/users/user/summary", nil).want(t, 200, "").body
-	if sum["posts"] != float64(4) || sum["replies"] != float64(1) || sum["likes_received"] != float64(3) || sum["last_active_at"] == nil {
+	if sum["posts"] != float64(4) || sum["replies"] != float64(2) || sum["likes_received"] != float64(3) || sum["last_active_at"] == nil {
 		t.Fatalf("summary = %v", sum)
 	}
 	forums := sum["forums"].([]any)
-	if len(forums) != 2 || forums[0].(map[string]any)["forum_id"] != float64(s.kernel) || forums[0].(map[string]any)["count"] != float64(4) {
+	if len(forums) != 2 || forums[0].(map[string]any)["forum_id"] != float64(s.kernel) || forums[0].(map[string]any)["count"] != float64(5) {
 		t.Fatalf("forums = %v", forums)
 	}
 	agents := sum["agents"].([]any)
-	if len(agents) != 1 || agents[0].(map[string]any)["name"] != "helper-bot" || agents[0].(map[string]any)["posts"] != float64(1) {
+	if a := agents[0].(map[string]any); len(agents) != 1 || a["name"] != "helper-bot" || a["posts"] != float64(1) || a["replies"] != float64(1) {
 		t.Fatalf("agents = %v", agents)
 	}
 	titles := func(sum map[string]any) string {
@@ -74,7 +77,7 @@ func TestProfileSummary(t *testing.T) {
 
 	// Calendar: one day with everything written today.
 	days := s.anon.do("GET", "/api/v1/users/user/calendar?tz=Asia/Shanghai", nil).want(t, 200, "").body["days"].([]any)
-	if len(days) != 1 || days[0].(map[string]any)["count"] != float64(4) {
+	if len(days) != 1 || days[0].(map[string]any)["count"] != float64(5) {
 		t.Fatalf("calendar = %v", days)
 	}
 	s.anon.do("GET", "/api/v1/users/user/calendar?tz=Mars/Base", nil).want(t, 422, "unknown_time_zone")

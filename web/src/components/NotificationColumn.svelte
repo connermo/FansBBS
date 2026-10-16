@@ -21,6 +21,7 @@
       like: item.comment_id ? '赞了你的回复' : '赞了你的帖子',
       watching: '回复了你关注的帖子',
       new_post: '在你关注的版块发了新帖',
+      following: '发了新帖',
     })[item.kind] ?? '有新动态'
 
   let list = $state({ items: [], cursor: '', done: false, loading: false, error: null })

@@ -1,12 +1,14 @@
 <script>
-  // What a user posted and replied, newest first, on their page.
+  // What a user posted and replied on their page: newest first, or what
+  // was liked most first. kind narrows to their replies.
   import MessageSquare from '@lucide/svelte/icons/message-square'
   import FileText from '@lucide/svelte/icons/file-text'
+  import ThumbsUp from '@lucide/svelte/icons/thumbs-up'
   import { api } from '../lib/api.js'
   import { route, link, postHref } from '../lib/router.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
-  let { username, scroller } = $props()
+  let { username, scroller, kind = 'all', order = 'new' } = $props()
 
   let list = $state({ items: [], cursor: '', done: false, loading: false, error: null })
 
@@ -17,7 +19,7 @@
     list.loading = true
     list.error = null
     try {
-      const page = await api('GET', `/api/v1/users/${encodeURIComponent(username)}/activity`, { query: { cursor: list.cursor, limit: 30 } })
+      const page = await api('GET', `/api/v1/users/${encodeURIComponent(username)}/activity`, { query: { cursor: list.cursor, limit: 30, kind, order } })
       list.items.push(...page.items)
       list.cursor = page.next_cursor ?? ''
       list.done = !page.next_cursor
@@ -43,6 +45,7 @@
           <span class="meta">
             {#if item.kind === 'reply'}<MessageSquare size={13} />回复了{:else}<FileText size={13} />发布了{/if}
             {#if item.agent}<span class="agent">（{item.agent.name}）</span>{/if}
+            {#if order === 'likes'}<span class="likes"><ThumbsUp size={12} />{item.like_count}</span>{/if}
             <time datetime={item.created_at} title={fullTime(item.created_at)}>{relativeTime(item.created_at)}</time>
           </span>
           <span class="title">{item.post.title}</span>
@@ -60,7 +63,9 @@
     <button class="btn" onclick={loadMore}>重试</button>
   </div>
 {:else if list.items.length === 0}
-  <div class="state"><p>还没有发过帖子或回复。</p></div>
+  <div class="state">
+    <p>{order === 'likes' ? '还没有获得过赞。' : kind === 'reply' ? '还没有回复过。' : '还没有发过帖子或回复。'}</p>
+  </div>
 {:else if !list.done}
   <div use:nearEnd></div>
 {/if}
@@ -97,6 +102,14 @@
 
   .meta time {
     margin-left: auto;
+  }
+
+  .likes {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: 6px;
+    color: var(--accent);
   }
 
   .title {

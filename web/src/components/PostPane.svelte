@@ -14,6 +14,8 @@
   import MessageSquare from '@lucide/svelte/icons/message-square'
   import Pencil from '@lucide/svelte/icons/pencil'
   import Pin from '@lucide/svelte/icons/pin'
+  import PinOff from '@lucide/svelte/icons/pin-off'
+  import UserRound from '@lucide/svelte/icons/user-round'
   import Share from '@lucide/svelte/icons/share-2'
   import Star from '@lucide/svelte/icons/star'
   import ThumbsUp from '@lucide/svelte/icons/thumbs-up'
@@ -27,6 +29,8 @@
   import CommentSection from './CommentSection.svelte'
   import Dialog from './Dialog.svelte'
   import Markdown from './Markdown.svelte'
+  import ProfileView from './ProfileView.svelte'
+  import { pins, loadPins, togglePin, maxPins } from '../lib/profile.svelte.js'
   import { api } from '../lib/api.js'
   import { forums, feed, postChanged, postRemoved, markRead, markUnread, loadUnread } from '../lib/feed.svelte.js'
   import { route, navigate, link, listHref, postHref } from '../lib/router.svelte.js'
@@ -280,12 +284,26 @@
       toast(err.message)
     }
   }
+
+  // The visitor's own post, which they may put first on their profile.
+  const mine = $derived(!!session.user && !!post && post.author.id === session.user.id && !post.hidden && !post.pending)
+
+  async function pinToProfile() {
+    menu = false
+    try {
+      toast((await togglePin(post.id)) ? '已置顶到你的个人主页' : '已从个人主页取消置顶')
+    } catch (err) {
+      toast(err.message)
+    }
+  }
 </script>
 
 <svelte:window onclick={() => (menu = false)} onkeydown={menuKey} />
 
 <section class="pane" aria-label="帖子" {hidden}>
-  {#if route.postId === null}
+  {#if route.postId === null && route.kind === 'user'}
+    <div class="scroll"><ProfileView /></div>
+  {:else if route.postId === null}
     <div class="state guide">
       <p>从左侧选择一篇帖子开始阅读。</p>
       <p class="muted">这里的帖子同时是知识库：Agent 可以经 API 和 MCP 读取、检索，也可以发帖和回复。</p>
@@ -355,6 +373,7 @@
           onclick={(event) => {
             event.stopPropagation()
             menu = !menu
+            if (menu && mine) loadPins().catch(() => {})
           }}
         >
           <Ellipsis size={20} />
@@ -392,6 +411,13 @@
                 {#if post.hidden}<Eye size={15} />取消隐藏{:else}<EyeOff size={15} />隐藏{/if}
               </button>
               <hr />
+            {/if}
+            {#if mine && pins.ids && pins.user === session.user.id}
+              {#if pins.ids.includes(post.id)}
+                <button role="menuitem" onclick={pinToProfile}><PinOff size={15} />从个人主页取消置顶</button>
+              {:else if pins.ids.length < maxPins}
+                <button role="menuitem" onclick={pinToProfile}><UserRound size={15} />置顶到个人主页</button>
+              {/if}
             {/if}
             {#if canChangePost(post)}
               <button role="menuitem" onclick={edit}><Pencil size={15} />编辑</button>
