@@ -15,8 +15,9 @@
   import Avatar from './Avatar.svelte'
   import Calendar from './Calendar.svelte'
   import Markdown from './Markdown.svelte'
-  import logo from '../assets/logo.png'
-  import logo2x from '../assets/logo@2x.png'
+  // Drawn at the size shown, from logo-256.png, so it stays sharp.
+  import logo from '../assets/logo-52.png'
+  import logo2x from '../assets/logo-52@2x.png'
   import { forums } from '../lib/feed.svelte.js'
   import { iconOf } from '../lib/forums.js'
   import { home, setAbout } from '../lib/home.svelte.js'
