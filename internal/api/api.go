@@ -155,6 +155,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerGroups(api)
 	s.registerMessages(api)
 	s.registerDirectory(api)
+	s.registerProfiles(api)
 	s.registerReports(api)
 	s.registerUserSearch(api)
 	s.registerUsers(api)
@@ -344,6 +345,10 @@ func storeError(ctx context.Context, err error, what string) error {
 			"this Idempotency-Key was already used for a different or deleted resource")
 	case errors.Is(err, store.ErrInvalidInvite):
 		return newError(http.StatusForbidden, "invalid_invite", "the invite is unknown, revoked, expired or used up")
+	case errors.Is(err, store.ErrBadPin):
+		return newError(http.StatusUnprocessableEntity, "bad_pin", "only your own posts that are listed can be pinned")
+	case errors.Is(err, store.ErrSelfFollow):
+		return newError(http.StatusUnprocessableEntity, "self_follow", "you cannot follow yourself")
 	case errors.Is(err, store.ErrTooSoon):
 		return newError(http.StatusTooManyRequests, "too_soon", "the username was changed less than 7 days ago")
 	case errors.As(err, &tagErr):

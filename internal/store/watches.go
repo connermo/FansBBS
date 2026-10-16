@@ -154,10 +154,17 @@ func notifyReply(ctx context.Context, tx pgx.Tx, postID, commentID int64, quoteI
 		false, postID, commentID, actorID)
 }
 
-// notifyNewPost tells who is mentioned in a new post, and who watches its
-// forum.
+// notifyNewPost tells who is mentioned in a new post, who follows its
+// author and may read it, and who watches its forum.
 func notifyNewPost(ctx context.Context, tx pgx.Tx, postID, actorID int64, text string) error {
 	if err := notifyMentions(ctx, tx, postID, nil, actorID, text); err != nil {
+		return err
+	}
+	if err := notify(ctx, tx, "following", `LATERAL (
+			SELECT f.follower_id AS id FROM follows f WHERE f.followee_id = p.author_id
+			  AND EXISTS (SELECT 1 FROM forum_permits(f.follower_id) a WHERE a.forum_id = p.forum_id AND a.view)
+			  AND NOT EXISTS (SELECT 1 FROM notifications m WHERE m.post_id = p.id AND m.comment_id IS NULL AND m.user_id = f.follower_id)) cand`,
+		false, postID, nil, actorID); err != nil {
 		return err
 	}
 	return notify(ctx, tx, "new_post", `LATERAL (

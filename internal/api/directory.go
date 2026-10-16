@@ -38,6 +38,8 @@ type directoryOutput struct {
 type activityInput struct {
 	PageInput
 	Username string `path:"username" maxLength:"32"`
+	Kind     string `query:"kind" enum:"all,post,reply" default:"all" doc:"Only posts, or only replies."`
+	Order    string `query:"order" enum:"new,likes" default:"new" doc:"new: newest first. likes: what was liked, most liked first."`
 }
 
 type activityOutput struct {
@@ -121,37 +123,50 @@ func (s *Server) rankings(ctx context.Context, in *directoryInput, offset int) (
 	return v.([]store.DirectoryEntry), nil
 }
 
-func (s *Server) activity(ctx context.Context, username string, page PageInput) (*activityOutput, error) {
-	var after *store.ActivityPosition
-	if page.Cursor != "" {
-		raw, err := decodeCursorText(page.Cursor)
+func (s *Server) activity(ctx context.Context, in *activityInput) (*activityOutput, error) {
+	q := store.ActivityQuery{Limit: in.Limit + 1, ByLikes: in.Order == "likes"}
+	if in.Kind != "all" {
+		q.Kind = in.Kind
+	}
+	if in.Cursor != "" {
+		raw, err := decodeCursorText(in.Cursor)
 		if err != nil {
 			return nil, err
 		}
-		parts := strings.Split(raw, ":")
-		if len(parts) != 3 || parts[1] != "post" && parts[1] != "reply" {
-			return nil, errInvalidCursor
+		if q.ByLikes {
+			if q.Offset, err = strconv.Atoi(raw); err != nil || q.Offset < 0 || q.Offset > 100000 {
+				return nil, errInvalidCursor
+			}
+		} else {
+			parts := strings.Split(raw, ":")
+			if len(parts) != 3 || parts[1] != "post" && parts[1] != "reply" {
+				return nil, errInvalidCursor
+			}
+			micros, err1 := strconv.ParseInt(parts[0], 10, 64)
+			id, err2 := strconv.ParseInt(parts[2], 10, 64)
+			if err1 != nil || err2 != nil {
+				return nil, errInvalidCursor
+			}
+			q.After = &store.ActivityPosition{At: time.UnixMicro(micros), Kind: parts[1], ID: id}
 		}
-		micros, err1 := strconv.ParseInt(parts[0], 10, 64)
-		id, err2 := strconv.ParseInt(parts[2], 10, 64)
-		if err1 != nil || err2 != nil {
-			return nil, errInvalidCursor
-		}
-		after = &store.ActivityPosition{At: time.UnixMicro(micros), Kind: parts[1], ID: id}
 	}
-	items, err := s.store.UserActivity(ctx, viewerID(ctx), username, after, page.Limit+1)
+	items, err := s.store.UserActivity(ctx, viewerID(ctx), in.Username, q)
 	if err != nil {
 		return nil, storeError(ctx, err, "user")
 	}
 	out := &activityOutput{}
-	if len(items) > page.Limit {
-		items = items[:page.Limit]
+	if len(items) > in.Limit {
+		items = items[:in.Limit]
 		last := items[len(items)-1]
 		id := last.Post.ID
 		if last.CommentID != nil {
 			id = *last.CommentID
 		}
-		out.Body.NextCursor = encodeCursorText(fmt.Sprintf("%d:%s:%d", last.CreatedAt.UnixMicro(), last.Kind, id))
+		if q.ByLikes {
+			out.Body.NextCursor = encodeCursorText(strconv.Itoa(q.Offset + in.Limit))
+		} else {
+			out.Body.NextCursor = encodeCursorText(fmt.Sprintf("%d:%s:%d", last.CreatedAt.UnixMicro(), last.Kind, id))
+		}
 	}
 	for i := range items {
 		items[i].Excerpt = excerptOf(items[i].Excerpt)
@@ -176,9 +191,9 @@ func (s *Server) registerDirectory(api huma.API) {
 		OperationID: "user-activity",
 		Method:      http.MethodGet,
 		Path:        "/api/v1/users/{username}/activity",
-		Summary:     "What a user posted and replied, newest first",
+		Summary:     "What a user posted and replied, newest or most liked first",
 		Tags:        []string{"users"},
 	}, func(ctx context.Context, in *activityInput) (*activityOutput, error) {
-		return s.activity(ctx, in.Username, in.PageInput)
+		return s.activity(ctx, in)
 	})
 }

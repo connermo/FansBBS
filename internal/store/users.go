@@ -8,11 +8,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const userColumns = `id, username, email, email_verified_at IS NOT NULL, display_name, bio, avatar_url, role, muted_until, mute_reason, suspended_at, suspended_until, suspend_reason, anonymized_at IS NOT NULL, trust_level, created_at`
+const userColumns = `id, username, email, email_verified_at IS NOT NULL, display_name, bio, avatar_url, role, muted_until, mute_reason, suspended_at, suspended_until, suspend_reason, anonymized_at IS NOT NULL, trust_level, created_at, website, github, location`
 
 // fields are where a row of userColumns is scanned to, in order.
 func (u *User) fields() []any {
-	return []any{&u.ID, &u.Username, &u.Email, &u.EmailVerified, &u.DisplayName, &u.Bio, &u.AvatarURL, &u.Role, &u.MutedUntil, &u.MuteReason, &u.SuspendedAt, &u.SuspendedUntil, &u.SuspendReason, &u.Anonymized, &u.TrustLevel, &u.CreatedAt}
+	return []any{&u.ID, &u.Username, &u.Email, &u.EmailVerified, &u.DisplayName, &u.Bio, &u.AvatarURL, &u.Role, &u.MutedUntil, &u.MuteReason, &u.SuspendedAt, &u.SuspendedUntil, &u.SuspendReason, &u.Anonymized, &u.TrustLevel, &u.CreatedAt, &u.Website, &u.GitHub, &u.Location}
 }
 
 func scanUser(row pgx.Row) (*User, error) {
@@ -105,20 +105,26 @@ type ProfilePatch struct {
 	DisplayName *string
 	Bio         *string
 	AvatarURL   *string
+	Website     *string
+	GitHub      *string
+	Location    *string
 }
 
 func (s *Store) UpdateProfile(ctx context.Context, userID int64, p ProfilePatch) (*User, error) {
 	return scanUser(s.pool.QueryRow(ctx,
 		`UPDATE users SET display_name = COALESCE($2, display_name), bio = COALESCE($3, bio),
-		        avatar_url = COALESCE($4, avatar_url)
-		 WHERE id = $1 RETURNING `+userColumns, userID, p.DisplayName, p.Bio, p.AvatarURL))
+		        avatar_url = COALESCE($4, avatar_url), website = COALESCE($5, website), github = COALESCE($6, github),
+		        location = COALESCE($7, location)
+		 WHERE id = $1 RETURNING `+userColumns, userID, p.DisplayName, p.Bio, p.AvatarURL, p.Website, p.GitHub, p.Location))
 }
 
 func (s *Store) GetProfile(ctx context.Context, username string) (*Profile, error) {
-	var p Profile
+	p := Profile{ProfileLinks: &ProfileLinks{}}
 	err := s.pool.QueryRow(ctx,
-		`SELECT id, username, display_name, bio, avatar_url, role, trust_level, created_at FROM users WHERE lower(username) = lower($1)`,
-		username).Scan(&p.ID, &p.Username, &p.DisplayName, &p.Bio, &p.AvatarURL, &p.Role, &p.TrustLevel, &p.CreatedAt)
+		`SELECT id, username, display_name, bio, avatar_url, role, trust_level, created_at, website, github, location
+		 FROM users WHERE lower(username) = lower($1)`,
+		username).Scan(&p.ID, &p.Username, &p.DisplayName, &p.Bio, &p.AvatarURL, &p.Role, &p.TrustLevel, &p.CreatedAt,
+		&p.Website, &p.GitHub, &p.Location)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

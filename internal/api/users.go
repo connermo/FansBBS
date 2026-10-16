@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -17,6 +18,9 @@ type updateMeInput struct {
 		DisplayName *string `json:"display_name,omitempty" minLength:"1" maxLength:"64"`
 		Bio         *string `json:"bio,omitempty" maxLength:"500"`
 		AvatarURL   *string `json:"avatar_url,omitempty" maxLength:"100" doc:"The path of an image from POST /api/v1/uploads. Empty goes back to the generated picture."`
+		Website     *string `json:"website,omitempty" maxLength:"200" doc:"An http or https address. Empty removes it."`
+		GitHub      *string `json:"github,omitempty" pattern:"^([A-Za-z0-9](-?[A-Za-z0-9]){0,38})?$" doc:"A GitHub username. Empty removes it."`
+		Location    *string `json:"location,omitempty" maxLength:"64"`
 	}
 }
 
@@ -76,6 +80,12 @@ type updateUserInput struct {
 	}
 }
 
+// webAddress reports whether s is an http or https address with a host.
+func webAddress(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil
+}
+
 // checkUsername refuses the names closed accounts are given, and names
 // that are paths of the API.
 func checkUsername(name string) error {
@@ -94,7 +104,7 @@ func (s *Server) registerUsers(api huma.API) {
 		OperationID: "update-me",
 		Method:      http.MethodPatch,
 		Path:        "/api/v1/me",
-		Summary:     "Change your display name, bio or picture",
+		Summary:     "Change your display name, bio, picture or links",
 		Tags:        []string{"me"},
 		Security:    bearerAuth,
 	}, func(ctx context.Context, in *updateMeInput) (*userOutput, error) {
@@ -115,8 +125,22 @@ func (s *Server) registerUsers(api huma.API) {
 				return nil, err
 			}
 		}
+		website := in.Body.Website
+		if website != nil {
+			trimmed := strings.TrimSpace(*website)
+			if trimmed != "" && !webAddress(trimmed) {
+				return nil, newError(http.StatusUnprocessableEntity, "invalid_website", "website must be an http or https address")
+			}
+			website = &trimmed
+		}
+		location := in.Body.Location
+		if location != nil {
+			trimmed := strings.TrimSpace(*location)
+			location = &trimmed
+		}
 		user, err := s.store.UpdateProfile(ctx, p.User.ID, store.ProfilePatch{
 			DisplayName: name, Bio: in.Body.Bio, AvatarURL: in.Body.AvatarURL,
+			Website: website, GitHub: in.Body.GitHub, Location: location,
 		})
 		if err != nil {
 			return nil, storeError(ctx, err, "user")

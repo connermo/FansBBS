@@ -38,7 +38,7 @@ func (s *Store) AnonymizeUser(ctx context.Context, id int64, deleteContent bool)
 func anonymize(ctx context.Context, tx pgx.Tx, id int64) error {
 	tag, err := tx.Exec(ctx,
 		`UPDATE users SET username = 'deleted_' || id, email = 'deleted-' || id || '@deleted.invalid', password_hash = '',
-		        display_name = $2, bio = '', avatar_url = '', role = 'user', email_verified_at = NULL,
+		        display_name = $2, bio = '', avatar_url = '', website = '', github = '', location = '', role = 'user', email_verified_at = NULL,
 		        muted_until = NULL, mute_reason = '', suspended_at = NULL, suspended_until = NULL, suspend_reason = '',
 		        mail_kinds = '{}', anonymized_at = now()
 		 WHERE id = $1 AND anonymized_at IS NULL`, id, AnonymizedName)
@@ -63,6 +63,8 @@ func anonymize(ctx context.Context, tx pgx.Tx, id int64) error {
 		`DELETE FROM conversation_users WHERE user_id = $1`,
 		`DELETE FROM conversation_reads WHERE user_id = $1`,
 		`DELETE FROM idempotency_keys WHERE user_id = $1`,
+		`DELETE FROM profile_pins WHERE user_id = $1`,
+		`DELETE FROM follows WHERE follower_id = $1 OR followee_id = $1`,
 	} {
 		if _, err := tx.Exec(ctx, sql, id); err != nil {
 			return err

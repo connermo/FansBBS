@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 )
 
 // DirectoryEntry is a user with what they did in a period.
@@ -82,6 +80,7 @@ type Activity struct {
 	Post      CommentPost `json:"post" doc:"The post, or the post replied to."`
 	CommentID *int64      `json:"comment_id,omitempty" doc:"The reply, for kind reply."`
 	Excerpt   string      `json:"excerpt" doc:"The start of the post or reply."`
+	LikeCount int         `json:"like_count"`
 	// AuthorType tells whether the user's agent wrote it.
 	AuthorType string    `json:"author_type" enum:"human,agent"`
 	Agent      *AgentRef `json:"agent,omitempty"`
@@ -96,36 +95,50 @@ type ActivityPosition struct {
 	ID   int64
 }
 
-// UserActivity returns what the user posted and replied, newest first,
-// on posts that are listed in forums the viewer may read.
-func (s *Store) UserActivity(ctx context.Context, viewer int64, username string, after *ActivityPosition, limit int) ([]Activity, error) {
-	var userID int64
-	err := s.pool.QueryRow(ctx, `SELECT id FROM users WHERE lower(username) = lower($1)`, username).Scan(&userID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
-	}
+// ActivityQuery picks what of a user's activity to list.
+type ActivityQuery struct {
+	// Kind is "post" or "reply" for only those, or empty for both.
+	Kind string
+	// ByLikes lists what was liked, most liked first, paged by Offset;
+	// otherwise all of it newest first, after After.
+	ByLikes bool
+	After   *ActivityPosition
+	Offset  int
+	Limit   int
+}
+
+// UserActivity returns what the user posted and replied on posts that are
+// listed in forums the viewer may read.
+func (s *Store) UserActivity(ctx context.Context, viewer int64, username string, q ActivityQuery) ([]Activity, error) {
+	userID, err := s.userID(ctx, username)
 	if err != nil {
 		return nil, err
 	}
 	var at *time.Time
 	kind, id := "", int64(0)
-	if after != nil {
-		at, kind, id = &after.At, after.Kind, after.ID
+	if q.After != nil {
+		at, kind, id = &q.After.At, q.After.Kind, q.After.ID
+	}
+	order := `WHERE $4::timestamptz IS NULL OR (a.created_at, a.kind, a.item) < ($4, $5, $6)
+		 ORDER BY a.created_at DESC, a.kind DESC, a.item DESC
+		 LIMIT $7`
+	args := []any{userID, viewer, q.Kind, at, kind, id, q.Limit}
+	if q.ByLikes {
+		order = `WHERE a.likes > 0 ORDER BY a.likes DESC, a.created_at DESC, a.kind DESC, a.item DESC OFFSET $4 LIMIT $5`
+		args = []any{userID, viewer, q.Kind, q.Offset, q.Limit}
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT * FROM (
+		`SELECT kind, item, id, forum_id, title, comment_id, body, likes, agent_id, agent_name, created_at FROM (
 			SELECT 'post' AS kind, p.id AS item, p.id, p.forum_id, p.title, NULL::bigint AS comment_id, left(p.body_md, 300) AS body,
-			       t.id AS agent_id, t.name AS agent_name, p.created_at
+			       p.like_count AS likes, t.id AS agent_id, t.name AS agent_name, p.created_at
 			FROM posts p LEFT JOIN tokens t ON t.id = p.agent_token_id
-			WHERE p.author_id = $1 AND `+Listed+` AND `+readable("$6")+`
+			WHERE $3 <> 'reply' AND p.author_id = $1 AND `+Listed+` AND `+readable("$2")+`
 			UNION ALL
-			SELECT 'reply', c.id, p.id, p.forum_id, p.title, c.id, left(c.body_md, 300), t.id, t.name, c.created_at
+			SELECT 'reply', c.id, p.id, p.forum_id, p.title, c.id, left(c.body_md, 300), c.like_count, t.id, t.name, c.created_at
 			FROM comments c JOIN posts p ON p.id = c.post_id LEFT JOIN tokens t ON t.id = c.agent_token_id
-			WHERE c.author_id = $1 AND `+liveComment+` AND `+Listed+` AND `+readable("$6")+`
+			WHERE $3 <> 'post' AND c.author_id = $1 AND `+liveComment+` AND `+Listed+` AND `+readable("$2")+`
 		 ) a
-		 WHERE $2::timestamptz IS NULL OR (a.created_at, a.kind, a.item) < ($2, $3, $4)
-		 ORDER BY a.created_at DESC, a.kind DESC, a.item DESC
-		 LIMIT $5`, userID, at, kind, id, limit, viewer)
+		 `+order, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +150,7 @@ func (s *Store) UserActivity(ctx context.Context, viewer int64, username string,
 		var agentID *int64
 		var agentName *string
 		if err := rows.Scan(&a.Kind, &item, &a.Post.ID, &a.Post.ForumID, &a.Post.Title, &a.CommentID, &a.Excerpt,
-			&agentID, &agentName, &a.CreatedAt); err != nil {
+			&a.LikeCount, &agentID, &agentName, &a.CreatedAt); err != nil {
 			return nil, err
 		}
 		a.AuthorType, a.Agent = agentRef(agentID, agentName)

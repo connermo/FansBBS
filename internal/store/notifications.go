@@ -68,7 +68,7 @@ func (s *Store) MarkNotificationsRead(ctx context.Context, userID int64, ids []i
 
 // NotificationKinds are every kind of notification, in the order settings
 // show them.
-var NotificationKinds = []string{"reply", "quote", "mention", "like", "watching", "new_post"}
+var NotificationKinds = []string{"reply", "quote", "mention", "like", "watching", "new_post", "following"}
 
 func (s *Store) MailKinds(ctx context.Context, userID int64) ([]string, error) {
 	var kinds []string

@@ -38,6 +38,14 @@ type User struct {
 	Anonymized bool      `json:"anonymized,omitempty" doc:"The account was closed; what it wrote stays under a name that says nothing of the person."`
 	TrustLevel int       `json:"trust_level" minimum:"0" maximum:"4" doc:"0 for a new account; raised by the server as the person takes part (1, 2), or set by an administrator."`
 	CreatedAt  time.Time `json:"created_at"`
+	ProfileLinks
+}
+
+// ProfileLinks are what a user may add about themselves to their profile.
+type ProfileLinks struct {
+	Website  string `json:"website" doc:"An http or https address."`
+	GitHub   string `json:"github" doc:"A GitHub username."`
+	Location string `json:"location"`
 }
 
 // Muted reports whether the user is currently barred from writing.
@@ -60,6 +68,8 @@ type Profile struct {
 	Role        string    `json:"role" enum:"user,moderator,admin"`
 	TrustLevel  int       `json:"trust_level"`
 	CreatedAt   time.Time `json:"created_at"`
+	// Links are left out where profiles are listed.
+	*ProfileLinks `json:",omitempty"`
 }
 
 type Token struct {
@@ -249,7 +259,7 @@ type OwnedToken struct {
 // their comment.
 type Notification struct {
 	ID         int64     `json:"id"`
-	Kind       string    `json:"kind" enum:"reply,quote,mention,like,watching,new_post" doc:"reply: a reply to your post. quote: a reply quoting your comment. mention: you were mentioned with @. like: your post or comment was liked. watching: a reply to a post you watch. new_post: a post in a forum you watch."`
+	Kind       string    `json:"kind" enum:"reply,quote,mention,like,watching,new_post,following" doc:"reply: a reply to your post. quote: a reply quoting your comment. mention: you were mentioned with @. like: your post or comment was liked. watching: a reply to a post you watch. new_post: a post in a forum you watch. following: a post by someone you follow."`
 	PostID     int64     `json:"post_id"`
 	ForumID    int64     `json:"forum_id"`
 	CommentID  *int64    `json:"comment_id,omitempty" doc:"The comment it is about. Absent when it is about the post itself."`

@@ -35,7 +35,7 @@ type readNotificationsInput struct {
 
 type mailSettingsInput struct {
 	Body struct {
-		Mail []string `json:"mail" uniqueItems:"true" maxItems:"6" doc:"Kinds of notification you are also sent by mail, a while after they arrive, unless read on the site by then: reply, quote, mention, like, watching, new_post. Others are ignored."`
+		Mail []string `json:"mail" uniqueItems:"true" maxItems:"7" doc:"Kinds of notification you are also sent by mail, a while after they arrive, unless read on the site by then: reply, quote, mention, like, watching, new_post, following. Others are ignored."`
 	}
 }
 
@@ -79,12 +79,13 @@ func (s *Server) mailNotifications(ctx context.Context) {
 
 // What a notification says, after who caused it.
 var notificationVerbs = map[string]string{
-	"reply":    "回复了你的帖子",
-	"quote":    "引用了你的回复",
-	"mention":  "提到了你",
-	"like":     "赞了你的",
-	"watching": "回复了你关注的帖子",
-	"new_post": "在你关注的版块发了新帖",
+	"reply":     "回复了你的帖子",
+	"quote":     "引用了你的回复",
+	"mention":   "提到了你",
+	"like":      "赞了你的",
+	"watching":  "回复了你关注的帖子",
+	"new_post":  "在你关注的版块发了新帖",
+	"following": "发了新帖",
 }
 
 func notificationLine(n store.Notification) string {

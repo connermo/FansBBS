@@ -49,7 +49,8 @@ func (s *Store) Authenticate(ctx context.Context, tokenHash string) (*Session, e
 	err := s.pool.QueryRow(ctx,
 		`SELECT t.id, t.kind, t.name, t.scopes, t.last_used_at,
 		        u.id, u.username, u.email, u.email_verified_at IS NOT NULL, u.display_name, u.bio,
-		        u.avatar_url, u.role, u.muted_until, u.mute_reason, u.suspended_at, u.suspended_until, u.suspend_reason, u.anonymized_at IS NOT NULL, u.trust_level, u.created_at
+		        u.avatar_url, u.role, u.muted_until, u.mute_reason, u.suspended_at, u.suspended_until, u.suspend_reason, u.anonymized_at IS NOT NULL, u.trust_level, u.created_at,
+		        u.website, u.github, u.location
 		 FROM tokens t JOIN users u ON u.id = t.user_id
 		 WHERE t.token_hash = $1 AND t.revoked_at IS NULL
 		   AND (t.expires_at IS NULL OR t.expires_at > now())`, tokenHash).
