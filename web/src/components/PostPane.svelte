@@ -558,7 +558,7 @@
   .content :global(.markdown) {
     color: #46464a;
     font-size: 16px;
-    line-height: 1.8;
+    line-height: 1.7;
   }
 
   /* Each placeholder takes the room of what it stands for: the title's
@@ -569,22 +569,22 @@
 
   .loading .title {
     width: 70%;
-    height: 30px;
-    margin: 5px 0;
+    height: 26px;
+    margin: 3px 0;
   }
 
   .loading .who {
     width: 30%;
     height: 24px;
-    margin: 12px 0 40px;
+    margin: 10px 0 28px;
     border-radius: 12px;
   }
 
-  /* A line of the body is 31 pixels high; margins between blocks would
+  /* A line of the body is 27 pixels high; margins between blocks would
      fold together. */
   .loading .line {
     height: 16px;
-    margin-bottom: 15px;
+    margin-bottom: 11px;
   }
 
   h1 {
@@ -627,7 +627,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin: -28px 0 32px;
+    margin: -18px 0 24px;
   }
 
   .post-tags a {
@@ -659,7 +659,7 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
-    margin: 12px 0 40px;
+    margin: 10px 0 28px;
     color: var(--accent);
     font-size: 12px;
     font-weight: 700;
@@ -679,8 +679,8 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    margin-top: 36px;
-    padding: 10px 0 24px;
+    margin-top: 28px;
+    padding: 8px 0 20px;
   }
 
   .like,

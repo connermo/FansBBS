@@ -206,7 +206,7 @@
   }
 
   h2 {
-    margin: 22px 10px 6px;
+    margin: 18px 10px 4px;
     font-size: 14px;
     font-weight: 700;
   }
@@ -215,7 +215,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 10px;
+    padding: 6px 10px;
     border-radius: var(--radius);
     color: var(--text);
     text-decoration: none;
@@ -433,7 +433,7 @@
     .collapsed .item.sub {
       position: relative;
       justify-content: center;
-      padding: 9px 0;
+      padding: 7px 0;
     }
 
     .collapsed h2 {
