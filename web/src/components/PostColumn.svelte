@@ -41,7 +41,7 @@
     watches,
     watchForum,
   } from '../lib/feed.svelte.js'
-  import { route, link, navigate, postHref, searchPath } from '../lib/router.svelte.js'
+  import { route, link, navigate, postHref, listHref, searchPath } from '../lib/router.svelte.js'
   import { session, requireLogin, openAuth } from '../lib/session.svelte.js'
   import { ui, composer, openComposer, openMessage, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
@@ -296,7 +296,8 @@
   </header>
 
   <div class="heading">
-    <h1>{title}</h1>
+    <!-- On a user's page the title closes the open post, back to the profile. -->
+    <h1>{#if route.kind === 'user'}<a href={listHref()} onclick={link}>{title}</a>{:else}{title}{/if}</h1>
     <p>
       {#if onlyUnread}<button class="filter" title="显示全部帖子" onclick={() => setFilter('all')}>只看未读<X size={12} /></button>{/if}
       {subtitle}
@@ -617,6 +618,15 @@
     line-height: 1.15;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  h1 a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  h1 a:hover {
+    text-decoration: underline;
   }
 
   .heading p {
