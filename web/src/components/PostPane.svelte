@@ -557,7 +557,7 @@
 
   .content :global(.markdown) {
     color: #46464a;
-    font-size: 17px;
+    font-size: 16px;
     line-height: 1.8;
   }
 
@@ -588,7 +588,7 @@
   }
 
   h1 {
-    font-size: 32px;
+    font-size: 26px;
     font-weight: 800;
     letter-spacing: -0.015em;
     line-height: 1.25;
@@ -635,7 +635,7 @@
     border-radius: 999px;
     background: var(--tint);
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
     text-decoration: none;
   }
 
@@ -661,7 +661,7 @@
     min-width: 0;
     margin: 12px 0 40px;
     color: var(--accent);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.02em;
   }
@@ -669,7 +669,7 @@
   .when {
     overflow: hidden;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 400;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -779,7 +779,7 @@
     }
 
     h1 {
-      font-size: 24px;
+      font-size: 22px;
     }
   }
 </style>

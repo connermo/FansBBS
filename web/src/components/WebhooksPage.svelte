@@ -246,7 +246,7 @@
 
   h2 {
     margin: 28px 0 12px;
-    font-size: 15px;
+    font-size: 14px;
   }
 
   .secret {
@@ -275,7 +275,7 @@
     overflow-x: auto;
     border-radius: 6px;
     background: var(--surface);
-    font: 13px var(--mono);
+    font: 12px var(--mono);
     white-space: nowrap;
   }
 
@@ -296,7 +296,7 @@
     margin-bottom: 4px;
     padding: 0;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   ul {
@@ -316,7 +316,7 @@
   .main {
     flex: 1;
     min-width: 0;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   li.inactive .url {
@@ -325,7 +325,7 @@
 
   .url {
     overflow: hidden;
-    font: 13px var(--mono);
+    font: 12px var(--mono);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -343,7 +343,7 @@
     border-radius: 4px;
     background: var(--accent-soft);
     color: var(--accent-strong);
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
     line-height: 20px;
   }

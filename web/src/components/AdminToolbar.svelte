@@ -55,14 +55,14 @@
   }
 
   h2 {
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 700;
   }
 
   .text p {
     max-width: 680px;
     margin-top: 4px;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .head .btn {
@@ -103,7 +103,7 @@
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .filters {

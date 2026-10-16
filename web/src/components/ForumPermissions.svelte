@@ -232,12 +232,12 @@
   }
 
   .presets strong {
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .presets span {
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
     line-height: 1.4;
   }
 
@@ -246,12 +246,12 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 12px;
-    font-size: 14px;
+    font-size: 13px;
   }
 
   h3 {
     margin: 18px 0 8px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 700;
   }
 
@@ -276,11 +276,11 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .what .muted {
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .who {
@@ -291,7 +291,7 @@
   }
 
   .none {
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .chip {
@@ -301,7 +301,7 @@
     padding: 1px 4px 1px 10px;
     border-radius: 999px;
     background: var(--tint);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .chip button {
@@ -319,12 +319,12 @@
     border-radius: var(--radius);
     background: #fdf3dc;
     color: #7a5200;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .small {
     margin-bottom: 8px;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .results {
@@ -339,7 +339,7 @@
     gap: 8px;
     padding: 4px 0;
     color: var(--accent);
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .results li.no {

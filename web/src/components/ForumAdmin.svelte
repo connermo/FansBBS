@@ -385,7 +385,7 @@
 
   .desc {
     margin-top: 2px;
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .tag {
@@ -400,7 +400,7 @@
 
   code {
     font-family: var(--mono);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .row2 {

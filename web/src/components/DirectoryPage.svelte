@@ -118,14 +118,14 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 14px;
+    font-size: 13px;
   }
 
   th {
     padding: 6px 8px;
     border-bottom: 1px solid var(--border);
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
     text-align: left;
   }
@@ -161,7 +161,7 @@
   .rank {
     width: 22px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
     text-align: right;
   }
 
@@ -172,7 +172,7 @@
   }
 
   .names .muted {
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .more {

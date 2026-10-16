@@ -194,11 +194,11 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 10px;
-    font-size: 15px;
+    font-size: 14px;
   }
 
   .note {
-    font-size: 12px;
+    font-size: 11px;
     font-weight: normal;
   }
 
@@ -243,14 +243,14 @@
 
   .count {
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .desc {
     max-width: 240px;
     overflow: hidden;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

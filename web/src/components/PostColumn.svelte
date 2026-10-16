@@ -500,7 +500,7 @@
     padding: 0 10px 0 30px;
     border-color: transparent;
     background: var(--tint);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .sort {
@@ -561,7 +561,7 @@
     background: var(--accent-soft);
     color: var(--accent-strong);
     font: inherit;
-    font-size: 12px;
+    font-size: 11px;
     line-height: 18px;
     cursor: pointer;
   }
@@ -585,7 +585,7 @@
 
   h1 {
     overflow: hidden;
-    font-size: 22px;
+    font-size: 21px;
     font-weight: 800;
     letter-spacing: -0.01em;
     line-height: 1.15;
@@ -597,7 +597,7 @@
     margin-top: 3px;
     overflow: hidden;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -612,11 +612,11 @@
     display: flex;
     gap: 12px;
     padding: 6px 24px 14px;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .profile .name {
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
   }
 
@@ -637,7 +637,7 @@
     gap: 3px;
     padding: 1px 8px;
     border-radius: 999px;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
   }
 
@@ -713,7 +713,7 @@
   }
 
   .title {
-    font-size: 15px;
+    font-size: 14px;
     line-height: 21px;
   }
 
@@ -746,7 +746,7 @@
     gap: 2px 8px;
     margin-top: 2px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .tabs {
@@ -763,7 +763,7 @@
     color: var(--muted);
     cursor: pointer;
     font: inherit;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .tabs button.on {
@@ -790,7 +790,7 @@
   .excerpt {
     margin-top: 2px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
     line-height: 20px;
   }
 
@@ -800,12 +800,12 @@
     gap: 8px;
     margin-bottom: 3px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
   }
 
   /* Quieter than the title, which is what the eye should land on. */
   .meta .author {
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .author {
@@ -842,7 +842,7 @@
   .end {
     padding: 16px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
     text-align: center;
   }
 

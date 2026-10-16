@@ -183,7 +183,7 @@
   }
 
   h1 {
-    font-size: 22px;
+    font-size: 21px;
     font-weight: 800;
     letter-spacing: -0.01em;
     line-height: 1.15;
@@ -192,7 +192,7 @@
   .heading p {
     margin-top: 3px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .boxes {
@@ -208,7 +208,7 @@
     background: none;
     color: var(--muted);
     font: inherit;
-    font-size: 13px;
+    font-size: 12px;
     cursor: pointer;
   }
 
@@ -255,7 +255,7 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 3px;
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .who {
@@ -274,7 +274,7 @@
     align-items: center;
     gap: 8px;
     color: var(--text);
-    font-size: 15px;
+    font-size: 14px;
     line-height: 1.4;
   }
 
@@ -288,7 +288,7 @@
     border-radius: 10px;
     background: var(--accent);
     color: #fff;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
     line-height: 20px;
     text-align: center;
@@ -298,7 +298,7 @@
     display: block;
     margin-top: 2px;
     overflow: hidden;
-    font-size: 13px;
+    font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

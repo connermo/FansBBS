@@ -117,7 +117,7 @@
   nav h2 {
     margin: 14px 10px 6px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
   }
 
@@ -132,7 +132,7 @@
     padding: 7px 10px;
     border-radius: var(--radius);
     color: var(--text);
-    font-size: 14px;
+    font-size: 13px;
     text-decoration: none;
   }
 

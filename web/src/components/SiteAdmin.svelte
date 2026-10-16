@@ -278,13 +278,13 @@
   }
 
   .setting h3 {
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .setting p {
     max-width: 560px;
     margin-top: 2px;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .setting :global(.select) {
@@ -315,7 +315,7 @@
 
   code {
     font-family: var(--mono);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .tag {

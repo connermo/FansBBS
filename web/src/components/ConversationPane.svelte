@@ -380,7 +380,7 @@
   }
 
   h1 {
-    font-size: 28px;
+    font-size: 24px;
     font-weight: 800;
     letter-spacing: -0.015em;
     line-height: 1.25;
@@ -394,7 +394,7 @@
     gap: 6px;
     margin: 8px 0 28px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .group {
@@ -425,12 +425,12 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 6px;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .head time {
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .text {
@@ -443,7 +443,7 @@
     background: none;
     color: var(--muted);
     font: inherit;
-    font-size: 12px;
+    font-size: 11px;
     cursor: pointer;
   }
 
@@ -470,7 +470,7 @@
     align-items: center;
     justify-content: space-between;
     margin-top: 8px;
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .chips {
@@ -487,7 +487,7 @@
     padding: 1px 4px 1px 10px;
     border-radius: 999px;
     background: var(--tint);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .chip button {

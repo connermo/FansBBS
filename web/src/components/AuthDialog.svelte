@@ -159,12 +159,12 @@
     margin-top: 14px;
     text-align: center;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .hint {
     margin-bottom: 12px;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .sent {

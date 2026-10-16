@@ -99,7 +99,7 @@
     margin-top: 2px;
     overflow: hidden;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
     white-space: pre-line;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;

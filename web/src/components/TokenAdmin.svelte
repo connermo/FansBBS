@@ -168,7 +168,7 @@
 
   code {
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .tag {

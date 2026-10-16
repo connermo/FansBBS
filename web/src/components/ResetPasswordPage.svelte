@@ -73,7 +73,7 @@
 
   form .muted {
     margin-bottom: 14px;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .actions {

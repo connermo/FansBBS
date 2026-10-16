@@ -192,7 +192,7 @@
     height: 56px;
     padding: 0 20px;
     color: var(--text);
-    font-size: 22px;
+    font-size: 21px;
     font-weight: 800;
     letter-spacing: -0.01em;
     text-decoration: none;
@@ -207,7 +207,7 @@
 
   h2 {
     margin: 22px 10px 6px;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 700;
   }
 
@@ -261,7 +261,7 @@
     border-radius: 6px;
     background: rgb(0 0 0 / 6%);
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
   }
 
@@ -273,7 +273,7 @@
 
   .item.sub {
     padding-left: 26px;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .private {
@@ -288,7 +288,7 @@
     border-radius: 10px;
     background: var(--accent);
     color: #fff;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     line-height: 20px;
@@ -306,7 +306,7 @@
   .note {
     padding: 8px 10px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .note .btn {

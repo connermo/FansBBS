@@ -305,7 +305,7 @@
 
   h2 {
     margin-bottom: 12px;
-    font-size: 15px;
+    font-size: 14px;
   }
 
   ol {
@@ -344,7 +344,7 @@
   .head time {
     flex: none;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .quoted {
@@ -355,7 +355,7 @@
     border-radius: 0 6px 6px 0;
     background: var(--tint);
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
     overflow-wrap: anywhere;
   }
 
@@ -374,7 +374,7 @@
     background: none;
     color: var(--muted);
     cursor: pointer;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .text:hover {
@@ -401,13 +401,13 @@
     border-radius: var(--radius);
     background: var(--tint);
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .closed.note {
     padding: 0;
     background: none;
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .reply textarea {
@@ -436,7 +436,7 @@
     justify-content: flex-end;
     gap: 12px;
     margin-top: 8px;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .reply.open .send {
@@ -452,7 +452,7 @@
     border-left: 3px solid var(--accent);
     background: var(--tint);
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .quoting span {

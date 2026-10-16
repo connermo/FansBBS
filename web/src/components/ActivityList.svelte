@@ -92,7 +92,7 @@
     align-items: center;
     gap: 4px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .meta time {
@@ -102,7 +102,7 @@
   .title {
     display: block;
     margin-top: 2px;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
   }
 
@@ -110,7 +110,7 @@
     display: block;
     overflow: hidden;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

@@ -126,7 +126,7 @@
     padding: 1px 4px 1px 10px;
     border-radius: 999px;
     background: var(--tint);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .chip button {

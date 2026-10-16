@@ -105,7 +105,7 @@
   .desc {
     display: block;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
     line-height: 1.4;
   }
 </style>

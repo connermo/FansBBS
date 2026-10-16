@@ -251,7 +251,7 @@
   .tools button.text {
     width: auto;
     padding: 0 7px;
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .tools button.on {
@@ -268,7 +268,7 @@
     margin-left: auto;
     padding-right: 6px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .sep {

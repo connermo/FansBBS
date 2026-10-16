@@ -147,7 +147,7 @@
     margin-top: 2px;
     overflow: hidden;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
   }
