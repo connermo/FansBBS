@@ -195,11 +195,10 @@
     padding: 0 20px;
   }
 
-  /* Raised so the name, low in the drawing, lines up with the middle of
-     the other columns' first rows; the penguin's head still clears the top. */
+  /* Room above the penguin's head. */
   .brand .wordmark {
-    position: relative;
-    top: -4px;
+    box-sizing: content-box;
+    padding-top: 4px;
   }
 
   /* The penguin alone stands in for the logo when the column is shrunk. */
