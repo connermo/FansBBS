@@ -25,11 +25,13 @@ type Service struct {
 	wake          chan struct{}
 }
 
-// DefaultMinSimilarity suits BGE-M3: on sample forum posts, related
-// question-fragment pairs scored 0.54 and up, and off-topic questions never
-// above 0.41. Nearest-neighbour search always returns something, so without
-// a floor every search would end in unrelated fragments.
-const DefaultMinSimilarity = 0.45
+// DefaultMinSimilarity is set high for BGE-M3: short queries and short
+// fragments score 0.5 and more against anything ("AI" against "test" scored
+// 0.53), so only near paraphrases are let through on meaning alone and the
+// rest is left to keywords. Nearest-neighbour search always returns
+// something, so without a floor every search would end in unrelated
+// fragments.
+const DefaultMinSimilarity = 0.8
 
 func New(st *store.Store, embedder Embedder, minSimilarity float64) *Service {
 	return &Service{store: st, embedder: embedder, minSimilarity: minSimilarity, wake: make(chan struct{}, 1)}
