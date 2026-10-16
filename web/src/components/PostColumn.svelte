@@ -17,6 +17,8 @@
   import WatchMenu from './WatchMenu.svelte'
   import ActivityList from './ActivityList.svelte'
   import ProfileView from './ProfileView.svelte'
+  import ForumView from './ForumView.svelte'
+  import { loadHome } from '../lib/home.svelte.js'
   import UserCheck from '@lucide/svelte/icons/user-check'
   import UserPlus from '@lucide/svelte/icons/user-plus'
   import { profile, loadProfile, setFollow } from '../lib/profile.svelte.js'
@@ -41,7 +43,7 @@
     watches,
     watchForum,
   } from '../lib/feed.svelte.js'
-  import { route, link, navigate, postHref, listHref, searchPath } from '../lib/router.svelte.js'
+  import { route, link, navigate, forumPath, postHref, listHref, searchPath } from '../lib/router.svelte.js'
   import { session, requireLogin, openAuth } from '../lib/session.svelte.js'
   import { ui, composer, openComposer, openMessage, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
@@ -102,11 +104,16 @@
         return tags.items.find((t) => t.name.toLowerCase() === route.tag.toLowerCase())?.description || '标签'
       case 'search':
         if (!route.q) return '搜索帖子和知识库'
+        if (route.forumId) {
+          const where = `在「${forums.items.find((f) => f.id === route.forumId)?.name ?? '版块'}」里`
+          return feed.loading || feed.error ? `${where}搜索“${route.q}”` : `${where}搜索“${route.q}”，找到 ${feed.items.length} 篇帖子`
+        }
         return feed.loading || feed.error ? `“${route.q}”` : `“${route.q}” 找到 ${feed.items.length} 篇帖子`
       default:
         return '全部版块'
     }
   })
+  const hasHome = $derived(route.kind === 'user' || route.kind === 'forum' || route.kind === 'all')
   // A new post being written is shown at the top of the list.
   const drafting = $derived(composer.open && !composer.post)
   const needsLogin = $derived(route.kind === 'bookmarks' && !session.user)
@@ -165,6 +172,13 @@
     untrack(() => loadProfile(username))
   })
 
+  // So does what a forum's home, or the site's, counts.
+  $effect(() => {
+    const forumId = route.kind === 'forum' ? route.forumId : route.kind === 'all' ? 0 : null
+    session.user?.id
+    untrack(() => loadHome(forumId))
+  })
+
   let following = $state(false)
 
   async function follow() {
@@ -186,7 +200,8 @@
     const q = query.trim()
     if (!q) return
     if (route.kind !== 'search') beforeSearch = location.pathname.replace(/\/p\/\d+$/, '') || '/'
-    navigate(searchPath(q))
+    // A search within a forum stays in it.
+    navigate(searchPath(q, route.kind === 'search' ? route.forumId : null))
   }
 
   async function readAll() {
@@ -230,7 +245,7 @@
       <input class="input" type="search" placeholder="搜索帖子" aria-label="搜索帖子" maxlength="200" bind:value={query} />
     </form>
     {#if route.kind === 'search'}
-      <a class="icon-btn" href={beforeSearch} aria-label="清除" title="清除搜索" onclick={link}><X size={19} /></a>
+      <a class="icon-btn" href={route.forumId ? forumPath(route.forumId) : beforeSearch} aria-label="清除" title="清除搜索" onclick={link}><X size={19} /></a>
     {:else if sortable(route.kind)}
       <div class="sort">
         <button
@@ -296,8 +311,9 @@
   </header>
 
   <div class="heading">
-    <!-- On a user's page the title closes the open post, back to the profile. -->
-    <h1>{#if route.kind === 'user'}<a href={listHref()} onclick={link}>{title}</a>{:else}{title}{/if}</h1>
+    <!-- On a user's page, a forum's or all posts, the title closes the open
+         post, back to the profile or home page. -->
+    <h1>{#if hasHome}<a href={listHref()} onclick={link}>{title}</a>{:else}{title}{/if}</h1>
     <p>
       {#if onlyUnread}<button class="filter" title="显示全部帖子" onclick={() => setFilter('all')}>只看未读<X size={12} /></button>{/if}
       {subtitle}
@@ -316,6 +332,10 @@
         <a class="btn" href="/" onclick={link}>查看所有帖子</a>
       </div>
     {:else}
+      {#if route.kind === 'forum' || route.kind === 'all'}
+        <!-- On a phone, the counts and rules of the home page. -->
+        <div class="overview"><ForumView compact /></div>
+      {/if}
       {#if route.kind === 'user' && profile.user}
         {@const user = profile.user}
         <!-- Who they are is in the reading pane beside the list, but for on
@@ -623,10 +643,6 @@
   h1 a {
     color: inherit;
     text-decoration: none;
-  }
-
-  h1 a:hover {
-    text-decoration: underline;
   }
 
   .heading p {

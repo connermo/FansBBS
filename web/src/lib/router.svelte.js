@@ -11,7 +11,7 @@
 //   /bookmarks         the visitor's bookmarks
 //   /notifications     replies to the visitor, in place of the post list
 //   /messages          private conversations; /messages/:id opens one beside
-//   /search?q=         search results
+//   /search?q=         search results; &forum= only in a forum
 //
 //   /verify-email?token=   opened from the link in a confirmation mail
 //   /reset-password?token= opened from the link in a password reset mail
@@ -51,7 +51,8 @@ function parse(path, search) {
     return { ...base, kind: 'messages', conversationId: parts[1] ? id(parts[1]) : null }
   }
   if (parts.length === 1 && parts[0] === 'search') {
-    return list({ kind: 'search', q: (new URLSearchParams(search).get('q') ?? '').trim() })
+    const params = new URLSearchParams(search)
+    return list({ kind: 'search', q: (params.get('q') ?? '').trim(), forumId: id(params.get('forum') ?? '') })
   }
   if (postId === null) {
     if (path === '/verify-email') return { ...base, page: 'verify', token: new URLSearchParams(search).get('token') ?? '' }
@@ -102,8 +103,8 @@ export function userPath(username) {
   return `/u/${username}`
 }
 
-export function searchPath(q) {
-  return '/search?q=' + encodeURIComponent(q)
+export function searchPath(q, forumId = null) {
+  return '/search?q=' + encodeURIComponent(q) + (forumId ? '&forum=' + forumId : '')
 }
 
 function listBase() {
@@ -125,7 +126,7 @@ function listBase() {
   }
 }
 
-const listQuery = () => (route.kind === 'search' ? '?q=' + encodeURIComponent(route.q) : '')
+const listQuery = () => (route.kind === 'search' ? searchPath(route.q, route.forumId).slice('/search'.length) : '')
 
 // The list in the middle column, with no post open.
 export function listHref() {

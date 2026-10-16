@@ -10,7 +10,8 @@ export const profile = $state({ username: '', user: null, badges: [], summary: n
 // dropped.
 let generation = 0
 
-function zone() {
+// zone is the visitor's time zone, the days of calendars are counted in.
+export function zone() {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
   } catch {

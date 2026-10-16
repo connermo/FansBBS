@@ -23,6 +23,7 @@ describe('router', () => {
     ['/admin/groups', { page: 'admin', tab: 'groups' }],
     ['/search?q=%E5%86%85%E6%A0%B8%20', { kind: 'search', q: '内核' }],
     ['/search/p/2?q=rcu', { kind: 'search', q: 'rcu', postId: 2 }],
+    ['/search?q=rcu&forum=3', { kind: 'search', q: 'rcu', forumId: 3 }],
     ['/settings/profile', { page: 'profile' }],
     ['/settings/tokens', { page: 'tokens' }],
     ['/settings/webhooks', { page: 'webhooks' }],
@@ -71,6 +72,8 @@ describe('router', () => {
     expect([listHref(), postHref(5)]).toEqual(['/notifications', '/notifications/p/5'])
     navigate('/search?q=a b')
     expect([listHref(), postHref(5)]).toEqual(['/search?q=a%20b', '/search/p/5?q=a%20b'])
+    navigate('/search?q=rcu&forum=3')
+    expect([listHref(), postHref(5)]).toEqual(['/search?q=rcu&forum=3', '/search/p/5?q=rcu&forum=3'])
   })
 
   it('builds paths', () => {

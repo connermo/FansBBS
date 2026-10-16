@@ -16,9 +16,9 @@
   import UserCheck from '@lucide/svelte/icons/user-check'
   import UserPlus from '@lucide/svelte/icons/user-plus'
   import Avatar from './Avatar.svelte'
+  import Calendar from './Calendar.svelte'
   import FollowsDialog from './FollowsDialog.svelte'
   import { forums } from '../lib/feed.svelte.js'
-  import { calendarWeeks, level } from '../lib/calendar.js'
   import { profile, setFollow } from '../lib/profile.svelte.js'
   import { link, forumPath, postHref } from '../lib/router.svelte.js'
   import { session, requireLogin } from '../lib/session.svelte.js'
@@ -38,16 +38,6 @@
     } catch {
       return url
     }
-  }
-
-  const calendar = $derived(profile.days ? calendarWeeks(profile.days) : null)
-  const cell = 11
-  const gap = 3
-  const weekdays = ['一', '', '三', '', '五', '', '']
-
-  // Where the calendar is wider than the room for it, today is in sight.
-  function latest(node) {
-    node.scrollLeft = node.scrollWidth
   }
 
   let follows = $state({ open: false, which: 'followers' })
@@ -79,8 +69,7 @@
           <span class="tag" title="信任等级随参与自动提升，也可由管理员设置">信任 {user.trust_level} 级</span>
         </h1>
         <p class="muted">
-          @{user.username} · {fullTime(user.created_at).slice(0, 10)} 加入{#if sum?.last_active_at}
-            · <span title={fullTime(sum.last_active_at)}>{relativeTime(sum.last_active_at)}活跃</span>{/if}
+          @{user.username} · {fullTime(user.created_at).slice(0, 10)} 加入{#if sum?.last_active_at}{' · '}<span title={fullTime(sum.last_active_at)}>{relativeTime(sum.last_active_at)}活跃</span>{/if}
         </p>
         {#if user.bio}<p class="bio">{user.bio}</p>{/if}
         {#if user.website || user.github || user.location}
@@ -190,41 +179,7 @@
     {/if}
   {/if}
 
-  {#if calendar}
-    <section aria-labelledby="calendar-heading">
-      <h2 id="calendar-heading">过去一年 <span class="muted">{calendar.total} 篇帖子和回复</span></h2>
-      <div class="calendar" use:latest>
-        <svg
-          viewBox="0 0 {20 + calendar.weeks.length * (cell + gap)} {16 + 7 * (cell + gap)}"
-          role="img"
-          aria-label="过去一年每天发帖和回复的数量"
-        >
-          {#each calendar.months as m (m.week)}
-            <text x={20 + m.week * (cell + gap)} y="10" class="label">{m.month}月</text>
-          {/each}
-          {#each weekdays as name, d (d)}
-            {#if name}<text x="0" y={16 + d * (cell + gap) + cell - 2} class="label">{name}</text>{/if}
-          {/each}
-          {#each calendar.weeks as week, w (w)}
-            {#each week as day, d (d)}
-              {#if day}
-                <rect
-                  x={20 + w * (cell + gap)}
-                  y={16 + d * (cell + gap)}
-                  width={cell}
-                  height={cell}
-                  rx="2"
-                  class="l{level(day.count, calendar.max)}"
-                >
-                  <title>{day.date}：{day.count ? `${day.count} 篇帖子和回复` : '没有发言'}</title>
-                </rect>
-              {/if}
-            {/each}
-          {/each}
-        </svg>
-      </div>
-    </section>
-  {/if}
+  {#if profile.days}<Calendar days={profile.days} />{/if}
 </div>
 
 {#if user}
@@ -409,12 +364,6 @@
     font-weight: 700;
   }
 
-  h2 .muted {
-    margin-left: 6px;
-    font-size: 12px;
-    font-weight: 400;
-  }
-
   ul {
     margin: 0;
     padding: 0;
@@ -502,42 +451,6 @@
     border-radius: 50%;
     background: var(--agent-soft);
     color: var(--agent);
-  }
-
-  .calendar {
-    overflow-x: auto;
-  }
-
-  svg {
-    display: block;
-    width: 100%;
-    max-width: 760px;
-    min-width: 480px;
-  }
-
-  .label {
-    fill: var(--muted);
-    font-size: 9px;
-  }
-
-  rect {
-    fill: #ebe8e1;
-  }
-
-  rect.l1 {
-    fill: #c6dfcb;
-  }
-
-  rect.l2 {
-    fill: #8fc39a;
-  }
-
-  rect.l3 {
-    fill: #4e9a5f;
-  }
-
-  rect.l4 {
-    fill: #2c6e3b;
   }
 
   /* Two rows of three where there is little room. */

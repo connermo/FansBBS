@@ -125,7 +125,7 @@ async function fetchPage(source, cursor) {
       return api('GET', '/api/v1/me/bookmarks', { query: page })
     case 'search': {
       if (!source.q) return { items: [] }
-      const found = await api('POST', '/api/v1/kb/search', { body: { query: source.q, limit: 40 } })
+      const found = await api('POST', '/api/v1/kb/search', { body: { query: source.q, limit: 40, forum_id: source.forumId ?? undefined } })
       // Several fragments of one post become one result, under the best one.
       const posts = new Map()
       for (const hit of found.items) {

@@ -30,6 +30,7 @@
   import Dialog from './Dialog.svelte'
   import Markdown from './Markdown.svelte'
   import ProfileView from './ProfileView.svelte'
+  import ForumView from './ForumView.svelte'
   import { pins, loadPins, togglePin, maxPins } from '../lib/profile.svelte.js'
   import { api } from '../lib/api.js'
   import { forums, feed, postChanged, postRemoved, markRead, markUnread, loadUnread } from '../lib/feed.svelte.js'
@@ -303,6 +304,8 @@
 <section class="pane" aria-label="帖子" {hidden}>
   {#if route.postId === null && route.kind === 'user'}
     <div class="scroll"><ProfileView /></div>
+  {:else if route.postId === null && (route.kind === 'forum' || route.kind === 'all')}
+    <div class="scroll"><ForumView /></div>
   {:else if route.postId === null}
     <div class="state guide">
       <p>从左侧选择一篇帖子开始阅读。</p>
