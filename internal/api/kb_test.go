@@ -139,6 +139,11 @@ func TestKnowledgeBase(t *testing.T) {
 		t.Errorf("command search returned the unrelated post: %v", res.postIDs())
 	}
 
+	// The start of a word finds it too, as system finds systemd.
+	if res := search(t, anon, map[string]any{"query": "unam"}); len(res.Items) == 0 || res.Items[0].Post.ID != pi {
+		t.Fatalf("prefix search = %+v", res)
+	}
+
 	// By tag.
 	alice.do("POST", "/api/v1/tags", map[string]any{"name": "树莓派"}).want(t, 201, "")
 	alice.do("PATCH", fmt.Sprintf("/api/v1/posts/%d", pi), map[string]any{"tags": []string{"树莓派"}}).want(t, 200, "")

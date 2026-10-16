@@ -108,8 +108,14 @@ func TSVector(titleAndHeading, body string) string {
 
 const maxQueryTokens = 48
 
+// minPrefixRunes is the shortest word of a query that also matches longer
+// words starting with it, so that system finds systemd. Shorter ones would
+// match too much.
+const minPrefixRunes = 3
+
 // TSQuery builds a tsquery literal that matches chunks containing any of the
-// query's tokens; ranking then favours chunks containing more of them. It
+// query's tokens; ranking then favours chunks containing more of them. Words
+// of letters and digits match as prefixes; CJK bigrams match whole. It
 // returns "" when the query has no searchable tokens.
 func TSQuery(query string) string {
 	seen := map[string]bool{}
@@ -119,7 +125,11 @@ func TSQuery(query string) string {
 			continue
 		}
 		seen[tok] = true
-		terms = append(terms, "'"+tok+"'")
+		term := "'" + tok + "'"
+		if r := []rune(tok); len(r) >= minPrefixRunes && !isCJK(r[0]) {
+			term += ":*"
+		}
+		terms = append(terms, term)
 		if len(terms) == maxQueryTokens {
 			break
 		}

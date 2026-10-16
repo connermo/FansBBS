@@ -35,7 +35,7 @@ func TestTSVectorAndQuery(t *testing.T) {
 	if got, want := TSVector("内核 kernel", "kernel 内核"), `'内核':1A,4 'kernel':2A,3`; got != want {
 		t.Errorf("TSVector = %s, want %s", got, want)
 	}
-	if got, want := TSQuery("内核 内核 panic"), `'内核' | 'panic'`; got != want {
+	if got, want := TSQuery("内核 内核 panic go"), `'内核' | 'panic':* | 'go'`; got != want {
 		t.Errorf("TSQuery = %s, want %s", got, want)
 	}
 	if got := TSQuery("？！"); got != "" {
