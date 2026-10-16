@@ -74,7 +74,7 @@
 {/snippet}
 
 <aside class:open={ui.drawer} class:collapsed={ui.sideCollapsed} aria-label="版块">
-  <a class="brand" href="/" title={tip('LinuxFans')} onclick={go}><img class="wordmark" src={wordmark} srcset="{wordmark} 1x, {wordmark2x} 2x" alt="LinuxFans" width="100" height="48" /><img class="penguin" src={logo} srcset="{logo} 1x, {logo2x} 2x" alt="LinuxFans" width="30" height="30" /></a>
+  <a class="brand" href="/" title={tip('LinuxFans')} onclick={go}><img class="wordmark" src={wordmark} srcset="{wordmark} 1x, {wordmark2x} 2x" alt="LinuxFans" width="107" height="40" /><img class="penguin" src={logo} srcset="{logo} 1x, {logo2x} 2x" alt="LinuxFans" width="30" height="30" /></a>
 
   <nav>
     <a href="/" class="item" class:current={listing && route.kind === 'all'} title={tip('所有帖子')} onclick={go}>
@@ -193,6 +193,13 @@
     align-items: center;
     height: 56px;
     padding: 0 20px;
+  }
+
+  /* Raised so the name, low in the drawing, lines up with the middle of
+     the other columns' first rows; the penguin's head still clears the top. */
+  .brand .wordmark {
+    position: relative;
+    top: -4px;
   }
 
   /* The penguin alone stands in for the logo when the column is shrunk. */
