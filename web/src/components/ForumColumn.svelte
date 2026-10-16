@@ -17,8 +17,9 @@
   import Webhook from '@lucide/svelte/icons/webhook'
   import Avatar from './Avatar.svelte'
   import { forumTree, iconOf, unreadIn } from '../lib/forums.js'
-  // logo-256.png is the drawing these are made from, for when another size
-  // is needed; it is not part of the page.
+  // logo-source.png is the penguin these are made from, for when another
+  // size is needed, and logo-wordmark.png the logo with the name; neither is
+  // part of the page.
   import logo from '../assets/logo.png'
   import logo2x from '../assets/logo@2x.png'
   import { forums, loadForums, unread, setFilter } from '../lib/feed.svelte.js'

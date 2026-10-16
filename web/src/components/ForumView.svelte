@@ -15,7 +15,7 @@
   import Avatar from './Avatar.svelte'
   import Calendar from './Calendar.svelte'
   import Markdown from './Markdown.svelte'
-  // Drawn at the size shown, from logo-256.png, so it stays sharp.
+  // Drawn at the size shown, from logo-source.png, so it stays sharp.
   import logo from '../assets/logo-52.png'
   import logo2x from '../assets/logo-52@2x.png'
   import { forums } from '../lib/feed.svelte.js'
