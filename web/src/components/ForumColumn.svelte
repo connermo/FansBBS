@@ -3,7 +3,7 @@
   import Bookmark from '@lucide/svelte/icons/bookmark'
   import FileText from '@lucide/svelte/icons/file-text'
   import KeyRound from '@lucide/svelte/icons/key-round'
-  import LayoutList from '@lucide/svelte/icons/layout-list'
+  import House from '@lucide/svelte/icons/house'
   import Lock from '@lucide/svelte/icons/lock'
   import LogIn from '@lucide/svelte/icons/log-in'
   import Mail from '@lucide/svelte/icons/mail'
@@ -77,8 +77,8 @@
   <a class="brand" href="/" title={tip('LinuxFans')} onclick={go}><img class="wordmark" src={wordmark} srcset="{wordmark} 1x, {wordmark2x} 2x" alt="LinuxFans" width="106" height="40" /><img class="penguin" src={logo} srcset="{logo} 1x, {logo2x} 2x" alt="LinuxFans" width="30" height="30" /></a>
 
   <nav>
-    <a href="/" class="item" class:current={listing && route.kind === 'all'} title={tip('所有帖子')} onclick={go}>
-      <LayoutList size={16} /><span class="label">所有帖子</span>{@render count(unread.total)}
+    <a href="/" class="item" class:current={listing && route.kind === 'all'} title={tip('首页')} onclick={go}>
+      <House size={16} /><span class="label">首页</span>{@render count(unread.total)}
     </a>
     <a href="/tags" class="item" class:current={route.page === 'tags' || (listing && route.kind === 'tag')} title={tip('标签')} onclick={go}
       ><Tags size={16} /><span class="label">标签</span></a

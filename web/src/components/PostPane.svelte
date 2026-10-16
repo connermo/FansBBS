@@ -56,7 +56,7 @@
   let closing = $state({ open: false, hours: 24, busy: false })
   const pinScopes = [
     { value: 'forum', label: '在版块内置顶' },
-    { value: 'global', label: '全站置顶（所有帖子列表也排在最前）' },
+    { value: 'global', label: '全站置顶（首页列表也排在最前）' },
   ]
   const pinDays = [
     { value: 0, label: '直到手动取消' },

@@ -80,7 +80,7 @@
   ]
   const title = $derived(
     {
-      all: '所有帖子',
+      all: '首页',
       forum: forum?.name ?? '版块',
       bookmarks: '我的收藏',
       search: '搜索结果',
@@ -329,7 +329,7 @@
     {:else if missing}
       <div class="state">
         <p>{route.kind === 'user' ? '这个用户不存在。' : '这个版块不存在。'}</p>
-        <a class="btn" href="/" onclick={link}>查看所有帖子</a>
+        <a class="btn" href="/" onclick={link}>回到首页</a>
       </div>
     {:else}
       {#if route.kind === 'forum' || route.kind === 'all'}
