@@ -679,7 +679,7 @@
   .card {
     display: flex;
     gap: 12px;
-    padding: 14px 24px 15px;
+    padding: 10px 24px 11px;
     color: var(--text);
     text-decoration: none;
   }
@@ -714,7 +714,7 @@
 
   .title {
     font-size: 14px;
-    line-height: 21px;
+    line-height: 20px;
   }
 
   /* Weight alone tells unread from read: the colour stays the same. */
@@ -791,14 +791,14 @@
     margin-top: 2px;
     color: var(--muted);
     font-size: 12px;
-    line-height: 20px;
+    line-height: 18px;
   }
 
   .meta {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-bottom: 3px;
+    margin-bottom: 1px;
     color: var(--muted);
     font-size: 11px;
   }
@@ -836,7 +836,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 18px 24px 19px;
+    padding: 14px 24px 15px;
   }
 
   .end {
