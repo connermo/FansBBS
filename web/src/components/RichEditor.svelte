@@ -286,7 +286,7 @@
   .page :global(.tiptap p.is-editor-empty:first-child::before) {
     float: left;
     height: 0;
-    color: var(--muted);
+    color: #b5b3ae;
     content: attr(data-placeholder);
     pointer-events: none;
   }
