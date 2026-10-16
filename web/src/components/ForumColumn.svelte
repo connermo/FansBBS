@@ -18,10 +18,12 @@
   import Avatar from './Avatar.svelte'
   import { forumTree, iconOf, unreadIn } from '../lib/forums.js'
   // logo-source.png is the penguin these are made from, for when another
-  // size is needed, and logo-wordmark.png the logo with the name; neither is
-  // part of the page.
+  // size is needed, and logo-wordmark.png the logo with the name, which
+  // wordmark.png is made from; neither is part of the page.
   import logo from '../assets/logo.png'
   import logo2x from '../assets/logo@2x.png'
+  import wordmark from '../assets/wordmark.png'
+  import wordmark2x from '../assets/wordmark@2x.png'
   import { forums, loadForums, unread, setFilter } from '../lib/feed.svelte.js'
   import { route, link, navigate, forumPath, userPath } from '../lib/router.svelte.js'
   import { session, openAuth, logout, isAdmin, moderatesAny } from '../lib/session.svelte.js'
@@ -72,7 +74,7 @@
 {/snippet}
 
 <aside class:open={ui.drawer} class:collapsed={ui.sideCollapsed} aria-label="版块">
-  <a class="brand" href="/" title={tip('LinuxFans')} onclick={go}><img src={logo} srcset="{logo} 1x, {logo2x} 2x" alt="" width="30" height="30" /><span class="label">LinuxFans</span></a>
+  <a class="brand" href="/" title={tip('LinuxFans')} onclick={go}><img class="wordmark" src={wordmark} srcset="{wordmark} 1x, {wordmark2x} 2x" alt="LinuxFans" width="100" height="48" /><img class="penguin" src={logo} srcset="{logo} 1x, {logo2x} 2x" alt="LinuxFans" width="30" height="30" /></a>
 
   <nav>
     <a href="/" class="item" class:current={listing && route.kind === 'all'} title={tip('所有帖子')} onclick={go}>
@@ -189,14 +191,13 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 10px;
     height: 56px;
     padding: 0 20px;
-    color: var(--text);
-    font-size: 21px;
-    font-weight: 800;
-    letter-spacing: -0.01em;
-    text-decoration: none;
+  }
+
+  /* The penguin alone stands in for the logo when the column is shrunk. */
+  .brand .penguin {
+    display: none;
   }
 
   nav {
@@ -424,6 +425,14 @@
     .collapsed .brand {
       justify-content: center;
       padding: 0;
+    }
+
+    .collapsed .brand .wordmark {
+      display: none;
+    }
+
+    .collapsed .brand .penguin {
+      display: block;
     }
 
     .collapsed nav {
