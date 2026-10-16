@@ -59,6 +59,14 @@ type pinsOutput struct {
 	Body pinsBody
 }
 
+// checkZone makes sure days can be counted in the time zone named.
+func checkZone(zone string) error {
+	if _, err := time.LoadLocation(zone); err != nil || zone == "" || zone == "Local" {
+		return newError(http.StatusUnprocessableEntity, "unknown_time_zone", "tz must be an IANA time zone")
+	}
+	return nil
+}
+
 func (s *Server) follows(ctx context.Context, in *followsInput, followers bool) (*followsOutput, error) {
 	offset := 0
 	if in.Cursor != "" {
@@ -106,8 +114,8 @@ func (s *Server) registerProfiles(api huma.API) {
 		Summary:     "How much a user wrote each day of the last year",
 		Tags:        []string{"users"},
 	}, func(ctx context.Context, in *calendarInput) (*calendarOutput, error) {
-		if _, err := time.LoadLocation(in.Zone); err != nil || in.Zone == "" || in.Zone == "Local" {
-			return nil, newError(http.StatusUnprocessableEntity, "unknown_time_zone", "tz must be an IANA time zone")
+		if err := checkZone(in.Zone); err != nil {
+			return nil, err
 		}
 		days, err := s.store.ProfileCalendar(ctx, viewerID(ctx), in.Username, in.Zone)
 		if err != nil {

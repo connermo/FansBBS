@@ -156,6 +156,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerMessages(api)
 	s.registerDirectory(api)
 	s.registerProfiles(api)
+	s.registerForumHome(api)
 	s.registerReports(api)
 	s.registerUserSearch(api)
 	s.registerUsers(api)
