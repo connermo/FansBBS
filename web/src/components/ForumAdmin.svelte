@@ -9,6 +9,7 @@
   import Select from './Select.svelte'
   import ForumPermissions from './ForumPermissions.svelte'
   import UserPicker from './UserPicker.svelte'
+  import Avatar from './Avatar.svelte'
   import { summary } from '../lib/permissions.js'
   import { toast } from '../lib/ui.svelte.js'
   import { forumTree, forumIcons, iconOf } from '../lib/forums.js'
@@ -64,23 +65,24 @@
     }
   }
 
-  // The moderators being chosen for a forum, saved all at once.
-  let naming = $state({ open: false, forum: null, names: [], adding: '', busy: false, error: '' })
+  // The moderators being chosen for a forum, saved all at once: users as
+  // the picker and the forum give them.
+  let naming = $state({ open: false, forum: null, people: [], adding: '', busy: false, error: '' })
 
   function nameModerators(forum) {
-    naming = { open: true, forum, names: forum.moderators.map((m) => m.username), adding: '', busy: false, error: '' }
+    naming = { open: true, forum, people: forum.moderators.map((m) => ({ ...m })), adding: '', busy: false, error: '' }
   }
 
   function addModerator(user) {
     const name = user.username
-    if (name && !naming.names.some((n) => n.toLowerCase() === name.toLowerCase())) naming.names.push(name)
+    if (name && !naming.people.some((p) => p.username.toLowerCase() === name.toLowerCase())) naming.people.push({ id: 0, ...user })
   }
 
   async function saveModerators() {
     naming.busy = true
     naming.error = ''
     try {
-      await api('PUT', `/api/v1/forums/${naming.forum.id}/moderators`, { body: { usernames: naming.names } })
+      await api('PUT', `/api/v1/forums/${naming.forum.id}/moderators`, { body: { usernames: naming.people.map((p) => p.username) } })
       naming.open = false
       toast('版主已更新')
       await loadForums()
@@ -182,11 +184,12 @@
   }
 
   const columns = [
-    { key: 'name', label: '名称' },
-    { key: 'slug', label: '标识', width: '120px' },
-    { key: 'position', label: '排序', width: '64px', align: 'right' },
-    { key: 'moderators', label: '版主', width: '160px' },
-    { key: 'access', label: '权限', width: '240px' },
+    { key: 'name', label: '名称', width: '200px' },
+    { key: 'description', label: '简介' },
+    { key: 'slug', label: '标识', width: '130px' },
+    { key: 'position', label: '排序', width: '56px', align: 'right' },
+    { key: 'moderators', label: '版主', width: '220px' },
+    { key: 'access', label: '权限', width: '180px' },
   ]
   const rows = $derived(forumTree(forums.items).map(({ forum, depth }) => ({ ...forum, depth })))
 </script>
@@ -214,15 +217,20 @@
         <span class="icon" style:color={forum.color || null}><Icon size={15} /></span>
         <div>
           <div class="title">{forum.name}{#if !forum.permissions.view.includes('everyone')}<span class="tag">不公开</span>{/if}</div>
-          {#if forum.description}<div class="muted desc">{forum.description}</div>{/if}
         </div>
       </div>
+    {:else if key === 'description'}
+      {#if forum.description}<span class="desc">{forum.description}</span>{:else}<span class="muted">—</span>{/if}
     {:else if key === 'slug'}
       <code>{forum.slug}</code>
     {:else if key === 'position'}
       {forum.position}
     {:else if key === 'moderators'}
-      {#if forum.moderators.length}{forum.moderators.map((m) => m.display_name).join('、')}{:else}<span class="muted">—</span>{/if}
+      {#if forum.moderators.length}
+        <div class="mods">
+          {#each forum.moderators as m (m.id)}<span class="person" title="@{m.username}"><Avatar user={m} size={20} />{m.display_name}</span>{/each}
+        </div>
+      {:else}<span class="muted">—</span>{/if}
     {:else if key === 'access'}
       {#if summary(forum.permissions, groups)}{summary(forum.permissions, groups)}{:else}<span class="muted">公开</span>{/if}
     {/if}
@@ -313,12 +321,14 @@
 
 <Dialog bind:open={naming.open} title="「{naming.forum?.name}」的版主">
   <p class="muted">版主可以置顶、关闭、隐藏、锁定和移动这个版块{naming.forum?.parent_id ? '' : '及其子版块'}的帖子，编辑或删除其中的内容，并处理相关举报。管理员和全站版主本来就管理所有版块，不用列在这里。</p>
-  {#if naming.names.length}
+  {#if naming.people.length}
     <ul class="names">
-      {#each naming.names as name, i (name)}
+      {#each naming.people as person, i (person.username)}
         <li>
-          <span>@{name}</span>
-          <button class="btn plain small" aria-label="移除 {name}" onclick={() => naming.names.splice(i, 1)}>移除</button>
+          <span class="person"
+            ><Avatar user={person} size={24} /><span class="who">{person.display_name || person.username}</span><span class="muted">@{person.username}</span></span
+          >
+          <button class="btn plain small" aria-label="移除 {person.display_name || person.username}" onclick={() => naming.people.splice(i, 1)}>移除</button>
         </li>
       {/each}
     </ul>
@@ -326,7 +336,7 @@
     <p class="muted">还没有指定版主。</p>
   {/if}
   <div class="add">
-    <UserPicker label="添加版主的用户名" exclude={naming.names} onpick={addModerator} />
+    <UserPicker label="添加版主的用户名" exclude={naming.people.map((p) => p.username)} onpick={addModerator} />
   </div>
   {#if naming.error}
     <p class="error-text" role="alert">{naming.error}</p>
@@ -384,8 +394,25 @@
   }
 
   .desc {
-    margin-top: 2px;
-    font-size: 11px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .mods {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+
+  .person {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .person .who {
+    font-weight: 600;
   }
 
   .tag {
