@@ -39,7 +39,10 @@
   }
 
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-  const timing = { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+  const opening = { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+  const closingTiming = { duration: 240, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' }
+  // What fades with the backdrop; the image stays solid as it moves.
+  const chrome = (root) => root?.querySelectorAll('.backdrop, .bar, .caption, .nav') ?? []
   let overlay = $state()
   let shown = $state()
   let closing = false
@@ -56,10 +59,10 @@
   function enter(node) {
     if (still()) return
     // Bound only after the image is in, so found from it.
-    node.closest('.viewer')?.animate([{ opacity: 0 }, { opacity: 1 }], timing)
+    for (const el of chrome(node.closest('.viewer'))) el.animate([{ opacity: 0 }, { opacity: 1 }], opening)
     const grow = () => {
       const start = from(image?.el, node.getBoundingClientRect())
-      node.animate(start ? [{ transform: start }, { transform: 'none' }] : [{ transform: 'scale(0.92)', opacity: 0 }, { transform: 'none', opacity: 1 }], timing)
+      node.animate(start ? [{ transform: start }, { transform: 'none' }] : [{ transform: 'scale(0.92)', opacity: 0 }, { transform: 'none', opacity: 1 }], opening)
     }
     if (node.complete && node.naturalWidth) grow()
     else node.addEventListener('load', grow, { once: true })
@@ -69,12 +72,15 @@
     if (closing) return
     closing = true
     if (!still() && shown && overlay) {
+      // A zoomed image goes back from where it is, not from fitted first.
+      const now = shown.style.transform || 'none'
+      shown.style.transition = 'none'
       reset()
       await tick()
       const end = from(image?.el, shown.getBoundingClientRect())
-      const fade = overlay.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: 200, fill: 'forwards' })
-      shown.animate(end ? [{ transform: 'none' }, { transform: end }] : [{ opacity: 1 }, { transform: 'scale(0.92)', opacity: 0 }], { ...timing, duration: 200, fill: 'forwards' })
-      await fade.finished.catch(() => {})
+      for (const el of chrome(overlay)) el.animate([{ opacity: 1 }, { opacity: 0 }], closingTiming)
+      const move = shown.animate(end ? [{ transform: now }, { transform: end }] : [{ transform: now }, { transform: 'scale(0.92)', opacity: 0 }], closingTiming)
+      await move.finished.catch(() => {})
     }
     viewer.images = []
     reset()
@@ -156,6 +162,15 @@
     event.preventDefault()
   }
 
+  // The picture in the page is hidden while its image is out of it, so the
+  // two are never seen at once.
+  $effect(() => {
+    const el = open ? image?.el : null
+    if (!el) return
+    el.style.visibility = 'hidden'
+    return () => (el.style.visibility = '')
+  })
+
   // Focus goes in when it opens, and the page behind does not scroll.
   $effect(() => {
     if (!open) return
@@ -186,6 +201,7 @@
 
 {#if open && image}
   <div class="viewer" role="dialog" aria-modal="true" aria-label="查看图片" bind:this={overlay}>
+    <div class="backdrop"></div>
     <div class="bar">
       <span class="count">{#if many}{viewer.index + 1} / {viewer.images.length}{/if}</span>
       <span class="tools">
@@ -241,9 +257,20 @@
     inset: 0;
     display: flex;
     flex-direction: column;
-    background: rgb(12 12 14 / 94%);
     color: #fff;
     user-select: none;
+  }
+
+  .backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgb(12 12 14 / 94%);
+  }
+
+  .bar,
+  .frame,
+  .caption {
+    position: relative;
   }
 
   .bar {
