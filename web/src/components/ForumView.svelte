@@ -1,8 +1,8 @@
 <script>
   // The home page of a forum, or of the site: what it is, its rules, how
   // lively it is, its pinned and liveliest posts, its sub-forums, who writes
-  // there, its tags, and a year of its days. The site's has its latest posts
-  // and the week's liveliest in place of forums and the month's. Beside the list of its posts
+  // there, its tags, and a year of its days. The site's has the week's
+  // liveliest posts in place of forums and the month's. Beside the list of its posts
   // it fills the reading pane; compact, above the list on a phone, it keeps
   // to the counts and the rules.
   import Bot from '@lucide/svelte/icons/bot'
@@ -163,12 +163,6 @@
       {/if}
 
       {#if !home.forumId}
-        {#if home.latest?.length}
-          <section aria-labelledby="latest-heading">
-            <h2 id="latest-heading">最新帖子</h2>
-            {@render posts(home.latest, false)}
-          </section>
-        {/if}
         {#if home.weekHot?.length}
           <section aria-labelledby="week-heading">
             <h2 id="week-heading">本周最热</h2>
