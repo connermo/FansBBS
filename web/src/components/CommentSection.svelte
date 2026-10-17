@@ -3,7 +3,7 @@
   // afresh for each post, so nothing here outlives the post it belongs to.
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import ChevronUp from '@lucide/svelte/icons/chevron-up'
-  import CornerLeftUp from '@lucide/svelte/icons/corner-left-up'
+  import ArrowUp from '@lucide/svelte/icons/arrow-up'
   import Flag from '@lucide/svelte/icons/flag'
   import Quote from '@lucide/svelte/icons/quote'
   import Send from '@lucide/svelte/icons/send'
@@ -38,6 +38,9 @@
   let threads = $state({})
   // The reply just jumped to, marked for a moment.
   let flash = $state(0)
+  // Quotes opened out to the whole of the reply they quote, by the id of
+  // the reply they are in.
+  let whole = $state({})
 
   // Cleared when the visitor moves on, so that late responses are dropped.
   let alive = true
@@ -300,9 +303,24 @@
           {#if comment.quote?.deleted}
             <blockquote class="quoted">引用的回复已删除</blockquote>
           {:else if comment.quote}
-            <button class="quoted" title="跳到原回复" onclick={() => jumpTo(comment.quote.id)}>
-              <CornerLeftUp size={12} />回复 <strong>{comment.quote.author}</strong>：{comment.quote.excerpt}
-            </button>
+            <!-- The quoted reply is older, so it is in the list already. -->
+            {@const quoted = comments.items.find((c) => c.id === comment.quote.id)}
+            <aside class="quoted" aria-label="引用 {comment.quote.author} 的回复">
+              <div class="quote-head">
+                {#if quoted}<Avatar item={quoted} size={20} />{/if}<span class="quote-who">{comment.quote.author}：</span>
+                {#if quoted && quoted.body.trim() !== comment.quote.excerpt.trim()}
+                  <button class="icon-btn" aria-expanded={!!whole[comment.id]} title={whole[comment.id] ? '只看引用的部分' : '展开原回复全文'} onclick={() => (whole[comment.id] = !whole[comment.id])}
+                    >{#if whole[comment.id]}<ChevronUp size={16} />{:else}<ChevronDown size={16} />{/if}</button
+                  >
+                {/if}
+                <button class="icon-btn" title="跳到原回复" aria-label="跳到原回复" onclick={() => jumpTo(comment.quote.id)}><ArrowUp size={16} /></button>
+              </div>
+              {#if whole[comment.id] && quoted}
+                <Markdown source={quoted.body} />
+              {:else}
+                <p class="quote-text">{comment.quote.excerpt}</p>
+              {/if}
+            </aside>
           {/if}
           <div data-quote="comment" data-id={comment.id} data-author={authorName(comment)}><Markdown source={comment.body} /></div>
           <div class="comment-actions">
@@ -465,25 +483,43 @@
     isolation: isolate;
   }
 
-  button.quoted {
-    display: block;
-    width: 100%;
-    border-top: 0;
-    border-right: 0;
-    border-bottom: 0;
-    font: inherit;
-    font-size: 12px;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  button.quoted:hover {
+  /* As Discourse quotes: who above, then their words as large as the reply's. */
+  aside.quoted {
+    padding: 8px 12px 10px;
     color: var(--text);
+    font-size: inherit;
   }
 
-  button.quoted :global(svg) {
-    margin-right: 4px;
-    vertical-align: -2px;
+  .quote-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .quote-who {
+    flex: 1;
+    min-width: 0;
+    color: var(--muted);
+  }
+
+  .quote-head .icon-btn {
+    width: 26px;
+    height: 26px;
+    color: var(--muted);
+  }
+
+  .quote-text {
+    margin: 0;
+    white-space: pre-wrap;
+  }
+
+  /* Replies, and what they quote, read as large as the post. */
+  .comment :global(.markdown),
+  .quote-text {
+    color: #46464a;
+    font-size: 16px;
+    line-height: 1.7;
   }
 
   .thread {

@@ -461,7 +461,12 @@ await page.locator('.quote-menu').getByRole('button', { name: '引用', exact: t
 await page.locator('.quoting', { hasText: '第一条' }).waitFor()
 await page.getByLabel('回复内容').fill('只回这半句。')
 await page.getByRole('button', { name: '发送' }).click()
-await page.locator('.comments li .quoted', { hasText: /^\s*回复 Conner Mo：第一条\s*$/ }).waitFor()
+await page.locator('.comments li .quoted').filter({ has: page.locator('.quote-text', { hasText: /^第一条$/ }) }).locator('.quote-who', { hasText: 'Conner Mo：' }).waitFor()
+// The whole of the reply opens from the part quoted.
+const partial = page.locator('.comments > ol > li').last().locator('.quoted')
+await partial.getByRole('button', { name: '展开原回复全文' }).click()
+await partial.getByText('管理员的第一条回复，用来被引用。').waitFor()
+await partial.getByRole('button', { name: '只看引用的部分' }).click()
 // Replies to a reply open under it; a quote leads back to what it answers.
 const answered = page.locator('.comments > ol > li').first()
 await answered.getByRole('button', { name: /^2 条回复/ }).click()
@@ -470,7 +475,7 @@ assert.match(await answered.locator('.thread').innerText(), /我来接一句。[
 await shot('11c-reply-thread')
 await answered.getByRole('button', { name: /^2 条回复/ }).click()
 await answered.locator('.thread').waitFor({ state: 'detached' })
-await page.locator('.comments > ol > li').last().locator('.quoted').click()
+await page.locator('.comments > ol > li').last().locator('.quoted').getByRole('button', { name: '跳到原回复' }).click()
 await page.locator('.comments > ol > li.flash').first().waitFor()
 assert.equal(await page.locator('.comments > ol > li.flash').getAttribute('id'), await answered.getAttribute('id'))
 const opening = (await page.locator('.pane [data-quote="post"]').innerText()).trim().split('\n')[0].slice(0, 6)
