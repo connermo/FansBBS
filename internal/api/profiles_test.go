@@ -140,6 +140,23 @@ func TestFollow(t *testing.T) {
 	if got := kinds(s.admin); fmt.Sprint(got) != "[following:组里的新帖 following:公开的新帖]" {
 		t.Fatalf("staff follower's notifications = %v", got)
 	}
+
+	// The posts of whom one follows, in forums one may read.
+	s.post(t, s.mod, s.kernel, "没人关注的人的帖子")
+	following := func(c client) []string {
+		var out []string
+		for _, item := range c.do("GET", "/api/v1/posts?following=true", nil).want(t, 200, "").items() {
+			out = append(out, item.(map[string]any)["title"].(string))
+		}
+		return out
+	}
+	if got := following(other); fmt.Sprint(got) != "[公开的新帖]" {
+		t.Fatalf("followed posts = %v", got)
+	}
+	if got := following(s.mod); len(got) != 0 {
+		t.Fatalf("followed posts after unfollowing = %v", got)
+	}
+	s.anon.do("GET", "/api/v1/posts?following=true", nil).want(t, 401, "")
 }
 
 func TestActivityKindsAndLikes(t *testing.T) {

@@ -33,6 +33,7 @@ type listPostsInput struct {
 	Sort        string `query:"sort" enum:"newest,active,hot" default:"newest" doc:"newest: by publication. active: by latest reply. hot: by likes and replies. Within one forum, pinned posts come first."`
 	IncludeBody bool   `query:"include_body" doc:"Include each post's Markdown body. Off by default to keep lists small."`
 	Unread      bool   `query:"unread" doc:"Only posts you have not read. Needs a token."`
+	Following   bool   `query:"following" doc:"Only posts by the users you follow. Needs a token."`
 	Tag         string `query:"tag" maxLength:"30" doc:"Only posts carrying this tag."`
 	Period      string `query:"period" enum:"day,week,month,year,all" default:"all" doc:"Only posts published within the last day, week, month or year. With sort=hot this gives the hottest of the period."`
 }
@@ -126,8 +127,10 @@ type postListQuery struct {
 	Bookmarks int64
 	// Unread keeps only posts the caller has not read.
 	Unread bool
-	Tag    string
-	Period string
+	// Following keeps only posts by the users the caller follows.
+	Following bool
+	Tag       string
+	Period    string
 }
 
 // Post list cursors carry what the ordering needs to continue: the last
@@ -193,16 +196,21 @@ func (s *Server) listPosts(ctx context.Context, q postListQuery, page PageInput,
 	if err != nil {
 		return nil, err
 	}
-	var unreadFor int64
-	if q.Unread {
+	var unreadFor, followedBy int64
+	if q.Unread || q.Following {
 		p, err := requireAuth(ctx)
 		if err != nil {
 			return nil, err
 		}
-		unreadFor = p.User.ID
+		if q.Unread {
+			unreadFor = p.User.ID
+		}
+		if q.Following {
+			followedBy = p.User.ID
+		}
 	}
 	sq := store.PostQuery{
-		Viewer: viewerID(ctx), ForumID: q.ForumID, Author: q.Author, Tag: q.Tag, BookmarkedBy: q.Bookmarks, UnreadFor: unreadFor, Sort: q.Sort,
+		Viewer: viewerID(ctx), ForumID: q.ForumID, Author: q.Author, Tag: q.Tag, BookmarkedBy: q.Bookmarks, UnreadFor: unreadFor, FollowedBy: followedBy, Sort: q.Sort,
 		Since: periodStart(q.Period), After: after, Offset: offset, Limit: page.Limit + 1, // one more tells whether a page follows
 	}
 	// Moderators see hidden posts where they moderate.
@@ -372,7 +380,7 @@ func (s *Server) registerPosts(api huma.API) {
 		Summary:     "List posts across forums, newest first",
 		Tags:        []string{"posts"},
 	}, func(ctx context.Context, in *listPostsInput) (*postListOutput, error) {
-		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ForumID, Author: in.Author, Sort: in.Sort, Unread: in.Unread, Tag: in.Tag, Period: in.Period}, in.PageInput, in.IncludeBody)
+		body, err := s.listPosts(ctx, postListQuery{ForumID: in.ForumID, Author: in.Author, Sort: in.Sort, Unread: in.Unread, Following: in.Following, Tag: in.Tag, Period: in.Period}, in.PageInput, in.IncludeBody)
 		if err != nil {
 			return nil, err
 		}

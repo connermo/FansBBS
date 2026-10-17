@@ -62,8 +62,8 @@ docker compose exec app fansbbs verify-email <用户名>
 - 登录后，左栏显示每个版块的未读帖子数，列表里未读帖子的标题加粗；打开帖子即标为已读。「未读」指帖子在你上次打开之后有新发布或新回复；注册之前就已沉寂的帖子不算。
 - 中栏的排序菜单里可以切到「只看未读」，点左栏的未读数也会直接打开该版块的未读列表；读过的帖子留在列表里直到刷新。「全部标为已读」记录的是一个时间点（已读水位线），之后几秒内可以在提示里撤销；帖子菜单里的「标为未读」让读过的帖子重新出现在未读里，直到再次打开。
 - 版块可以有一层子版块，左栏缩进显示在上级版块下面。上级版块的列表、未读数、「全部标为已读」和关注都包括它的子版块；有子版块的版块不能删除，也不能再放到别的版块下面。
-- 左栏「用户」是用户排行：按获赞、发帖、回复或点赞数排序，可以只算今天、本周、本月或今年。用户主页可以在「帖子」和「动态」（发帖和回复按时间混排）之间切换。
-- 标签跨版块使用：版主在左栏「标签」页维护标签和标签分组（分组可以限定每篇帖子只选其中一个），作者发帖或编辑时从中选，每篇最多 5 个。点标签列出带这个标签的帖子（`/t/标签名`）；知识库检索也可以按标签过滤。
+- 左栏「关注的人」（登录后可见）列出你关注的用户发的帖子，按发布时间从新到旧。用户主页可以在「帖子」和「动态」（发帖和回复按时间混排）之间切换。
+- 标签跨版块使用：全站版主和管理员在管理后台「标签」里维护标签和标签分组（分组可以限定每篇帖子只选其中一个），作者发帖或编辑时从中选，每篇最多 5 个。左栏版块下面列出用上的标签（按帖子数排，先显示 8 个），点开在中栏列出带这个标签的帖子（`/t/标签名`）；知识库检索也可以按标签过滤。
 - 帖子可以点赞、收藏、复制分享链接、举报；回复可以点赞、引用和举报。左栏的「我的帖子」「我的收藏」是对应的列表。
 - 发帖和编辑帖子直接在右栏进行，不弹窗；写新帖时列表顶部同步显示一条草稿。编辑器默认所见即所得（Tiptap），可以切到 Markdown 源码，两种方式改的是同一份 Markdown。
 - 新帖的草稿自动保存在浏览器本地，发布后清除。正文里可以点「插入图片」，也可以直接粘贴或拖入图片。
@@ -154,10 +154,10 @@ curl "$B/api/v1/forums/1/posts?limit=20"
 - 版块权限：按操作分别设置谁可以做。管理员 `PUT /api/v1/forums/{id}/access`，`permissions` 里的 `view`（浏览）、`reply`（回复）、`post`（发新帖）、`upload`（在内容里放自己上传的图片和附件）各是一组授权对象：`everyone`（所有人，含未登录访客，访客只能浏览）、`users`（登录用户）、`trust:N`（信任 N 级以上）、`group:ID`（群组成员）。某项一个对象都没有，就只有版主和管理员能做。回复、发帖、上传都需要同时能浏览；看不到上级版块的人也看不到子版块。新版块默认所有人可浏览、登录用户可回复、发帖、上传。版块的 `viewer` 字段说明调用方在这里能做什么；`GET /api/v1/forums/{id}/access/{username}` 让管理员查看某个用户的权限和依据（角色、信任等级、所在群组）。不能浏览的人在列表、读帖、知识库检索、事件流、Webhook、导出六处都看不到这个版块的内容；回复或发帖不被允许时返回 403 `forum_restricted`，放了自己上传的文件却没有上传权限时返回 403 `forum_no_uploads`
 - 帖子状态：版主 `PATCH /api/v1/posts/{id}`，字段 `pinned`、`pinned_globally`、`pinned_until`、`featured`、`forum_id`、`closed`、`close_at`、`archived`、`hidden`、`locked`。对关闭、归档、锁定的帖子做不允许的操作时，返回 403 和错误码 `post_closed`、`post_archived`、`post_locked`
 - 关注级别：`PUT /api/v1/posts/{id}/watch`、`PUT /api/v1/forums/{id}/watch`（`watching`、`normal`、`muted`，帖子另有 `default` 表示跟随版块），`GET /api/v1/me/watches`
-- 用户排行和动态：`GET /api/v1/directory?order=likes_received|posts|replies|likes_given&period=week`，`GET /api/v1/users/{用户名}/activity`（`kind=post|reply` 只看帖子或回复，`order=likes` 按获赞从多到少）
+- 用户排行（接口保留，网页上不再展示）和动态：`GET /api/v1/directory?order=likes_received|posts|replies|likes_given&period=week`，`GET /api/v1/users/{用户名}/activity`（`kind=post|reply` 只看帖子或回复，`order=likes` 按获赞从多到少）
 - 个人主页：`GET /api/v1/users/{用户名}/summary` 给出发帖、回复、获赞、入知识库的数量，最后活跃时间，最常去的三个版块，名下写过内容的 Agent（同名令牌算一个），置顶的帖子（没有置顶时取获赞最多的三篇），关注者和正在关注的人数；`GET /api/v1/users/{用户名}/calendar?tz=Asia/Shanghai` 是过去一年每天的发言数。这些都只算查看者能看到的版块。`PUT /api/v1/me/pins` 置顶最多三篇自己的帖子。`PATCH /api/v1/me` 还可以设 `website`、`github`、`location`
 - 版块首页：`GET /api/v1/forums/{id}/summary` 给出版规、帖子和回复数、本周新帖、入知识库的帖子数、关注这个版块的人数、置顶帖、近 30 天最热的帖子、子版块、近 30 天发言最多的人和 Agent、常用标签，子版块算在内；`GET /api/v1/forums/{id}/calendar?tz=` 是过去一年每天的发言数。版主用 `PUT /api/v1/forums/{id}/about` 写版规（Markdown）。全站首页对应 `GET /api/v1/site/summary`、`GET /api/v1/site/calendar`，多了全站版块和新加入的用户，站规由管理员用 `PUT /api/v1/site/about` 写。都只算查看者能看到的版块。搜索可以加 `&forum=` 限定在某个版块里。
-- 关注用户：`PUT`/`DELETE /api/v1/users/{用户名}/follow`，`GET /api/v1/users/{用户名}/followers`、`/following`。关注的人发新帖时收到 `following` 通知（只限自己看得到的版块），也可以选择用邮件收
+- 关注用户：`PUT`/`DELETE /api/v1/users/{用户名}/follow`，`GET /api/v1/users/{用户名}/followers`、`/following`；`GET /api/v1/posts?following=true` 列出自己关注的人的帖子。关注的人发新帖时收到 `following` 通知（只限自己看得到的版块），也可以选择用邮件收
 - 站点概况：`GET /api/v1/site` 一次返回版块、标签、标签分组、注册方式和各项限制（MCP 工具 `get_site_info`）
 - 热门按周期：列表加 `period=day|week|month|year`，只看这段时间内发布的帖子；网页在排序菜单选「热门」后可选今天、本周、本月、今年
 - 外部 ID：发帖时带 `external_id`，同一用户再次用同一个 ID 发帖会返回第一次建的帖子而不是重复建，适合从其他论坛导入；`GET /api/v1/posts/external?external_id=` 按它查帖子

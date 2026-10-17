@@ -17,6 +17,7 @@ describe('router', () => {
     ['/u/alice_1', { page: 'forum', kind: 'user', username: 'alice_1' }],
     ['/u/alice_1/p/9', { kind: 'user', username: 'alice_1', postId: 9 }],
     ['/bookmarks', { kind: 'bookmarks' }],
+    ['/following', { kind: 'following' }],
     ['/notifications/p/4', { kind: 'notifications', postId: 4 }],
     ['/messages', { page: 'forum', kind: 'messages', conversationId: null, postId: null }],
     ['/messages/12', { page: 'forum', kind: 'messages', conversationId: 12 }],
@@ -38,7 +39,7 @@ describe('router', () => {
     expect(at(path)).toMatchObject(expected)
   })
 
-  it.each(['/nowhere', '/f/0', '/f/abc', '/f/3/extra', '/u/ab', '/admin/secrets', '/admin', '/tags', '/settings/tokens/p/3', '/p/0', '/messages/0', '/messages/3/p/4', '/messages/3/x'])(
+  it.each(['/nowhere', '/f/0', '/f/abc', '/f/3/extra', '/u/ab', '/admin/secrets', '/admin', '/tags', '/users', '/settings/tokens/p/3', '/p/0', '/messages/0', '/messages/3/p/4', '/messages/3/x'])(
     '%s is not a page',
     (path) => {
       expect(at(path).page).toBe('notfound')

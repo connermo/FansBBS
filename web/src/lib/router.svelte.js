@@ -6,7 +6,7 @@
 //   /f/:forum          one forum
 //   /u/:username       one user's posts, with their profile
 //   /t/:tag            posts carrying a tag
-//   /users             the user directory
+//   /following         posts by the users the visitor follows
 //   /bookmarks         the visitor's bookmarks
 //   /notifications     replies to the visitor, in place of the post list
 //   /messages          private conversations; /messages/:id opens one beside
@@ -45,6 +45,7 @@ function parse(path, search) {
     if (tag.length <= 30) return list({ kind: 'tag', tag })
   }
   if (parts.length === 1 && parts[0] === 'bookmarks') return list({ kind: 'bookmarks' })
+  if (parts.length === 1 && parts[0] === 'following') return list({ kind: 'following' })
   if (parts.length === 1 && parts[0] === 'notifications') return list({ kind: 'notifications' })
   if (postId === null && parts[0] === 'messages' && (parts.length === 1 || (parts.length === 2 && id(parts[1])))) {
     return { ...base, kind: 'messages', conversationId: parts[1] ? id(parts[1]) : null }
@@ -57,7 +58,6 @@ function parse(path, search) {
     if (path === '/verify-email') return { ...base, page: 'verify', token: new URLSearchParams(search).get('token') ?? '' }
     if (path === '/reset-password') return { ...base, page: 'reset', token: new URLSearchParams(search).get('token') ?? '' }
     if (path === '/register') return { ...base, page: 'register', token: new URLSearchParams(search).get('invite') ?? '' }
-    if (path === '/users') return { ...base, page: 'users' }
     if (path === '/settings/tokens') return { ...base, page: 'tokens' }
     if (path === '/settings/profile') return { ...base, page: 'profile' }
     if (path === '/settings/webhooks') return { ...base, page: 'webhooks' }
@@ -115,6 +115,8 @@ function listBase() {
       return '/t/' + encodeURIComponent(route.tag)
     case 'bookmarks':
       return '/bookmarks'
+    case 'following':
+      return '/following'
     case 'notifications':
       return '/notifications'
     case 'search':

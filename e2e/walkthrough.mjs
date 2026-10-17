@@ -921,20 +921,14 @@ await page.getByText('邮件通知设置已保存').waitFor()
 assert.deepEqual((await call('GET', '/api/v1/me/notification-settings', null, aliceApi.token)).mail, ['reply', 'quote'])
 step('following: a post and a forum watched; like, mention and new-post notifications; mentions link to the profile; mail per kind')
 
-// The user directory and a user's activity.
-await page.locator('aside').getByRole('link', { name: '用户' }).click()
-await page.waitForURL(B + '/users')
-await pick(page.getByLabel(/^排序/), '发帖最多')
-await page.locator('.page tbody tr').first().filter({ hasText: '@conner' }).waitFor()
-await shot('19-directory')
-await page.locator('.page tbody tr', { hasText: '@conner' }).getByRole('link').click()
-await page.waitForURL(B + '/u/conner')
+// A user's activity.
+await page.goto(B + '/u/conner')
 await page.getByRole('tab', { name: '动态' }).click()
 await page.locator('.activity li').first().waitFor()
 assert.match(await page.locator('.activity').innerText(), /回复了[\s\S]*爱丽丝的提问/)
 await page.locator('.activity li', { hasText: '爱丽丝的提问' }).first().locator('a').click()
 await page.locator('.pane article h1', { hasText: '爱丽丝的提问' }).waitFor()
-step('directory: users ranked by posts; activity lists posts and replies, opening the post')
+step('activity: posts and replies, opening the post')
 
 // The profile beside the list: counts, agents and a year of days; the
 // tabs; following, with the list of followers; a post pinned to it.
@@ -957,6 +951,14 @@ await view.getByRole('button', { name: /关注者\s*1/ }).click()
 await page.locator('dialog[open] li', { hasText: '@alice' }).waitFor()
 await shot('21-profile')
 await page.keyboard.press('Escape')
+// Whom one follows, their posts in the middle column.
+await page.locator('aside').getByRole('link', { name: '关注的人' }).click()
+await page.waitForURL(B + '/following')
+await page.locator('.column .heading h1', { hasText: '关注的人' }).waitFor()
+await page.locator('.column li').first().waitFor()
+for (const who of await page.locator('.column li .author').allInnerTexts()) assert.match(who, /Conner Mo/)
+await shot('19-following')
+await page.goto(B + '/u/conner')
 await view.getByRole('button', { name: '已关注' }).click()
 await page.getByText('已取消关注').waitFor()
 await page.goto(B + '/u/alice')
@@ -967,7 +969,7 @@ await page.getByRole('menuitem', { name: '置顶到个人主页' }).click()
 await page.getByText('已置顶到你的个人主页').waitFor()
 await page.goto(B + '/u/alice')
 await page.locator('.pane .profile-view h2', { hasText: '置顶的帖子' }).waitFor()
-step('profile: counts, agents and a year of days beside the list; replies and most liked; followed and unfollowed; a post pinned')
+step('profile: counts, agents and a year of days beside the list; replies and most liked; followed, their posts listed, and unfollowed; a post pinned')
 
 // A forum's home page beside its list: counts, rules its moderators write,
 // and a search within it; the title goes back to it from a post.

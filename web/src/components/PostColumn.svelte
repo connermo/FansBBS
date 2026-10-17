@@ -84,6 +84,7 @@
       all: '首页',
       forum: forum?.name ?? '版块',
       bookmarks: '我的收藏',
+      following: '关注的人',
       search: '搜索结果',
       user: profile.user ? `${profile.user.display_name} 的主页` : '用户的主页',
       tag: '#' + route.tag,
@@ -99,6 +100,8 @@
       }
       case 'bookmarks':
         return '你收藏的帖子'
+      case 'following':
+        return '你关注的人发的帖子，最新的在前'
       case 'user':
         return '@' + route.username
       case 'tag':
@@ -117,7 +120,7 @@
   const hasHome = $derived(route.kind === 'user' || route.kind === 'forum' || route.kind === 'all')
   // A new post being written is shown at the top of the list.
   const drafting = $derived(composer.open && !composer.post)
-  const needsLogin = $derived(route.kind === 'bookmarks' && !session.user)
+  const needsLogin = $derived((route.kind === 'bookmarks' || route.kind === 'following') && !session.user)
   const missing = $derived(feed.error?.status === 404 || (route.kind === 'user' && profile.missing))
   const unreadHere = $derived(
     route.kind === 'forum' ? (forum ? unreadIn(forum, forums.items, unread.forums) : 0) : route.kind === 'all' ? unread.total : 0,
@@ -324,7 +327,7 @@
   <div class="list" bind:this={scroller}>
     {#if needsLogin}
       <div class="state">
-        <p>登录后可以查看收藏的帖子。</p>
+        <p>{route.kind === 'following' ? '登录后可以查看你关注的人的帖子。' : '登录后可以查看收藏的帖子。'}</p>
         <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
       </div>
     {:else if missing}
@@ -485,6 +488,8 @@
               <button class="btn" onclick={() => setFilter('all')}>查看全部帖子</button>
             {:else if route.kind === 'bookmarks'}
               <p>还没有收藏。读帖时点「收藏」，帖子会出现在这里。</p>
+            {:else if route.kind === 'following'}
+              <p>你关注的人还没有发帖。在用户主页点「关注」，他们的新帖会出现在这里。</p>
             {:else if route.kind === 'user'}
               <p>还没有发过帖子。</p>
             {:else}

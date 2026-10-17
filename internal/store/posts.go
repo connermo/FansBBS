@@ -111,6 +111,8 @@ type PostQuery struct {
 	BookmarkedBy int64
 	// UnreadFor keeps only posts that user has not read.
 	UnreadFor int64
+	// FollowedBy keeps only posts by the users that user follows.
+	FollowedBy int64
 	// WithHidden includes hidden posts, for staff; ModeratorID includes
 	// those in the forums that user is named to moderate.
 	WithHidden  bool
@@ -211,6 +213,9 @@ func (s *Store) queryPosts(ctx context.Context, q PostQuery, pinning int, after 
 	}
 	if !q.Since.IsZero() {
 		sql.WriteString(" AND p.created_at >= " + arg(q.Since))
+	}
+	if q.FollowedBy != 0 {
+		sql.WriteString(" AND p.author_id IN (SELECT followee_id FROM follows WHERE follower_id = " + arg(q.FollowedBy) + ")")
 	}
 	if q.UnreadFor != 0 {
 		who := arg(q.UnreadFor)

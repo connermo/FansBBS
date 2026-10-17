@@ -88,8 +88,10 @@
     <a href="/" class="item" class:current={listing && route.kind === 'all'} title={tip('首页')} onclick={go}>
       <House size={16} /><span class="label">首页</span>{@render count(unread.total)}
     </a>
-    <a href="/users" class="item" class:current={route.page === 'users'} title={tip('用户')} onclick={go}><Users size={16} /><span class="label">用户</span></a>
     {#if session.user}
+      <a href="/following" class="item" class:current={listing && route.kind === 'following'} title={tip('关注的人')} onclick={go}
+        ><Users size={16} /><span class="label">关注的人</span></a
+      >
       <a href={userPath(session.user.username)} class="item" class:current={mine} title={tip('我的帖子')} onclick={go}
         ><FileText size={16} /><span class="label">我的帖子</span></a
       >

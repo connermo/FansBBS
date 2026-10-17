@@ -94,7 +94,8 @@ export function setFilter(filter) {
 }
 
 // The middle column's post list. source says which posts: all forums, one
-// forum, one user's, the visitor's bookmarks, or search results.
+// forum, one user's, the visitor's bookmarks, the posts of whom they
+// follow, or search results.
 export const feed = $state({ key: undefined, source: null, items: [], cursor: '', done: false, loading: false, error: null })
 
 // Only forum and all-posts lists can be sorted; the others have one order.
@@ -123,6 +124,8 @@ async function fetchPage(source, cursor) {
       return api('GET', '/api/v1/posts', { query: { ...page, tag: source.tag, sort: source.sort, unread } })
     case 'bookmarks':
       return api('GET', '/api/v1/me/bookmarks', { query: page })
+    case 'following':
+      return api('GET', '/api/v1/posts', { query: { ...page, following: true } })
     case 'search': {
       if (!source.q) return { items: [] }
       const found = await api('POST', '/api/v1/kb/search', { body: { query: source.q, limit: 40, forum_id: source.forumId ?? undefined } })
