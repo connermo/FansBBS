@@ -870,7 +870,7 @@
     .byline {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
-      gap: 0 10px;
+      gap: 2px 10px;
       align-items: center;
     }
 
@@ -885,13 +885,13 @@
     }
 
     .who {
-      height: 19px;
-      line-height: 19px;
+      height: 18px;
+      line-height: 18px;
     }
 
     .when {
-      height: 17px;
-      line-height: 17px;
+      height: 16px;
+      line-height: 16px;
     }
 
     .byline > .tag {
