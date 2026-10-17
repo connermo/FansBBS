@@ -43,7 +43,7 @@
     watches,
     watchForum,
   } from '../lib/feed.svelte.js'
-  import { route, link, navigate, forumPath, postHref, listHref, searchPath } from '../lib/router.svelte.js'
+  import { route, link, navigate, forumPath, postHref, listHref, searchPath, userPath } from '../lib/router.svelte.js'
   import { session, requireLogin, openAuth } from '../lib/session.svelte.js'
   import { ui, composer, openComposer, openMessage, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
@@ -94,10 +94,9 @@
   const subtitle = $derived.by(() => {
     if (unreadHere > 0) return `${unreadHere} 篇未读`
     switch (route.kind) {
-      case 'forum': {
-        const mods = forum?.moderators?.map((m) => m.display_name).join('、')
-        return [forum?.description || '版块', mods && `版主 ${mods}`].filter(Boolean).join(' · ')
-      }
+      case 'forum':
+        // Its moderators follow, as links.
+        return forum?.description || (forum?.moderators?.length ? '' : '版块')
       case 'bookmarks':
         return '你收藏的帖子'
       case 'following':
@@ -320,7 +319,11 @@
     <h1>{#if hasHome}<a href={listHref()} onclick={link}>{title}</a>{:else}{title}{/if}</h1>
     <p>
       {#if onlyUnread}<button class="filter" title="显示全部帖子" onclick={() => setFilter('all')}>只看未读<X size={12} /></button>{/if}
-      {subtitle}
+      {subtitle}{#if route.kind === 'forum' && forum?.moderators?.length}{subtitle ? ' · ' : ''}版主：{#each forum.moderators as m, i (m.id)}{i ? '、' : ''}<a
+            class="mod"
+            href={userPath(m.username)}
+            onclick={link}>{m.display_name}</a
+          >{/each}{/if}
     </p>
   </div>
 
@@ -649,6 +652,15 @@
   h1 a {
     color: inherit;
     text-decoration: none;
+  }
+
+  .heading p .mod {
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .heading p .mod:hover {
+    text-decoration: underline;
   }
 
   .heading p {
