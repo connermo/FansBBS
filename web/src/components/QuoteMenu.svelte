@@ -1,8 +1,9 @@
 <script>
-  // A bar over text selected in a post or a reply: quote it in a reply, copy
-  // it as a Markdown quote or as plain text with a link, or share it on X. Text counts as selected in one
-  // place when it lies within one element marked data-quote, "post" or
-  // "comment" with the comment's data-id and data-author.
+  // A bar over text selected in a post or a reply: quote it in a reply, or
+  // copy it as a Markdown quote or as plain text with a link. Text counts as
+  // selected in one place when it lies within one element marked
+  // data-quote, "post" or "comment" with the comment's data-id and
+  // data-author.
   import Copy from '@lucide/svelte/icons/copy'
   import Link from '@lucide/svelte/icons/link'
   import Quote from '@lucide/svelte/icons/quote'
@@ -89,7 +90,6 @@
   }
 
   const excerpt = () => (bar.text.length > 200 ? bar.text.slice(0, 200) + '…' : bar.text)
-  const tweet = () => `https://x.com/intent/tweet?text=${encodeURIComponent(`“${excerpt()}”`)}&url=${encodeURIComponent(url())}`
   // For chat apps, which show Markdown as it is.
   const plain = () => `“${excerpt()}”\n—— ${post.title} ${url()}`
 </script>
@@ -102,12 +102,6 @@
     {#if onquote}<button onclick={quote}><Quote size={14} />引用</button>{/if}
     <button onclick={() => copy(markdown(), '已复制引用')}><Copy size={14} />复制引用</button>
     <button onclick={() => copy(plain(), '已复制文字和链接')}><Link size={14} />复制链接</button>
-    <a href={tweet()} target="_blank" rel="noopener noreferrer" title="分享到 X" aria-label="分享到 X" onclick={() => (bar = null)}>
-      <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"
-        ><path fill="currentColor" d="M18.9 1.2h3.7l-8 9.1 9.4 12.5h-7.4l-5.8-7.6-6.6 7.6H.5l8.6-9.8L0 1.2h7.6l5.2 6.9 6.1-6.9Zm-1.3 19.4h2L6.5 3.3H4.3l13.3 17.3Z"
-        /></svg
-      >
-    </a>
   </div>
 {/if}
 
@@ -125,8 +119,7 @@
     box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
   }
 
-  button,
-  a {
+  button {
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -142,12 +135,7 @@
     cursor: pointer;
   }
 
-  a {
-    color: var(--muted);
-  }
-
-  button:hover,
-  a:hover {
+  button:hover {
     background: var(--tint);
     color: var(--text);
   }
