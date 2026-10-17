@@ -428,6 +428,43 @@ await page.getByRole('button', { name: '提交举报' }).click()
 await page.getByText('已提交举报').waitFor()
 step('quote reply shown above the reply; comment like; report filed')
 
+// Quote what is selected: part of a reply, as what a reply answers; part of
+// the post, as a Markdown quote; or copied as one.
+async function select(scope, text) {
+  await scope.evaluate((root, text) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = node.data.indexOf(text)
+      if (at < 0) continue
+      const range = document.createRange()
+      range.setStart(node, at)
+      range.setEnd(node, at + text.length)
+      getSelection().removeAllRanges()
+      getSelection().addRange(range)
+      return
+    }
+    throw new Error('no text ' + text)
+  }, text)
+  await page.locator('.quote-menu').waitFor()
+}
+await select(page.locator('.comments li').first().locator('[data-quote]'), '第一条')
+await page.locator('.quote-menu').getByRole('button', { name: '复制引用' }).click()
+await page.getByText('已复制引用').waitFor()
+assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^> \*\*Conner Mo\*\*：\n> 第一条\n\n—— \[/)
+await select(page.locator('.comments li').first().locator('[data-quote]'), '第一条')
+await shot('11b-quote-menu')
+await page.locator('.quote-menu').getByRole('button', { name: '引用', exact: true }).click()
+await page.locator('.quoting', { hasText: '第一条' }).waitFor()
+await page.getByLabel('回复内容').fill('只回这半句。')
+await page.getByRole('button', { name: '发送' }).click()
+await page.locator('.comments li blockquote', { hasText: /^\s*Conner Mo：第一条\s*$/ }).waitFor()
+const opening = (await page.locator('.pane [data-quote="post"]').innerText()).trim().split('\n')[0].slice(0, 6)
+await select(page.locator('.pane [data-quote="post"]'), opening)
+await page.locator('.quote-menu').getByRole('button', { name: '引用', exact: true }).click()
+assert.equal(await page.getByLabel('回复内容').inputValue(), `> ${opening}\n\n`)
+await page.getByLabel('回复内容').fill('')
+step('selected text: copied as a Markdown quote, part of a reply quoted, part of the post quoted in the reply box')
+
 // Bookmarks list.
 await page.locator('aside').getByRole('link', { name: '我的收藏' }).click()
 await page.waitForURL(B + '/bookmarks')

@@ -27,6 +27,7 @@
   import WatchMenu from './WatchMenu.svelte'
   import Byline from './Byline.svelte'
   import CommentSection from './CommentSection.svelte'
+  import QuoteMenu from './QuoteMenu.svelte'
   import Dialog from './Dialog.svelte'
   import Markdown from './Markdown.svelte'
   import ProfileView from './ProfileView.svelte'
@@ -35,7 +36,7 @@
   import { api } from '../lib/api.js'
   import { forums, feed, postChanged, postRemoved, markRead, markUnread, loadUnread } from '../lib/feed.svelte.js'
   import { route, navigate, link, listHref, postHref } from '../lib/router.svelte.js'
-  import { session, requireLogin, canModify, canChangePost, isStaff, moderatesForum } from '../lib/session.svelte.js'
+  import { session, requireLogin, canModify, canChangePost, isStaff, moderatesForum, canReply } from '../lib/session.svelte.js'
   import { openComposer, openReport, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
   import { tagPath } from '../lib/tags.svelte.js'
@@ -465,7 +466,7 @@
             {#each post.tags as name}<a href={tagPath(name)} onclick={link}>#{name}</a>{/each}
           </div>
         {/if}
-        <Markdown source={post.body} />
+        <div data-quote="post"><Markdown source={post.body} /></div>
 
         <div class="actions-row">
           <button class="like" class:on={post.viewer?.liked} aria-pressed={!!post.viewer?.liked} disabled={post.archived} title={post.archived ? '帖子已归档' : ''} onclick={toggleLike}>
@@ -479,6 +480,12 @@
       {#key post.id}
         <CommentSection bind:this={commentSection} {post} {scroller} oncount={setCommentCount} />
       {/key}
+      <QuoteMenu
+        root={scroller}
+        {post}
+        author={post.author_type === 'agent' ? `${post.author.display_name}·${post.agent?.name ?? 'Agent'}` : post.author.display_name}
+        onquote={canReply(post) ? (q) => commentSection?.quoteText(q) : null}
+      />
     </div>
   {/if}
 </section>

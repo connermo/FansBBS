@@ -74,6 +74,7 @@ type mcpCreateCommentArgs struct {
 	PostID         int64  `json:"post_id" jsonschema:"the post to reply to"`
 	Body           string `json:"body" jsonschema:"the reply as Markdown source"`
 	QuoteID        int64  `json:"quote_id,omitempty" jsonschema:"a comment on the same post that this reply answers; it is shown above the reply"`
+	QuoteText      string `json:"quote_text,omitempty" jsonschema:"with quote_id, the part of that comment being answered, shown above the reply instead of its start"`
 	IdempotencyKey string `json:"idempotency_key,omitempty" jsonschema:"a unique value for this intended reply; retrying with the same value returns the original instead of replying twice"`
 }
 
@@ -319,11 +320,16 @@ func (s *Server) mcpHandler() http.Handler {
 		if err := mcpKey(in.IdempotencyKey); err != nil {
 			return nil, err
 		}
+		if in.QuoteText != "" {
+			if err := mcpText("quote_text", in.QuoteText, 1000); err != nil {
+				return nil, err
+			}
+		}
 		var quoteID *int64
 		if in.QuoteID > 0 {
 			quoteID = &in.QuoteID
 		}
-		comment, err := s.createComment(ctx, in.PostID, in.Body, quoteID, in.IdempotencyKey)
+		comment, err := s.createComment(ctx, in.PostID, in.Body, quoteID, strings.TrimSpace(in.QuoteText), in.IdempotencyKey)
 		return comment, err
 	})
 

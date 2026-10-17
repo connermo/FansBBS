@@ -18,7 +18,8 @@
   import { relativeTime, fullTime } from '../lib/time.js'
   import { randomId } from '../lib/browser.js'
 
-  const newReply = () => ({ body: '', quote: null, key: randomId(), busy: false, error: '' })
+  // quoteText is the part of the quoted reply selected, if only a part was.
+  const newReply = () => ({ body: '', quote: null, quoteText: '', key: randomId(), busy: false, error: '' })
 
   // scroller is the element the post scrolls in. oncount is told the new
   // number of replies after one is added or deleted.
@@ -99,7 +100,7 @@
       try {
         // The key makes a retry after a lost response return the same comment.
         const comment = await api('POST', `/api/v1/posts/${post.id}/comments`, {
-          body: { body: reply.body, quote_id: reply.quote?.id },
+          body: { body: reply.body, quote_id: reply.quote?.id, quote_text: (reply.quote && reply.quoteText) || undefined },
           idempotencyKey: reply.key,
         })
         if (!alive) return
@@ -130,7 +131,27 @@
 
   function quote(comment) {
     reply.quote = comment
+    reply.quoteText = ''
     focusReply()
+  }
+
+  // Text selected on the page: part of a reply becomes what this reply
+  // answers, part of the post a Markdown quote in it.
+  export async function quoteText({ text, commentId }) {
+    const comment = commentId && comments.items.find((c) => c.id === commentId)
+    if (comment) {
+      reply.quote = comment
+      reply.quoteText = text
+    } else {
+      const quoted = text
+        .split('\n')
+        .map((line) => ('> ' + line).trimEnd())
+        .join('\n')
+      reply.body = (reply.body.trim() ? reply.body.trimEnd() + '\n\n' : '') + quoted + '\n\n'
+    }
+    focusReply()
+    await tick()
+    replyBox?.setSelectionRange(reply.body.length, reply.body.length)
   }
 
   // Brings the reply box into view, ready to type in.
@@ -191,7 +212,7 @@
     >
       {#if reply.quote}
         <div class="quoting">
-          <span>引用 <strong>{authorName(reply.quote)}</strong>：{reply.quote.body.slice(0, 60)}</span>
+          <span>引用 <strong>{authorName(reply.quote)}</strong>：{(reply.quoteText || reply.quote.body).slice(0, 60)}</span>
           <button type="button" class="btn plain small" aria-label="取消引用" onclick={() => (reply.quote = null)}><X size={14} /></button>
         </div>
       {/if}
@@ -239,7 +260,7 @@
               {/if}
             </blockquote>
           {/if}
-          <Markdown source={comment.body} />
+          <div data-quote="comment" data-id={comment.id} data-author={authorName(comment)}><Markdown source={comment.body} /></div>
           <div class="comment-actions">
             <button class="text" class:on={comment.viewer?.liked} aria-pressed={!!comment.viewer?.liked} disabled={post.archived} onclick={() => like(comment)}>
               <ThumbsUp size={13} />{comment.viewer?.liked ? '已赞' : '赞'}{comment.like_count > 0 ? ` ${comment.like_count}` : ''}

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -40,7 +41,7 @@ func (s *Server) listComments(ctx context.Context, postID int64, page PageInput)
 	return out, nil
 }
 
-func (s *Server) createComment(ctx context.Context, postID int64, body string, quoteID *int64, idempotencyKey string) (*store.Comment, error) {
+func (s *Server) createComment(ctx context.Context, postID int64, body string, quoteID *int64, quoteText, idempotencyKey string) (*store.Comment, error) {
 	p, err := requireWriter(ctx)
 	if err != nil {
 		return nil, err
@@ -61,7 +62,7 @@ func (s *Server) createComment(ctx context.Context, postID int64, body string, q
 	}
 	comment, err := s.store.CreateComment(ctx, store.NewComment{
 		PostID: postID, AuthorID: p.User.ID, AgentTokenID: p.agentTokenID(), Pending: pending,
-		Body: body, QuoteID: quoteID, IdempotencyKey: idempotencyKey,
+		Body: body, QuoteID: quoteID, QuoteText: quoteText, IdempotencyKey: idempotencyKey,
 	})
 	if err != nil {
 		return nil, storeError(ctx, err, "post")
@@ -121,8 +122,9 @@ type createCommentInput struct {
 	ID             int64  `path:"id"`
 	IdempotencyKey string `header:"Idempotency-Key" maxLength:"255" doc:"A unique value per intended comment. Repeating a request with the same key returns the original comment."`
 	Body           struct {
-		Body    string `json:"body" minLength:"1" maxLength:"20000" doc:"Markdown source."`
-		QuoteID *int64 `json:"quote_id,omitempty" minimum:"1" doc:"A comment on the same post that this one answers. It is shown above the reply."`
+		Body      string `json:"body" minLength:"1" maxLength:"20000" doc:"Markdown source."`
+		QuoteID   *int64 `json:"quote_id,omitempty" minimum:"1" doc:"A comment on the same post that this one answers. It is shown above the reply."`
+		QuoteText string `json:"quote_text,omitempty" maxLength:"1000" doc:"With quote_id, the part of that comment being answered, as it reads on the page; shown above the reply instead of the comment's start."`
 	}
 }
 
@@ -282,7 +284,7 @@ func (s *Server) registerComments(api huma.API) {
 		Security:      bearerAuth,
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *createCommentInput) (*commentOutput, error) {
-		comment, err := s.createComment(ctx, in.ID, in.Body.Body, in.Body.QuoteID, in.IdempotencyKey)
+		comment, err := s.createComment(ctx, in.ID, in.Body.Body, in.Body.QuoteID, strings.TrimSpace(in.Body.QuoteText), in.IdempotencyKey)
 		if err != nil {
 			return nil, err
 		}

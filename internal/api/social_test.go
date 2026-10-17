@@ -137,6 +137,15 @@ func TestLikesBookmarksUnread(t *testing.T) {
 	if quote["id"] != float64(first) || quote["author"] != "user" || quote["excerpt"] != "被引用的回复，内容比较长。" {
 		t.Errorf("quote = %v", quote)
 	}
+	// Part of a reply, as selected on the page: its markup and a link's
+	// target are not part of what was selected.
+	marked := s.user.do("POST", postPath(a)+"/comments", map[string]any{"body": "先看 **dmesg** 的输出，再查 [内核文档](https://docs.kernel.org/)。"}).want(t, 201, "").id()
+	part := reader.do("POST", postPath(a)+"/comments", map[string]any{"body": "对", "quote_id": marked, "quote_text": " dmesg 的输出，再查内核文档 "}).want(t, 201, "")
+	if got := part.body["quote"].(map[string]any)["excerpt"]; got != "dmesg 的输出，再查内核文档" {
+		t.Errorf("partial quote excerpt = %v", got)
+	}
+	reader.do("POST", postPath(a)+"/comments", map[string]any{"body": "x", "quote_id": marked, "quote_text": "没有说过的话"}).want(t, 422, "invalid_quote_text")
+	reader.do("POST", postPath(a)+"/comments", map[string]any{"body": "x", "quote_text": "dmesg"}).want(t, 422, "invalid_quote_text")
 	if r := reader.do("PUT", fmt.Sprintf("/api/v1/comments/%d/like", first), nil).want(t, 200, ""); r.body["like_count"] != float64(1) {
 		t.Errorf("comment like = %v", r.body)
 	}
@@ -150,8 +159,11 @@ func TestLikesBookmarksUnread(t *testing.T) {
 	// A deleted comment stays quoted, without its text.
 	s.user.do("DELETE", fmt.Sprintf("/api/v1/comments/%d", first), nil).want(t, 204, "")
 	comments = s.anon.do("GET", postPath(a)+"/comments", nil).want(t, 200, "").items()
-	last := comments[len(comments)-1].(map[string]any)["quote"].(map[string]any)
-	if last["deleted"] != true || last["excerpt"] != "" {
-		t.Errorf("quote of a deleted comment = %v", last)
+	for _, item := range comments {
+		if c := item.(map[string]any); c["id"] == float64(quoting.id()) {
+			if q := c["quote"].(map[string]any); q["deleted"] != true || q["excerpt"] != "" {
+				t.Errorf("quote of a deleted comment = %v", q)
+			}
+		}
 	}
 }

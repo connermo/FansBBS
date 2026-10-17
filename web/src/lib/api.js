@@ -10,6 +10,7 @@ const messages = {
   muted: '你已被禁言，暂时不能发帖和回复',
   own_role: '不能取消自己的管理员身份',
   invalid_quote: '引用的回复不存在',
+  invalid_quote_text: '引用的文字不在原回复里，请重新选择',
   unauthorized: '登录已失效，请重新登录',
   forbidden: '没有权限执行这个操作',
   not_found: '内容不存在或已被删除',

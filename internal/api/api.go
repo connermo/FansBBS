@@ -341,6 +341,8 @@ func storeError(ctx context.Context, err error, what string) error {
 		return newError(http.StatusUnprocessableEntity, "unknown_user", "a username given does not belong to anyone")
 	case errors.Is(err, store.ErrInvalidQuote):
 		return newError(http.StatusUnprocessableEntity, "invalid_quote", "quote_id must be a comment on the same post")
+	case errors.Is(err, store.ErrInvalidQuoteText):
+		return newError(http.StatusUnprocessableEntity, "invalid_quote_text", "quote_text must be part of the comment quote_id names")
 	case errors.Is(err, store.ErrIdempotencyMismatch):
 		return newError(http.StatusConflict, "idempotency_key_reused",
 			"this Idempotency-Key was already used for a different or deleted resource")

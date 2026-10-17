@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -14,11 +17,16 @@ import (
 // the same post.
 var ErrInvalidQuote = errors.New("quoted comment is not on this post")
 
-// A comment also carries the start of the comment it quotes, if any.
+// ErrInvalidQuoteText is returned when the text a reply quotes is not in the
+// comment it quotes.
+var ErrInvalidQuoteText = errors.New("quoted text is not in the quoted comment")
+
+// A comment also carries the start of the comment it quotes, if any, or
+// the part of it the reply quotes.
 const (
 	commentColumns = `c.id, c.post_id, c.body_md, c.like_count, c.pending_at IS NOT NULL, c.created_at, c.updated_at,
 	u.id, u.username, u.display_name, u.avatar_url, t.id, t.name,
-	q.id, CASE WHEN qt.id IS NULL THEN qu.display_name ELSE qu.display_name || '·' || qt.name END, left(q.body_md, 160), q.deleted_at IS NOT NULL`
+	q.id, CASE WHEN qt.id IS NULL THEN qu.display_name ELSE qu.display_name || '·' || qt.name END, COALESCE(c.quote_text, left(q.body_md, 160)), q.deleted_at IS NOT NULL`
 	commentJoins = `FROM comments c JOIN users u ON u.id = c.author_id LEFT JOIN tokens t ON t.id = c.agent_token_id
 	LEFT JOIN comments q ON q.id = c.quote_id
 	LEFT JOIN users qu ON qu.id = q.author_id
@@ -159,7 +167,9 @@ type NewComment struct {
 	AgentTokenID *int64
 	Body         string
 	// QuoteID, when set, is a comment on the same post that this one answers.
-	QuoteID        *int64
+	QuoteID *int64
+	// QuoteText, when set, is the part of the quoted comment quoted.
+	QuoteText      string
 	IdempotencyKey string
 	// Pending holds the comment for a moderator, as NewPost.Pending.
 	Pending bool
@@ -198,23 +208,33 @@ func (s *Store) CreateComment(ctx context.Context, nc NewComment) (*Comment, err
 	if err != nil {
 		return nil, err
 	}
+	var quoteText *string
 	if nc.QuoteID != nil {
-		var ok bool
-		if err := tx.QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM comments WHERE id = $1 AND post_id = $2 AND deleted_at IS NULL)`,
-			*nc.QuoteID, nc.PostID).Scan(&ok); err != nil {
-			return nil, err
-		}
-		if !ok {
+		var quoted string
+		err := tx.QueryRow(ctx,
+			`SELECT body_md FROM comments WHERE id = $1 AND post_id = $2 AND deleted_at IS NULL`,
+			*nc.QuoteID, nc.PostID).Scan(&quoted)
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrInvalidQuote
 		}
+		if err != nil {
+			return nil, err
+		}
+		if nc.QuoteText != "" {
+			if !quotes(quoted, nc.QuoteText) {
+				return nil, ErrInvalidQuoteText
+			}
+			quoteText = &nc.QuoteText
+		}
+	} else if nc.QuoteText != "" {
+		return nil, ErrInvalidQuoteText
 	}
 
 	var id int64
 	if err := tx.QueryRow(ctx,
-		`INSERT INTO comments (post_id, author_id, agent_token_id, body_md, quote_id, pending_at)
-		 VALUES ($1, $2, $3, $4, $5, CASE WHEN $6 THEN now() END) RETURNING id`,
-		nc.PostID, nc.AuthorID, nc.AgentTokenID, nc.Body, nc.QuoteID, nc.Pending).Scan(&id); err != nil {
+		`INSERT INTO comments (post_id, author_id, agent_token_id, body_md, quote_id, quote_text, pending_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7 THEN now() END) RETURNING id`,
+		nc.PostID, nc.AuthorID, nc.AgentTokenID, nc.Body, nc.QuoteID, quoteText, nc.Pending).Scan(&id); err != nil {
 		return nil, err
 	}
 	// Replying means having seen the post, the new reply included. A reply
@@ -312,4 +332,23 @@ func (s *Store) DeleteComment(ctx context.Context, id int64) error {
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+// Link and image targets are not part of what a reader sees and selects.
+var markdownTarget = regexp.MustCompile(`\]\([^)]*\)`)
+
+// quotes tells whether text, as selected on the page, is in the Markdown
+// source: only letters and digits are compared, as the page shows the
+// source without its markup.
+func quotes(source, text string) bool {
+	letters := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) {
+				return unicode.ToLower(r)
+			}
+			return -1
+		}, s)
+	}
+	want := letters(text)
+	return want != "" && strings.Contains(letters(markdownTarget.ReplaceAllString(source, "]")), want)
 }
