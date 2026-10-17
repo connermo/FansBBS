@@ -282,7 +282,7 @@
       {/if}
       <div class="send">
         <span class="muted">Ctrl+Enter 发送</span>
-        <button class="btn primary small" disabled={reply.busy || !reply.body.trim()}><Send size={14} />{reply.busy ? '发送中…' : '发送'}</button>
+        <button class="btn primary" disabled={reply.busy || !reply.body.trim()}><Send size={15} />{reply.busy ? '发送中…' : '发送'}</button>
       </div>
     </form>
     {#if post.closed || post.archived}
@@ -416,8 +416,8 @@
   }
 
   h2 {
-    margin-bottom: 12px;
-    font-size: 14px;
+    margin-bottom: 14px;
+    font-size: 17px;
   }
 
   ol {
@@ -594,6 +594,7 @@
   .note {
     padding: 12px 0;
     color: var(--muted);
+    font-size: 15px;
   }
 
   .reply {
@@ -615,9 +616,13 @@
     font-size: 11px;
   }
 
+  /* Written at the size it will read at. */
   .reply textarea {
-    min-height: 40px;
+    min-height: 48px;
     max-height: 50vh;
+    padding: 10px 14px;
+    font-size: 16px;
+    line-height: 1.7;
     border-color: transparent;
     background: var(--tint);
     resize: none;
@@ -625,7 +630,7 @@
 
   /* Grows once the visitor starts writing. */
   .reply.open textarea {
-    min-height: 112px;
+    min-height: 140px;
     border-color: var(--border);
     background: var(--surface);
     resize: vertical;
@@ -640,8 +645,8 @@
     align-items: center;
     justify-content: flex-end;
     gap: 12px;
-    margin-top: 8px;
-    font-size: 12px;
+    margin-top: 10px;
+    font-size: 13px;
   }
 
   .reply.open .send {
@@ -653,11 +658,11 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 6px;
-    padding: 2px 4px 2px 12px;
+    padding: 4px 4px 4px 12px;
     border-left: 3px solid var(--accent);
     background: var(--tint);
     color: var(--muted);
-    font-size: 12px;
+    font-size: 14px;
   }
 
   .quoting span {
