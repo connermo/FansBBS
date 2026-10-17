@@ -605,15 +605,15 @@
 
   .loading .title {
     width: 70%;
-    height: 26px;
+    height: 29px;
     margin: 3px 0;
   }
 
   .loading .who {
     width: 30%;
-    height: 24px;
-    margin: 10px 0 28px;
-    border-radius: 12px;
+    height: 36px;
+    margin: 12px 0 28px;
+    border-radius: 18px;
   }
 
   /* A line of the body is 27 pixels high; margins between blocks would
@@ -624,7 +624,7 @@
   }
 
   h1 {
-    font-size: 26px;
+    font-size: 28px;
     font-weight: 800;
     letter-spacing: -0.015em;
     line-height: 1.25;
@@ -815,7 +815,7 @@
     }
 
     h1 {
-      font-size: 22px;
+      font-size: 24px;
     }
   }
 </style>
