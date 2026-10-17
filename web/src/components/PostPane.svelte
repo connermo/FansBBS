@@ -865,12 +865,13 @@
       font-size: 24px;
     }
 
-    /* The author's name whole and the dates under it, the two lines as tall
-       as the avatar beside them. */
+    /* The author's name whole and the dates under it. The lines are set
+       solid, as tall as their letters, so that the letters themselves reach
+       the avatar's top and bottom. */
     .byline {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
-      gap: 2px 10px;
+      gap: 8px 10px;
       align-items: center;
     }
 
@@ -885,13 +886,13 @@
     }
 
     .who {
-      height: 18px;
-      line-height: 18px;
+      height: 15px;
+      line-height: 15px;
     }
 
     .when {
-      height: 16px;
-      line-height: 16px;
+      height: 13px;
+      line-height: 13px;
     }
 
     .byline > .tag {
