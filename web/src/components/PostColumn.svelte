@@ -70,8 +70,9 @@
     route.username
     userTab = 'posts'
   })
+  // Opening a tag brings its count in the forum column up to date.
   $effect(() => {
-    if (route.kind === 'tag') loadTags()
+    if (route.kind === 'tag' && route.tag) loadTags({ again: true })
   })
   const forumLevels = [
     ['watching', '关注', '每篇新帖和每条回复都通知你'],

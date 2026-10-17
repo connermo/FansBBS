@@ -33,11 +33,12 @@ describe('router', () => {
     ['/reset-password?token=t1', { page: 'reset', token: 't1' }],
     ['/register?invite=c1', { page: 'register', token: 'c1' }],
     ['/admin/site', { page: 'admin', tab: 'site' }],
+    ['/admin/tags', { page: 'admin', tab: 'tags' }],
   ])('%s', (path, expected) => {
     expect(at(path)).toMatchObject(expected)
   })
 
-  it.each(['/nowhere', '/f/0', '/f/abc', '/f/3/extra', '/u/ab', '/admin/secrets', '/admin', '/settings/tokens/p/3', '/p/0', '/messages/0', '/messages/3/p/4', '/messages/3/x'])(
+  it.each(['/nowhere', '/f/0', '/f/abc', '/f/3/extra', '/u/ab', '/admin/secrets', '/admin', '/tags', '/settings/tokens/p/3', '/p/0', '/messages/0', '/messages/3/p/4', '/messages/3/x'])(
     '%s is not a page',
     (path) => {
       expect(at(path).page).toBe('notfound')

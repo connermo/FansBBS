@@ -11,7 +11,7 @@
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close'
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open'
   import Shield from '@lucide/svelte/icons/shield'
-  import Tags from '@lucide/svelte/icons/tags'
+  import Tag from '@lucide/svelte/icons/tag'
   import Users from '@lucide/svelte/icons/users'
   import User from '@lucide/svelte/icons/user'
   import Webhook from '@lucide/svelte/icons/webhook'
@@ -26,7 +26,8 @@
   import wordmark2x from '../assets/wordmark@2x.png'
   import { forums, loadForums, unread, setFilter } from '../lib/feed.svelte.js'
   import { route, link, navigate, forumPath, userPath } from '../lib/router.svelte.js'
-  import { session, openAuth, logout, isAdmin, moderatesAny } from '../lib/session.svelte.js'
+  import { session, openAuth, logout, isAdmin, isStaff, moderatesAny } from '../lib/session.svelte.js'
+  import { tags, loadTags, tagPath } from '../lib/tags.svelte.js'
   import { ui, toggleSide } from '../lib/ui.svelte.js'
 
   let menu = $state()
@@ -38,6 +39,13 @@
   const mine = $derived(
     listing && route.kind === 'user' && route.username.toLowerCase() === session.user?.username.toLowerCase(),
   )
+
+  // Tags in use, most used first; the first few show until asked for all.
+  loadTags()
+  const shownTags = 8
+  let allTags = $state(false)
+  const usedTags = $derived(tags.items.filter((t) => t.post_count > 0).toSorted((a, b) => b.post_count - a.post_count || a.name.localeCompare(b.name)))
+  const currentTag = (t) => listing && route.kind === 'tag' && route.tag.toLowerCase() === t.name.toLowerCase()
 
   function go(event) {
     ui.drawer = false
@@ -80,9 +88,6 @@
     <a href="/" class="item" class:current={listing && route.kind === 'all'} title={tip('首页')} onclick={go}>
       <House size={16} /><span class="label">首页</span>{@render count(unread.total)}
     </a>
-    <a href="/tags" class="item" class:current={route.page === 'tags' || (listing && route.kind === 'tag')} title={tip('标签')} onclick={go}
-      ><Tags size={16} /><span class="label">标签</span></a
-    >
     <a href="/users" class="item" class:current={route.page === 'users'} title={tip('用户')} onclick={go}><Users size={16} /><span class="label">用户</span></a>
     {#if session.user}
       <a href={userPath(session.user.username)} class="item" class:current={mine} title={tip('我的帖子')} onclick={go}
@@ -135,6 +140,24 @@
           )}
         </a>
       {/each}
+    {/if}
+
+    <!-- Shrunk to icons, a column of the same # would tell tags apart by
+         nothing; they are left to the full column. -->
+    {#if usedTags.length > 0 || isStaff()}
+      <div class="tags">
+        <h2><span class="label">标签</span>{#if isStaff()}<a class="manage" href="/admin/tags" onclick={go}>管理</a>{/if}</h2>
+        {#each allTags ? usedTags : usedTags.slice(0, shownTags) as t (t.id)}
+          <a href={tagPath(t.name)} class="item" class:current={currentTag(t)} title={t.description || undefined} onclick={go}
+            ><span class="icon"><Tag size={14} /></span><span class="label">{t.name}</span><span class="uses">{t.post_count}</span></a
+          >
+        {:else}
+          <p class="note">还没有帖子用上标签。</p>
+        {/each}
+        {#if usedTags.length > shownTags}
+          <button class="item more" onclick={() => (allTags = !allTags)}>{allTags ? '收起' : `全部 ${usedTags.length} 个标签`}</button>
+        {/if}
+      </div>
     {/if}
   </nav>
 
@@ -311,6 +334,48 @@
     display: block;
   }
 
+  .tags h2 {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .manage {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+    text-decoration: none;
+  }
+
+  .manage:hover {
+    color: var(--text);
+  }
+
+  .uses {
+    flex: none;
+    color: var(--muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  button.item {
+    width: 100%;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .more {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  button.item:hover {
+    background: rgb(0 0 0 / 5%);
+  }
+
   .note {
     padding: 8px 10px;
     color: var(--muted);
@@ -450,6 +515,10 @@
       position: relative;
       justify-content: center;
       padding: 7px 0;
+    }
+
+    .collapsed .tags {
+      display: none;
     }
 
     .collapsed h2 {

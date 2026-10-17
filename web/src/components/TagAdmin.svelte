@@ -1,23 +1,31 @@
 <script>
-  // Every tag, by group, with how many posts carry it. Moderators keep the
-  // list here too.
+  // Tags and their groups, kept by moderators and administrators. Readers
+  // find the tags in the forum column.
+  import Pencil from '@lucide/svelte/icons/pencil'
+  import Plus from '@lucide/svelte/icons/plus'
+  import Trash from '@lucide/svelte/icons/trash'
+  import AdminToolbar from './AdminToolbar.svelte'
+  import DataTable from './DataTable.svelte'
   import Dialog from './Dialog.svelte'
-  import Page from './Page.svelte'
   import Select from './Select.svelte'
   import { api } from '../lib/api.js'
   import { link } from '../lib/router.svelte.js'
-  import { isStaff } from '../lib/session.svelte.js'
   import { tags, loadTags, tagPath } from '../lib/tags.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
 
   loadTags({ again: true })
 
-  // Grouped tags first, by group name; then those in no group.
-  const sections = $derived([
-    ...tags.groups.map((g) => ({ group: g, items: tags.items.filter((t) => t.group_id === g.id) })),
-    { group: null, items: tags.items.filter((t) => !t.group_id || !tags.groups.some((g) => g.id === t.group_id)) },
-  ].filter((s) => s.items.length > 0 || s.group))
-
+  const tagColumns = [
+    { key: 'name', label: '标签' },
+    { key: 'group', label: '分组', width: '160px' },
+    { key: 'count', label: '帖子数', width: '88px', align: 'right' },
+  ]
+  const groupColumns = [
+    { key: 'name', label: '分组' },
+    { key: 'rule', label: '选用规则', width: '220px' },
+    { key: 'count', label: '标签数', width: '88px', align: 'right' },
+  ]
+  const groupName = (id) => tags.groups.find((g) => g.id === id)?.name ?? ''
   const groupOptions = $derived([{ value: 0, label: '不分组' }, ...tags.groups.map((g) => ({ value: g.id, label: g.name }))])
 
   // One dialog adds or changes a tag; another adds or changes a group.
@@ -50,15 +58,15 @@
     }
   }
 
-  async function removeTag() {
-    if (!window.confirm(`删除标签「${editing.tag.name}」？它会从所有帖子上去掉。`)) return
+  async function removeTag(tag) {
+    if (!window.confirm(`删除标签「${tag.name}」？它会从所有帖子上去掉。`)) return
     try {
-      await api('DELETE', `/api/v1/tags/${editing.tag.id}`)
+      await api('DELETE', `/api/v1/tags/${tag.id}`)
       await loadTags({ again: true })
       editing.open = false
       toast('标签已删除')
     } catch (err) {
-      editing.error = err.message
+      toast(err.message)
     }
   }
 
@@ -80,55 +88,64 @@
     }
   }
 
-  async function removeGroup() {
-    if (!window.confirm(`删除分组「${grouping.group.name}」？其中的标签会保留，改为不分组。`)) return
+  async function removeGroup(group) {
+    if (!window.confirm(`删除分组「${group.name}」？其中的标签会保留，改为不分组。`)) return
     try {
-      await api('DELETE', `/api/v1/tag-groups/${grouping.group.id}`)
+      await api('DELETE', `/api/v1/tag-groups/${group.id}`)
       await loadTags({ again: true })
       grouping.open = false
       toast('分组已删除')
     } catch (err) {
-      grouping.error = err.message
+      toast(err.message)
     }
   }
 </script>
 
-<Page title="标签">
-  {#if isStaff()}
-    <div class="tools">
-      <button class="btn small" onclick={() => editTag()}>新建标签</button>
-      <button class="btn small" onclick={() => editGroup()}>新建分组</button>
-    </div>
-  {/if}
-  {#if !tags.loaded && !tags.error}
-    <p class="muted" aria-busy="true">加载中…</p>
-  {:else if tags.error}
-    <p class="muted">{tags.error.message} <button class="btn small" onclick={() => loadTags({ again: true })}>重试</button></p>
-  {:else if tags.items.length === 0 && tags.groups.length === 0}
-    <p class="muted">还没有标签。{isStaff() ? '新建一个，作者发帖时就可以选用。' : ''}</p>
-  {:else}
-    {#each sections as section (section.group?.id ?? 0)}
-      <section>
-        <h2>
-          {section.group ? section.group.name : tags.groups.length ? '未分组' : '全部标签'}
-          {#if section.group?.one_per_post}<span class="muted note">每篇帖子只能选其中一个</span>{/if}
-          {#if section.group && isStaff()}<button class="btn plain small" onclick={() => editGroup(section.group)}>修改</button>{/if}
-        </h2>
-        <ul>
-          {#each section.items as tag (tag.id)}
-            <li>
-              <a href={tagPath(tag.name)} onclick={link}><span class="name">#{tag.name}</span><span class="count">{tag.post_count}</span></a>
-              {#if tag.description}<span class="desc">{tag.description}</span>{/if}
-              {#if isStaff()}<button class="btn plain small" aria-label="修改标签 {tag.name}" onclick={() => editTag(tag)}>修改</button>{/if}
-            </li>
-          {:else}
-            <li class="muted">这个分组里还没有标签。</li>
-          {/each}
-        </ul>
-      </section>
-    {/each}
-  {/if}
-</Page>
+<AdminToolbar
+  title="标签"
+  description="作者发帖时从这里的标签里选用；读者在左侧栏按标签浏览帖子。分组用来归类标签，也可以限定每篇帖子只能选组里的一个，比如「已解决」「待解决」。"
+  create="新建标签"
+  oncreate={() => editTag()}
+/>
+
+<DataTable label="标签" columns={tagColumns} rows={tags.items} loading={!tags.loaded && !tags.error} error={tags.error} onretry={() => loadTags({ again: true })} empty="还没有标签。新建一个，作者发帖时就可以选用。">
+  {#snippet cell(tag, key)}
+    {#if key === 'name'}
+      <a class="name" href={tagPath(tag.name)} onclick={link}>#{tag.name}</a>
+      {#if tag.description}<div class="muted desc">{tag.description}</div>{/if}
+    {:else if key === 'group'}
+      {groupName(tag.group_id) || '—'}
+    {:else if key === 'count'}
+      {tag.post_count}
+    {/if}
+  {/snippet}
+  {#snippet actions(tag)}
+    <button class="icon-btn row" aria-label="修改标签 {tag.name}" title="修改" onclick={() => editTag(tag)}><Pencil size={16} /></button>
+    <button class="icon-btn row danger" aria-label="删除标签 {tag.name}" title="删除" onclick={() => removeTag(tag)}><Trash size={16} /></button>
+  {/snippet}
+</DataTable>
+
+<div class="groups">
+  <div class="head">
+    <h3>分组</h3>
+    <button class="btn" onclick={() => editGroup()}><Plus size={16} />新建分组</button>
+  </div>
+  <DataTable label="标签分组" columns={groupColumns} rows={tags.groups} loading={!tags.loaded && !tags.error} empty="还没有分组。">
+    {#snippet cell(group, key)}
+      {#if key === 'name'}
+        <span class="name">{group.name}</span>
+      {:else if key === 'rule'}
+        {group.one_per_post ? '每篇帖子只能选其中一个' : '可以选多个'}
+      {:else if key === 'count'}
+        {tags.items.filter((t) => t.group_id === group.id).length}
+      {/if}
+    {/snippet}
+    {#snippet actions(group)}
+      <button class="icon-btn row" aria-label="修改分组 {group.name}" title="修改" onclick={() => editGroup(group)}><Pencil size={16} /></button>
+      <button class="icon-btn row danger" aria-label="删除分组 {group.name}" title="删除" onclick={() => removeGroup(group)}><Trash size={16} /></button>
+    {/snippet}
+  </DataTable>
+</div>
 
 <Dialog bind:open={editing.open} title={editing.tag ? '修改标签' : '新建标签'}>
   <form onsubmit={saveTag}>
@@ -148,8 +165,6 @@
       <p class="error-text" role="alert">{editing.error}</p>
     {/if}
     <div class="actions">
-      {#if editing.tag}<button class="btn plain danger-text" type="button" onclick={removeTag}>删除</button>{/if}
-      <span class="spacer"></span>
       <button class="btn" type="button" onclick={() => (editing.open = false)}>取消</button>
       <button class="btn primary" disabled={editing.busy || !editing.name.trim()}>{editing.busy ? '请稍候…' : '保存'}</button>
     </div>
@@ -170,8 +185,6 @@
       <p class="error-text" role="alert">{grouping.error}</p>
     {/if}
     <div class="actions">
-      {#if grouping.group}<button class="btn plain danger-text" type="button" onclick={removeGroup}>删除</button>{/if}
-      <span class="spacer"></span>
       <button class="btn" type="button" onclick={() => (grouping.open = false)}>取消</button>
       <button class="btn primary" disabled={grouping.busy || !grouping.name.trim()}>{grouping.busy ? '请稍候…' : '保存'}</button>
     </div>
@@ -179,80 +192,39 @@
 </Dialog>
 
 <style>
-  .tools {
-    display: flex;
-    gap: 8px;
-    margin-bottom: 20px;
-  }
-
-  section + section {
-    margin-top: 28px;
-  }
-
-  h2 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 10px;
-    font-size: 14px;
-  }
-
-  .note {
-    font-size: 11px;
-    font-weight: normal;
-  }
-
-  ul {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  li {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 4px 4px 10px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-
-  li.muted {
-    border: 0;
-    padding: 0;
-  }
-
-  li a {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+  .name {
     color: var(--text);
+    font-weight: 600;
     text-decoration: none;
   }
 
-  li a:hover .name {
+  a.name:hover {
     text-decoration: underline;
   }
 
-  .name {
-    font-weight: 600;
-  }
-
-  .count {
-    color: var(--muted);
-    font-size: 11px;
-  }
-
   .desc {
-    max-width: 240px;
-    overflow: hidden;
-    color: var(--muted);
+    margin-top: 2px;
     font-size: 11px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  }
+
+  .groups {
+    margin-top: 28px;
+  }
+
+  .groups .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  h3 {
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .groups .btn {
+    gap: 4px;
   }
 
   .check {
@@ -263,15 +235,8 @@
 
   .actions {
     display: flex;
+    justify-content: flex-end;
     gap: 8px;
     margin-top: 20px;
-  }
-
-  .spacer {
-    flex: 1;
-  }
-
-  .danger-text {
-    color: var(--danger);
   }
 </style>

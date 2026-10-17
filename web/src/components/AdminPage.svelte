@@ -5,6 +5,7 @@
   import Flag from '@lucide/svelte/icons/flag'
   import LayoutList from '@lucide/svelte/icons/layout-list'
   import Settings from '@lucide/svelte/icons/settings'
+  import Tags from '@lucide/svelte/icons/tags'
   import UserRound from '@lucide/svelte/icons/user-round'
   import UsersRound from '@lucide/svelte/icons/users-round'
   import BadgeAdmin from './BadgeAdmin.svelte'
@@ -14,18 +15,21 @@
   import ReportAdmin from './ReportAdmin.svelte'
   import ReviewAdmin from './ReviewAdmin.svelte'
   import SiteAdmin from './SiteAdmin.svelte'
+  import TagAdmin from './TagAdmin.svelte'
   import TokenAdmin from './TokenAdmin.svelte'
   import UserAdmin from './UserAdmin.svelte'
   import { route, link } from '../lib/router.svelte.js'
   import { unread } from '../lib/feed.svelte.js'
-  import { session, openAuth, isAdmin, moderatesAny } from '../lib/session.svelte.js'
+  import { session, openAuth, isAdmin, isStaff, moderatesAny } from '../lib/session.svelte.js'
 
-  // Moderators handle reports and review; the rest is for administrators.
+  // Moderators handle reports and review, site moderators tags too; the
+  // rest is for administrators.
   const sections = [
     {
       title: '内容',
       tabs: [
         { tab: 'forums', label: '版块', icon: LayoutList, admin: true },
+        { tab: 'tags', label: '标签', icon: Tags, admin: false, staff: true },
         { tab: 'reports', label: '举报', icon: Flag, admin: false },
         { tab: 'review', label: '审核', icon: ClipboardCheck, admin: false, count: () => unread.review },
       ],
@@ -47,6 +51,7 @@
     },
   ]
   const current = $derived(sections.flatMap((s) => s.tabs).find((t) => t.tab === route.tab))
+  const may = (t) => (t.admin ? isAdmin() : t.staff ? isStaff() : true)
 </script>
 
 <Page title="管理后台" wide>
@@ -61,10 +66,10 @@
     <div class="console">
       <nav aria-label="管理后台">
         {#each sections as section (section.title)}
-          {#if section.tabs.some((t) => !t.admin || isAdmin())}
+          {#if section.tabs.some(may)}
             <h2>{section.title}</h2>
             {#each section.tabs as t (t.tab)}
-              {#if !t.admin || isAdmin()}
+              {#if may(t)}
                 {@const Icon = t.icon}
                 <a href="/admin/{t.tab}" class:current={route.tab === t.tab} aria-current={route.tab === t.tab ? 'page' : undefined} onclick={link}>
                   <Icon size={16} /><span class="label">{t.label}</span>
@@ -78,6 +83,8 @@
       <div class="content">
         {#if current?.admin && !isAdmin()}
           <div class="state"><p>这一页只有管理员可以使用。</p></div>
+        {:else if current && !may(current)}
+          <div class="state"><p>这一页只有管理员和全站版主可以使用。</p></div>
         {:else if route.tab === 'forums'}
           <ForumAdmin />
         {:else if route.tab === 'users'}
@@ -86,6 +93,8 @@
           <GroupAdmin />
         {:else if route.tab === 'badges'}
           <BadgeAdmin />
+        {:else if route.tab === 'tags'}
+          <TagAdmin />
         {:else if route.tab === 'reports'}
           <ReportAdmin />
         {:else if route.tab === 'review'}
