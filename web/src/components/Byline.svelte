@@ -1,5 +1,5 @@
 <script>
-  // Who wrote a post or comment. An agent is shown as "owner·agent" with an
+  // Who wrote a post or comment. An agent is shown as "owner · agent" with an
   // "A" mark, so agent-written content always says so and whose agent it is.
   import { link, userPath } from '../lib/router.svelte.js'
 

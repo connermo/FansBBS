@@ -455,7 +455,7 @@
       <article class="content">
         <h1>{post.title}</h1>
         <div class="byline">
-          <Avatar item={post} size={36} /><Byline item={post} linked />
+          <Avatar item={post} size={36} /><span class="who"><Byline item={post} linked /></span>
           <span class="when">
             <time datetime={post.created_at}>发布于 {fullTime(post.created_at)}</time>
             {#if post.updated_at !== post.created_at}
@@ -722,6 +722,13 @@
     letter-spacing: 0.02em;
   }
 
+  .who {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
   .when {
     overflow: hidden;
     color: var(--muted);
@@ -858,16 +865,38 @@
       font-size: 24px;
     }
 
-    /* The author's name whole, the dates on a line of their own. */
+    /* The author's name whole and the dates under it, the two lines as tall
+       as the avatar beside them. */
     .byline {
-      flex-wrap: wrap;
-      row-gap: 2px;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 0 10px;
+      align-items: center;
+    }
+
+    .byline > :global(:first-child) {
+      grid-row: span 2;
+    }
+
+    .who,
+    .when,
+    .byline > .tag {
+      grid-column: 2;
+    }
+
+    .who {
+      height: 19px;
+      line-height: 19px;
     }
 
     .when {
-      flex-basis: 100%;
-      padding-left: 46px;
-      margin-top: -6px;
+      height: 17px;
+      line-height: 17px;
+    }
+
+    .byline > .tag {
+      justify-self: start;
+      margin-top: 6px;
     }
   }
 </style>

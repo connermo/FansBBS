@@ -768,8 +768,10 @@
   }
 
   li a,
+  /* The avatar in the middle of its row, however many lines beside it. */
   .card {
     display: flex;
+    align-items: center;
     gap: 12px;
     padding: 10px 24px 11px;
     color: var(--text);
