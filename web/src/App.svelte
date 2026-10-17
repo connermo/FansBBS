@@ -12,6 +12,7 @@
   import PostPane from './components/PostPane.svelte'
   import ProfilePage from './components/ProfilePage.svelte'
   import ReportDialog from './components/ReportDialog.svelte'
+  import ImageViewer from './components/ImageViewer.svelte'
   import AdminPage from './components/AdminPage.svelte'
   import TokensPage from './components/TokensPage.svelte'
   import VerifyEmailPage from './components/VerifyEmailPage.svelte'
@@ -35,7 +36,12 @@
     untrack(placeSide)
   })
 
-  restoreSession()
+  restoreSession().then(() => {
+    // Those signed in are likely to write: the editor is fetched while the
+    // page is idle, so that it is there even if the site is updated before
+    // they open it.
+    if (session.user) (window.requestIdleCallback ?? setTimeout)(() => import('./components/RichEditor.svelte').catch(() => {}))
+  })
   loadSite()
 
   // An invite link opens registration with its code, over the front page.
@@ -200,6 +206,7 @@
 <AuthDialog />
 <ReportDialog />
 <MessageDialog />
+<ImageViewer />
 
 {#if ui.toast}
   <div class="toast" role="status">

@@ -91,7 +91,7 @@ var notificationVerbs = map[string]string{
 func notificationLine(n store.Notification) string {
 	who := n.Author.DisplayName
 	if n.Agent != nil {
-		who += "·" + n.Agent.Name + "（Agent）"
+		who += " · " + n.Agent.Name + "（Agent）"
 	}
 	verb := notificationVerbs[n.Kind]
 	if n.Kind == "like" {

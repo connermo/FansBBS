@@ -395,7 +395,15 @@
               />
             {/if}
           {:catch}
-            <p class="error-text" role="alert">编辑器加载失败，请改用 Markdown 模式。</p>
+            <!-- Mostly the site was updated since the page was opened: the
+                 editor's file is no longer there under its old name. -->
+            <div class="stale" role="alert">
+              <p>编辑器没能加载，多半是网站刚更新过，刷新页面就好。{post ? '刷新前请先复制正在修改的内容。' : '草稿已自动保存，刷新后还在。'}</p>
+              <div>
+                <button class="btn primary small" type="button" onclick={() => (saveDraft(), location.reload())}>刷新页面</button>
+                <button class="btn small" type="button" onclick={() => setMode('markdown')}>改用 Markdown 继续写</button>
+              </div>
+            </div>
           {/await}
         {:else}
           <textarea
@@ -580,5 +588,18 @@
       padding-right: 20px;
       padding-left: 20px;
     }
+  }
+
+  .stale {
+    padding: 12px 14px;
+    border-radius: var(--radius);
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  .stale div {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
   }
 </style>

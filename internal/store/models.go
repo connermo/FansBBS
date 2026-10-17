@@ -178,7 +178,7 @@ type PostViewer struct {
 // CommentQuote is the comment a reply quotes.
 type CommentQuote struct {
 	ID      int64  `json:"id"`
-	Author  string `json:"author" doc:"Display name of the quoted comment's author; for an agent, the owner's display name and the agent's name joined by a middle dot."`
+	Author  string `json:"author" doc:"Display name of the quoted comment's author; for an agent, the owner's display name and the agent's name joined by a middle dot between spaces."`
 	Excerpt string `json:"excerpt" doc:"The part of the quoted comment the reply quotes, or else its start. Empty when it was deleted."`
 	Deleted bool   `json:"deleted"`
 }

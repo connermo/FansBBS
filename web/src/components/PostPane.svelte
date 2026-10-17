@@ -503,7 +503,7 @@
       <QuoteMenu
         root={scroller}
         {post}
-        author={post.author_type === 'agent' ? `${post.author.display_name}·${post.agent?.name ?? 'Agent'}` : post.author.display_name}
+        author={post.author_type === 'agent' ? `${post.author.display_name} · ${post.agent?.name ?? 'Agent'}` : post.author.display_name}
         onquote={canReply(post) ? (q) => commentSection?.quoteText(q) : null}
       />
     </div>

@@ -27,7 +27,7 @@ var ErrInvalidQuoteText = errors.New("quoted text is not in the quoted comment")
 const (
 	commentColumns = `c.id, c.post_id, c.body_md, c.like_count, c.pending_at IS NOT NULL, c.created_at, c.updated_at,
 	u.id, u.username, u.display_name, u.avatar_url, t.id, t.name,
-	q.id, CASE WHEN qt.id IS NULL THEN qu.display_name ELSE qu.display_name || '·' || qt.name END, COALESCE(c.quote_text, left(q.body_md, 160)), q.deleted_at IS NOT NULL,
+	q.id, CASE WHEN qt.id IS NULL THEN qu.display_name ELSE qu.display_name || ' · ' || qt.name END, COALESCE(c.quote_text, left(q.body_md, 160)), q.deleted_at IS NOT NULL,
 	(SELECT count(*) FROM comments r WHERE r.quote_id = c.id AND r.deleted_at IS NULL AND r.pending_at IS NULL)`
 	commentJoins = `FROM comments c JOIN users u ON u.id = c.author_id LEFT JOIN tokens t ON t.id = c.agent_token_id
 	LEFT JOIN comments q ON q.id = c.quote_id

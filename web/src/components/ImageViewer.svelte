@@ -1,0 +1,296 @@
+<script>
+  // The images of a post or reply full screen, as Discourse shows them: one
+  // at a time, fitted to the screen, the others a key, a button or a swipe
+  // away. Clicking the image shows it at its own size, to drag about; the
+  // wheel zooms further.
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left'
+  import ChevronRight from '@lucide/svelte/icons/chevron-right'
+  import Download from '@lucide/svelte/icons/download'
+  import ExternalLink from '@lucide/svelte/icons/external-link'
+  import X from '@lucide/svelte/icons/x'
+  import ZoomIn from '@lucide/svelte/icons/zoom-in'
+  import ZoomOut from '@lucide/svelte/icons/zoom-out'
+  import { tick } from 'svelte'
+  import { viewer } from '../lib/ui.svelte.js'
+
+  const open = $derived(viewer.images.length > 0)
+  const image = $derived(viewer.images[viewer.index])
+  const many = $derived(viewer.images.length > 1)
+
+  // scale 0 fits the image to the screen; otherwise it is times its own size,
+  // moved by x and y from the middle.
+  let scale = $state(0)
+  let x = $state(0)
+  let y = $state(0)
+  let natural = $state({ width: 0, height: 0 })
+  let frame = $state()
+  let closeButton = $state()
+
+  // What the fitted image is scaled by, so zooming starts from what is seen.
+  const fitted = $derived.by(() => {
+    if (!natural.width || !frame) return 1
+    return Math.min(1, (frame.clientWidth - 32) / natural.width, (frame.clientHeight - 32) / natural.height)
+  })
+
+  function reset() {
+    scale = 0
+    x = y = 0
+  }
+
+  function close() {
+    viewer.images = []
+    reset()
+  }
+
+  function go(step) {
+    if (!many) return
+    viewer.index = (viewer.index + step + viewer.images.length) % viewer.images.length
+    reset()
+  }
+
+  // Zooming keeps the point under the pointer where it is.
+  function zoomTo(next, cx = 0, cy = 0) {
+    const from = scale || fitted
+    next = Math.min(8, Math.max(fitted, next))
+    if (next <= fitted + 0.001) return reset()
+    x = cx - ((cx - x) * next) / from
+    y = cy - ((cy - y) * next) / from
+    scale = next
+  }
+
+  // From the middle of the frame, where the image is placed.
+  function offset(event) {
+    const box = frame.getBoundingClientRect()
+    return [event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2]
+  }
+
+  // A click without a drag toggles between fitted and the image's own size.
+  let drag = null
+  function down(event) {
+    if (event.button !== 0) return
+    drag = { sx: event.clientX, sy: event.clientY, x, y, moved: false, id: event.pointerId }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  function move(event) {
+    if (!drag || drag.id !== event.pointerId) return
+    const dx = event.clientX - drag.sx
+    const dy = event.clientY - drag.sy
+    if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true
+    if (scale) {
+      x = drag.x + dx
+      y = drag.y + dy
+    }
+  }
+
+  function up(event) {
+    if (!drag || drag.id !== event.pointerId) return
+    const { moved, sx, sy } = drag
+    drag = null
+    const dx = event.clientX - sx
+    const dy = event.clientY - sy
+    if (!scale && moved) {
+      // Swipes, fitted: sideways for the next or last, down to close.
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1)
+      else if (dy > 80 && dy > Math.abs(dx)) close()
+      return
+    }
+    if (moved) return
+    if (scale) reset()
+    else zoomTo(1 > fitted ? 1 : fitted * 2, ...offset(event))
+  }
+
+  function wheel(event) {
+    event.preventDefault()
+    zoomTo((scale || fitted) * (event.deltaY < 0 ? 1.2 : 1 / 1.2), ...offset(event))
+  }
+
+  function key(event) {
+    if (!open) return
+    if (event.key === 'Escape') close()
+    else if (event.key === 'ArrowRight') go(1)
+    else if (event.key === 'ArrowLeft') go(-1)
+    else if (event.key === '+' || event.key === '=') zoomTo((scale || fitted) * 1.5)
+    else if (event.key === '-') zoomTo((scale || fitted) / 1.5)
+    else return
+    event.preventDefault()
+  }
+
+  // Focus goes in when it opens, and the page behind does not scroll.
+  $effect(() => {
+    if (!open) return
+    const before = document.activeElement
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    tick().then(() => closeButton?.focus())
+    return () => {
+      document.body.style.overflow = overflow
+      before?.focus?.()
+    }
+  })
+
+  const fileName = (src) => decodeURIComponent(new URL(src, location.href).pathname.split('/').pop() || 'image')
+</script>
+
+<svelte:window onkeydown={key} />
+
+{#if open && image}
+  <div class="viewer" role="dialog" aria-modal="true" aria-label="查看图片">
+    <div class="bar">
+      <span class="count">{#if many}{viewer.index + 1} / {viewer.images.length}{/if}</span>
+      <span class="tools">
+        <button aria-label="缩小" title="缩小（-）" disabled={!scale} onclick={() => zoomTo((scale || fitted) / 1.5)}><ZoomOut size={18} /></button>
+        <button aria-label="放大" title="放大（+）" onclick={() => zoomTo((scale || fitted) * 1.5)}><ZoomIn size={18} /></button>
+        <a href={image.src} target="_blank" rel="noopener" aria-label="打开原图" title="打开原图"><ExternalLink size={18} /></a>
+        <a href={image.src} download={fileName(image.src)} aria-label="下载" title="下载"><Download size={18} /></a>
+        <button bind:this={closeButton} aria-label="关闭" title="关闭（Esc）" onclick={close}><X size={20} /></button>
+      </span>
+    </div>
+
+    <!-- The backdrop closes; the image takes clicks, drags and the wheel. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="frame" bind:this={frame} onclick={(event) => event.target === frame && close()} onwheel={wheel}>
+      {#key image.src}
+        <img
+          src={image.src}
+          alt={image.alt}
+          class:zoomed={scale > 0}
+          draggable="false"
+          style:transform={scale ? `translate(${x}px, ${y}px) scale(${scale / fitted})` : null}
+          onload={(event) => (natural = { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+          onpointerdown={down}
+          onpointermove={move}
+          onpointerup={up}
+          onpointercancel={() => (drag = null)}
+        />
+      {/key}
+      {#if many}
+        <button class="nav prev" aria-label="上一张" title="上一张（←）" onclick={() => go(-1)}><ChevronLeft size={28} /></button>
+        <button class="nav next" aria-label="下一张" title="下一张（→）" onclick={() => go(1)}><ChevronRight size={28} /></button>
+      {/if}
+    </div>
+
+    {#if image.alt}<p class="caption">{image.alt}</p>{/if}
+  </div>
+{/if}
+
+<style>
+  .viewer {
+    position: fixed;
+    z-index: 100;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background: rgb(12 12 14 / 94%);
+    color: #fff;
+    user-select: none;
+  }
+
+  .bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    height: 52px;
+    padding: 0 12px 0 20px;
+  }
+
+  .count {
+    color: rgb(255 255 255 / 70%);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tools {
+    display: flex;
+    gap: 4px;
+  }
+
+  .tools button,
+  .tools a,
+  .nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: rgb(255 255 255 / 85%);
+    cursor: pointer;
+  }
+
+  .tools button:hover,
+  .tools a:hover,
+  .nav:hover {
+    background: rgb(255 255 255 / 12%);
+    color: #fff;
+  }
+
+  .tools button:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  .frame {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    touch-action: none;
+  }
+
+  img {
+    max-width: calc(100% - 32px);
+    max-height: calc(100% - 32px);
+    border-radius: 2px;
+    cursor: zoom-in;
+    transform-origin: center;
+    transition: transform 0.15s;
+  }
+
+  img.zoomed {
+    cursor: grab;
+    transition: none;
+  }
+
+  img.zoomed:active {
+    cursor: grabbing;
+  }
+
+  .nav {
+    position: absolute;
+    top: 50%;
+    width: 48px;
+    height: 48px;
+    background: rgb(0 0 0 / 35%);
+    transform: translateY(-50%);
+  }
+
+  .prev {
+    left: 16px;
+  }
+
+  .next {
+    right: 16px;
+  }
+
+  .caption {
+    flex: none;
+    margin: 0;
+    padding: 10px 20px 18px;
+    color: rgb(255 255 255 / 80%);
+    font-size: 14px;
+    text-align: center;
+  }
+
+  @media (max-width: 767px) {
+    .nav {
+      display: none;
+    }
+  }
+</style>

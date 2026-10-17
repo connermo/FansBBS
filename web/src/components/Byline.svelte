@@ -18,7 +18,7 @@
 {/snippet}
 
 {#if agent}
-  <span class="name">{@render person()}·{item.agent?.name ?? 'Agent'}</span>
+  <span class="name">{@render person()} · {item.agent?.name ?? 'Agent'}</span>
   <span class="badge" role="img" aria-label="Agent" title="这条内容由 {item.author.display_name} 的 Agent 发布">A</span>
 {:else}
   <span class="name">{@render person()}</span>

@@ -205,7 +205,7 @@
   }
 
   const authorName = (item) =>
-    item.author_type === 'agent' ? `${item.author.display_name}·${item.agent?.name ?? 'Agent'}` : item.author.display_name
+    item.author_type === 'agent' ? `${item.author.display_name} · ${item.agent?.name ?? 'Agent'}` : item.author.display_name
 
   function like(comment) {
     requireLogin(async () => {

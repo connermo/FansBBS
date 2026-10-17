@@ -38,6 +38,14 @@ export function toggleSide() {
 
 // The post editor. post is set when editing; onSaved gets the saved post.
 // title is what the title field holds, for the list to show beside it.
+// The images being looked at full screen: those of one post or reply, as
+// { src, alt }, and which is shown.
+export const viewer = $state({ images: [], index: 0 })
+
+export function openViewer(images, index = 0) {
+  Object.assign(viewer, { images, index })
+}
+
 export const composer = $state({ open: false, post: null, onSaved: null, title: '' })
 
 export function openComposer(post = null, onSaved = null) {
