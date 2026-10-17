@@ -151,6 +151,7 @@
     else if (event.key === 'ArrowLeft') go(-1)
     else if (event.key === '+' || event.key === '=') zoomTo((scale || fitted) * 1.5)
     else if (event.key === '-') zoomTo((scale || fitted) / 1.5)
+    else if (event.key === '1') scale === 1 ? reset() : ((x = y = 0), zoomTo(1))
     else return
     event.preventDefault()
   }
@@ -190,6 +191,14 @@
       <span class="tools">
         <button aria-label="缩小" title="缩小（-）" disabled={!scale} onclick={() => zoomTo((scale || fitted) / 1.5)}><ZoomOut size={18} /></button>
         <button aria-label="放大" title="放大（+）" onclick={() => zoomTo((scale || fitted) * 1.5)}><ZoomIn size={18} /></button>
+        <button
+          class="actual"
+          aria-label="原始大小"
+          aria-pressed={scale === 1 || (!scale && fitted >= 1)}
+          title={fitted >= 1 ? '已是原始大小' : '原始大小（1）'}
+          disabled={fitted >= 1}
+          onclick={() => (scale === 1 ? reset() : ((x = y = 0), zoomTo(1)))}>1:1</button
+        >
         <a href={image.src} target="_blank" rel="noopener" aria-label="打开原图" title="打开原图"><ExternalLink size={18} /></a>
         <a href={image.src} download={fileName(image.src)} aria-label="下载" title="下载"><Download size={18} /></a>
         <button bind:this={closeButton} aria-label="关闭" title="关闭（Esc）" onclick={close}><X size={20} /></button>
@@ -276,6 +285,19 @@
   .tools a:hover,
   .nav:hover {
     background: rgb(255 255 255 / 12%);
+    color: #fff;
+  }
+
+  .tools .actual {
+    width: auto;
+    padding: 0 10px;
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tools .actual[aria-pressed='true'] {
+    background: rgb(255 255 255 / 16%);
     color: #fff;
   }
 
