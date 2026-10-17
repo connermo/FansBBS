@@ -895,6 +895,18 @@
       line-height: 13px;
     }
 
+    /* PingFang, on iPhones, leaves a pixel more above and below its letters
+       than the Noto fonts these were measured with. */
+    @supports (-webkit-touch-callout: none) {
+      .who {
+        margin-top: -2px;
+      }
+
+      .when {
+        margin-bottom: -2px;
+      }
+    }
+
     .byline > .tag {
       justify-self: start;
       margin-top: 6px;
