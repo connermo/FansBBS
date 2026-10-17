@@ -404,6 +404,7 @@ step('only unread: from the count, opened posts stay listed; mark unread; mark a
 await page.locator('.actions-row').getByRole('button', { name: '赞', exact: true }).click()
 await page.locator('.actions-row .like.on', { hasText: '已赞' }).waitFor()
 assert.match(await page.locator('.actions-row .like.on').first().innerText(), /已赞\s*1/)
+await page.locator('.actions-row .likers a[title="爱丽丝"]').waitFor()
 await page.locator('.column li a.current .stat[aria-label="1 赞"]').waitFor()
 await page.locator('.pane .bar').getByRole('button', { name: '收藏', exact: true }).click()
 await page.getByRole('button', { name: '已收藏' }).waitFor()

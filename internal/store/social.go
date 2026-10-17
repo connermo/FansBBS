@@ -319,3 +319,24 @@ func (s *Store) UnreadCounts(ctx context.Context, userID int64) (map[int64]int, 
 	}
 	return counts, rows.Err()
 }
+
+// PostLikers lists who liked a post, latest first.
+func (s *Store) PostLikers(ctx context.Context, postID int64, limit int) ([]Author, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT u.id, u.username, u.display_name, u.avatar_url
+		 FROM post_likes l JOIN users u ON u.id = l.user_id
+		 WHERE l.post_id = $1 ORDER BY l.created_at DESC, u.id LIMIT $2`, postID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Author{}
+	for rows.Next() {
+		var a Author
+		if err := rows.Scan(&a.ID, &a.Username, &a.DisplayName, &a.AvatarURL); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}

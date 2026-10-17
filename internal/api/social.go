@@ -57,6 +57,17 @@ type bookmarksInput struct {
 
 // Likes, bookmarks and read marks belong to the user, whichever of their
 // tokens sets them.
+type likersInput struct {
+	ID    int64 `path:"id"`
+	Limit int   `query:"limit" minimum:"1" maximum:"100" default:"20"`
+}
+
+type likersOutput struct {
+	Body struct {
+		Items []store.Author `json:"items"`
+	}
+}
+
 func (s *Server) registerSocial(api huma.API) {
 	like := func(id, summary, path, tag string, method string, on bool, set func(context.Context, int64, int64, bool) (int, error), what string) {
 		huma.Register(api, huma.Operation{
@@ -93,6 +104,26 @@ func (s *Server) registerSocial(api huma.API) {
 	}
 	like("like-post", "Like a post", "/api/v1/posts/{id}/like", "posts", http.MethodPut, true, s.store.SetPostLike, "post")
 	like("unlike-post", "Take back a like", "/api/v1/posts/{id}/like", "posts", http.MethodDelete, false, s.store.SetPostLike, "post")
+	huma.Register(api, huma.Operation{
+		OperationID: "list-post-likers",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/posts/{id}/likers",
+		Summary:     "Who liked a post, latest first",
+		Description: "The post's like_count says how many there are in all.",
+		Tags:        []string{"posts"},
+	}, func(ctx context.Context, in *likersInput) (*likersOutput, error) {
+		if _, err := s.readablePost(ctx, in.ID); err != nil {
+			return nil, err
+		}
+		users, err := s.store.PostLikers(ctx, in.ID, in.Limit)
+		if err != nil {
+			return nil, storeError(ctx, err, "post")
+		}
+		out := &likersOutput{}
+		out.Body.Items = users
+		return out, nil
+	})
+
 	like("like-comment", "Like a comment", "/api/v1/comments/{id}/like", "comments", http.MethodPut, true, s.store.SetCommentLike, "comment")
 	like("unlike-comment", "Take back a like", "/api/v1/comments/{id}/like", "comments", http.MethodDelete, false, s.store.SetCommentLike, "comment")
 

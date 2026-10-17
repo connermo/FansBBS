@@ -11,7 +11,6 @@
   import Eye from '@lucide/svelte/icons/eye'
   import Flag from '@lucide/svelte/icons/flag'
   import FolderInput from '@lucide/svelte/icons/folder-input'
-  import MessageSquare from '@lucide/svelte/icons/message-square'
   import Pencil from '@lucide/svelte/icons/pencil'
   import Pin from '@lucide/svelte/icons/pin'
   import PinOff from '@lucide/svelte/icons/pin-off'
@@ -35,7 +34,7 @@
   import { pins, loadPins, togglePin, maxPins } from '../lib/profile.svelte.js'
   import { api } from '../lib/api.js'
   import { forums, feed, postChanged, postRemoved, markRead, markUnread, loadUnread } from '../lib/feed.svelte.js'
-  import { route, navigate, link, listHref, postHref } from '../lib/router.svelte.js'
+  import { route, navigate, link, listHref, postHref, userPath } from '../lib/router.svelte.js'
   import { session, requireLogin, canModify, canChangePost, isStaff, moderatesForum, canReply } from '../lib/session.svelte.js'
   import { openComposer, openReport, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
@@ -49,6 +48,19 @@
   let { hidden = false } = $props()
 
   let post = $state(null)
+  // Who liked the post open, latest first: the first few are shown.
+  const shownLikers = 10
+  let likers = $state([])
+
+  async function loadLikers(target) {
+    if (!target.like_count) return (likers = [])
+    try {
+      const got = await api('GET', `/api/v1/posts/${target.id}/likers`, { query: { limit: shownLikers } })
+      if (post?.id === target.id) likers = got.items
+    } catch {
+      // The count beside the button is enough without the faces.
+    }
+  }
   let postError = $state(null)
   let confirm = $state({ open: false, busy: false, error: '' })
   let moving = $state({ open: false, forumId: null, busy: false, error: '' })
@@ -117,6 +129,8 @@
         navigate(`/f/${loaded.forum_id}/p/${loaded.id}`, { replace: true })
       }
       scroller?.scrollTo(0, 0)
+      likers = []
+      loadLikers(loaded)
       markRead(post)
     } catch (err) {
       if (mine === generation) postError = err
@@ -158,6 +172,7 @@
         target.like_count = result.like_count
         target.viewer = { ...target.viewer, liked: result.liked }
         postChanged({ id: target.id, like_count: result.like_count })
+        loadLikers(target)
       } catch (err) {
         toast(err.message)
       }
@@ -473,7 +488,12 @@
             <ThumbsUp size={15} />{post.viewer?.liked ? '已赞' : '赞'}
             {#if post.like_count > 0}<span class="num">{post.like_count}</span>{/if}
           </button>
-          <button class="act" onclick={() => commentSection?.focusReply()}><MessageSquare size={16} />{post.comment_count} 条回复</button>
+          {#if post.like_count > 0 && likers.length}
+            <div class="likers" aria-label="{post.like_count} 人赞过">
+              {#each likers as u (u.id)}<a href={userPath(u.username)} title={u.display_name} onclick={link}><Avatar user={u} size={28} /></a>{/each}
+              {#if post.like_count > likers.length}<span class="more-likers" title="共 {post.like_count} 人赞过">…</span>{/if}
+            </div>
+          {/if}
         </div>
       </article>
 
@@ -719,8 +739,7 @@
     padding: 8px 0 20px;
   }
 
-  .like,
-  .act {
+  .like {
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -735,9 +754,30 @@
     white-space: nowrap;
   }
 
-  .act:hover {
-    background: rgb(0 0 0 / 5%);
-    color: var(--text);
+  .likers {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  /* Faces overlap a little, ringed in the page's colour. */
+  .likers a {
+    display: inline-flex;
+    flex: none;
+    border-radius: 999px;
+    box-shadow: 0 0 0 2px var(--bg);
+  }
+
+  .likers a + a {
+    margin-left: -6px;
+  }
+
+  .more-likers {
+    margin-left: 6px;
+    color: var(--muted);
+    font-weight: 700;
+    letter-spacing: 0.1em;
   }
 
   .like {

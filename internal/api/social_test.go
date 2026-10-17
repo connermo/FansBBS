@@ -54,6 +54,15 @@ func TestLikesBookmarksUnread(t *testing.T) {
 		}
 	}
 	reader.do("PUT", postPath(999)+"/like", nil).want(t, 404, "not_found")
+	reader.do("PUT", postPath(a)+"/like", nil).want(t, 200, "")
+	var likers []string
+	for _, item := range s.anon.do("GET", postPath(a)+"/likers", nil).want(t, 200, "").items() {
+		likers = append(likers, item.(map[string]any)["username"].(string))
+	}
+	if fmt.Sprint(likers) != "[reader user]" {
+		t.Errorf("likers = %v", likers)
+	}
+	s.anon.do("GET", postPath(999)+"/likers", nil).want(t, 404, "")
 
 	// Bookmarks, most recent first.
 	reader.do("PUT", postPath(a)+"/bookmark", nil).want(t, 204, "")
