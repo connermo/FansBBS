@@ -944,9 +944,34 @@
     }
   }
 
-  /* A phone's header a size up. The search box takes 16px, below which
-     iOS zooms the page into it. */
+  /* A phone's header and list a size up. The search box takes 16px, below
+     which iOS zooms the page into it. */
   @media (max-width: 767px) {
+    .title {
+      font-size: 16px;
+    }
+
+    .excerpt {
+      font-size: 14px;
+    }
+
+    .meta {
+      font-size: 13px;
+    }
+
+    .meta .author {
+      font-size: 14px;
+    }
+
+    .tag,
+    .tags {
+      font-size: 12px;
+    }
+
+    .tabs button {
+      font-size: 14px;
+    }
+
     h1 {
       font-size: 24px;
     }
