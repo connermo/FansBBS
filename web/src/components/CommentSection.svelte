@@ -441,13 +441,28 @@
     font-size: 12px;
   }
 
+  /* The mark stays inside the reply, clear of the lines between replies. */
   li {
-    transition: background-color 0.4s;
+    position: relative;
+  }
+
+  li::before {
+    position: absolute;
+    z-index: -1;
+    inset: 6px 0;
+    border-radius: var(--radius);
+    background: var(--accent-soft);
+    content: '';
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+
+  li.flash::before {
+    opacity: 1;
   }
 
   li.flash {
-    background: var(--accent-soft);
-    box-shadow: 0 0 0 10px var(--accent-soft);
+    isolation: isolate;
   }
 
   button.quoted {
