@@ -2,7 +2,8 @@
   // The images of a post or reply full screen, as Discourse shows them: one
   // at a time, fitted to the screen, the others a key, a button or a swipe
   // away. Clicking the image shows it at its own size, to drag about; the
-  // wheel zooms further.
+  // wheel zooms further. It grows out of the picture clicked, and shrinks
+  // back into the one shown when it closes.
   import ChevronLeft from '@lucide/svelte/icons/chevron-left'
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import Download from '@lucide/svelte/icons/download'
@@ -37,9 +38,47 @@
     x = y = 0
   }
 
-  function close() {
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+  const timing = { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+  let overlay = $state()
+  let shown = $state()
+  let closing = false
+
+  // The move from a picture in the page to where the image is, as a transform.
+  function from(el, to) {
+    const a = el?.isConnected && el.getBoundingClientRect()
+    if (!a || !a.width || a.bottom < 0 || a.top > innerHeight) return null
+    const s = a.width / to.width
+    return `translate(${a.left + a.width / 2 - (to.left + to.width / 2)}px, ${a.top + a.height / 2 - (to.top + to.height / 2)}px) scale(${s})`
+  }
+
+  // Opening: the backdrop fades in as the image grows out of the picture.
+  function enter(node) {
+    if (still()) return
+    // Bound only after the image is in, so found from it.
+    node.closest('.viewer')?.animate([{ opacity: 0 }, { opacity: 1 }], timing)
+    const grow = () => {
+      const start = from(image?.el, node.getBoundingClientRect())
+      node.animate(start ? [{ transform: start }, { transform: 'none' }] : [{ transform: 'scale(0.92)', opacity: 0 }, { transform: 'none', opacity: 1 }], timing)
+    }
+    if (node.complete && node.naturalWidth) grow()
+    else node.addEventListener('load', grow, { once: true })
+  }
+
+  async function close() {
+    if (closing) return
+    closing = true
+    if (!still() && shown && overlay) {
+      reset()
+      await tick()
+      const end = from(image?.el, shown.getBoundingClientRect())
+      const fade = overlay.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: 200, fill: 'forwards' })
+      shown.animate(end ? [{ transform: 'none' }, { transform: end }] : [{ opacity: 1 }, { transform: 'scale(0.92)', opacity: 0 }], { ...timing, duration: 200, fill: 'forwards' })
+      await fade.finished.catch(() => {})
+    }
     viewer.images = []
     reset()
+    closing = false
   }
 
   function go(step) {
@@ -129,13 +168,23 @@
     }
   })
 
+  // Only the first image grows out of the page; the others just appear.
+  let entered = false
+  function enterOnce(node) {
+    if (!entered) enter(node)
+    entered = true
+  }
+  $effect(() => {
+    if (!open) entered = false
+  })
+
   const fileName = (src) => decodeURIComponent(new URL(src, location.href).pathname.split('/').pop() || 'image')
 </script>
 
 <svelte:window onkeydown={key} />
 
 {#if open && image}
-  <div class="viewer" role="dialog" aria-modal="true" aria-label="查看图片">
+  <div class="viewer" role="dialog" aria-modal="true" aria-label="查看图片" bind:this={overlay}>
     <div class="bar">
       <span class="count">{#if many}{viewer.index + 1} / {viewer.images.length}{/if}</span>
       <span class="tools">
@@ -152,6 +201,8 @@
     <div class="frame" bind:this={frame} onclick={(event) => event.target === frame && close()} onwheel={wheel}>
       {#key image.src}
         <img
+          bind:this={shown}
+          use:enterOnce
           src={image.src}
           alt={image.alt}
           class:zoomed={scale > 0}

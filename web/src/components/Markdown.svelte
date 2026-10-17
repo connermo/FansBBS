@@ -31,7 +31,7 @@
     if (event.target.tagName === 'IMG' && !event.target.closest('a')) {
       const images = [...root.querySelectorAll('img')].filter((img) => !img.closest('a'))
       openViewer(
-        images.map((img) => ({ src: img.getAttribute('src'), alt: img.alt })),
+        images.map((img) => ({ src: img.getAttribute('src'), alt: img.alt, el: img })),
         images.indexOf(event.target),
       )
     }
