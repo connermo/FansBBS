@@ -207,7 +207,8 @@ export function postRemoved(id) {
 }
 
 // Unread post counts per forum, for the logged-in visitor.
-export const unread = $state({ forums: {}, total: 0, notifications: 0, messages: 0, review: 0 })
+// tags counts by tag id; a post counts under each of its tags.
+export const unread = $state({ forums: {}, tags: {}, total: 0, notifications: 0, messages: 0, review: 0 })
 
 let countsLoading = false
 let countsStale = false
@@ -218,6 +219,7 @@ export async function loadUnread() {
   try {
     const counts = await api('GET', '/api/v1/me/unread')
     unread.forums = Object.fromEntries(counts.forums.map((f) => [f.forum_id, f.count]))
+    unread.tags = Object.fromEntries((counts.tags ?? []).map((t) => [t.tag_id, t.count]))
     unread.total = counts.total
     unread.notifications = counts.notifications ?? 0
     unread.messages = counts.messages ?? 0
@@ -232,6 +234,7 @@ export async function loadUnread() {
 
 export function clearUnread() {
   unread.forums = {}
+  unread.tags = {}
   unread.total = 0
   unread.notifications = 0
   unread.messages = 0

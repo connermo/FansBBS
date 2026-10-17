@@ -151,7 +151,7 @@
         <h2><span class="label">标签</span>{#if isStaff()}<a class="manage" href="/admin/tags" onclick={go}>管理</a>{/if}</h2>
         {#each allTags ? usedTags : usedTags.slice(0, shownTags) as t (t.id)}
           <a href={tagPath(t.name)} class="item" class:current={currentTag(t)} title={t.description || undefined} onclick={go}
-            ><span class="icon"><Tag size={14} /></span><span class="label">{t.name}</span><span class="uses">{t.post_count}</span></a
+            ><span class="icon"><Tag size={14} /></span><span class="label">{t.name}</span>{@render count(unread.tags[t.id] ?? 0)}</a
           >
         {:else}
           <p class="note">还没有帖子用上标签。</p>
@@ -351,13 +351,6 @@
 
   .manage:hover {
     color: var(--text);
-  }
-
-  .uses {
-    flex: none;
-    color: var(--muted);
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
   }
 
   button.item {

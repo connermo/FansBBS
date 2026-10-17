@@ -300,22 +300,32 @@ func (s *Store) MarkUnread(ctx context.Context, userID, postID int64) error {
 // UnreadCounts returns the number of unread posts per forum, for forums that
 // have any.
 func (s *Store) UnreadCounts(ctx context.Context, userID int64) (map[int64]int, error) {
+	return s.unreadBy(ctx, userID, `SELECT p.forum_id, count(*) FROM posts p JOIN users u ON u.id = $1`, `p.forum_id`)
+}
+
+// UnreadTagCounts returns the number of unread posts per tag, for tags that
+// have any.
+func (s *Store) UnreadTagCounts(ctx context.Context, userID int64) (map[int64]int, error) {
+	return s.unreadBy(ctx, userID,
+		`SELECT t.tag_id, count(*) FROM posts p JOIN post_tags t ON t.post_id = p.id JOIN users u ON u.id = $1`, `t.tag_id`)
+}
+
+func (s *Store) unreadBy(ctx context.Context, userID int64, from, group string) (map[int64]int, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT p.forum_id, count(*) FROM posts p JOIN users u ON u.id = $1
-		 WHERE `+Listed+` AND `+readable("$1")+` AND `+mayBeUnread("$1")+` AND `+unreadCondition+`
-		 GROUP BY p.forum_id`, userID)
+		from+` WHERE `+Listed+` AND `+readable("$1")+` AND `+mayBeUnread("$1")+` AND `+unreadCondition+`
+		 GROUP BY `+group, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	counts := map[int64]int{}
 	for rows.Next() {
-		var forumID int64
+		var id int64
 		var n int
-		if err := rows.Scan(&forumID, &n); err != nil {
+		if err := rows.Scan(&id, &n); err != nil {
 			return nil, err
 		}
-		counts[forumID] = n
+		counts[id] = n
 	}
 	return counts, rows.Err()
 }

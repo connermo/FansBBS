@@ -49,6 +49,20 @@ func TestTags(t *testing.T) {
 		t.Fatalf("forum by tag: %v", ids)
 	}
 
+	// Unread posts are counted under each of their tags.
+	tagUnread := map[float64]float64{}
+	for _, item := range s.mod.do("GET", "/api/v1/me/unread", nil).want(t, 200, "").body["tags"].([]any) {
+		m := item.(map[string]any)
+		tagUnread[m["tag_id"].(float64)] = m["count"].(float64)
+	}
+	if tagUnread[float64(rust)] != 1 || len(tagUnread) != 3 {
+		t.Errorf("unread by tag = %v", tagUnread)
+	}
+	s.mod.do("POST", fmt.Sprintf("/api/v1/posts/%d/read", a), nil).want(t, 204, "")
+	if got := s.mod.do("GET", "/api/v1/me/unread", nil).want(t, 200, "").body["tags"].([]any); len(got) != 1 {
+		t.Errorf("unread by tag after reading = %v", got)
+	}
+
 	// Retagging is not an edit of the content.
 	before := s.anon.do("GET", fmt.Sprintf("/api/v1/posts/%d", a), nil).want(t, 200, "").body["updated_at"]
 	r = s.user.do("PATCH", fmt.Sprintf("/api/v1/posts/%d", a), map[string]any{"tags": []string{"待解决"}}).want(t, 200, "")

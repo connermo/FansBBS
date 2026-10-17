@@ -21,6 +21,7 @@ type unreadOutput struct {
 	Body struct {
 		Total  int           `json:"total"`
 		Forums []forumUnread `json:"forums" doc:"Forums that have unread posts."`
+		Tags   []tagUnread   `json:"tags" doc:"Tags with unread posts; a post counts once under each of its tags."`
 		// Notifications rides along so that a client needs one request for
 		// all of its badges.
 		Notifications int `json:"notifications" doc:"Unread notifications; see /api/v1/me/notifications."`
@@ -32,6 +33,11 @@ type unreadOutput struct {
 type forumUnread struct {
 	ForumID int64 `json:"forum_id"`
 	Count   int   `json:"count"`
+}
+
+type tagUnread struct {
+	TagID int64 `json:"tag_id"`
+	Count int   `json:"count"`
 }
 
 type readAllInput struct {
@@ -175,7 +181,7 @@ func (s *Server) registerSocial(api huma.API) {
 		OperationID: "get-unread",
 		Method:      http.MethodGet,
 		Path:        "/api/v1/me/unread",
-		Summary:     "Unread post counts per forum, and unread notifications",
+		Summary:     "Unread post counts per forum and per tag, and unread notifications",
 		Description: "A post is unread when it was published or replied to after you last opened it. Posts already quiet when your account was created do not count.",
 		Tags:        []string{"me"},
 		Security:    bearerAuth,
@@ -193,6 +199,14 @@ func (s *Server) registerSocial(api huma.API) {
 		for forumID, n := range counts {
 			out.Body.Forums = append(out.Body.Forums, forumUnread{ForumID: forumID, Count: n})
 			out.Body.Total += n
+		}
+		tagCounts, err := s.store.UnreadTagCounts(ctx, p.User.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "tag")
+		}
+		out.Body.Tags = make([]tagUnread, 0, len(tagCounts))
+		for tagID, n := range tagCounts {
+			out.Body.Tags = append(out.Body.Tags, tagUnread{TagID: tagID, Count: n})
 		}
 		if out.Body.Notifications, err = s.store.UnreadNotifications(ctx, p.User.ID); err != nil {
 			return nil, storeError(ctx, err, "notification")

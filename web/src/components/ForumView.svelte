@@ -1,7 +1,8 @@
 <script>
   // The home page of a forum, or of the site: what it is, its rules, how
   // lively it is, its pinned and liveliest posts, its sub-forums, who writes
-  // there, its tags, and a year of its days. Beside the list of its posts
+  // there, its tags, and a year of its days. The site's has its latest posts
+  // and the week's liveliest in place of forums and the month's. Beside the list of its posts
   // it fills the reading pane; compact, above the list on a phone, it keeps
   // to the counts and the rules.
   import Bot from '@lucide/svelte/icons/bot'
@@ -37,7 +38,7 @@
   const forumOf = (id) => forums.items.find((f) => f.id === id)
   const editable = $derived(home.forumId ? moderatesForum(home.forumId) : isAdmin())
   const canPost = $derived(!forum || forumAccess(forum.id).post)
-  const aboutTitle = $derived(home.forumId ? '版规' : '关于本站')
+  const aboutTitle = $derived(home.forumId ? '公告' : '关于本站')
 
   let query = $state('')
   function search(event) {
@@ -162,9 +163,24 @@
         </section>
       {/if}
 
-      {#if sum.forums.length}
+      {#if !home.forumId}
+        {#if home.latest?.length}
+          <section aria-labelledby="latest-heading">
+            <h2 id="latest-heading">最新帖子</h2>
+            {@render posts(home.latest, false)}
+          </section>
+        {/if}
+        {#if home.weekHot?.length}
+          <section aria-labelledby="week-heading">
+            <h2 id="week-heading">本周最热</h2>
+            {@render posts(home.weekHot, false)}
+          </section>
+        {/if}
+      {/if}
+
+      {#if home.forumId && sum.forums.length}
         <section aria-labelledby="forums-heading">
-          <h2 id="forums-heading">{home.forumId ? '子版块' : '版块'}</h2>
+          <h2 id="forums-heading">子版块</h2>
           <ul class="cards">
             {#each sum.forums as card (card.id)}
               {@const f = forumOf(card.id)}
@@ -184,7 +200,7 @@
         </section>
       {/if}
 
-      {#if sum.hot.length}
+      {#if home.forumId && sum.hot.length}
         <section aria-labelledby="hot-heading">
           <h2 id="hot-heading">近 30 天最热</h2>
           {@render posts(sum.hot, false)}
