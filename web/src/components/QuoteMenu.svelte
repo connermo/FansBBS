@@ -1,10 +1,10 @@
 <script>
   // A bar over text selected in a post or a reply: quote it in a reply, copy
-  // it as a Markdown quote, or share it. Text counts as selected in one
+  // it as a Markdown quote or as plain text with a link, or share it on X. Text counts as selected in one
   // place when it lies within one element marked data-quote, "post" or
   // "comment" with the comment's data-id and data-author.
   import Copy from '@lucide/svelte/icons/copy'
-  import Mail from '@lucide/svelte/icons/mail'
+  import Link from '@lucide/svelte/icons/link'
   import Quote from '@lucide/svelte/icons/quote'
   import { onMount } from 'svelte'
   import { copyText } from '../lib/browser.js'
@@ -73,10 +73,10 @@
     clear()
   }
 
-  async function copy() {
+  async function copy(text, done) {
     try {
-      await copyText(markdown())
-      toast('已复制引用')
+      await copyText(text)
+      toast(done)
     } catch {
       toast('复制失败')
     }
@@ -90,7 +90,8 @@
 
   const excerpt = () => (bar.text.length > 200 ? bar.text.slice(0, 200) + '…' : bar.text)
   const tweet = () => `https://x.com/intent/tweet?text=${encodeURIComponent(`“${excerpt()}”`)}&url=${encodeURIComponent(url())}`
-  const mail = () => `mailto:?subject=${encodeURIComponent(post.title)}&body=${encodeURIComponent(`“${excerpt()}”\n\n${url()}`)}`
+  // For chat apps, which show Markdown as it is.
+  const plain = () => `“${excerpt()}”\n—— ${post.title} ${url()}`
 </script>
 
 <svelte:window onresize={() => (bar = null)} />
@@ -99,14 +100,14 @@
   <!-- Pressing a button must not clear the selection it acts on. -->
   <div class="quote-menu" role="toolbar" tabindex="-1" aria-label="选中的文字" style:top="{bar.top}px" style:left="{bar.left}px" onmousedown={(e) => e.preventDefault()}>
     {#if onquote}<button onclick={quote}><Quote size={14} />引用</button>{/if}
-    <button onclick={copy}><Copy size={14} />复制引用</button>
+    <button onclick={() => copy(markdown(), '已复制引用')}><Copy size={14} />复制引用</button>
+    <button onclick={() => copy(plain(), '已复制文字和链接')}><Link size={14} />复制链接</button>
     <a href={tweet()} target="_blank" rel="noopener noreferrer" title="分享到 X" aria-label="分享到 X" onclick={() => (bar = null)}>
       <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"
         ><path fill="currentColor" d="M18.9 1.2h3.7l-8 9.1 9.4 12.5h-7.4l-5.8-7.6-6.6 7.6H.5l8.6-9.8L0 1.2h7.6l5.2 6.9 6.1-6.9Zm-1.3 19.4h2L6.5 3.3H4.3l13.3 17.3Z"
         /></svg
       >
     </a>
-    <a href={mail()} title="用邮件分享" aria-label="用邮件分享" onclick={() => (bar = null)}><Mail size={14} /></a>
   </div>
 {/if}
 
