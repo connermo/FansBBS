@@ -146,6 +146,14 @@ func TestLikesBookmarksUnread(t *testing.T) {
 	}
 	reader.do("POST", postPath(a)+"/comments", map[string]any{"body": "x", "quote_id": marked, "quote_text": "没有说过的话"}).want(t, 422, "invalid_quote_text")
 	reader.do("POST", postPath(a)+"/comments", map[string]any{"body": "x", "quote_text": "dmesg"}).want(t, 422, "invalid_quote_text")
+	// Each reply counts those quoting it.
+	for _, item := range reader.do("GET", postPath(a)+"/comments", nil).want(t, 200, "").items() {
+		c := item.(map[string]any)
+		want := map[float64]float64{float64(first): 1, float64(marked): 1}[c["id"].(float64)]
+		if c["reply_count"] != want {
+			t.Errorf("comment %v: reply_count = %v, want %v", c["id"], c["reply_count"], want)
+		}
+	}
 	if r := reader.do("PUT", fmt.Sprintf("/api/v1/comments/%d/like", first), nil).want(t, 200, ""); r.body["like_count"] != float64(1) {
 		t.Errorf("comment like = %v", r.body)
 	}

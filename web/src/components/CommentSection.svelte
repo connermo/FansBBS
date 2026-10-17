@@ -1,6 +1,9 @@
 <script>
   // The replies under a post and the box for writing one. It is mounted
   // afresh for each post, so nothing here outlives the post it belongs to.
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
+  import ChevronUp from '@lucide/svelte/icons/chevron-up'
+  import CornerLeftUp from '@lucide/svelte/icons/corner-left-up'
   import Flag from '@lucide/svelte/icons/flag'
   import Quote from '@lucide/svelte/icons/quote'
   import Send from '@lucide/svelte/icons/send'
@@ -31,6 +34,10 @@
   let replyBox = $state()
   let top = $state()
   let replying = $state(false)
+  // The replies to a reply, shown under it when asked for, by its id.
+  let threads = $state({})
+  // The reply just jumped to, marked for a moment.
+  let flash = $state(0)
 
   // Cleared when the visitor moves on, so that late responses are dropped.
   let alive = true
@@ -62,6 +69,35 @@
       // The buttons then start from "not liked", which the server corrects.
     }
   }
+
+  async function toggleThread(comment) {
+    const open = threads[comment.id]
+    if (open) {
+      delete threads[comment.id]
+      return
+    }
+    threads[comment.id] = { items: [], loading: true, error: null }
+    try {
+      const page = await api('GET', `/api/v1/comments/${comment.id}/replies`, { query: { limit: 50 } })
+      if (alive && threads[comment.id]) threads[comment.id].items = page.items
+    } catch (err) {
+      if (threads[comment.id]) threads[comment.id].error = err
+    } finally {
+      if (threads[comment.id]) threads[comment.id].loading = false
+    }
+  }
+
+  // Brings a reply in the list into view and marks it for a moment.
+  let flashTimer
+  function jumpTo(id) {
+    const node = document.getElementById(`comment-${id}`)
+    if (!node) return
+    node.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    flash = id
+    clearTimeout(flashTimer)
+    flashTimer = setTimeout(() => (flash = 0), 2000)
+  }
+  onDestroy(() => clearTimeout(flashTimer))
 
   async function loadComments() {
     if (comments.loading || comments.done) return
@@ -104,7 +140,12 @@
           idempotencyKey: reply.key,
         })
         if (!alive) return
+        const answered = reply.quote && comments.items.find((c) => c.id === reply.quote.id)
         reply = newReply()
+        if (answered && !comment.pending) {
+          answered.reply_count = (answered.reply_count ?? 0) + 1
+          threads[answered.id]?.items.push(comment)
+        }
         if (comment.pending) toast('已提交，等待版主审核后公开')
         else oncount(post.comment_count + 1)
         // Comments are in time order: the new one belongs after any pages
@@ -182,7 +223,12 @@
     try {
       const id = confirm.comment.id
       await api('DELETE', `/api/v1/comments/${id}`)
+      const gone = comments.items.find((c) => c.id === id)
       comments.items = comments.items.filter((c) => c.id !== id)
+      const answered = gone?.quote && comments.items.find((c) => c.id === gone.quote.id)
+      if (answered) answered.reply_count = Math.max(0, answered.reply_count - 1)
+      for (const thread of Object.values(threads)) thread.items = thread.items.filter((c) => c.id !== id)
+      delete threads[id]
       if (reply.quote?.id === id) reply.quote = null
       oncount(Math.max(0, post.comment_count - 1))
       confirm.open = false
@@ -212,7 +258,7 @@
     >
       {#if reply.quote}
         <div class="quoting">
-          <span>引用 <strong>{authorName(reply.quote)}</strong>：{(reply.quoteText || reply.quote.body).slice(0, 60)}</span>
+          <span>回复 <strong>{authorName(reply.quote)}</strong>：{(reply.quoteText || reply.quote.body).slice(0, 60)}</span>
           <button type="button" class="btn plain small" aria-label="取消引用" onclick={() => (reply.quote = null)}><X size={14} /></button>
         </div>
       {/if}
@@ -243,7 +289,7 @@
 
   <ol>
     {#each comments.items as comment (comment.id)}
-      <li>
+      <li id="comment-{comment.id}" class:flash={flash === comment.id}>
         <Avatar item={comment} size={32} />
         <div class="comment">
           <div class="head">
@@ -251,14 +297,12 @@
             <time datetime={comment.created_at} title={fullTime(comment.created_at)}>{relativeTime(comment.created_at)}</time>
             {#if comment.pending}<span class="pending">待审核</span>{/if}
           </div>
-          {#if comment.quote}
-            <blockquote class="quoted">
-              {#if comment.quote.deleted}
-                引用的回复已删除
-              {:else}
-                <strong>{comment.quote.author}</strong>：{comment.quote.excerpt}
-              {/if}
-            </blockquote>
+          {#if comment.quote?.deleted}
+            <blockquote class="quoted">引用的回复已删除</blockquote>
+          {:else if comment.quote}
+            <button class="quoted" title="跳到原回复" onclick={() => jumpTo(comment.quote.id)}>
+              <CornerLeftUp size={12} />回复 <strong>{comment.quote.author}</strong>：{comment.quote.excerpt}
+            </button>
           {/if}
           <div data-quote="comment" data-id={comment.id} data-author={authorName(comment)}><Markdown source={comment.body} /></div>
           <div class="comment-actions">
@@ -272,7 +316,36 @@
             {#if canChangeComment(comment, post)}
               <button class="text" onclick={() => (confirm = { open: true, comment, busy: false, error: '' })}><Trash size={13} />删除</button>
             {/if}
+            {#if comment.reply_count > 0}
+              <button class="text thread-toggle" aria-expanded={!!threads[comment.id]} onclick={() => toggleThread(comment)}>
+                {comment.reply_count} 条回复{#if threads[comment.id]}<ChevronUp size={13} />{:else}<ChevronDown size={13} />{/if}
+              </button>
+            {/if}
           </div>
+          {#if threads[comment.id]}
+            {@const thread = threads[comment.id]}
+            <div class="thread" aria-label="回复 {authorName(comment)} 的回复">
+              {#if thread.loading}
+                <p class="note" aria-busy="true">加载中…</p>
+              {:else if thread.error}
+                <p class="note">{thread.error.message}</p>
+              {/if}
+              {#each thread.items as r (r.id)}
+                <div class="thread-item">
+                  <Avatar item={r} size={24} />
+                  <div class="comment">
+                    <div class="head">
+                      <span class="names"><Byline item={r} linked /></span>
+                      <button class="text" title="跳到它在回复列表里的位置" onclick={() => jumpTo(r.id)}>
+                        <time datetime={r.created_at} title={fullTime(r.created_at)}>{relativeTime(r.created_at)}</time>
+                      </button>
+                    </div>
+                    <Markdown source={r.body} />
+                  </div>
+                </div>
+              {/each}
+            </div>
+          {/if}
         </div>
       </li>
     {/each}
@@ -366,6 +439,60 @@
     flex: none;
     color: var(--muted);
     font-size: 12px;
+  }
+
+  li {
+    transition: background-color 0.4s;
+  }
+
+  li.flash {
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 10px var(--accent-soft);
+  }
+
+  button.quoted {
+    display: block;
+    width: 100%;
+    border-top: 0;
+    border-right: 0;
+    border-bottom: 0;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  button.quoted:hover {
+    color: var(--text);
+  }
+
+  button.quoted :global(svg) {
+    margin-right: 4px;
+    vertical-align: -2px;
+  }
+
+  .thread {
+    margin-top: 10px;
+    padding-left: 14px;
+    border-left: 2px solid var(--border);
+  }
+
+  .thread-item {
+    display: flex;
+    gap: 10px;
+    padding: 8px 0;
+  }
+
+  .thread-item + .thread-item {
+    border-top: 1px dashed var(--border);
+  }
+
+  .thread-item .head {
+    min-height: 24px;
+  }
+
+  .thread-toggle {
+    margin-left: auto;
   }
 
   .quoted {

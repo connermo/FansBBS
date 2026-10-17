@@ -197,6 +197,7 @@ type Comment struct {
 	LikeCount  int            `json:"like_count"`
 	Pending    bool           `json:"pending" doc:"Waiting for a moderator's approval; until then only its author and the forum's moderators see it."`
 	Quote      *CommentQuote  `json:"quote,omitempty" doc:"The comment this one replies to, if any."`
+	ReplyCount int            `json:"reply_count" doc:"How many published replies quote this one; GET /api/v1/comments/{id}/replies lists them."`
 	Post       *CommentPost   `json:"post,omitempty" doc:"The post it is on. Set in lists that span posts."`
 	Viewer     *CommentViewer `json:"viewer,omitempty" doc:"The caller's own relation to the comment. Absent for anonymous callers."`
 	CreatedAt  time.Time      `json:"created_at"`
