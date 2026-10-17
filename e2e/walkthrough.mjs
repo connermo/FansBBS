@@ -1285,6 +1285,10 @@ await page.getByLabel('添加版主的用户名').press('Enter')
 await page.getByRole('button', { name: '保存' }).last().click()
 await innerRow.locator('td[data-label="版主"]', { hasText: '爱丽丝 A' }).waitFor()
 await page.locator('aside nav a.item', { hasText: '内部讨论' }).locator('.private').waitFor({ state: 'attached' })
+// Her profile says where she moderates.
+await page.goto(B + '/u/alice')
+await page.locator('.pane .badges .badge.moderator', { hasText: '内部讨论 版主' }).waitFor()
+await page.goBack()
 
 // Outsiders see nothing of it; alice, in the group and its moderator, can post there.
 assert.ok(!(await call('GET', '/api/v1/forums')).items.some((f) => f.id === inner.id))

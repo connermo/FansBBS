@@ -12,6 +12,7 @@
   import MessageSquare from '@lucide/svelte/icons/message-square'
   import Pin from '@lucide/svelte/icons/pin'
   import Settings from '@lucide/svelte/icons/settings'
+  import Shield from '@lucide/svelte/icons/shield'
   import ThumbsUp from '@lucide/svelte/icons/thumbs-up'
   import UserCheck from '@lucide/svelte/icons/user-check'
   import UserPlus from '@lucide/svelte/icons/user-plus'
@@ -31,6 +32,8 @@
   const user = $derived(profile.user)
   const sum = $derived(profile.summary)
   const self = $derived(!!session.user && !!user && session.user.id === user.id)
+  // The forums, of those the visitor sees, the user is named to moderate.
+  const moderates = $derived(user ? forums.items.filter((f) => f.moderators?.some((m) => m.id === user.id)) : [])
   const forumName = (id) => forums.items.find((f) => f.id === id)?.name ?? '版块'
   const host = (url) => {
     try {
@@ -65,7 +68,6 @@
       <div class="who">
         <h1>
           {user.display_name}
-          {#if user.role !== 'user'}<span class="tag staff">{user.role === 'admin' ? '管理员' : '版主'}</span>{/if}
           <span class="tag" title="信任等级随参与自动提升，也可由管理员设置">信任 {user.trust_level} 级</span>
         </h1>
         <p class="muted">
@@ -85,8 +87,14 @@
             {#if user.location}<li><MapPin size={14} />{user.location}</li>{/if}
           </ul>
         {/if}
-        {#if profile.badges.length}
+        {#if profile.badges.length || moderates.length || user.role !== 'user'}
           <div class="badges" aria-label="勋章">
+            {#if user.role !== 'user'}
+              <span class="badge moderator" title={user.role === 'admin' ? '管理整个站点' : '管理所有版块'}><Shield size={12} />{user.role === 'admin' ? '管理员' : '全站版主'}</span>
+            {/if}
+            {#each moderates as f (f.id)}
+              <a class="badge moderator" href={forumPath(f.id)} title="「{f.name}」的版主" onclick={link}><Shield size={12} />{f.name} 版主</a>
+            {/each}
             {#each profile.badges as badge (badge.id)}
               <span class="badge {badge.tier}" title="{tierNames[badge.tier]}牌勋章：{badge.description}{badge.reason ? `（${badge.reason}）` : ''}"
                 ><Award size={12} />{badge.name}</span
@@ -227,11 +235,6 @@
     line-height: 18px;
   }
 
-  .tag.staff {
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
-
   header .muted {
     margin-top: 2px;
     font-size: 12px;
@@ -283,6 +286,16 @@
     border-radius: 999px;
     font-size: 11px;
     font-weight: 600;
+  }
+
+  .badge.moderator {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    text-decoration: none;
+  }
+
+  .badge.moderator:hover {
+    text-decoration: underline;
   }
 
   .badge.gold {
