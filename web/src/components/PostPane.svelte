@@ -857,5 +857,17 @@
     h1 {
       font-size: 24px;
     }
+
+    /* The author's name whole, the dates on a line of their own. */
+    .byline {
+      flex-wrap: wrap;
+      row-gap: 2px;
+    }
+
+    .when {
+      flex-basis: 100%;
+      padding-left: 46px;
+      margin-top: -6px;
+    }
   }
 </style>

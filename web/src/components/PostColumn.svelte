@@ -943,4 +943,28 @@
       display: inline-flex;
     }
   }
+
+  /* A phone's header a size up. The search box takes 16px, below which
+     iOS zooms the page into it. */
+  @media (max-width: 767px) {
+    h1 {
+      font-size: 24px;
+    }
+
+    .heading p {
+      margin-top: 4px;
+      font-size: 14px;
+    }
+
+    form .input {
+      height: 36px;
+      padding-left: 32px;
+      font-size: 16px;
+    }
+
+    form :global(svg) {
+      top: 10.5px;
+      left: 10px;
+    }
+  }
 </style>
