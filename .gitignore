@@ -8,3 +8,5 @@ node_modules/
 .DS_Store
 .idea
 .vscode
+# Copied from the icon packages at build time (web/scripts/icons.mjs).
+/web/public/icons/

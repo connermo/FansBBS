@@ -16,7 +16,8 @@
   import User from '@lucide/svelte/icons/user'
   import Webhook from '@lucide/svelte/icons/webhook'
   import Avatar from './Avatar.svelte'
-  import { forumTree, iconOf, unreadIn } from '../lib/forums.js'
+  import ForumIcon from './ForumIcon.svelte'
+  import { forumTree, unreadIn } from '../lib/forums.js'
   // logo-source.png is the penguin these are made from, for when another
   // size is needed, and logo-wordmark.png the logo with the name, which
   // wordmark.png is made from; neither is part of the page.
@@ -122,7 +123,6 @@
       </p>
     {:else}
       {#each forumTree(forums.items) as { forum, depth } (forum.id)}
-        {@const Icon = iconOf(forum)}
         <a
           href={forumPath(forum.id)}
           class="item"
@@ -135,7 +135,7 @@
           {#if ui.sideCollapsed && !forum.icon}
             <span class="initial" class:sub={depth > 0} style:color={forum.color || null} aria-hidden="true">{[...forum.name][0]}</span>
           {:else}
-            <span class="icon" style:color={forum.color || null}><Icon size={depth ? 14 : 16} /></span>
+            <span class="icon" style:color={forum.color || null}><ForumIcon name={forum.icon} size={depth ? 14 : 16} /></span>
           {/if}<span class="label">{forum.name}</span
           >{#if !forum.permissions.view.includes('everyone')}<span class="private" title="不公开的版块"><Lock size={12} /></span>{/if}{@render count(
             unreadIn(forum, forums.items, unread.forums),
@@ -279,10 +279,6 @@
     display: inline-flex;
     width: 16px;
     justify-content: center;
-  }
-
-  .icon[style] :global(svg) {
-    color: inherit;
   }
 
   .initial {

@@ -12,31 +12,10 @@
   import Avatar from './Avatar.svelte'
   import { summary } from '../lib/permissions.js'
   import { toast } from '../lib/ui.svelte.js'
-  import { forumTree, forumIcons, iconOf } from '../lib/forums.js'
+  import ForumIcon from './ForumIcon.svelte'
+  import IconPicker from './IconPicker.svelte'
+  import { forumTree, commonIcons, isBrand } from '../lib/forums.js'
 
-  const iconNames = {
-    '': '默认（#）',
-    hash: '井号',
-    terminal: '终端',
-    cpu: '芯片',
-    monitor: '显示器',
-    code: '代码',
-    server: '服务器',
-    book: '书',
-    'message-circle': '对话',
-    wrench: '扳手',
-    shield: '盾牌',
-    globe: '地球',
-    cloud: '云',
-    database: '数据库',
-    gamepad: '游戏手柄',
-    music: '音乐',
-    camera: '相机',
-    package: '软件包',
-    bug: '虫子',
-    lightbulb: '灯泡',
-  }
-  const iconOptions = ['', ...Object.keys(forumIcons)].map((value) => ({ value, label: iconNames[value] ?? value }))
   // Only a top-level forum other than this one, which has no sub-forums of
   // its own, can take it in.
   const parentOptions = (self) => [
@@ -126,6 +105,19 @@
 
   // The forum being made (id null) or changed, as a copy written back on
   // saving.
+  // Choosing the icon of the forum being edited. A brand brings its own
+  // colour, unless one was set by hand.
+  let picking = $state(false)
+  let brandColor = ''
+  const iconLabel = (name) => (!name ? '默认（#）' : (commonIcons.find(([n]) => n === name)?.[1] ?? (isBrand(name) ? name.slice(6) : name)))
+
+  function pickIcon({ name, hex }) {
+    if (hex && (!editor.color || editor.color === brandColor)) editor.color = hex
+    else if (!hex && editor.color && editor.color === brandColor) editor.color = ''
+    brandColor = hex
+    editor.icon = name
+  }
+
   let editor = $state({ open: false, id: null, name: '', slug: '', description: '', position: '', parentId: 0, color: '', icon: '', childless: true, busy: false, error: '' })
 
   function openEditor(forum = null) {
@@ -211,10 +203,9 @@
   empty="还没有版块。"
 >
   {#snippet cell(forum, key)}
-    {@const Icon = iconOf(forum)}
     {#if key === 'name'}
       <div class="name" class:sub={forum.depth > 0}>
-        <span class="icon" style:color={forum.color || null}><Icon size={15} /></span>
+        <span class="icon" style:color={forum.color || null}><ForumIcon name={forum.icon} size={15} /></span>
         <div>
           <div class="title">{forum.name}{#if !forum.permissions.view.includes('everyone')}<span class="tag">不公开</span>{/if}</div>
         </div>
@@ -254,6 +245,8 @@
   {/snippet}
 </DataTable>
 
+<IconPicker bind:open={picking} value={editor.icon} onpick={pickIcon} />
+
 <Dialog bind:open={editor.open} title={editor.id ? `编辑「${editor.name || '版块'}」` : '新建版块'}>
   <form onsubmit={save}>
     <label class="field">
@@ -292,7 +285,12 @@
     <div class="row2">
       <div class="field">
         <span>图标</span>
-        <Select label="图标" bind:value={editor.icon} options={iconOptions} />
+        <span class="icon-choice">
+          <button class="btn" type="button" aria-label="选择图标" onclick={() => (picking = true)}
+            ><span style:color={editor.color || null}><ForumIcon name={editor.icon} size={18} /></span>{iconLabel(editor.icon)}</button
+          >
+          {#if editor.icon}<button class="btn plain small" type="button" onclick={() => (editor.icon = '')}>默认</button>{/if}
+        </span>
       </div>
       <div class="field">
         <span>颜色</span>
@@ -385,10 +383,6 @@
     color: var(--muted);
   }
 
-  .icon[style] :global(svg) {
-    color: inherit;
-  }
-
   .title {
     font-weight: 600;
   }
@@ -438,6 +432,17 @@
 
   .narrow {
     width: 140px;
+  }
+
+  .icon-choice {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+  }
+
+  .icon-choice .btn {
+    gap: 8px;
   }
 
   .color {

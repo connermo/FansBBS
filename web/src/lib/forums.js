@@ -1,49 +1,53 @@
 // Forums nest one level deep. These put them in reading order, each parent
-// followed by its sub-forums, and give them their icons.
-import Book from '@lucide/svelte/icons/book'
-import Bug from '@lucide/svelte/icons/bug'
-import Camera from '@lucide/svelte/icons/camera'
-import Cloud from '@lucide/svelte/icons/cloud'
-import Code from '@lucide/svelte/icons/code'
-import Cpu from '@lucide/svelte/icons/cpu'
-import Database from '@lucide/svelte/icons/database'
-import Gamepad from '@lucide/svelte/icons/gamepad-2'
-import Globe from '@lucide/svelte/icons/globe'
-import Hash from '@lucide/svelte/icons/hash'
-import Lightbulb from '@lucide/svelte/icons/lightbulb'
-import MessageCircle from '@lucide/svelte/icons/message-circle'
-import Monitor from '@lucide/svelte/icons/monitor'
-import Music from '@lucide/svelte/icons/music'
-import Package from '@lucide/svelte/icons/package'
-import Server from '@lucide/svelte/icons/server'
-import Shield from '@lucide/svelte/icons/shield'
-import Terminal from '@lucide/svelte/icons/terminal'
-import Wrench from '@lucide/svelte/icons/wrench'
+// followed by its sub-forums, and say which icon each shows.
 
-// The same names the server accepts.
-export const forumIcons = {
-  hash: Hash,
-  terminal: Terminal,
-  cpu: Cpu,
-  monitor: Monitor,
-  code: Code,
-  server: Server,
-  book: Book,
-  'message-circle': MessageCircle,
-  wrench: Wrench,
-  shield: Shield,
-  globe: Globe,
-  cloud: Cloud,
-  database: Database,
-  gamepad: Gamepad,
-  music: Music,
-  camera: Camera,
-  package: Package,
-  bug: Bug,
-  lightbulb: Lightbulb,
+// Icons are files under /icons, copied there from their packages at build
+// time (scripts/icons.mjs): Lucide's by name, Simple Icons' brands by
+// brand: and their slug. A page loads only those it shows.
+
+// Names forums were given before every Lucide icon could be chosen.
+const renamed = { gamepad: 'gamepad-2' }
+
+// The file showing an icon name, the default for none or a name that is
+// not one.
+export function iconSrc(name) {
+  const icon = renamed[name] ?? (name || 'hash')
+  if (!/^(brand:)?[a-z0-9][a-z0-9-]*$/.test(icon)) return '/icons/lucide/hash.svg'
+  return icon.startsWith('brand:') ? `/icons/brand/${icon.slice(6)}.svg` : `/icons/lucide/${icon}.svg`
 }
 
-export const iconOf = (forum) => forumIcons[forum?.icon] ?? Hash
+export const isBrand = (name) => !!name?.startsWith('brand:')
+
+// The icons offered first, by what they stand for.
+export const commonIcons = [
+  ['hash', '井号'],
+  ['terminal', '终端'],
+  ['cpu', '芯片'],
+  ['monitor', '显示器'],
+  ['code', '代码'],
+  ['server', '服务器'],
+  ['book', '书'],
+  ['message-circle', '对话'],
+  ['wrench', '扳手'],
+  ['shield', '盾牌'],
+  ['globe', '地球'],
+  ['cloud', '云'],
+  ['database', '数据库'],
+  ['gamepad-2', '游戏手柄'],
+  ['music', '音乐'],
+  ['camera', '相机'],
+  ['package', '软件包'],
+  ['bug', '虫子'],
+  ['lightbulb', '灯泡'],
+  ['brand:linux', 'Linux'],
+  ['brand:ubuntu', 'Ubuntu'],
+  ['brand:debian', 'Debian'],
+  ['brand:archlinux', 'Arch Linux'],
+  ['brand:fedora', 'Fedora'],
+  ['brand:docker', 'Docker'],
+  ['brand:rust', 'Rust'],
+  ['brand:python', 'Python'],
+]
 
 // Parents in their order, each followed by its sub-forums; a sub-forum
 // whose parent is missing stands on its own. Each comes with its depth.

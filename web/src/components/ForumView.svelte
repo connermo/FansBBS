@@ -20,7 +20,7 @@
   import logo from '../assets/logo-52.png'
   import logo2x from '../assets/logo-52@2x.png'
   import { forums } from '../lib/feed.svelte.js'
-  import { iconOf } from '../lib/forums.js'
+  import ForumIcon from './ForumIcon.svelte'
   import { home, setAbout } from '../lib/home.svelte.js'
   import { link, navigate, forumPath, postHref, searchPath, userPath } from '../lib/router.svelte.js'
   import { session, requireLogin, isAdmin, moderatesForum, forumAccess } from '../lib/session.svelte.js'
@@ -33,7 +33,6 @@
   const sum = $derived(home.summary)
   const forum = $derived(home.forumId ? forums.items.find((f) => f.id === home.forumId) : null)
   const parent = $derived(forum?.parent_id ? forums.items.find((f) => f.id === forum.parent_id) : null)
-  const Icon = $derived(iconOf(forum))
   const forumName = (id) => forums.items.find((f) => f.id === id)?.name ?? '版块'
   const forumOf = (id) => forums.items.find((f) => f.id === id)
   const editable = $derived(home.forumId ? moderatesForum(home.forumId) : isAdmin())
@@ -73,7 +72,7 @@
   {#if !compact}
     <header>
       {#if forum}
-        <span class="icon" style:color={forum.color || null} style:background={forum.color ? `${forum.color}1a` : null}><Icon size={28} /></span>
+        <span class="icon" style:color={forum.color || null} style:background={forum.color ? `${forum.color}1a` : null}><ForumIcon name={forum.icon} size={28} /></span>
       {:else}
         <img class="logo" src={logo} srcset="{logo} 1x, {logo2x} 2x" alt="" width="52" height="52" />
       {/if}
@@ -184,10 +183,9 @@
           <ul class="cards">
             {#each sum.forums as card (card.id)}
               {@const f = forumOf(card.id)}
-              {@const CardIcon = iconOf(f)}
               <li>
                 <a href={forumPath(card.id)} onclick={link}>
-                  <span class="name"><span style:color={f?.color || null}><CardIcon size={15} /></span>{forumName(card.id)}</span>
+                  <span class="name"><span style:color={f?.color || null}><ForumIcon name={f?.icon} size={15} /></span>{forumName(card.id)}</span>
                   {#if f?.description}<span class="muted desc">{f.description}</span>{/if}
                   <span class="muted">
                     {card.posts} 篇帖子{#if card.latest}{' · '}<span title={fullTime(card.latest.last_activity_at)}>{relativeTime(card.latest.last_activity_at)}</span>{/if}

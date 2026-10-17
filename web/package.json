@@ -4,8 +4,8 @@
   "packageManager": "pnpm@10.11.1",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "node scripts/icons.mjs && vite",
+    "build": "node scripts/icons.mjs && vite build",
     "preview": "vite preview",
     "test": "vitest run"
   },
@@ -29,6 +29,8 @@
     "@tiptap/starter-kit": "^3.31.4",
     "dompurify": "^3.4.16",
     "highlight.js": "^11.12.0",
-    "marked": "^17.0.6"
+    "lucide-static": "^1.59.0",
+    "marked": "^17.0.6",
+    "simple-icons": "^16.35.0"
   }
 }

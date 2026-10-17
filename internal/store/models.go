@@ -101,7 +101,7 @@ type Forum struct {
 	Position    int    `json:"position"`
 	ParentID    *int64 `json:"parent_id,omitempty" doc:"The forum this one sits under. Its posts also show in the parent's list."`
 	Color       string `json:"color,omitempty" doc:"A colour as #rrggbb, or empty."`
-	Icon        string `json:"icon,omitempty" doc:"An icon name, or empty."`
+	Icon        string `json:"icon,omitempty" doc:"A Lucide icon name, or brand: and a Simple Icons slug; empty for none."`
 	// Moderators are those named for this forum; they also moderate its
 	// sub-forums. Staff moderate every forum without being listed.
 	Moderators  []Author         `json:"moderators" doc:"Users named to moderate this forum and its sub-forums. Moderators and administrators by role moderate every forum besides."`

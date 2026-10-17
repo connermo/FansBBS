@@ -55,7 +55,9 @@ func TestSubforums(t *testing.T) {
 	if r.body["parent_id"] != float64(s.kernel) || r.body["color"] != "#aa3300" || r.body["icon"] != "bug" {
 		t.Fatalf("sub-forum: %v", r.body)
 	}
-	forum(map[string]any{"slug": "x", "name": "x", "icon": "rocket-ship"}).want(t, 422, "invalid_icon")
+	forum(map[string]any{"slug": "x", "name": "x", "icon": "../etc/passwd"}).want(t, 422, "invalid_icon")
+	forum(map[string]any{"slug": "x", "name": "x", "icon": "brand:Ubuntu"}).want(t, 422, "invalid_icon")
+	forum(map[string]any{"slug": "x", "name": "x", "icon": "brand:ubuntu"}).want(t, 201, "")
 	forum(map[string]any{"slug": "x", "name": "x", "color": "red"}).want(t, 422, "")
 	// One level deep.
 	forum(map[string]any{"slug": "deeper", "name": "更深", "parent_id": debug}).want(t, 422, "invalid_parent")

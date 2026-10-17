@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -35,7 +36,7 @@ type createForumInput struct {
 		Position    int    `json:"position,omitempty" doc:"Forums are listed in ascending position."`
 		ParentID    *int64 `json:"parent_id,omitempty" minimum:"1" doc:"A top-level forum to put this one under. Forums nest one level deep."`
 		Color       string `json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A colour as #rrggbb."`
-		Icon        string `json:"icon,omitempty" doc:"An icon name: hash, terminal, cpu, monitor, code, server, book, message-circle, wrench, shield, globe, cloud, database, gamepad, music, camera, package, bug or lightbulb."`
+		Icon        string `json:"icon,omitempty" maxLength:"70" doc:"An icon: a Lucide icon name such as terminal or cpu (lucide.dev/icons), or brand: and a Simple Icons slug such as brand:ubuntu (simpleicons.org); empty for none."`
 	}
 }
 
@@ -47,7 +48,7 @@ type updateForumInput struct {
 		Position    *int    `json:"position,omitempty"`
 		ParentID    *int64  `json:"parent_id,omitempty" minimum:"0" doc:"Put the forum under this top-level forum; 0 makes it top-level."`
 		Color       *string `json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A colour as #rrggbb; empty for none."`
-		Icon        *string `json:"icon,omitempty" doc:"An icon name; empty for none."`
+		Icon        *string `json:"icon,omitempty" maxLength:"70" doc:"An icon: a Lucide icon name such as terminal or cpu (lucide.dev/icons), or brand: and a Simple Icons slug such as brand:ubuntu (simpleicons.org); empty for none."`
 	}
 }
 
@@ -58,15 +59,13 @@ type setModeratorsInput struct {
 	}
 }
 
-// forumIcons are the icons a forum may show; the web UI has each of them.
-var forumIcons = []string{
-	"", "hash", "terminal", "cpu", "monitor", "code", "server", "book", "message-circle", "wrench",
-	"shield", "globe", "cloud", "database", "gamepad", "music", "camera", "package", "bug", "lightbulb",
-}
+// forumIcon is how icons are named: Lucide's by name, Simple Icons' brands
+// by brand: and their slug. The web UI shows each it has, by that name.
+var forumIcon = regexp.MustCompile(`^(brand:)?[a-z0-9][a-z0-9-]{0,63}$`)
 
 func checkIcon(icon string) error {
-	if !slices.Contains(forumIcons, icon) {
-		return newError(http.StatusUnprocessableEntity, "invalid_icon", "icon must be one of: "+strings.Join(forumIcons[1:], ", "))
+	if icon != "" && !forumIcon.MatchString(icon) {
+		return newError(http.StatusUnprocessableEntity, "invalid_icon", "icon must be a Lucide icon name, or brand: and a Simple Icons slug")
 	}
 	return nil
 }
