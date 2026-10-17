@@ -293,7 +293,7 @@
   <ol>
     {#each comments.items as comment (comment.id)}
       <li id="comment-{comment.id}" class:flash={flash === comment.id}>
-        <Avatar item={comment} size={32} />
+        <Avatar item={comment} size={40} />
         <div class="comment">
           <div class="head">
             <span class="names"><Byline item={comment} linked /></span>
@@ -307,7 +307,7 @@
             {@const quoted = comments.items.find((c) => c.id === comment.quote.id)}
             <aside class="quoted" aria-label="引用 {comment.quote.author} 的回复">
               <div class="quote-head">
-                {#if quoted}<Avatar item={quoted} size={20} />{/if}<span class="quote-who">{comment.quote.author}：</span>
+                {#if quoted}<Avatar item={quoted} size={24} />{/if}<span class="quote-who">{comment.quote.author}：</span>
                 {#if quoted && quoted.body.trim() !== comment.quote.excerpt.trim()}
                   <button class="icon-btn" aria-expanded={!!whole[comment.id]} title={whole[comment.id] ? '只看引用的部分' : '展开原回复全文'} onclick={() => (whole[comment.id] = !whole[comment.id])}
                     >{#if whole[comment.id]}<ChevronUp size={16} />{:else}<ChevronDown size={16} />{/if}</button
@@ -350,7 +350,7 @@
               {/if}
               {#each thread.items as r (r.id)}
                 <div class="thread-item">
-                  <Avatar item={r} size={24} />
+                  <Avatar item={r} size={32} />
                   <div class="comment">
                     <div class="head">
                       <span class="names"><Byline item={r} linked /></span>
@@ -445,18 +445,23 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 28px;
+    min-height: 40px;
     margin-bottom: 2px;
   }
 
   .head .names {
     flex: 1;
+    font-size: 16px;
   }
 
   .head time {
     flex: none;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 13px;
+  }
+
+  .thread-item .head .names {
+    font-size: 15px;
   }
 
   /* The mark stays inside the reply, clear of the lines between replies. */
@@ -501,6 +506,7 @@
     flex: 1;
     min-width: 0;
     color: var(--muted);
+    font-size: 15px;
   }
 
   .quote-head .icon-btn {
@@ -539,7 +545,7 @@
   }
 
   .thread-item .head {
-    min-height: 24px;
+    min-height: 32px;
   }
 
   .thread-toggle {

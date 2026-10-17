@@ -440,7 +440,7 @@
       <article class="content">
         <h1>{post.title}</h1>
         <div class="byline">
-          <Avatar item={post} size={24} /><Byline item={post} linked />
+          <Avatar item={post} size={36} /><Byline item={post} linked />
           <span class="when">
             <time datetime={post.created_at}>发布于 {fullTime(post.created_at)}</time>
             {#if post.updated_at !== post.created_at}
@@ -693,11 +693,11 @@
   .byline {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
-    margin: 10px 0 28px;
+    margin: 12px 0 28px;
     color: var(--accent);
-    font-size: 12px;
+    font-size: 15px;
     font-weight: 700;
     letter-spacing: 0.02em;
   }
@@ -705,7 +705,7 @@
   .when {
     overflow: hidden;
     color: var(--muted);
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 400;
     text-overflow: ellipsis;
     white-space: nowrap;
