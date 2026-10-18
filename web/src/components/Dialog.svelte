@@ -6,13 +6,18 @@
   let { open = $bindable(false), title, wide = false, large = false, children } = $props()
 
   let el
+  let closeButton
   let closing = $state(false)
 
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
   $effect(() => {
-    if (open && !el.open) el.showModal()
-    else if (open) closing = false
+    if (open && !el.open) {
+      el.showModal()
+      // The browser puts focus on the first thing it can, which here is the
+      // close button, ringed as if tabbed to; the dialog itself takes it.
+      if (document.activeElement === closeButton) el.focus()
+    } else if (open) closing = false
     else if (el.open && !closing) {
       if (still()) el.close()
       // Closed once it has gone, unless opened again meanwhile.
@@ -33,10 +38,10 @@
   }
 </script>
 
-<dialog bind:this={el} class:wide class:large class:closing onclose={() => (open = false)} oncancel={cancel} onanimationend={gone} aria-label={title}>
+<dialog bind:this={el} class:wide class:large class:closing onclose={() => (open = false)} oncancel={cancel} onanimationend={gone} aria-label={title} tabindex="-1">
   <header>
     <h2>{title}</h2>
-    <button class="btn plain small" type="button" onclick={() => (open = false)} aria-label="关闭"><X size={large ? 20 : 16} /></button>
+    <button class="btn plain small" type="button" bind:this={closeButton} onclick={() => (open = false)} aria-label="关闭"><X size={large ? 20 : 16} /></button>
   </header>
   {#if open || closing}
     <div class="body">{@render children()}</div>
@@ -53,6 +58,10 @@
     background: var(--surface);
     color: var(--text);
     box-shadow: 0 16px 48px rgb(0 0 0 / 22%);
+  }
+
+  dialog:focus {
+    outline: none;
   }
 
   dialog[open] {
