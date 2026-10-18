@@ -343,6 +343,28 @@
     return () => (el.style.visibility = '')
   })
 
+  // Safari on iPhones ignores touch-action: none, and would zoom or scroll
+  // the page itself under a double tap or two fingers. Touches on the image
+  // are taken from it here; its pointer events still come.
+  $effect(() => {
+    const node = frame
+    if (!node) return
+    const keep = (event) => {
+      if (!event.target.closest('button, a')) event.preventDefault()
+    }
+    const refuse = (event) => event.preventDefault()
+    node.addEventListener('touchstart', keep, { passive: false })
+    node.addEventListener('touchmove', keep, { passive: false })
+    document.addEventListener('gesturestart', refuse)
+    document.addEventListener('gesturechange', refuse)
+    return () => {
+      node.removeEventListener('touchstart', keep)
+      node.removeEventListener('touchmove', keep)
+      document.removeEventListener('gesturestart', refuse)
+      document.removeEventListener('gesturechange', refuse)
+    }
+  })
+
   // Once it has opened, the page behind is not drawn at all, so that a
   // phone has only the viewer to put on the screen; it is back before the
   // viewer closes, for the picture to shrink back into.
