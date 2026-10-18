@@ -1205,22 +1205,22 @@ await page.keyboard.press('ArrowRight')
 assert.notEqual(await viewer.locator('.count').innerText(), at)
 await page.keyboard.press('ArrowLeft')
 await viewer.locator('.caption', { hasText: '照片' }).waitFor()
-await viewer.locator('img').click()
-await viewer.locator('img.zoomed').waitFor()
+await viewer.locator('.slot.current img').click()
+await viewer.locator('.slot.current img.zoomed').waitFor()
 await shot('18-image-viewer')
-await viewer.locator('img').click()
-await viewer.locator('img:not(.zoomed)').waitFor()
+await viewer.locator('.slot.current img').click()
+await viewer.locator('.slot.current img:not(.zoomed)').waitFor()
 // One to one: the photo at its own 2400 pixels, and back.
 await viewer.getByRole('button', { name: '原始大小' }).click()
 await viewer.getByRole('button', { name: '原始大小', pressed: true }).waitFor()
-assert.ok(Math.abs((await viewer.locator('img').boundingBox()).width - 2400) <= 2)
+assert.ok(Math.abs((await viewer.locator('.slot.current img').boundingBox()).width - 2400) <= 2)
 await viewer.getByRole('button', { name: '原始大小' }).click()
-await viewer.locator('img:not(.zoomed)').waitFor()
+await viewer.locator('.slot.current img:not(.zoomed)').waitFor()
 // Two fingers apart zoom in, together again back to fitted.
 const cdp = await page.context().newCDPSession(page)
 // Measured once back from one to one, which takes a moment.
-await viewer.locator('img').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
-const fitBox = await viewer.locator('img').boundingBox()
+await viewer.locator('.slot.current img').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+const fitBox = await viewer.locator('.slot.current img').boundingBox()
 const pinchTo = async (from, to) => {
   const cx = fitBox.x + fitBox.width / 2
   const cy = fitBox.y + fitBox.height / 2
@@ -1230,11 +1230,11 @@ const pinchTo = async (from, to) => {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
 await pinchTo(40, 120)
-await viewer.locator('img.zoomed').waitFor()
-const pinched = (await viewer.locator('img').boundingBox()).width / fitBox.width
+await viewer.locator('.slot.current img.zoomed').waitFor()
+const pinched = (await viewer.locator('.slot.current img').boundingBox()).width / fitBox.width
 assert.ok(Math.abs(pinched - 3) < 0.2, `pinched to ${pinched}x`)
 await pinchTo(120, 30)
-await viewer.locator('img:not(.zoomed)').waitFor()
+await viewer.locator('.slot.current img:not(.zoomed)').waitFor()
 // A finger's two taps zoom in, and two more back out.
 const tap = async () => {
   const at = [{ x: fitBox.x + fitBox.width / 3, y: fitBox.y + fitBox.height / 2, id: 1 }]
@@ -1243,13 +1243,13 @@ const tap = async () => {
 }
 await tap()
 await tap()
-await viewer.locator('img.zoomed').waitFor()
-const tapped = (await viewer.locator('img').boundingBox()).width / fitBox.width
+await viewer.locator('.slot.current img.zoomed').waitFor()
+const tapped = (await viewer.locator('.slot.current img').boundingBox()).width / fitBox.width
 assert.ok(Math.abs(tapped - 2.5) < 0.1, `double tap zoomed to ${tapped}x`)
 await page.waitForTimeout(400)
 await tap()
 await tap()
-await viewer.locator('img:not(.zoomed)').waitFor()
+await viewer.locator('.slot.current img:not(.zoomed)').waitFor()
 await page.waitForTimeout(400)
 assert.equal(await viewer.count(), 1, 'a double tap closed the viewer')
 await cdp.detach()
@@ -1261,9 +1261,9 @@ await viewer.waitFor({ state: 'detached' })
 // On a phone the photo meets the screen's edges, and one tap closes it.
 await page.setViewportSize({ width: 390, height: 844 })
 await page.locator('.pane article .markdown img[alt="照片"]').click()
-await viewer.locator('img').waitFor()
-await viewer.locator('img').evaluate((el) => el.complete || new Promise((resolve) => el.addEventListener('load', resolve, { once: true })))
-const edge = await viewer.locator('img').boundingBox()
+await viewer.locator('.slot.current img').waitFor()
+await viewer.locator('.slot.current img').evaluate((el) => el.complete || new Promise((resolve) => el.addEventListener('load', resolve, { once: true })))
+const edge = await viewer.locator('.slot.current img').boundingBox()
 assert.ok(Math.abs(edge.x) < 1 && Math.abs(edge.width - 390) < 1, `phone photo at ${edge.x}, ${edge.width} wide`)
 const touch = await page.context().newCDPSession(page)
 // A finger drags the photo sideways to the next one; past the first, it
@@ -1281,12 +1281,12 @@ await viewer.locator('.count', { hasText: '2 / 4' }).waitFor()
 await drag(150)
 await viewer.locator('.count', { hasText: '1 / 4' }).waitFor()
 await drag(150, false)
-const pulled = await viewer.locator('img').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41)
+const pulled = await viewer.locator('.slot.current').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41)
 assert.ok(pulled > 10 && pulled < 100, `pulled past the first by ${pulled}px for 150`)
 await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 await page.waitForTimeout(400)
 assert.equal(await count(), '1 / 4')
-assert.equal(await viewer.locator('img').evaluate((el) => getComputedStyle(el).transform), 'none')
+assert.equal(await viewer.locator('.slot.current').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41), 0)
 const middle = [{ x: 195, y: edge.y + edge.height / 2, id: 1 }]
 await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: middle })
 await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })

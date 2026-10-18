@@ -94,6 +94,7 @@
     if (!many) return
     viewer.index = (viewer.index + step + viewer.images.length) % viewer.images.length
     lastTap = null
+    swipe = 0
     reset()
   }
 
@@ -128,10 +129,8 @@
   let lastTap = null
   // A single tap closes once it is clear no second one follows.
   let tapTimer
-  // Fitted, the image follows a finger sideways, by swipe pixels; the next
-  // one slides in from slideFrom.
+  // Fitted, the row of images follows a finger sideways, by swipe pixels.
   let swipe = $state(0)
-  let slideFrom = 0
   // While a finger drags or two pinch, the image keeps up with them, with
   // no easing; otherwise every change of zoom eases into place.
   let held = $state(false)
@@ -216,46 +215,26 @@
     return Math.sign(dx) * (1 - 1 / ((Math.abs(dx) * 0.55) / width + 1)) * width
   }
 
-  // The images either side of the one shown are fetched and decoded ahead,
-  // as those in a post wait to be scrolled to: swiped to, one is there.
-  const ready = new Map()
-  function preload(src) {
-    if (!ready.has(src)) {
-      const img = new Image()
-      img.src = src
-      ready.set(src, img.decode().catch(() => {}))
-    }
-    return ready.get(src)
-  }
+  // The image shown and those either side of it sit in a row, a gap
+  // apart, and move together: swiped, the next is already there beside it,
+  // fetched and decoded. Moving on, the row slides by one place and the
+  // next is then the one shown, where it already is.
+  const gap = 16
+  let frameWidth = $state(0)
+  const slots = $derived(
+    open ? [-1, 0, 1].map((at) => ({ at, i: viewer.index + at, ...viewer.images[viewer.index + at] })).filter((slot) => slot.src) : [],
+  )
+  let sliding = false
 
-  $effect(() => {
-    if (!open) return ready.clear()
-    for (const step of [1, -1]) {
-      const next = viewer.images[viewer.index + step]
-      if (next) preload(next.src)
-    }
-  })
-
-  // The image leaves to one side and the next comes in from the other,
-  // once it is ready or has been waited for long enough.
   function swipeTo(step) {
-    if (still() || !shown) {
-      swipe = 0
-      return go(step)
-    }
-    const width = frame.clientWidth
-    const out = shown.animate([{ transform: `translateX(${swipe}px)` }, { transform: `translateX(${-step * width}px)` }], {
-      duration: 180,
-      easing: 'ease-in',
-      fill: 'forwards',
-    })
-    const next = preload(viewer.images[viewer.index + step].src)
-    Promise.all([out.finished.catch(() => {}), Promise.race([next, new Promise((resolve) => setTimeout(resolve, 400))])])
-      .then(() => {
-        slideFrom = step * width
-        swipe = 0
-        go(step)
-      })
+    if (sliding) return
+    if (still()) return go(step)
+    sliding = true
+    swipe = -step * (frameWidth + gap)
+    setTimeout(() => {
+      sliding = false
+      go(step)
+    }, 260)
   }
 
   function up(event) {
@@ -325,7 +304,7 @@
   }
 
   function clickFrame(event) {
-    if (event.target === frame && !swallow) close()
+    if ((event.target === frame || event.target.classList.contains('slot')) && !swallow) close()
     swallow = false
   }
 
@@ -371,14 +350,21 @@
 
   // Only the first image grows out of the page; the others just appear.
   let entered = false
-  function enterOnce(node) {
+  function enterOnce(node, at) {
+    if (at !== 0) return
     if (!entered) enter(node)
-    else if (slideFrom && !still()) {
-      node.animate([{ transform: `translateX(${slideFrom}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
-    }
-    slideFrom = 0
     entered = true
   }
+
+  // The image shown, and its size, follow the row as it moves on.
+  $effect(() => {
+    viewer.index
+    if (!open) return
+    tick().then(() => {
+      shown = frame?.querySelector('.slot.current img')
+      if (shown?.complete && shown.naturalWidth) natural = { width: shown.naturalWidth, height: shown.naturalHeight }
+    })
+  })
   $effect(() => {
     if (!open) entered = false
   })
@@ -416,25 +402,34 @@
     <div
       class="frame"
       bind:this={frame}
+      bind:clientWidth={frameWidth}
       onclick={clickFrame}
       onwheel={wheel}
       onpointerdown={down}
       onpointermove={move}
       onpointerup={up}
       onpointercancel={cancel}>
-      {#key image.src}
-        <img
-          bind:this={shown}
-          use:enterOnce
-          src={image.src}
-          alt={image.alt}
-          class:zoomed={scale > 0}
-          draggable="false"
+      {#each slots as slot (slot.i)}
+        <!-- Until the frame is measured, the ones beside would sit under it. -->
+        <div
+          class="slot"
+          class:current={slot.at === 0}
           class:held
-          style:transform={scale ? `translate(${x}px, ${y}px) scale(${scale / fitted})` : swipe ? `translateX(${swipe}px)` : null}
-          onload={(event) => (natural = { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-        />
-      {/key}
+          style:transform="translateX({slot.at * (frameWidth + gap) + swipe}px)"
+          style:visibility={slot.at && !frameWidth ? 'hidden' : null}
+        >
+          <img
+            use:enterOnce={slot.at}
+            src={slot.src}
+            alt={slot.alt}
+            class:zoomed={slot.at === 0 && scale > 0}
+            draggable="false"
+            class:held
+            style:transform={slot.at === 0 && scale ? `translate(${x}px, ${y}px) scale(${scale / fitted})` : null}
+            onload={(event) => slot.at === 0 && (natural = { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+          />
+        </div>
+      {/each}
       {#if many}
         <button class="nav prev" aria-label="上一张" title="上一张（←）" onclick={() => go(-1)}><ChevronLeft size={28} /></button>
         <button class="nav next" aria-label="下一张" title="下一张（→）" onclick={() => go(1)}><ChevronRight size={28} /></button>
@@ -543,6 +538,24 @@
     touch-action: none;
   }
 
+  .slot {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    will-change: transform;
+  }
+
+  .slot.current {
+    z-index: 1;
+  }
+
+  .slot.held {
+    transition: none;
+  }
+
   img {
     max-width: calc(100% - 32px);
     max-height: calc(100% - 32px);
@@ -563,7 +576,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    img {
+    img,
+    .slot {
       transition: none;
     }
   }
