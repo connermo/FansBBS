@@ -1,5 +1,5 @@
 <script>
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import AuthDialog from './components/AuthDialog.svelte'
   import Composer from './components/Composer.svelte'
   import EmailBanner from './components/EmailBanner.svelte'
@@ -19,7 +19,7 @@
   import ResetPasswordPage from './components/ResetPasswordPage.svelte'
   import WebhooksPage from './components/WebhooksPage.svelte'
   import { loadForums, loadUnread, loadWatches, clearUnread } from './lib/feed.svelte.js'
-  import { route, link, navigate } from './lib/router.svelte.js'
+  import { route, link, navigate, nav } from './lib/router.svelte.js'
   import { session, restoreSession, openAuth } from './lib/session.svelte.js'
   import { loadSite } from './lib/site.svelte.js'
   import { ui, composer, dismissToast, placeSide } from './lib/ui.svelte.js'
@@ -112,6 +112,36 @@
     resize(column, widths[column] + step)
   }
 
+  // On a phone, a post or a conversation opened from its list slides in over
+  // it, as in an app. Going back does not: the browser has its own animation
+  // for that, and a back button just shows the list.
+  const opened = $derived(route.postId !== null || route.conversationId !== null)
+  let app = $state()
+  let sliding = $state(false)
+  let wasOpen = untrack(() => opened)
+  $effect(() => {
+    const now = opened
+    untrack(() => {
+      const slide = now && !wasOpen && nav.pushed && matchMedia('(max-width: 767px)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches
+      wasOpen = now
+      if (slide) slideIn()
+    })
+  })
+
+  async function slideIn() {
+    sliding = true
+    await tick()
+    const timing = { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+    const pane = app?.querySelector(':scope > .pane:not([hidden])')
+    const list = app?.querySelector(':scope > .column')
+    const moves = [
+      pane?.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], timing),
+      list?.animate([{ transform: 'none' }, { transform: 'translateX(-30%)', opacity: 0.6 }], timing),
+    ]
+    await Promise.all(moves.map((move) => move?.finished.catch(() => {})))
+    sliding = false
+  }
+
   // Unread counts belong to whoever is logged in, and which forums they may
   // see and what they may do there too.
   const userId = $derived(session.user?.id)
@@ -135,6 +165,8 @@
   class="app"
   class:reading={route.postId !== null || route.conversationId !== null || composer.open}
   class:dragging
+  class:sliding
+  bind:this={app}
   style:--side="{sideWidth}px"
   style:--list="{widths.list}px"
 >
@@ -346,6 +378,27 @@
 
     .missing {
       grid-column: auto;
+    }
+
+    /* While a post slides in, the list it was opened from stays under it,
+       without the browser's mark for a link tapped drawn over the post. */
+    .app > :global(.column) :global(a) {
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .app.sliding {
+      overflow: hidden;
+    }
+
+    .app.reading.sliding > :global(.column) {
+      display: flex;
+      grid-area: 1 / 1;
+    }
+
+    .app.sliding > :global(.pane) {
+      z-index: 1;
+      grid-area: 1 / 1;
+      box-shadow: -6px 0 20px rgb(0 0 0 / 12%);
     }
   }
 </style>
