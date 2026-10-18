@@ -432,6 +432,8 @@ step('quote reply shown above the reply; comment like; report filed')
 // Quote what is selected: part of a reply, as what a reply answers; part of
 // the post, as a Markdown quote; or copied as one.
 async function select(scope, text) {
+  // Not while a dialog is still going: the page under it takes no selection.
+  await page.locator('dialog[open]').waitFor({ state: 'detached' })
   await scope.evaluate((root, text) => {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {

@@ -59,7 +59,7 @@
   }
 </script>
 
-<Dialog bind:open={authDialog.open} title={forgot ? '找回密码' : registering ? '注册' : '登录'}>
+<Dialog bind:open={authDialog.open} large title={forgot ? '找回密码' : registering ? '注册' : '登录'}>
   <form onsubmit={submit}>
     {#if forgot}
       {#if sent}
@@ -150,30 +150,55 @@
 </Dialog>
 
 <style>
+  /* Larger than the other dialogs: on a phone it is the page signed in on,
+     and inputs under 16px make iOS zoom in on them. */
+  .field {
+    margin-bottom: 16px;
+  }
+
+  .field > span {
+    margin-bottom: 6px;
+    font-size: 14px;
+  }
+
+  .input {
+    height: 46px;
+    padding: 0 14px;
+    font-size: 16px;
+  }
+
   .submit {
     width: 100%;
+    height: 46px;
     margin-top: 8px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .error-text {
+    font-size: 14px;
   }
 
   .switch {
-    margin-top: 14px;
+    margin-top: 18px;
     text-align: center;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 14px;
   }
 
   .hint {
-    margin-bottom: 12px;
-    font-size: 12px;
+    margin-bottom: 14px;
+    font-size: 14px;
   }
 
   .sent {
     margin: 4px 0 8px;
+    font-size: 15px;
     line-height: 1.6;
   }
 
   .sep {
-    margin: 0 6px;
+    margin: 0 8px;
   }
 
   .switch button {
@@ -181,6 +206,7 @@
     border: 0;
     background: none;
     color: var(--accent);
+    font: inherit;
     cursor: pointer;
     text-decoration: underline;
   }
