@@ -12,9 +12,7 @@
   import ZoomIn from '@lucide/svelte/icons/zoom-in'
   import ZoomOut from '@lucide/svelte/icons/zoom-out'
   import { tick, untrack } from 'svelte'
-  import { api } from '../lib/api.js'
   import { previewSide } from '../lib/markdown.js'
-  import { formatBytes } from '../lib/format.js'
   import { findOriginal, keepOriginal, keptOriginal } from '../lib/originals.js'
   import { viewer } from '../lib/ui.svelte.js'
 
@@ -48,7 +46,7 @@
   const opening = { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
   const closingTiming = { duration: 240, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' }
   // What fades with the backdrop; the image stays solid as it moves.
-  const chrome = (root) => root?.querySelectorAll('.backdrop, .bar, .caption, .nav') ?? []
+  const chrome = (root) => root?.querySelectorAll('.backdrop, .bar, .nav') ?? []
   let overlay = $state()
   let shown = $state()
   let closing = false
@@ -399,11 +397,10 @@
     if (!open) entered = false
   })
 
-  // An image is shown through its smaller copy, its original fetched when
-  // asked for: by image, how far along it is, then where it is kept.
+  // An image is shown through its smaller copy at once, and its original,
+  // fetched as it is looked at, takes its place once decoded: by image, the
+  // fetch under way, then where the original is kept.
   let originals = $state({})
-  // The originals' sizes, by address.
-  let sizes = $state({})
   const fetched = $derived(originals[viewer.index])
   // A copy no larger than the server makes them was made smaller; once its
   // original has been fetched, that is shown instead, here on.
@@ -422,49 +419,51 @@
     }
   })
 
+  // Only the image looked at fetches its original, and leaving it before
+  // that is done stops it: the ones swiped past cost nothing.
+  const wanted = $derived(open && reduced ? viewer.index : -1)
   $effect(() => {
-    const original = reduced ? image.original : null
-    const hash = original?.match(/^\/media\/([0-9a-f]{64})\./)?.[1]
-    if (!hash || untrack(() => original in sizes)) return
-    sizes[original] = 0
-    api('GET', `/api/v1/media/${hash}`)
-      .then((info) => (sizes[original] = info.size))
-      .catch(() => {})
+    const i = wanted
+    if (i < 0) return
+    untrack(() => originals[i] || fetchOriginal(i))
+    return () =>
+      untrack(() => {
+        const o = originals[i]
+        if (o && !o.url) {
+          o.stop.abort()
+          delete originals[i]
+        }
+      })
   })
 
-  async function showOriginal(i) {
+  async function fetchOriginal(i) {
     const img = viewer.images[i]
     const stop = new AbortController()
-    originals[i] = { progress: 0, stop }
+    originals[i] = { stop }
+    let url
     try {
       const res = await fetch(img.original, { signal: stop.signal })
-      if (!res.ok || !res.body) throw new Error(String(res.status))
-      const total = Number(res.headers.get('Content-Length')) || sizes[img.original] || 0
-      const reader = res.body.getReader()
-      const chunks = []
-      let got = 0
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        chunks.push(value)
-        got += value.length
-        if (total && originals[i]) originals[i].progress = Math.min(0.99, got / total)
-      }
+      if (!res.ok) throw new Error(String(res.status))
+      const blob = await res.blob()
       if (!originals[i]) return
-      const url = await keepOriginal(img.original, new Blob(chunks, { type: res.headers.get('Content-Type') ?? '' }))
-      // Decoded before it takes the copy's place, so that it is there, at
-      // its own size, the moment it does.
-      const probe = new Image()
-      probe.src = url
-      await probe.decode().catch(() => {})
-      if (!originals[i]) return
-      originals[i] = { url }
-      if (i === viewer.index) natural = { width: probe.naturalWidth, height: probe.naturalHeight }
+      url = await keepOriginal(img.original, blob)
     } catch (err) {
-      // Where it cannot be read as it comes, it is just shown.
-      if (err.name !== 'AbortError' && originals[i]) originals[i] = { url: img.original }
+      // Where it cannot be fetched so, it is just shown.
+      if (err.name === 'AbortError' || !originals[i]) return
+      url = img.original
     }
-    if (i === viewer.index) reset()
+    // Decoded before it takes the copy's place, so that it is there, at its
+    // own size, the moment it does.
+    const probe = new Image()
+    probe.src = url
+    await probe.decode().catch(() => {})
+    if (!originals[i]) return
+    if (i === viewer.index && probe.naturalWidth) {
+      // A zoomed copy stays as zoomed: the original is larger by this much.
+      if (scale) scale *= natural.width / probe.naturalWidth
+      natural = { width: probe.naturalWidth, height: probe.naturalHeight }
+    }
+    originals[i] = { url }
   }
 
   // Closing stops what is still coming; what came is kept for next time.
@@ -543,16 +542,6 @@
       {/if}
     </div>
 
-    <!-- Always there, and as tall whatever it holds, so that the image does
-         not move when the button for the original turns up. -->
-    <!-- The button for the original, to the left. -->
-    <p class="caption">
-      {#if reduced}
-        <button class="original" disabled={!!fetched} onclick={() => showOriginal(viewer.index)}>
-          {#if fetched}原图 {Math.round(fetched.progress * 100)}%{:else}查看原图{#if sizes[image.original]}（{formatBytes(sizes[image.original])}）{/if}{/if}
-        </button>
-      {/if}
-    </p>
   </div>
 {/if}
 
@@ -578,8 +567,7 @@
   }
 
   .bar,
-  .frame,
-  .caption {
+  .frame {
     position: relative;
   }
 
@@ -717,36 +705,6 @@
 
   .next {
     right: 16px;
-  }
-
-  .caption {
-    display: flex;
-    flex: none;
-    box-sizing: border-box;
-    align-items: center;
-    height: 58px;
-    margin: 0;
-    padding: 10px 20px 18px;
-  }
-
-  .original {
-    flex: none;
-    height: 30px;
-    white-space: nowrap;
-    padding: 0 12px;
-    border: 1px solid rgb(255 255 255 / 30%);
-    border-radius: 15px;
-    background: none;
-    color: #fff;
-    font: inherit;
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-    cursor: pointer;
-  }
-
-  .original:disabled {
-    cursor: default;
-    opacity: 0.85;
   }
 
   @media (max-width: 767px) {

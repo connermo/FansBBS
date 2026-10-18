@@ -1211,7 +1211,7 @@ await viewer.locator('.slot.current img.zoomed').waitFor()
 await shot('18-image-viewer')
 await viewer.locator('.slot.current img').click()
 await viewer.locator('.slot.current img:not(.zoomed)').waitFor()
-// The page shows the photo's smaller copy: one to one, it is 1600 pixels.
+// The page shows the photo's smaller copy.
 assert.match(await page.locator('.pane article .markdown img[alt="照片"]').getAttribute('src'), /^\/media\/[0-9a-f]{64}\.jpg\?w=1600$/)
 const oneToOne = async (width) => {
   await viewer.getByRole('button', { name: '原始大小' }).click()
@@ -1221,12 +1221,12 @@ const oneToOne = async (width) => {
   await viewer.getByRole('button', { name: '原始大小' }).click()
   await viewer.locator('.slot.current img:not(.zoomed)').waitFor()
 }
-await oneToOne(1600)
-// Its original, fetched with its size on the button, is the photo's own 2400.
-const showOriginal = viewer.getByRole('button', { name: /^查看原图（\d+(\.\d)? [KM]B）$/ })
-await showOriginal.click()
-await viewer.locator('.caption button').waitFor({ state: 'detached' })
-await page.waitForFunction(() => document.querySelector('.viewer .slot.current img').naturalWidth === 2400)
+// Looked at, its original is fetched and takes the copy's place: one to
+// one, it is the photo's own 2400.
+await page.waitForFunction(() => {
+  const img = document.querySelector('.viewer .slot.current img')
+  return img.getAttribute('src').startsWith('blob:') && img.naturalWidth === 2400
+})
 await oneToOne(2400)
 // Two fingers apart zoom in, together again back to fitted.
 const cdp = await page.context().newCDPSession(page)
@@ -1271,14 +1271,12 @@ const frameBox = await viewer.locator('.frame').boundingBox()
 await page.mouse.click(frameBox.x + 4, frameBox.y + 4)
 await viewer.waitFor({ state: 'detached' })
 // On a phone the photo meets the screen's edges, and one tap closes it.
-// Its original, fetched before, is shown at once, even after a reload.
+// Its original, fetched before, is shown again, even after a reload.
 await page.setViewportSize({ width: 390, height: 844 })
 await page.reload()
 await page.locator('.pane article .markdown img[alt="照片"]').click()
 await viewer.locator('.slot.current img').waitFor()
 await page.waitForFunction(() => document.querySelector('.viewer .slot.current img')?.getAttribute('src').startsWith('blob:'))
-await page.waitForTimeout(300)
-assert.equal(await viewer.locator('.caption button').count(), 0, 'an original fetched before is offered again')
 await viewer.locator('.slot.current img').evaluate((el) => el.complete || new Promise((resolve) => el.addEventListener('load', resolve, { once: true })))
 const edge = await viewer.locator('.slot.current img').boundingBox()
 assert.ok(Math.abs(edge.x) < 1 && Math.abs(edge.width - 390) < 1, `phone photo at ${edge.x}, ${edge.width} wide`)
