@@ -108,9 +108,13 @@
   }
 
   // From the middle of the frame, where the image is placed.
+  // During a gesture the frame's box is the one measured at its start:
+  // measuring it on each move, after the image was moved, would make the
+  // browser lay the page out again every time.
+  let box = null
   function offset(event) {
-    const box = frame.getBoundingClientRect()
-    return [event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2]
+    const b = box ?? frame.getBoundingClientRect()
+    return [event.clientX - b.left - b.width / 2, event.clientY - b.top - b.height / 2]
   }
 
   // One finger or the mouse drags, two pinch. A click on the image without a
@@ -128,6 +132,9 @@
   // one slides in from slideFrom.
   let swipe = $state(0)
   let slideFrom = 0
+  // While a finger drags or two pinch, the image keeps up with them, with
+  // no easing; otherwise every change of zoom eases into place.
+  let held = $state(false)
 
   function startDrag(event, onImage) {
     drag = { sx: event.clientX, sy: event.clientY, x, y, moved: false, onImage, id: event.pointerId }
@@ -146,14 +153,37 @@
     swallow = false
     frame.setPointerCapture(event.pointerId)
     fingers.set(event.pointerId, event)
+    if (fingers.size === 1) box = frame.getBoundingClientRect()
     if (fingers.size === 2) startPinch()
     else if (fingers.size === 1) startDrag(event, event.target === shown)
   }
 
+  // Moves come faster than the screen is drawn on some phones: what they
+  // change is put on the screen once a frame.
+  let frameRequest = 0
+  let latest = null
   function move(event) {
     if (!fingers.has(event.pointerId)) return
     fingers.set(event.pointerId, event)
+    latest = event
+    frameRequest ||= requestAnimationFrame(() => {
+      frameRequest = 0
+      if (latest) follow(latest)
+    })
+  }
+
+  // Applies what has been asked by moves so far, before a gesture ends.
+  function flush() {
+    cancelAnimationFrame(frameRequest)
+    frameRequest = 0
+    if (latest) follow(latest)
+    latest = null
+  }
+
+  function follow(event) {
+    if (!fingers.has(event.pointerId)) return
     if (pinch && fingers.size >= 2) {
+      held = true
       // The point of the image first between the fingers stays between them.
       const [a, b] = [...fingers.values()]
       const mid = offset({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 })
@@ -167,7 +197,7 @@
     if (!drag || drag.id !== event.pointerId) return
     const dx = event.clientX - drag.sx
     const dy = event.clientY - drag.sy
-    if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true
+    if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = held = true
     if (scale) {
       x = drag.x + dx
       y = drag.y + dy
@@ -182,11 +212,32 @@
   const canGo = (step) => viewer.index + step >= 0 && viewer.index + step < viewer.images.length
 
   function stretch(dx) {
-    const width = frame.clientWidth
+    const width = (box ?? frame.getBoundingClientRect()).width
     return Math.sign(dx) * (1 - 1 / ((Math.abs(dx) * 0.55) / width + 1)) * width
   }
 
-  // The image leaves to one side and the next comes in from the other.
+  // The images either side of the one shown are fetched and decoded ahead,
+  // as those in a post wait to be scrolled to: swiped to, one is there.
+  const ready = new Map()
+  function preload(src) {
+    if (!ready.has(src)) {
+      const img = new Image()
+      img.src = src
+      ready.set(src, img.decode().catch(() => {}))
+    }
+    return ready.get(src)
+  }
+
+  $effect(() => {
+    if (!open) return ready.clear()
+    for (const step of [1, -1]) {
+      const next = viewer.images[viewer.index + step]
+      if (next) preload(next.src)
+    }
+  })
+
+  // The image leaves to one side and the next comes in from the other,
+  // once it is ready or has been waited for long enough.
   function swipeTo(step) {
     if (still() || !shown) {
       swipe = 0
@@ -198,8 +249,8 @@
       easing: 'ease-in',
       fill: 'forwards',
     })
-    out.finished
-      .catch(() => {})
+    const next = preload(viewer.images[viewer.index + step].src)
+    Promise.all([out.finished.catch(() => {}), Promise.race([next, new Promise((resolve) => setTimeout(resolve, 400))])])
       .then(() => {
         slideFrom = step * width
         swipe = 0
@@ -208,7 +259,13 @@
   }
 
   function up(event) {
-    if (!fingers.delete(event.pointerId)) return
+    if (!fingers.has(event.pointerId)) return
+    flush()
+    fingers.delete(event.pointerId)
+    if (fingers.size === 0) {
+      box = null
+      held = false
+    }
     if (pinch) {
       // The finger left on drags on from where it is, as moved.
       swallow = true
@@ -257,8 +314,13 @@
   }
 
   function cancel(event) {
+    cancelAnimationFrame(frameRequest)
+    frameRequest = 0
+    latest = null
     fingers.delete(event.pointerId)
+    if (fingers.size === 0) box = null
     drag = pinch = null
+    held = false
     swipe = 0
   }
 
@@ -368,7 +430,7 @@
           alt={image.alt}
           class:zoomed={scale > 0}
           draggable="false"
-          class:swiping={swipe !== 0}
+          class:held
           style:transform={scale ? `translate(${x}px, ${y}px) scale(${scale / fitted})` : swipe ? `translateX(${swipe}px)` : null}
           onload={(event) => (natural = { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
         />
@@ -488,11 +550,15 @@
     cursor: zoom-in;
     transform-origin: center;
     transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    /* A layer of its own from the start, not made on the first move. */
+    will-change: transform;
   }
 
-  img.zoomed,
-  img.swiping {
+  img.zoomed {
     cursor: grab;
+  }
+
+  img.held {
     transition: none;
   }
 
