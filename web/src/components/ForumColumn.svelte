@@ -396,7 +396,7 @@
   .guest {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     padding-bottom: 4px;
   }
 
@@ -412,12 +412,12 @@
   /* Beside the lower of the two buttons, not between them. */
   footer:has(.guest) .toggle {
     align-self: flex-end;
-    margin-bottom: 10px;
+    margin-bottom: 6px;
   }
 
   .guest .btn {
-    height: 46px;
-    font-size: 16px;
+    height: 38px;
+    font-size: 15px;
     font-weight: 600;
   }
 
@@ -671,6 +671,16 @@
     .menu a,
     .menu button {
       padding: 10px 12px;
+      font-size: 16px;
+    }
+
+    /* Taller under a finger. */
+    .guest {
+      gap: 10px;
+    }
+
+    .guest .btn {
+      height: 46px;
       font-size: 16px;
     }
   }
