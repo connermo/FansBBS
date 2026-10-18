@@ -259,6 +259,12 @@ curl -X POST "$B/api/v1/uploads?filename=dmesg.log" -H "Authorization: Bearer $T
 # {"path":"/media/9c1e….log","markdown":"[dmesg.log](/media/9c1e….log)",…}
 ```
 
+### 图片缩小图
+
+帖子里上传的图片（JPEG、PNG、WebP；GIF 可能是动图，不处理）显示的是缩小图：`/media/<哈希>.<扩展名>?w=1600`，最长边不超过 1600 像素，照片输出 JPEG（质量 82），带透明的输出 PNG，并按 EXIF 方向转正。缩小图在第一次被请求时生成并存进数据库（表 `upload_previews`），已有的图片无需补生成；原图本来不大于 1600 像素的，直接用原图。同一张图同时只生成一次，全站同时最多生成两张。一张 3000×2000、2.6 MB 的照片缩小后约 200 KB，生成约 0.3 秒。
+
+看图时，缩小过的图片在文件名旁显示「查看原图（大小）」，点击后下载原图并显示百分比，完成后替换；「打开原图」和「下载」始终是原图。原图大小由 `GET /api/v1/media/{hash}` 给出。
+
 ### 对象存储
 
 不设对象存储时文件存在数据库里（Docker Compose 默认带了一个，见「启动」）。设置 `FANSBBS_S3_BUCKET` 等变量后，新上传的文件改存到 S3 兼容的对象存储（AWS S3、MinIO、Cloudflare R2、阿里云 OSS、SeaweedFS 等），`/media/...` 地址不变，服务端返回 302 跳到一小时内有效的签名链接。已有的文件用下面的命令搬过去，帖子里的地址都不用改；中断后可以重新运行：

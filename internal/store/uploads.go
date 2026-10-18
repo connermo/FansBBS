@@ -142,3 +142,43 @@ func (s *Store) OwnsAnyUpload(ctx context.Context, userID int64, hashes []string
 	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM uploads WHERE sha256 = ANY($2) AND user_id = $1)`, userID, hashes).Scan(&owns)
 	return owns, err
 }
+
+// Preview is a smaller copy of an uploaded image. Data is nil when the
+// original is to be shown as it is.
+type Preview struct {
+	ContentType string
+	Data        []byte
+}
+
+// GetPreview returns the copy of the image no larger than maxSide on a
+// side, if one was made.
+func (s *Store) GetPreview(ctx context.Context, sha256 string, maxSide int) (*Preview, error) {
+	var p Preview
+	err := s.pool.QueryRow(ctx,
+		`SELECT content_type, data FROM upload_previews WHERE sha256 = $1 AND max_side = $2`, sha256, maxSide).Scan(&p.ContentType, &p.Data)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &p, err
+}
+
+// SavePreview keeps a copy made of an image; nil data marks the original
+// as small enough.
+func (s *Store) SavePreview(ctx context.Context, sha256 string, maxSide int, p Preview) error {
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO upload_previews (sha256, max_side, content_type, data) VALUES ($1, $2, $3, $4)
+		 ON CONFLICT (sha256, max_side) DO NOTHING`, sha256, maxSide, p.ContentType, p.Data)
+	return err
+}
+
+// UploadInfo is what is known of an upload, without its content.
+func (s *Store) UploadInfo(ctx context.Context, sha256 string) (*Upload, error) {
+	u := Upload{SHA256: sha256}
+	err := s.pool.QueryRow(ctx,
+		`SELECT content_type, filename, storage, size FROM uploads WHERE sha256 = $1 AND completed_at IS NOT NULL`, sha256).
+		Scan(&u.ContentType, &u.Filename, &u.Storage, &u.Size)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &u, err
+}

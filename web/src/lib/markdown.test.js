@@ -69,6 +69,19 @@ describe('renderMarkdown', () => {
     expect(sized.hasAttribute('srcset')).toBe(false)
   })
 
+  it('shows an uploaded image through its smaller copy, keeping the original at hand', () => {
+    const hash = 'a'.repeat(64)
+    const [photo, moving, outside, forged] = dom(
+      `![](/media/${hash}.jpg) ![](/media/${hash}.gif) ![](https://example.com/x.jpg) <img src="https://example.com/y.png" data-original="https://evil.example/z">`,
+    ).querySelectorAll('img')
+    expect(photo.getAttribute('src')).toBe(`/media/${hash}.jpg?w=1600`)
+    expect(photo.dataset.original).toBe(`/media/${hash}.jpg`)
+    expect(moving.getAttribute('src')).toBe(`/media/${hash}.gif`)
+    expect(outside.getAttribute('src')).toBe('https://example.com/x.jpg')
+    expect(outside.dataset.original).toBeUndefined()
+    expect(forged.dataset.original).toBeUndefined()
+  })
+
   it('escapes code and names its language in a data attribute', () => {
     const code = dom('```Go extra\nif a < b && c > d {}\n```').querySelector('pre > code')
     expect(code.dataset.lang).toBe('go')

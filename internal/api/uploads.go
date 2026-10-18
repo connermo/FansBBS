@@ -324,6 +324,9 @@ func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request) {
 		writeError(w, newError(http.StatusNotFound, "", "no such file"))
 		return
 	}
+	if s.servePreview(w, r, upload) {
+		return
+	}
 	attachment := upload.Filename != ""
 	h := w.Header()
 	if upload.Storage == store.StorageS3 {

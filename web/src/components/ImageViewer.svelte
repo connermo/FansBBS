@@ -11,7 +11,10 @@
   import X from '@lucide/svelte/icons/x'
   import ZoomIn from '@lucide/svelte/icons/zoom-in'
   import ZoomOut from '@lucide/svelte/icons/zoom-out'
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
+  import { api } from '../lib/api.js'
+  import { previewSide } from '../lib/markdown.js'
+  import { formatBytes } from '../lib/format.js'
   import { viewer } from '../lib/ui.svelte.js'
 
   const open = $derived(viewer.images.length > 0)
@@ -271,6 +274,12 @@
       if (dy > 80 && dy > Math.abs(dx)) close()
       return
     }
+    // A finger's tap beside the image closes, without waiting on the click
+    // a browser may or may not make of it.
+    if (!moved && !onImage && event.pointerType === 'touch') {
+      swallow = true
+      return close()
+    }
     if (moved || !onImage) return
     // A finger zooms with a double tap, into where it taps, as in a phone's
     // photos; a single tap, once no second one follows, closes.
@@ -389,6 +398,72 @@
     if (!open) entered = false
   })
 
+  // An image is shown through its smaller copy, its original fetched when
+  // asked for: by image, how far along it is, then where it is kept.
+  let originals = $state({})
+  // The originals' sizes, by address.
+  let sizes = $state({})
+  const fetched = $derived(originals[viewer.index])
+  // A copy no larger than the server makes them was made smaller.
+  const reduced = $derived(!!image && image.original !== image.src && !fetched?.url && Math.max(natural.width, natural.height) >= previewSide)
+
+  $effect(() => {
+    const original = reduced ? image.original : null
+    const hash = original?.match(/^\/media\/([0-9a-f]{64})\./)?.[1]
+    if (!hash || untrack(() => original in sizes)) return
+    sizes[original] = 0
+    api('GET', `/api/v1/media/${hash}`)
+      .then((info) => (sizes[original] = info.size))
+      .catch(() => {})
+  })
+
+  async function showOriginal(i) {
+    const img = viewer.images[i]
+    const stop = new AbortController()
+    originals[i] = { progress: 0, stop }
+    try {
+      const res = await fetch(img.original, { signal: stop.signal })
+      if (!res.ok || !res.body) throw new Error(String(res.status))
+      const total = Number(res.headers.get('Content-Length')) || sizes[img.original] || 0
+      const reader = res.body.getReader()
+      const chunks = []
+      let got = 0
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        chunks.push(value)
+        got += value.length
+        if (total && originals[i]) originals[i].progress = Math.min(0.99, got / total)
+      }
+      if (!originals[i]) return
+      const url = URL.createObjectURL(new Blob(chunks, { type: res.headers.get('Content-Type') ?? '' }))
+      // Decoded before it takes the copy's place, so that it is there, at
+      // its own size, the moment it does.
+      const probe = new Image()
+      probe.src = url
+      await probe.decode().catch(() => {})
+      if (!originals[i]) return URL.revokeObjectURL(url)
+      originals[i] = { url, own: true }
+      if (i === viewer.index) natural = { width: probe.naturalWidth, height: probe.naturalHeight }
+    } catch (err) {
+      // Where it cannot be read as it comes, it is just shown.
+      if (err.name !== 'AbortError' && originals[i]) originals[i] = { url: img.original }
+    }
+    if (i === viewer.index) reset()
+  }
+
+  // Closing stops what is still coming and lets go of what came.
+  $effect(() => {
+    if (open) return
+    untrack(() => {
+      for (const o of Object.values(originals)) {
+        o.stop?.abort()
+        if (o.own) URL.revokeObjectURL(o.url)
+      }
+      originals = {}
+    })
+  })
+
   const fileName = (src) => decodeURIComponent(new URL(src, location.href).pathname.split('/').pop() || 'image')
 </script>
 
@@ -410,8 +485,8 @@
           disabled={fitted >= 1}
           onclick={() => (scale === 1 ? reset() : ((x = y = 0), zoomTo(1)))}>1:1</button
         >
-        <a href={image.src} target="_blank" rel="noopener" aria-label="打开原图" title="打开原图"><ExternalLink size={18} /></a>
-        <a href={image.src} download={fileName(image.src)} aria-label="下载" title="下载"><Download size={18} /></a>
+        <a href={image.original ?? image.src} target="_blank" rel="noopener" aria-label="打开原图" title="打开原图"><ExternalLink size={18} /></a>
+        <a href={image.original ?? image.src} download={fileName(image.original ?? image.src)} aria-label="下载" title="下载"><Download size={18} /></a>
         <button aria-label="关闭" title="关闭（Esc）" onclick={close}><X size={20} /></button>
       </span>
     </div>
@@ -440,7 +515,7 @@
         >
           <img
             use:enterOnce={slot.at}
-            src={slot.src}
+            src={originals[slot.i]?.url ?? slot.src}
             alt={slot.alt}
             class:zoomed={slot.at === 0 && scale > 0}
             draggable="false"
@@ -456,7 +531,16 @@
       {/if}
     </div>
 
-    {#if image.alt}<p class="caption">{image.alt}</p>{/if}
+    {#if image.alt || reduced}
+      <p class="caption">
+        {#if image.alt}<span>{image.alt}</span>{/if}
+        {#if reduced}
+          <button class="original" disabled={!!fetched} onclick={() => showOriginal(viewer.index)}>
+            {#if fetched}原图 {Math.round(fetched.progress * 100)}%{:else}查看原图{#if sizes[image.original]}（{formatBytes(sizes[image.original])}）{/if}{/if}
+          </button>
+        {/if}
+      </p>
+    {/if}
   </div>
 {/if}
 
@@ -624,12 +708,35 @@
   }
 
   .caption {
+    display: flex;
     flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 12px;
     margin: 0;
     padding: 10px 20px 18px;
     color: rgb(255 255 255 / 80%);
     font-size: 14px;
     text-align: center;
+  }
+
+  .original {
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid rgb(255 255 255 / 30%);
+    border-radius: 15px;
+    background: none;
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+
+  .original:disabled {
+    cursor: default;
+    opacity: 0.85;
   }
 
   @media (max-width: 767px) {

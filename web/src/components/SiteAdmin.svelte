@@ -10,6 +10,7 @@
   import { toast } from '../lib/ui.svelte.js'
   import { fullTime, relativeTime } from '../lib/time.js'
   import { copyText } from '../lib/browser.js'
+  import { formatBytes } from '../lib/format.js'
 
   const registrations = [
     { value: 'open', label: '任何人都可以注册' },
@@ -146,8 +147,6 @@
     }
   }
 
-  const size = (bytes) =>
-    bytes >= 1 << 30 ? `${(bytes / (1 << 30)).toFixed(1)} GB` : bytes >= 1 << 20 ? `${(bytes / (1 << 20)).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`
 </script>
 
 <AdminToolbar title="站点设置" description="改动立即生效。" />
@@ -228,7 +227,7 @@
       {:else if key === 'rows'}
         {b.rows}
       {:else if key === 'size'}
-        {size(b.bytes)}
+        {formatBytes(b.bytes)}
       {/if}
     {/snippet}
   </DataTable>

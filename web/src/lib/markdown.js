@@ -20,6 +20,11 @@ const marked = new Marked({
 
 const purify = DOMPurify(window)
 
+// Uploaded images the server keeps a smaller copy of: not GIFs, which may
+// move. The copy is no larger than this on a side.
+const uploadedImage = /^\/media\/[0-9a-f]{64}\.(jpg|jpeg|png|webp)$/
+export const previewSide = 1600
+
 purify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName === 'A' && node.hasAttribute('href')) {
     node.setAttribute('target', '_blank')
@@ -28,6 +33,14 @@ purify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName === 'IMG') {
     node.setAttribute('loading', 'lazy')
     node.setAttribute('referrerpolicy', 'no-referrer')
+    // An uploaded image is shown through its smaller copy; the original
+    // stays at hand for the viewer. Only this sets where the original is.
+    node.removeAttribute('data-original')
+    const src = node.getAttribute('src') ?? ''
+    if (uploadedImage.test(src)) {
+      node.setAttribute('data-original', src)
+      node.setAttribute('src', src + '?w=' + previewSide)
+    }
   }
   // Task list items are the only inputs Markdown produces.
   if (node.tagName === 'INPUT') {

@@ -1185,8 +1185,9 @@ const fetched = await fetch(B + attached)
 assert.match(fetched.headers.get('content-disposition'), /^attachment;/)
 assert.equal(await fetched.text(), '[    0.000000] Linux version 6.8')
 await page.waitForFunction(() => document.querySelector('.pane article img')?.naturalWidth === 8)
-// The published post and the editor opened on it again both keep the width.
-await page.waitForFunction(() => document.querySelector('.pane article img[alt="照片"]')?.naturalWidth === 2400)
+// The published post and the editor opened on it again both keep the
+// width. The post shows the photo's smaller copy, 1600 pixels wide.
+await page.waitForFunction(() => document.querySelector('.pane article img[alt="照片"]')?.naturalWidth === 1600)
 const shown = await page.locator('.pane article img[alt="照片"]').boundingBox()
 const article = await page.locator('.pane article .markdown').boundingBox()
 assert.ok(Math.abs(shown.width - article.width / 2) <= 2)
@@ -1210,12 +1211,23 @@ await viewer.locator('.slot.current img.zoomed').waitFor()
 await shot('18-image-viewer')
 await viewer.locator('.slot.current img').click()
 await viewer.locator('.slot.current img:not(.zoomed)').waitFor()
-// One to one: the photo at its own 2400 pixels, and back.
-await viewer.getByRole('button', { name: '原始大小' }).click()
-await viewer.getByRole('button', { name: '原始大小', pressed: true }).waitFor()
-assert.ok(Math.abs((await viewer.locator('.slot.current img').boundingBox()).width - 2400) <= 2)
-await viewer.getByRole('button', { name: '原始大小' }).click()
-await viewer.locator('.slot.current img:not(.zoomed)').waitFor()
+// The page shows the photo's smaller copy: one to one, it is 1600 pixels.
+assert.match(await page.locator('.pane article .markdown img[alt="照片"]').getAttribute('src'), /^\/media\/[0-9a-f]{64}\.jpg\?w=1600$/)
+const oneToOne = async (width) => {
+  await viewer.getByRole('button', { name: '原始大小' }).click()
+  await viewer.getByRole('button', { name: '原始大小', pressed: true }).waitFor()
+  const shownWidth = (await viewer.locator('.slot.current img').boundingBox()).width
+  assert.ok(Math.abs(shownWidth - width) <= 2, `one to one is ${shownWidth} wide, want ${width}`)
+  await viewer.getByRole('button', { name: '原始大小' }).click()
+  await viewer.locator('.slot.current img:not(.zoomed)').waitFor()
+}
+await oneToOne(1600)
+// Its original, fetched with its size on the button, is the photo's own 2400.
+const showOriginal = viewer.getByRole('button', { name: /^查看原图（\d+(\.\d)? [KM]B）$/ })
+await showOriginal.click()
+await viewer.locator('.caption button').waitFor({ state: 'detached' })
+await page.waitForFunction(() => document.querySelector('.viewer .slot.current img').naturalWidth === 2400)
+await oneToOne(2400)
 // Two fingers apart zoom in, together again back to fitted.
 const cdp = await page.context().newCDPSession(page)
 // Measured once back from one to one, which takes a moment.

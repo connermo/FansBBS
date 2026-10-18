@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"image"
 	"image/color"
+	"image/jpeg"
 	"image/png"
+	"math/rand/v2"
 	"strings"
 	"testing"
 
@@ -126,4 +128,57 @@ func TestUploads(t *testing.T) {
 	if me.body["avatar_url"] != "" {
 		t.Errorf("avatar_url after clearing = %v", me.body["avatar_url"])
 	}
+}
+
+// Pages show an image through a copy no larger than 1600 on a side, made
+// once; one small enough is shown as it is.
+func TestPreviews(t *testing.T) {
+	srv, _ := newTestServer(t, api.Config{})
+	anon := client{t: t, base: srv.URL}
+	user := anon.as(register(t, anon, "alice"))
+	noise := image.NewRGBA(image.Rect(0, 0, 2000, 1000))
+	r := rand.New(rand.NewPCG(1, 2))
+	for i := range noise.Pix {
+		noise.Pix[i] = byte(r.Uint32())
+	}
+	var photo bytes.Buffer
+	if err := jpeg.Encode(&photo, noise, &jpeg.Options{Quality: 90}); err != nil {
+		t.Fatal(err)
+	}
+	resp, raw := user.send("POST", "/api/v1/uploads", photo.Bytes())
+	var up map[string]any
+	if json.Unmarshal(raw, &up); resp.StatusCode != 201 {
+		t.Fatalf("upload: %d %s", resp.StatusCode, raw)
+	}
+	path := up["path"].(string)
+
+	for i := range 2 {
+		resp, body := anon.send("GET", path+"?w=1600", nil)
+		if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/jpeg" || len(body) >= photo.Len() {
+			t.Fatalf("preview %d: status %d, %s, %d bytes", i, resp.StatusCode, resp.Header.Get("Content-Type"), len(body))
+		}
+		img, _, err := image.Decode(bytes.NewReader(body))
+		if err != nil || img.Bounds().Dx() != 1600 || img.Bounds().Dy() != 800 {
+			t.Fatalf("preview %d: %v, %v", i, err, img.Bounds())
+		}
+		if resp, _ := anon.send("GET", path+"?w=1600", nil, "If-None-Match", resp.Header.Get("ETag")); resp.StatusCode != 304 {
+			t.Errorf("conditional preview GET: %d", resp.StatusCode)
+		}
+	}
+	// Any other width is the original.
+	if _, body := anon.send("GET", path+"?w=800", nil); !bytes.Equal(body, photo.Bytes()) {
+		t.Error("an unknown width was not the original")
+	}
+	small := testPNG(t, 10)
+	resp, raw = user.send("POST", "/api/v1/uploads", small)
+	json.Unmarshal(raw, &up)
+	if _, body := anon.send("GET", up["path"].(string)+"?w=1600", nil); !bytes.Equal(body, small) {
+		t.Error("a small image was not shown as it is")
+	}
+
+	hash := strings.TrimSuffix(strings.TrimPrefix(path, "/media/"), ".jpg")
+	if info := anon.do("GET", "/api/v1/media/"+hash, nil).want(t, 200, ""); info.body["size"] != float64(photo.Len()) || info.body["content_type"] != "image/jpeg" {
+		t.Errorf("media info = %v", info.body)
+	}
+	anon.do("GET", "/api/v1/media/"+strings.Repeat("0", 64), nil).want(t, 404, "")
 }

@@ -15,9 +15,11 @@ import (
 
 // webCSP confines the web UI to its own scripts. Posts are rendered from
 // untrusted Markdown in the browser; this is the second line of defence
-// behind the sanitizer there.
+// behind the sanitizer there. Images may come from blob: addresses, which
+// only the page's own scripts make: an original fetched with its progress
+// shown.
 const webCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-	"img-src 'self' data: https: http:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	"img-src 'self' data: blob: https: http:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
 type webFile struct {
 	contentType string

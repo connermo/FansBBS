@@ -179,6 +179,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerTokens(api)
 	s.registerForums(api)
 	s.registerForumGroups(api)
+	s.registerMedia(api)
 	s.registerPosts(api)
 	s.registerComments(api)
 	s.registerKB(api)

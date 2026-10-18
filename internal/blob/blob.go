@@ -44,6 +44,9 @@ type Store struct {
 // ErrNotFound means there is no object under the key.
 var ErrNotFound = errors.New("no such object")
 
+// ErrTooLarge is returned when an object is larger than was asked for.
+var ErrTooLarge = errors.New("object too large")
+
 func newClient(endpoint string, c Config) (*minio.Client, error) {
 	return minio.New(endpoint, &minio.Options{
 		Creds:  credentials.NewStaticV4(c.AccessKey, c.SecretKey, ""),
@@ -116,6 +119,26 @@ func (s *Store) Size(ctx context.Context, key string) (int64, error) {
 		return 0, err
 	}
 	return info.Size, nil
+}
+
+// Get reads the object under key, up to limit bytes.
+func (s *Store) Get(ctx context.Context, key string, limit int64) ([]byte, error) {
+	obj, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+	if err != nil {
+		return nil, err
+	}
+	defer obj.Close()
+	data, err := io.ReadAll(io.LimitReader(obj, limit+1))
+	if minio.ToErrorResponse(err).Code == "NoSuchKey" {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, ErrTooLarge
+	}
+	return data, nil
 }
 
 func (s *Store) Delete(ctx context.Context, key string) error {
