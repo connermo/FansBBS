@@ -11,36 +11,23 @@
   import Trash from '@lucide/svelte/icons/trash'
   import ForumIcon from './ForumIcon.svelte'
 
-  // oncreate makes a forum from a row filled in in place: it takes the name,
-  // slug, group and parent, and throws an error to show.
-  let { items, groups, row, onarrange, oncreate, oneditgroup, onremovegroup } = $props()
+  // head names the columns, over the rows; newRow is the form a forum is
+  // filled in on in place, given where it goes ({ sub, groupId, parentId }),
+  // and onadd is told the same as one is begun.
+  let { items, groups, row, head, newRow, onarrange, onadd, oneditgroup, onremovegroup } = $props()
 
-  // The forum being added in place: at the end of a group, or under a
-  // parent as a sub-forum.
+  // Where a forum is being added in place: at the end of a group, or under
+  // a parent as a sub-forum.
   let adding = $state(null)
 
   export function add({ groupId = null, parentId = null } = {}) {
-    adding = { groupId, parentId, name: '', slug: '', busy: false, error: '' }
+    adding = { groupId, parentId }
+    onadd?.(adding)
   }
 
-  async function create(event) {
-    event.preventDefault()
-    if (adding.busy) return
-    adding.busy = true
-    adding.error = ''
-    try {
-      await oncreate({ name: adding.name.trim(), slug: adding.slug.trim(), groupId: adding.groupId, parentId: adding.parentId })
-      adding = null
-    } catch (err) {
-      adding.error = err.message
-      adding.busy = false
-    }
+  export function done() {
+    adding = null
   }
-
-  const focus = (node) => node.focus()
-  const giveUp = (event) => event.key === 'Escape' && (adding = null)
-  // An error stands until what it is about is changed.
-  const changed = () => adding && (adding.error = '')
 
   // Each section: a group (null for none) and its top-level forums, each
   // with its sub-forums. A forum in a group that is gone is in none.
@@ -234,27 +221,11 @@
   >
 {/snippet}
 
-{#snippet newRow(sub)}
-  <form class="forum-row adding" class:sub onsubmit={create}>
+{#snippet filling(sub)}
+  <div class="forum-row adding" class:sub>
     <span class="spacer"></span>
-    <input class="input name" bind:value={adding.name} required maxlength="64" placeholder={sub ? '子版块名称' : '版块名称，如 内核技术'} aria-label="名称" onkeydown={giveUp} oninput={changed} use:focus />
-    <input
-      class="input slug"
-      bind:value={adding.slug}
-      required
-      maxlength="64"
-      pattern={'[a-z0-9]+(-[a-z0-9]+)*'}
-      title="小写字母、数字，可用连字符分隔，例如 kernel 或 front-end；创建后不能修改"
-      placeholder="标识，如 kernel"
-      aria-label="标识"
-      autocapitalize="none"
-      onkeydown={giveUp}
-      oninput={changed}
-    />
-    <button class="btn primary small" disabled={adding.busy || !adding.name.trim() || !adding.slug.trim()}>{adding.busy ? '创建中…' : '创建'}</button>
-    <button class="btn plain small" type="button" onclick={() => (adding = null)}>取消</button>
-    {#if adding.error}<p class="error-text" role="alert">{adding.error}</p>{/if}
-  </form>
+    {@render newRow({ sub, groupId: adding.groupId, parentId: adding.parentId })}
+  </div>
 {/snippet}
 
 {#snippet line(show)}
@@ -262,6 +233,12 @@
 {/snippet}
 
 <div class="arrange" class:dragging bind:this={list}>
+  {#if head}
+    <div class="forum-row head" aria-hidden="true">
+      <span class="spacer"></span>
+      {@render head()}
+    </div>
+  {/if}
   {#each sections as section (section.group?.id ?? 0)}
     {@const where = section.group?.id ?? null}
     {#if section.group}{@render line(lineAt('group', null, where))}{/if}
@@ -304,12 +281,12 @@
             </div>
           {/each}
           {@render line(lineAt('sub', block.forum.id, null))}
-          {#if adding?.parentId === block.forum.id}{@render newRow(true)}{/if}
+          {#if adding?.parentId === block.forum.id}{@render filling(true)}{/if}
         </div>
       {/each}
       {#if section.blocks.length}{@render line(lineAt('forum', where, null))}{/if}
       {#if adding && !adding.parentId && adding.groupId === where}
-        {@render newRow(false)}
+        {@render filling(false)}
       {:else if section.blocks.length === 0}
         <p class="empty" class:hot={dragging?.kind === 'forum' && target?.section === where}>{groups.length ? '把版块拖到这里，或' : '还没有版块，'}<button class="link" type="button" onclick={() => add({ groupId: where })}>新建一个</button></p>
       {/if}
@@ -458,8 +435,7 @@
   }
 
   .adding {
-    flex-wrap: wrap;
-    gap: 8px;
+    align-items: flex-start;
     background: var(--tint);
   }
 
@@ -468,20 +444,14 @@
     width: 28px;
   }
 
-  .adding .name {
-    flex: 1 1 180px;
-    min-width: 0;
-  }
-
-  .adding .slug {
-    flex: 0 1 180px;
-    min-width: 0;
-    font-family: var(--mono);
-  }
-
-  .adding .error-text {
-    flex-basis: 100%;
-    margin: 0 0 0 36px;
+  /* The names of the columns, in the same places as what is in them. */
+  .head {
+    min-height: 0;
+    margin-bottom: -8px;
+    padding: 0 10px 0 6px;
+    border: 0;
+    color: var(--muted);
+    font-size: 12px;
   }
 
   .ghost {

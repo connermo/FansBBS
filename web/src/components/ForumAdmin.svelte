@@ -4,6 +4,7 @@
   import Pencil from '@lucide/svelte/icons/pencil'
   import Plus from '@lucide/svelte/icons/plus'
   import Trash from '@lucide/svelte/icons/trash'
+  import X from '@lucide/svelte/icons/x'
   import { api, download } from '../lib/api.js'
   import { forums, loadForums } from '../lib/feed.svelte.js'
   import AdminToolbar from './AdminToolbar.svelte'
@@ -13,7 +14,7 @@
   import ForumPermissions from './ForumPermissions.svelte'
   import UserPicker from './UserPicker.svelte'
   import Avatar from './Avatar.svelte'
-  import { summary } from '../lib/permissions.js'
+  import { preset, presets, summary } from '../lib/permissions.js'
   import { toast } from '../lib/ui.svelte.js'
   import ForumIcon from './ForumIcon.svelte'
   import IconPicker from './IconPicker.svelte'
@@ -28,15 +29,54 @@
   const hasChildren = (forum) => forums.items.some((f) => f.parent_id === forum.id)
   const groupOptions = $derived([{ value: 0, label: '不分组' }, ...forums.groups.map((g) => ({ value: g.id, label: g.name }))])
 
-  // A forum filled in in place in the list: last in its group, or under its
-  // parent. The rest of it is set by editing it.
+  // A forum filled in in place in the list, last in its group or under its
+  // parent, with all a row shows: its icon, who moderates it and who may
+  // see it, as one of the presets; a private one has its groups chosen
+  // once made.
   let list = $state()
-  async function createForum({ name, slug, groupId, parentId }) {
-    await api('POST', '/api/v1/forums', {
-      body: { name, slug, position: nextPosition, ...(parentId ? { parent_id: parentId } : groupId ? { group_id: groupId } : {}) },
-    })
-    toast('版块已创建')
+  const fresh = () => ({ name: '', slug: '', description: '', icon: '', color: '', access: 'public', moderators: [], busy: false, error: '' })
+  let draft = $state(fresh())
+  const accessOptions = presets.filter((p) => p.key !== 'custom').map((p) => ({ value: p.key, label: p.label }))
+  const focus = (node) => node.focus()
+  const giveUp = (event) => event.key === 'Escape' && list?.done()
+  // An error stands until what it is about is changed.
+  const changed = () => (draft.error = '')
+
+  async function createForum({ groupId, parentId }, event) {
+    event.preventDefault()
+    if (draft.busy) return
+    draft.busy = true
+    draft.error = ''
+    let made
+    try {
+      made = await api('POST', '/api/v1/forums', {
+        body: {
+          name: draft.name.trim(),
+          slug: draft.slug.trim(),
+          description: draft.description.trim(),
+          icon: draft.icon,
+          color: draft.color,
+          position: nextPosition,
+          ...(parentId ? { parent_id: parentId } : groupId ? { group_id: groupId } : {}),
+        },
+      })
+    } catch (err) {
+      draft.error = err.message
+      draft.busy = false
+      return
+    }
+    // Made, it is in the list whatever else fails.
+    const { moderators, access } = draft
+    list?.done()
+    try {
+      if (moderators.length) await api('PUT', `/api/v1/forums/${made.id}/moderators`, { body: { usernames: moderators.map((p) => p.username) } })
+      if (access !== 'public' && access !== 'private') await api('PUT', `/api/v1/forums/${made.id}/access`, { body: { permissions: preset(access) } })
+      toast('版块已创建')
+    } catch (err) {
+      toast('版块已创建，但版主或可见度没有保存：' + err.message)
+    }
     await loadForums()
+    if (access === 'private') editAccess(forums.items.find((f) => f.id === made.id) ?? made)
   }
 
   // A new order from dragging, shown at once and saved whole; put back as
@@ -123,9 +163,10 @@
     naming = { open: true, forum, people: forum.moderators.map((m) => ({ ...m })), adding: '', busy: false, error: '' }
   }
 
-  function addModerator(user) {
+  // Adds a user to a list of people, once.
+  function addPerson(people, user) {
     const name = user.username
-    if (name && !naming.people.some((p) => p.username.toLowerCase() === name.toLowerCase())) naming.people.push({ id: 0, ...user })
+    if (name && !people.some((p) => p.username.toLowerCase() === name.toLowerCase())) people.push({ id: 0, ...user })
   }
 
   async function saveModerators() {
@@ -174,19 +215,25 @@
     }
   }
 
-  // The forum being made (id null) or changed, as a copy written back on
-  // saving.
-  // Choosing the icon of the forum being edited. A brand brings its own
-  // colour, unless one was set by hand.
+  // Choosing the icon of the forum being edited or made: for is the one
+  // the choice is written to. A brand brings its own colour, unless one was
+  // set by hand.
   let picking = $state(false)
+  let picked = $state(null)
   let brandColor = ''
   const iconLabel = (name) => (!name ? '默认（#）' : (commonIcons.find(([n]) => n === name)?.[1] ?? (isBrand(name) ? name.slice(6) : name)))
 
+  function chooseIcon(target) {
+    picked = target
+    picking = true
+  }
+
   function pickIcon({ name, hex }) {
-    if (hex && (!editor.color || editor.color === brandColor)) editor.color = hex
-    else if (!hex && editor.color && editor.color === brandColor) editor.color = ''
+    const to = picked
+    if (hex && (!to.color || to.color === brandColor)) to.color = hex
+    else if (!hex && to.color && to.color === brandColor) to.color = ''
     brandColor = hex
-    editor.icon = name
+    to.icon = name
   }
 
   let editor = $state({ open: false, id: null, name: '', description: '', parentId: 0, groupId: 0, color: '', icon: '', childless: true, busy: false, error: '' })
@@ -267,14 +314,65 @@
       items={forums.items}
       groups={forums.groups}
       row={forumRow}
+      {head}
+      {newRow}
       onarrange={arrange}
       bind:this={list}
-      oncreate={createForum}
+      onadd={() => (draft = fresh())}
       oneditgroup={editGroup}
       onremovegroup={removeGroup}
     />
   {/if}
 </div>
+
+{#snippet head()}
+  <span class="icon"></span>
+  <div class="main">版块</div>
+  <div class="mods">版主</div>
+  <div class="access">可见度</div>
+  <span class="row-actions"></span>
+{/snippet}
+
+{#snippet newRow(where)}
+  <form class="draft" onsubmit={(event) => createForum(where, event)}>
+    <div class="line">
+      <button class="btn icon-pick" type="button" aria-label="选择图标" title="图标" onclick={() => chooseIcon(draft)}
+        ><span style:color={draft.color || null}><ForumIcon name={draft.icon} size={18} /></span></button
+      >
+      <input class="input name" bind:value={draft.name} required maxlength="64" placeholder={where.sub ? '子版块名称' : '版块名称，如 内核技术'} aria-label="名称" onkeydown={giveUp} oninput={changed} use:focus />
+      <input
+        class="input slug"
+        bind:value={draft.slug}
+        required
+        maxlength="64"
+        pattern={'[a-z0-9]+(-[a-z0-9]+)*'}
+        title="小写字母、数字，可用连字符分隔，例如 kernel 或 front-end；创建后不能修改"
+        placeholder="标识，如 kernel"
+        aria-label="标识"
+        autocapitalize="none"
+        onkeydown={giveUp}
+        oninput={changed}
+      />
+      <span class="choice"><Select label="可见度" bind:value={draft.access} options={accessOptions} /></span>
+      <button class="btn primary small" disabled={draft.busy || !draft.name.trim() || !draft.slug.trim()}>{draft.busy ? '创建中…' : '创建'}</button>
+      <button class="btn plain small" type="button" onclick={() => list?.done()}>取消</button>
+    </div>
+    <div class="line">
+      <input class="input desc" bind:value={draft.description} maxlength="500" placeholder="简介（可选）" aria-label="简介" onkeydown={giveUp} oninput={changed} />
+      <div class="people">
+        {#each draft.moderators as person, i (person.username)}
+          <span class="chip"
+            ><Avatar user={person} size={18} />{person.display_name || person.username}<button type="button" class="off" aria-label="移除 {person.display_name || person.username}" onclick={() => draft.moderators.splice(i, 1)}
+              ><X size={12} /></button
+            ></span
+          >
+        {/each}
+        <UserPicker label="添加版主" placeholder="版主：输入用户名搜索添加" exclude={draft.moderators.map((p) => p.username)} onpick={(user) => addPerson(draft.moderators, user)} />
+      </div>
+    </div>
+    {#if draft.error}<p class="error-text" role="alert">{draft.error}</p>{/if}
+  </form>
+{/snippet}
 
 {#snippet forumRow(forum)}
   <span class="icon" style:color={forum.color || null}><ForumIcon name={forum.icon} size={16} /></span>
@@ -287,7 +385,7 @@
   <div class="mods" title="版主">
     {#each forum.moderators as m (m.id)}<span class="person" title="@{m.username}"><Avatar user={m} size={20} />{m.display_name}</span>{/each}
   </div>
-  <div class="access muted" title="权限">{summary(forum.permissions, groups) || '公开'}</div>
+  <div class="access muted" title="可见度">{summary(forum.permissions, groups) || '公开'}</div>
   <span class="row-actions">
     <button class="icon-btn row" aria-label="编辑" title="编辑" onclick={() => openEditor(forum)}><Pencil size={16} /></button>
     <Select
@@ -324,7 +422,7 @@
   </form>
 </Dialog>
 
-<IconPicker bind:open={picking} value={editor.icon} onpick={pickIcon} />
+<IconPicker bind:open={picking} value={picked?.icon ?? ''} onpick={pickIcon} />
 
 <Dialog bind:open={editor.open} title={`编辑「${editor.name || '版块'}」`}>
   <form onsubmit={save}>
@@ -352,7 +450,7 @@
       <div class="field">
         <span>图标</span>
         <span class="icon-choice">
-          <button class="btn" type="button" aria-label="选择图标" onclick={() => (picking = true)}
+          <button class="btn" type="button" aria-label="选择图标" onclick={() => chooseIcon(editor)}
             ><span style:color={editor.color || null}><ForumIcon name={editor.icon} size={18} /></span>{iconLabel(editor.icon)}</button
           >
           {#if editor.icon}<button class="btn plain small" type="button" onclick={() => (editor.icon = '')}>默认</button>{/if}
@@ -400,7 +498,7 @@
     <p class="muted">还没有指定版主。</p>
   {/if}
   <div class="add">
-    <UserPicker label="添加版主的用户名" exclude={naming.people.map((p) => p.username)} onpick={addModerator} />
+    <UserPicker label="添加版主的用户名" exclude={naming.people.map((p) => p.username)} onpick={(user) => addPerson(naming.people, user)} />
   </div>
   {#if naming.error}
     <p class="error-text" role="alert">{naming.error}</p>
@@ -484,6 +582,96 @@
     flex: none;
     align-items: center;
     gap: 2px;
+    /* Two buttons' worth, so that the heading over them is placed too. */
+    min-width: 62px;
+  }
+
+  /* The form a forum is filled in on, in two lines: what names it and who
+     sees it, then what it is about and who moderates it. */
+  .draft {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 4px 0;
+  }
+
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .icon-pick {
+    flex: none;
+    width: 34px;
+    padding: 0;
+  }
+
+  .draft .name {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+
+  .draft .slug {
+    flex: 0 1 150px;
+    min-width: 0;
+    font-family: var(--mono);
+  }
+
+  .choice {
+    flex: none;
+    width: 112px;
+  }
+
+  .draft .desc {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+
+  .people {
+    display: flex;
+    flex: 1 1 260px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .people :global(.input) {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 4px 2px 3px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    font-size: 12px;
+  }
+
+  .off {
+    display: inline-flex;
+    padding: 2px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .off:hover {
+    background: var(--tint);
+    color: var(--text);
+  }
+
+  .draft .error-text {
+    margin: 0;
   }
 
   .title {
