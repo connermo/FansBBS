@@ -1215,6 +1215,24 @@ const pinched = (await viewer.locator('img').boundingBox()).width / fitBox.width
 assert.ok(Math.abs(pinched - 3) < 0.2, `pinched to ${pinched}x`)
 await pinchTo(120, 30)
 await viewer.locator('img:not(.zoomed)').waitFor()
+// A finger's one tap leaves it; two zoom in, and two more back out.
+const tap = async () => {
+  const at = [{ x: fitBox.x + fitBox.width / 3, y: fitBox.y + fitBox.height / 2, id: 1 }]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+await tap()
+await page.waitForTimeout(400)
+assert.equal(await viewer.locator('img.zoomed').count(), 0)
+await tap()
+await tap()
+await viewer.locator('img.zoomed').waitFor()
+const tapped = (await viewer.locator('img').boundingBox()).width / fitBox.width
+assert.ok(Math.abs(tapped - 2.5) < 0.1, `double tap zoomed to ${tapped}x`)
+await page.waitForTimeout(400)
+await tap()
+await tap()
+await viewer.locator('img:not(.zoomed)').waitFor()
 await cdp.detach()
 assert.match(await viewer.getByRole('link', { name: '下载' }).getAttribute('href'), /^\/media\/[0-9a-f]{64}\.jpg$/)
 // The backdrop closes it.

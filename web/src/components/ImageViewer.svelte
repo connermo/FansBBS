@@ -1,8 +1,8 @@
 <script>
   // The images of a post or reply full screen, as Discourse shows them: one
   // at a time, fitted to the screen, the others a key, a button or a swipe
-  // away. Clicking the image shows it at its own size, to drag about; the
-  // wheel or two fingers zoom further. It grows out of the picture clicked,
+  // away. Clicking the image, or tapping it twice, zooms in to drag about;
+  // the wheel or two fingers zoom further. It grows out of the picture clicked,
   // and shrinks back into the one shown when it closes.
   import ChevronLeft from '@lucide/svelte/icons/chevron-left'
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
@@ -90,6 +90,7 @@
   function go(step) {
     if (!many) return
     viewer.index = (viewer.index + step + viewer.images.length) % viewer.images.length
+    lastTap = null
     reset()
   }
 
@@ -116,6 +117,8 @@
   let drag = null
   let pinch = null
   let swallow = false
+  // A finger's last tap on the image, for telling a double tap.
+  let lastTap = null
 
   function startDrag(event, onImage) {
     drag = { sx: event.clientX, sy: event.clientY, x, y, moved: false, onImage, id: event.pointerId }
@@ -188,6 +191,17 @@
       return
     }
     if (moved || !onImage) return
+    // A finger zooms with a double tap, into where it taps, as in a phone's
+    // photos; one tap does nothing, so that touching the image is safe.
+    if (event.pointerType === 'touch') {
+      const tap = { time: event.timeStamp, x: event.clientX, y: event.clientY }
+      const double = lastTap && tap.time - lastTap.time < 300 && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < 40
+      lastTap = double ? null : tap
+      if (!double) return
+      if (scale) reset()
+      else zoomTo(fitted * 2.5, ...offset(event))
+      return
+    }
     if (scale) reset()
     else zoomTo(1 > fitted ? 1 : fitted * 2, ...offset(event))
   }
@@ -418,6 +432,12 @@
   img.zoomed {
     cursor: grab;
     transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    img {
+      transition: none;
+    }
   }
 
   img.zoomed:active {
