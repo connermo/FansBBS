@@ -11,7 +11,36 @@
   import Trash from '@lucide/svelte/icons/trash'
   import ForumIcon from './ForumIcon.svelte'
 
-  let { items, groups, row, onarrange, onaddforum, oneditgroup, onremovegroup } = $props()
+  // oncreate makes a forum from a row filled in in place: it takes the name,
+  // slug, group and parent, and throws an error to show.
+  let { items, groups, row, onarrange, oncreate, oneditgroup, onremovegroup } = $props()
+
+  // The forum being added in place: at the end of a group, or under a
+  // parent as a sub-forum.
+  let adding = $state(null)
+
+  export function add({ groupId = null, parentId = null } = {}) {
+    adding = { groupId, parentId, name: '', slug: '', busy: false, error: '' }
+  }
+
+  async function create(event) {
+    event.preventDefault()
+    if (adding.busy) return
+    adding.busy = true
+    adding.error = ''
+    try {
+      await oncreate({ name: adding.name.trim(), slug: adding.slug.trim(), groupId: adding.groupId, parentId: adding.parentId })
+      adding = null
+    } catch (err) {
+      adding.error = err.message
+      adding.busy = false
+    }
+  }
+
+  const focus = (node) => node.focus()
+  const giveUp = (event) => event.key === 'Escape' && (adding = null)
+  // An error stands until what it is about is changed.
+  const changed = () => adding && (adding.error = '')
 
   // Each section: a group (null for none) and its top-level forums, each
   // with its sub-forums. A forum in a group that is gone is in none.
@@ -205,6 +234,29 @@
   >
 {/snippet}
 
+{#snippet newRow(sub)}
+  <form class="forum-row adding" class:sub onsubmit={create}>
+    <span class="spacer"></span>
+    <input class="input name" bind:value={adding.name} required maxlength="64" placeholder={sub ? '子版块名称' : '版块名称，如 内核技术'} aria-label="名称" onkeydown={giveUp} oninput={changed} use:focus />
+    <input
+      class="input slug"
+      bind:value={adding.slug}
+      required
+      maxlength="64"
+      pattern={'[a-z0-9]+(-[a-z0-9]+)*'}
+      title="小写字母、数字，可用连字符分隔，例如 kernel 或 front-end；创建后不能修改"
+      placeholder="标识，如 kernel"
+      aria-label="标识"
+      autocapitalize="none"
+      onkeydown={giveUp}
+      oninput={changed}
+    />
+    <button class="btn primary small" disabled={adding.busy || !adding.name.trim() || !adding.slug.trim()}>{adding.busy ? '创建中…' : '创建'}</button>
+    <button class="btn plain small" type="button" onclick={() => (adding = null)}>取消</button>
+    {#if adding.error}<p class="error-text" role="alert">{adding.error}</p>{/if}
+  </form>
+{/snippet}
+
 {#snippet line(show)}
   {#if show}<div class="drop-line" aria-hidden="true"></div>{/if}
 {/snippet}
@@ -227,7 +279,7 @@
           <h3>{section.group ? section.group.name : '未分组'}</h3>
           <span class="muted count">{section.blocks.length} 个版块</span>
           <span class="tools">
-            <button class="btn plain small" type="button" onclick={() => onaddforum(where)}><Plus size={14} />新建版块</button>
+            <button class="btn plain small" type="button" onclick={() => add({ groupId: where })}><Plus size={14} />新建版块</button>
             {#if section.group}
               <button class="icon-btn row" type="button" aria-label="修改分组 {section.group.name}" title="改名" onclick={() => oneditgroup(section.group)}><Pencil size={15} /></button>
               <button class="icon-btn row danger" type="button" aria-label="删除分组 {section.group.name}" title="删除分组" onclick={() => onremovegroup(section.group)}
@@ -252,11 +304,14 @@
             </div>
           {/each}
           {@render line(lineAt('sub', block.forum.id, null))}
+          {#if adding?.parentId === block.forum.id}{@render newRow(true)}{/if}
         </div>
       {/each}
       {#if section.blocks.length}{@render line(lineAt('forum', where, null))}{/if}
-      {#if section.blocks.length === 0}
-        <p class="empty" class:hot={dragging?.kind === 'forum' && target?.section === where}>{groups.length ? '把版块拖到这里，或' : '还没有版块，'}<button class="link" type="button" onclick={() => onaddforum(where)}>新建一个</button></p>
+      {#if adding && !adding.parentId && adding.groupId === where}
+        {@render newRow(false)}
+      {:else if section.blocks.length === 0}
+        <p class="empty" class:hot={dragging?.kind === 'forum' && target?.section === where}>{groups.length ? '把版块拖到这里，或' : '还没有版块，'}<button class="link" type="button" onclick={() => add({ groupId: where })}>新建一个</button></p>
       {/if}
     </section>
   {/each}
@@ -400,6 +455,33 @@
     color: var(--accent);
     font: inherit;
     cursor: pointer;
+  }
+
+  .adding {
+    flex-wrap: wrap;
+    gap: 8px;
+    background: var(--tint);
+  }
+
+  .spacer {
+    flex: none;
+    width: 28px;
+  }
+
+  .adding .name {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+
+  .adding .slug {
+    flex: 0 1 180px;
+    min-width: 0;
+    font-family: var(--mono);
+  }
+
+  .adding .error-text {
+    flex-basis: 100%;
+    margin: 0 0 0 36px;
   }
 
   .ghost {

@@ -28,6 +28,17 @@
   const hasChildren = (forum) => forums.items.some((f) => f.parent_id === forum.id)
   const groupOptions = $derived([{ value: 0, label: '不分组' }, ...forums.groups.map((g) => ({ value: g.id, label: g.name }))])
 
+  // A forum filled in in place in the list: last in its group, or under its
+  // parent. The rest of it is set by editing it.
+  let list = $state()
+  async function createForum({ name, slug, groupId, parentId }) {
+    await api('POST', '/api/v1/forums', {
+      body: { name, slug, position: nextPosition, ...(parentId ? { parent_id: parentId } : groupId ? { group_id: groupId } : {}) },
+    })
+    toast('版块已创建')
+    await loadForums()
+  }
+
   // A new order from dragging, shown at once and saved whole; put back as
   // it was if saving fails.
   async function arrange({ groups: groupIds, forums: placed }) {
@@ -178,26 +189,23 @@
     editor.icon = name
   }
 
-  let editor = $state({ open: false, id: null, name: '', slug: '', description: '', parentId: 0, groupId: 0, color: '', icon: '', childless: true, busy: false, error: '' })
+  let editor = $state({ open: false, id: null, name: '', description: '', parentId: 0, groupId: 0, color: '', icon: '', childless: true, busy: false, error: '' })
 
-  // A new forum may come with its group or its parent chosen already.
-  function openEditor(forum = null, { groupId = 0, parentId = 0 } = {}) {
-    editor = forum
-      ? {
-          open: true,
-          id: forum.id,
-          name: forum.name,
-          slug: forum.slug,
-          description: forum.description,
-          parentId: forum.parent_id ?? 0,
-          groupId: forum.group_id ?? 0,
-          color: forum.color ?? '',
-          icon: forum.icon ?? '',
-          childless: !hasChildren(forum),
-          busy: false,
-          error: '',
-        }
-      : { open: true, id: null, name: '', slug: '', description: '', parentId, groupId, color: '', icon: '', childless: true, busy: false, error: '' }
+  // New forums are filled in in place in the list; this edits one.
+  function openEditor(forum) {
+    editor = {
+      open: true,
+      id: forum.id,
+      name: forum.name,
+      description: forum.description,
+      parentId: forum.parent_id ?? 0,
+      groupId: forum.group_id ?? 0,
+      color: forum.color ?? '',
+      icon: forum.icon ?? '',
+      childless: !hasChildren(forum),
+      busy: false,
+      error: '',
+    }
   }
 
   async function save(event) {
@@ -214,14 +222,8 @@
     // A sub-forum is listed under its parent, whatever its group.
     const group = editor.parentId ? 0 : editor.groupId
     try {
-      if (editor.id) {
-        await api('PATCH', `/api/v1/forums/${editor.id}`, { body: { ...body, group_id: group, ...(editor.childless ? { parent_id: editor.parentId } : {}) } })
-      } else {
-        const placed = { ...(editor.parentId ? { parent_id: editor.parentId } : {}), ...(group ? { group_id: group } : {}) }
-        // Last in its group; forums are put in order by dragging.
-        await api('POST', '/api/v1/forums', { body: { ...body, position: nextPosition, slug: editor.slug.trim(), ...placed } })
-      }
-      toast(editor.id ? '已保存' : '版块已创建')
+      await api('PATCH', `/api/v1/forums/${editor.id}`, { body: { ...body, group_id: group, ...(editor.childless ? { parent_id: editor.parentId } : {}) } })
+      toast('已保存')
       editor.open = false
       await loadForums()
     } catch (err) {
@@ -233,7 +235,7 @@
 
   // What the row's menu does.
   function act(forum, action) {
-    if (action === 'sub') openEditor(null, { parentId: forum.id })
+    if (action === 'sub') list?.add({ parentId: forum.id })
     else if (action === 'moderators') nameModerators(forum)
     else if (action === 'access') editAccess(forum)
     else if (action === 'export') exportForum(forum)
@@ -242,33 +244,37 @@
 
 </script>
 
-<AdminToolbar
-  title="版块"
-  description="子版块的帖子也会出现在上级版块的列表里。版块版主只管理这个版块及其子版块；管理员和全站版主管理所有版块。"
-  create="新建版块"
-  oncreate={() => openEditor()}
-/>
 
-<div class="hint">
-  <p class="muted">拖动 <GripVertical size={14} /> 调整顺序：版块拖到别的分组下即可换组，子版块在上级版块内调整，分组标题也可以拖动。左侧栏按这里的顺序显示。</p>
-  <button class="btn" onclick={() => editGroup()}><Plus size={16} />新建分组</button>
-</div>
-
-{#if forums.loading && forums.items.length === 0}
-  <p class="muted">加载中…</p>
-{:else if forums.error}
-  <p class="error-text">版块加载失败。<button class="btn small" onclick={loadForums}>重试</button></p>
-{:else}
-  <ForumList
-    items={forums.items}
-    groups={forums.groups}
-    row={forumRow}
-    onarrange={arrange}
-    onaddforum={(groupId) => openEditor(null, { groupId: groupId ?? 0 })}
-    oneditgroup={editGroup}
-    onremovegroup={removeGroup}
+<div class="forums">
+  <AdminToolbar
+    title="版块"
+    description="子版块的帖子也会出现在上级版块的列表里。版块版主只管理这个版块及其子版块；管理员和全站版主管理所有版块。"
+    create="新建版块"
+    oncreate={() => list?.add()}
   />
-{/if}
+
+  <div class="hint">
+    <p class="muted">拖动 <GripVertical size={14} /> 调整顺序：版块拖到别的分组下即可换组，子版块在上级版块内调整，分组标题也可以拖动。左侧栏按这里的顺序显示。</p>
+    <button class="btn" onclick={() => editGroup()}><Plus size={16} />新建分组</button>
+  </div>
+
+  {#if forums.loading && forums.items.length === 0}
+    <p class="muted">加载中…</p>
+  {:else if forums.error}
+    <p class="error-text">版块加载失败。<button class="btn small" onclick={loadForums}>重试</button></p>
+  {:else}
+    <ForumList
+      items={forums.items}
+      groups={forums.groups}
+      row={forumRow}
+      onarrange={arrange}
+      bind:this={list}
+      oncreate={createForum}
+      oneditgroup={editGroup}
+      onremovegroup={removeGroup}
+    />
+  {/if}
+</div>
 
 {#snippet forumRow(forum)}
   <span class="icon" style:color={forum.color || null}><ForumIcon name={forum.icon} size={16} /></span>
@@ -320,27 +326,12 @@
 
 <IconPicker bind:open={picking} value={editor.icon} onpick={pickIcon} />
 
-<Dialog bind:open={editor.open} title={editor.id ? `编辑「${editor.name || '版块'}」` : '新建版块'}>
+<Dialog bind:open={editor.open} title={`编辑「${editor.name || '版块'}」`}>
   <form onsubmit={save}>
     <label class="field">
       <span>名称</span>
       <input class="input" bind:value={editor.name} required maxlength="64" placeholder="例如 内核技术" />
     </label>
-    {#if !editor.id}
-      <label class="field">
-        <span>标识（小写字母、数字和连字符，创建后不能修改）</span>
-        <input
-          class="input"
-          bind:value={editor.slug}
-          required
-          maxlength="64"
-          pattern={'[a-z0-9]+(-[a-z0-9]+)*'}
-          title="小写字母、数字，可用连字符分隔，例如 kernel 或 front-end"
-          placeholder="例如 kernel"
-          autocapitalize="none"
-        />
-      </label>
-    {/if}
     <label class="field">
       <span>简介（可选）</span>
       <input class="input" bind:value={editor.description} maxlength="500" />
@@ -348,7 +339,7 @@
     {#if editor.childless}
       <div class="field">
         <span>上级版块</span>
-        <Select label="上级版块" bind:value={editor.parentId} options={parentOptions(editor.id ? { id: editor.id } : null)} />
+        <Select label="上级版块" bind:value={editor.parentId} options={parentOptions({ id: editor.id })} />
       </div>
     {/if}
     {#if !editor.parentId}
@@ -385,8 +376,8 @@
     {/if}
     <div class="actions end">
       <button class="btn" type="button" onclick={() => (editor.open = false)}>取消</button>
-      <button class="btn primary" disabled={editor.busy || !editor.name.trim() || (!editor.id && !editor.slug.trim())}>
-        {editor.busy ? '保存中…' : editor.id ? '保存' : '创建'}
+      <button class="btn primary" disabled={editor.busy || !editor.name.trim()}>
+        {editor.busy ? '保存中…' : '保存'}
       </button>
     </div>
   </form>
@@ -442,6 +433,11 @@
 </Dialog>
 
 <style>
+  /* No wider than reads well, however wide the page. */
+  .forums {
+    max-width: 960px;
+  }
+
   .hint {
     display: flex;
     align-items: center;
