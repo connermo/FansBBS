@@ -2,8 +2,8 @@
   // The images of a post or reply full screen, as Discourse shows them: one
   // at a time, fitted to the screen, the others a key, a button or a swipe
   // away. Clicking the image shows it at its own size, to drag about; the
-  // wheel zooms further. It grows out of the picture clicked, and shrinks
-  // back into the one shown when it closes.
+  // wheel or two fingers zoom further. It grows out of the picture clicked,
+  // and shrinks back into the one shown when it closes.
   import ChevronLeft from '@lucide/svelte/icons/chevron-left'
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import Download from '@lucide/svelte/icons/download'
@@ -109,15 +109,48 @@
     return [event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2]
   }
 
-  // A click without a drag toggles between fitted and the image's own size.
+  // One finger or the mouse drags, two pinch. A click on the image without a
+  // drag toggles between fitted and the image's own size; one on the
+  // backdrop closes, unless it ends a drag or a pinch.
+  const fingers = new Map()
   let drag = null
+  let pinch = null
+  let swallow = false
+
+  function startDrag(event, onImage) {
+    drag = { sx: event.clientX, sy: event.clientY, x, y, moved: false, onImage, id: event.pointerId }
+  }
+
+  function startPinch() {
+    const [a, b] = [...fingers.values()]
+    const mid = offset({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 })
+    pinch = { distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, scale: scale || fitted, mid, x, y }
+    drag = null
+  }
+
   function down(event) {
-    if (event.button !== 0) return
-    drag = { sx: event.clientX, sy: event.clientY, x, y, moved: false, id: event.pointerId }
-    event.currentTarget.setPointerCapture(event.pointerId)
+    if (event.button !== 0 || event.target.closest('button')) return
+    swallow = false
+    frame.setPointerCapture(event.pointerId)
+    fingers.set(event.pointerId, event)
+    if (fingers.size === 2) startPinch()
+    else if (fingers.size === 1) startDrag(event, event.target === shown)
   }
 
   function move(event) {
+    if (!fingers.has(event.pointerId)) return
+    fingers.set(event.pointerId, event)
+    if (pinch && fingers.size >= 2) {
+      // The point of the image first between the fingers stays between them.
+      const [a, b] = [...fingers.values()]
+      const mid = offset({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 })
+      const next = Math.min(8, pinch.scale * (Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch.distance))
+      if (next <= fitted + 0.001) return reset()
+      x = mid[0] - ((pinch.mid[0] - pinch.x) * next) / pinch.scale
+      y = mid[1] - ((pinch.mid[1] - pinch.y) * next) / pinch.scale
+      scale = next
+      return
+    }
     if (!drag || drag.id !== event.pointerId) return
     const dx = event.clientX - drag.sx
     const dy = event.clientY - drag.sy
@@ -129,20 +162,44 @@
   }
 
   function up(event) {
+    if (!fingers.delete(event.pointerId)) return
+    if (pinch) {
+      // The finger left on drags on from where it is, as moved.
+      swallow = true
+      pinch = null
+      const [rest] = fingers.values()
+      if (rest) {
+        startDrag(rest, false)
+        drag.moved = true
+      }
+      return
+    }
     if (!drag || drag.id !== event.pointerId) return
-    const { moved, sx, sy } = drag
+    const { moved, onImage, sx, sy } = drag
     drag = null
     const dx = event.clientX - sx
     const dy = event.clientY - sy
+    // Caught by the frame, the click that follows is the frame's.
+    if (moved || onImage) swallow = true
     if (!scale && moved) {
       // Swipes, fitted: sideways for the next or last, down to close.
       if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1)
       else if (dy > 80 && dy > Math.abs(dx)) close()
       return
     }
-    if (moved) return
+    if (moved || !onImage) return
     if (scale) reset()
     else zoomTo(1 > fitted ? 1 : fitted * 2, ...offset(event))
+  }
+
+  function cancel(event) {
+    fingers.delete(event.pointerId)
+    drag = pinch = null
+  }
+
+  function clickFrame(event) {
+    if (event.target === frame && !swallow) close()
+    swallow = false
   }
 
   function wheel(event) {
@@ -221,9 +278,18 @@
       </span>
     </div>
 
-    <!-- The backdrop closes; the image takes clicks, drags and the wheel. -->
+    <!-- The backdrop closes; the frame takes drags, pinches and the wheel,
+         wherever the fingers land. -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="frame" bind:this={frame} onclick={(event) => event.target === frame && close()} onwheel={wheel}>
+    <div
+      class="frame"
+      bind:this={frame}
+      onclick={clickFrame}
+      onwheel={wheel}
+      onpointerdown={down}
+      onpointermove={move}
+      onpointerup={up}
+      onpointercancel={cancel}>
       {#key image.src}
         <img
           bind:this={shown}
@@ -234,10 +300,6 @@
           draggable="false"
           style:transform={scale ? `translate(${x}px, ${y}px) scale(${scale / fitted})` : null}
           onload={(event) => (natural = { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-          onpointerdown={down}
-          onpointermove={move}
-          onpointerup={up}
-          onpointercancel={() => (drag = null)}
         />
       {/key}
       {#if many}

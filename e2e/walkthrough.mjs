@@ -1165,8 +1165,30 @@ await viewer.getByRole('button', { name: '原始大小', pressed: true }).waitFo
 assert.ok(Math.abs((await viewer.locator('img').boundingBox()).width - 2400) <= 2)
 await viewer.getByRole('button', { name: '原始大小' }).click()
 await viewer.locator('img:not(.zoomed)').waitFor()
+// Two fingers apart zoom in, together again back to fitted.
+const cdp = await page.context().newCDPSession(page)
+// Measured once back from one to one, which takes a moment.
+await viewer.locator('img').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+const fitBox = await viewer.locator('img').boundingBox()
+const pinchTo = async (from, to) => {
+  const cx = fitBox.x + fitBox.width / 2
+  const cy = fitBox.y + fitBox.height / 2
+  const points = (d) => [{ x: cx - d, y: cy, id: 1 }, { x: cx + d, y: cy, id: 2 }]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(from) })
+  for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(from + ((to - from) * i) / 8) })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+await pinchTo(40, 120)
+await viewer.locator('img.zoomed').waitFor()
+const pinched = (await viewer.locator('img').boundingBox()).width / fitBox.width
+assert.ok(Math.abs(pinched - 3) < 0.2, `pinched to ${pinched}x`)
+await pinchTo(120, 30)
+await viewer.locator('img:not(.zoomed)').waitFor()
+await cdp.detach()
 assert.match(await viewer.getByRole('link', { name: '下载' }).getAttribute('href'), /^\/media\/[0-9a-f]{64}\.jpg$/)
-await page.keyboard.press('Escape')
+// The backdrop closes it.
+const frameBox = await viewer.locator('.frame').boundingBox()
+await page.mouse.click(frameBox.x + 4, frameBox.y + 4)
 await viewer.waitFor({ state: 'detached' })
 step('images: uploaded, pasted and dropped into the editor, given a width that is kept; a non-image is refused; a file attached; viewed full screen')
 
