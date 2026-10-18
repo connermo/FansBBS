@@ -1266,6 +1266,27 @@ await viewer.locator('img').evaluate((el) => el.complete || new Promise((resolve
 const edge = await viewer.locator('img').boundingBox()
 assert.ok(Math.abs(edge.x) < 1 && Math.abs(edge.width - 390) < 1, `phone photo at ${edge.x}, ${edge.width} wide`)
 const touch = await page.context().newCDPSession(page)
+// A finger drags the photo sideways to the next one; past the first, it
+// stretches less than the finger moves and springs back.
+const drag = async (to, done = true) => {
+  const y = edge.y + edge.height / 2
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y, id: 1 }] })
+  for (let i = 1; i <= 6; i++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195 + (to * i) / 6, y, id: 1 }] })
+  if (done) await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+const count = () => viewer.locator('.count').innerText()
+while ((await count()) !== '1 / 4') await page.keyboard.press('ArrowLeft')
+await drag(-150)
+await viewer.locator('.count', { hasText: '2 / 4' }).waitFor()
+await drag(150)
+await viewer.locator('.count', { hasText: '1 / 4' }).waitFor()
+await drag(150, false)
+const pulled = await viewer.locator('img').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41)
+assert.ok(pulled > 10 && pulled < 100, `pulled past the first by ${pulled}px for 150`)
+await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+await page.waitForTimeout(400)
+assert.equal(await count(), '1 / 4')
+assert.equal(await viewer.locator('img').evaluate((el) => getComputedStyle(el).transform), 'none')
 const middle = [{ x: 195, y: edge.y + edge.height / 2, id: 1 }]
 await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: middle })
 await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })

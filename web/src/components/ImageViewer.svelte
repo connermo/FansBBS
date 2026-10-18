@@ -25,7 +25,6 @@
   let y = $state(0)
   let natural = $state({ width: 0, height: 0 })
   let frame = $state()
-  let closeButton = $state()
 
   // What the fitted image is scaled by, so zooming starts from what is seen.
   // On a phone it meets the screen's edges; elsewhere a margin is kept.
@@ -125,6 +124,10 @@
   let lastTap = null
   // A single tap closes once it is clear no second one follows.
   let tapTimer
+  // Fitted, the image follows a finger sideways, by swipe pixels; the next
+  // one slides in from slideFrom.
+  let swipe = $state(0)
+  let slideFrom = 0
 
   function startDrag(event, onImage) {
     drag = { sx: event.clientX, sy: event.clientY, x, y, moved: false, onImage, id: event.pointerId }
@@ -168,7 +171,40 @@
     if (scale) {
       x = drag.x + dx
       y = drag.y + dy
+    } else if (drag.moved) {
+      // Past the first or the last, it stretches less the further it is
+      // pulled, as a phone's photos do, and springs back.
+      swipe = Math.abs(dx) > Math.abs(dy) ? (canGo(dx < 0 ? 1 : -1) ? dx : stretch(dx)) : 0
     }
+  }
+
+  // Swipes stop at the ends; the buttons and keys go round.
+  const canGo = (step) => viewer.index + step >= 0 && viewer.index + step < viewer.images.length
+
+  function stretch(dx) {
+    const width = frame.clientWidth
+    return Math.sign(dx) * (1 - 1 / ((Math.abs(dx) * 0.55) / width + 1)) * width
+  }
+
+  // The image leaves to one side and the next comes in from the other.
+  function swipeTo(step) {
+    if (still() || !shown) {
+      swipe = 0
+      return go(step)
+    }
+    const width = frame.clientWidth
+    const out = shown.animate([{ transform: `translateX(${swipe}px)` }, { transform: `translateX(${-step * width}px)` }], {
+      duration: 180,
+      easing: 'ease-in',
+      fill: 'forwards',
+    })
+    out.finished
+      .catch(() => {})
+      .then(() => {
+        slideFrom = step * width
+        swipe = 0
+        go(step)
+      })
   }
 
   function up(event) {
@@ -193,8 +229,9 @@
     if (moved || onImage) swallow = true
     if (!scale && moved) {
       // Swipes, fitted: sideways for the next or last, down to close.
-      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1)
-      else if (dy > 80 && dy > Math.abs(dx)) close()
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) && canGo(dx < 0 ? 1 : -1)) return swipeTo(dx < 0 ? 1 : -1)
+      swipe = 0
+      if (dy > 80 && dy > Math.abs(dx)) close()
       return
     }
     if (moved || !onImage) return
@@ -222,6 +259,7 @@
   function cancel(event) {
     fingers.delete(event.pointerId)
     drag = pinch = null
+    swipe = 0
   }
 
   function clickFrame(event) {
@@ -261,7 +299,8 @@
     const before = document.activeElement
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    tick().then(() => closeButton?.focus())
+    // On the viewer itself, so that no button is ringed as if tabbed to.
+    tick().then(() => overlay?.focus())
     return () => {
       document.body.style.overflow = overflow
       before?.focus?.()
@@ -272,6 +311,10 @@
   let entered = false
   function enterOnce(node) {
     if (!entered) enter(node)
+    else if (slideFrom && !still()) {
+      node.animate([{ transform: `translateX(${slideFrom}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
+    }
+    slideFrom = 0
     entered = true
   }
   $effect(() => {
@@ -284,7 +327,7 @@
 <svelte:window onkeydown={key} />
 
 {#if open && image}
-  <div class="viewer" role="dialog" aria-modal="true" aria-label="查看图片" bind:this={overlay}>
+  <div class="viewer" role="dialog" aria-modal="true" aria-label="查看图片" tabindex="-1" bind:this={overlay}>
     <div class="backdrop"></div>
     <div class="bar">
       <span class="count">{#if many}{viewer.index + 1} / {viewer.images.length}{/if}</span>
@@ -301,7 +344,7 @@
         >
         <a href={image.src} target="_blank" rel="noopener" aria-label="打开原图" title="打开原图"><ExternalLink size={18} /></a>
         <a href={image.src} download={fileName(image.src)} aria-label="下载" title="下载"><Download size={18} /></a>
-        <button bind:this={closeButton} aria-label="关闭" title="关闭（Esc）" onclick={close}><X size={20} /></button>
+        <button aria-label="关闭" title="关闭（Esc）" onclick={close}><X size={20} /></button>
       </span>
     </div>
 
@@ -325,7 +368,8 @@
           alt={image.alt}
           class:zoomed={scale > 0}
           draggable="false"
-          style:transform={scale ? `translate(${x}px, ${y}px) scale(${scale / fitted})` : null}
+          class:swiping={swipe !== 0}
+          style:transform={scale ? `translate(${x}px, ${y}px) scale(${scale / fitted})` : swipe ? `translateX(${swipe}px)` : null}
           onload={(event) => (natural = { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
         />
       {/key}
@@ -340,6 +384,10 @@
 {/if}
 
 <style>
+  .viewer:focus {
+    outline: none;
+  }
+
   .viewer {
     position: fixed;
     z-index: 100;
@@ -439,10 +487,11 @@
     border-radius: 2px;
     cursor: zoom-in;
     transform-origin: center;
-    transition: transform 0.15s;
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
-  img.zoomed {
+  img.zoomed,
+  img.swiping {
     cursor: grab;
     transition: none;
   }
