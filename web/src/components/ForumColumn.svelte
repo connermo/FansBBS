@@ -657,6 +657,22 @@
       padding: 10px 12px;
       font-size: 16px;
     }
+
+    footer {
+      padding: 12px 12px 16px;
+    }
+
+    .guest {
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .guest .btn {
+      flex: none;
+      height: 46px;
+      font-size: 16px;
+      font-weight: 600;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
