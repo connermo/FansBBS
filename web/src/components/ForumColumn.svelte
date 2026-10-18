@@ -17,7 +17,7 @@
   import Webhook from '@lucide/svelte/icons/webhook'
   import Avatar from './Avatar.svelte'
   import ForumIcon from './ForumIcon.svelte'
-  import { forumTree, unreadIn } from '../lib/forums.js'
+  import { forumSections, unreadIn } from '../lib/forums.js'
   // logo-source.png is the penguin these are made from, for when another
   // size is needed, and logo-wordmark.png the logo with the name, which
   // wordmark.png is made from; neither is part of the page.
@@ -37,6 +37,7 @@
   const tip = (name) => (ui.sideCollapsed ? name : undefined)
 
   const listing = $derived(route.page === 'forum')
+  const sections = $derived(forumSections(forums.items, forums.groups))
   const mine = $derived(
     listing && route.kind === 'user' && route.username.toLowerCase() === session.user?.username.toLowerCase(),
   )
@@ -107,7 +108,8 @@
       </a>
     {/if}
 
-    <h2><span class="label">版块</span></h2>
+    <!-- Forums in a group go under its name; those in none, under 版块. -->
+    {#if !sections[0]?.group}<h2><span class="label">版块</span></h2>{/if}
     {#if forums.loading && forums.items.length === 0}
       {#each [70, 55, 62] as width}
         <div class="item"><span class="skeleton" style:width="{width}%" style:height="14px"></span></div>
@@ -122,25 +124,28 @@
         还没有版块。{#if isAdmin()}<a href="/admin/forums" onclick={go}>去创建</a>{:else}管理员可以在管理后台里创建。{/if}
       </p>
     {:else}
-      {#each forumTree(forums.items) as { forum, depth } (forum.id)}
-        <a
-          href={forumPath(forum.id)}
-          class="item"
-          class:sub={depth > 0}
-          class:current={listing && route.kind === 'forum' && route.forumId === forum.id}
-          title={ui.sideCollapsed ? [forum.name, forum.description].filter(Boolean).join('：') : forum.description}
-          onclick={go}
-        >
-          <!-- Shrunk to icons, a forum without one of its own shows its first character. -->
-          {#if ui.sideCollapsed && !forum.icon}
-            <span class="initial" class:sub={depth > 0} style:color={forum.color || null} aria-hidden="true">{[...forum.name][0]}</span>
-          {:else}
-            <span class="icon" style:color={forum.color || null}><ForumIcon name={forum.icon} size={depth ? 14 : 16} /></span>
-          {/if}<span class="label">{forum.name}</span
-          >{#if !forum.permissions.view.includes('everyone')}<span class="private" title="不公开的版块"><Lock size={12} /></span>{/if}{@render count(
-            unreadIn(forum, forums.items, unread.forums),
-          )}
-        </a>
+      {#each sections as section (section.group?.id ?? 0)}
+        {#if section.group}<h2><span class="label">{section.group.name}</span></h2>{/if}
+        {#each section.entries as { forum, depth } (forum.id)}
+          <a
+            href={forumPath(forum.id)}
+            class="item"
+            class:sub={depth > 0}
+            class:current={listing && route.kind === 'forum' && route.forumId === forum.id}
+            title={ui.sideCollapsed ? [forum.name, forum.description].filter(Boolean).join('：') : forum.description}
+            onclick={go}
+          >
+            <!-- Shrunk to icons, a forum without one of its own shows its first character. -->
+            {#if ui.sideCollapsed && !forum.icon}
+              <span class="initial" class:sub={depth > 0} style:color={forum.color || null} aria-hidden="true">{[...forum.name][0]}</span>
+            {:else}
+              <span class="icon" style:color={forum.color || null}><ForumIcon name={forum.icon} size={depth ? 14 : 16} /></span>
+            {/if}<span class="label">{forum.name}</span
+            >{#if !forum.permissions.view.includes('everyone')}<span class="private" title="不公开的版块"><Lock size={12} /></span>{/if}{@render count(
+              unreadIn(forum, forums.items, unread.forums),
+            )}
+          </a>
+        {/each}
       {/each}
     {/if}
 

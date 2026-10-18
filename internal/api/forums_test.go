@@ -100,3 +100,46 @@ func TestSubforums(t *testing.T) {
 	}
 	s.admin.do("DELETE", fmt.Sprintf("/api/v1/forums/%d", empty), nil).want(t, 204, "")
 }
+
+func TestForumGroups(t *testing.T) {
+	s, _ := newSite(t)
+	s.mod.do("POST", "/api/v1/forum-groups", map[string]any{"name": "技术"}).want(t, 403, "")
+	tech := s.admin.do("POST", "/api/v1/forum-groups", map[string]any{"name": "技术", "position": 2}).want(t, 201, "").id()
+	life := s.admin.do("POST", "/api/v1/forum-groups", map[string]any{"name": "生活", "position": 1}).want(t, 201, "").id()
+	s.admin.do("POST", "/api/v1/forum-groups", map[string]any{"name": " 技术 "}).want(t, 409, "name_taken")
+
+	forumPath := fmt.Sprintf("/api/v1/forums/%d", s.kernel)
+	s.admin.do("PATCH", forumPath, map[string]any{"group_id": 999}).want(t, 422, "invalid_group")
+	if r := s.admin.do("PATCH", forumPath, map[string]any{"group_id": tech}).want(t, 200, ""); r.body["group_id"] != float64(tech) {
+		t.Errorf("group_id = %v", r.body["group_id"])
+	}
+	made := s.admin.do("POST", "/api/v1/forums", map[string]any{"slug": "photo", "name": "摄影", "group_id": life}).want(t, 201, "")
+	if made.body["group_id"] != float64(life) {
+		t.Errorf("new forum's group_id = %v", made.body["group_id"])
+	}
+	s.admin.do("POST", "/api/v1/forums", map[string]any{"slug": "nowhere", "name": "无处", "group_id": 999}).want(t, 422, "invalid_group")
+
+	// Listed in their order, with the forums, and in the site's description.
+	list := s.anon.do("GET", "/api/v1/forums", nil).want(t, 200, "")
+	var names []string
+	for _, g := range list.body["groups"].([]any) {
+		names = append(names, g.(map[string]any)["name"].(string))
+	}
+	if fmt.Sprint(names) != "[生活 技术]" {
+		t.Errorf("groups = %v", names)
+	}
+	if site := s.anon.do("GET", "/api/v1/site", nil).want(t, 200, ""); len(site.body["forum_groups"].([]any)) != 2 {
+		t.Errorf("site forum_groups = %v", site.body["forum_groups"])
+	}
+
+	s.admin.do("PATCH", fmt.Sprintf("/api/v1/forum-groups/%d", tech), map[string]any{"name": "技术交流", "position": 0}).want(t, 200, "")
+	// 0 takes a forum out; deleting a group leaves its forums in none.
+	s.admin.do("PATCH", fmt.Sprintf("/api/v1/forums/%d", made.id()), map[string]any{"group_id": 0}).want(t, 200, "")
+	s.admin.do("DELETE", fmt.Sprintf("/api/v1/forum-groups/%d", tech), nil).want(t, 204, "")
+	s.admin.do("DELETE", fmt.Sprintf("/api/v1/forum-groups/%d", tech), nil).want(t, 404, "")
+	for _, item := range s.anon.do("GET", "/api/v1/forums", nil).want(t, 200, "").items() {
+		if g := item.(map[string]any)["group_id"]; g != nil {
+			t.Errorf("forum %v still in group %v", item.(map[string]any)["slug"], g)
+		}
+	}
+}

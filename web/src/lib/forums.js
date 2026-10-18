@@ -62,6 +62,21 @@ export function forumTree(items) {
   return out
 }
 
+// The forum list in sections: first the forums in no group, then each
+// group in its order, each section a forumTree. A sub-forum goes with its
+// parent; a group with no forums the viewer sees is left out.
+export function forumSections(items, groups) {
+  const known = new Set(groups.map((g) => g.id))
+  const byId = new Map(items.map((f) => [f.id, f]))
+  const groupOf = (forum) => {
+    const top = (forum.parent_id && byId.get(forum.parent_id)) || forum
+    return known.has(top.group_id) ? top.group_id : null
+  }
+  return [null, ...groups]
+    .map((group) => ({ group, entries: forumTree(items.filter((f) => groupOf(f) === (group?.id ?? null))) }))
+    .filter((section) => section.entries.length > 0)
+}
+
 // A forum's unread count, its sub-forums' included: its list shows them.
 export function unreadIn(forum, items, counts) {
   let n = counts[forum.id] ?? 0

@@ -19,11 +19,13 @@ type siteBody struct {
 	Registration string `json:"registration" enum:"open,invite" doc:"open: anyone may register. invite: only with an invite code."`
 	Review       string `json:"review" enum:"off,new_users" doc:"new_users: posts and replies of trust level 0 accounts wait for a moderator's approval."`
 	// Mail tells clients whether addresses are confirmed by mail.
-	Mail      bool             `json:"mail" doc:"Whether the site sends mail: confirmation links, password resets, notifications."`
-	Forums    []store.Forum    `json:"forums" doc:"Every forum, as GET /api/v1/forums lists them."`
-	Tags      []store.Tag      `json:"tags" doc:"Every tag, as GET /api/v1/tags lists them."`
-	TagGroups []store.TagGroup `json:"tag_groups"`
-	Limits    siteLimits       `json:"limits"`
+	Mail   bool          `json:"mail" doc:"Whether the site sends mail: confirmation links, password resets, notifications."`
+	Forums []store.Forum `json:"forums" doc:"Every forum, as GET /api/v1/forums lists them."`
+	// ForumGroups are the headings forums are listed under.
+	ForumGroups []store.ForumGroup `json:"forum_groups"`
+	Tags        []store.Tag        `json:"tags" doc:"Every tag, as GET /api/v1/tags lists them."`
+	TagGroups   []store.TagGroup   `json:"tag_groups"`
+	Limits      siteLimits         `json:"limits"`
 }
 
 type siteLimits struct {
@@ -61,9 +63,13 @@ func (s *Server) site(ctx context.Context) (*siteOutput, error) {
 	if err != nil {
 		return nil, storeError(ctx, err, "tag")
 	}
+	forumGroups, err := s.store.ListForumGroups(ctx)
+	if err != nil {
+		return nil, storeError(ctx, err, "forum group")
+	}
 	return &siteOutput{Body: siteBody{
 		Name: siteName, Registration: registration, Review: review, Mail: s.outbox != nil,
-		Forums: forums, Tags: tags, TagGroups: groups,
+		Forums: forums, ForumGroups: forumGroups, Tags: tags, TagGroups: groups,
 		Limits: siteLimits{
 			PostTags: store.MaxPostTags, TitleLength: 200, PostLength: 100000, ReplyLength: 20000,
 			UploadBytes: maxUploadBytes, FileBytes: maxAttachmentBytes, DirectBytes: s.directBytes(), AnonRequests: s.cfg.AnonRateLimit, AuthRequests: s.cfg.AuthRateLimit,

@@ -16,12 +16,15 @@ var (
 	// named: it is itself, is a sub-forum, or the forum has sub-forums of
 	// its own. Forums nest one level deep.
 	ErrInvalidParent = errors.New("invalid parent forum")
+	// ErrUnknownForumGroup is returned when a forum is put in a group that
+	// does not exist.
+	ErrUnknownForumGroup = errors.New("unknown forum group")
 	// ErrUnknownUser is returned when a username given does not belong to
 	// anyone.
 	ErrUnknownUser = errors.New("unknown user")
 )
 
-const forumColumns = `id, slug, name, description, position, parent_id, color, icon, created_at`
+const forumColumns = `id, slug, name, description, position, parent_id, group_id, color, icon, created_at`
 
 // inForum is the condition that post p is in the forum given by arg, or in
 // one of its sub-forums.
@@ -41,7 +44,7 @@ func scanForum(row pgx.Row) (*Forum, error) {
 // scanForumWith scans a row of forumColumns followed by extra columns.
 func scanForumWith(row pgx.Row, extra ...any) (*Forum, error) {
 	f := Forum{Moderators: []Author{}, Permissions: ForumPermissions{View: []string{}, Reply: []string{}, Post: []string{}, Upload: []string{}}}
-	err := row.Scan(append([]any{&f.ID, &f.Slug, &f.Name, &f.Description, &f.Position, &f.ParentID, &f.Color, &f.Icon,
+	err := row.Scan(append([]any{&f.ID, &f.Slug, &f.Name, &f.Description, &f.Position, &f.ParentID, &f.GroupID, &f.Color, &f.Icon,
 		&f.CreatedAt}, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -214,6 +217,7 @@ type NewForum struct {
 	Slug, Name, Description string
 	Position                int
 	ParentID                *int64
+	GroupID                 *int64
 	Color, Icon             string
 }
 
@@ -245,11 +249,14 @@ func (s *Store) CreateForum(ctx context.Context, n NewForum) (*Forum, error) {
 		}
 	}
 	f, err := scanForum(tx.QueryRow(ctx,
-		`INSERT INTO forums (slug, name, description, position, parent_id, color, icon) VALUES ($1, $2, $3, $4, $5, $6, $7)
+		`INSERT INTO forums (slug, name, description, position, parent_id, group_id, color, icon) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		 RETURNING `+forumColumns,
-		n.Slug, n.Name, n.Description, n.Position, n.ParentID, n.Color, n.Icon))
+		n.Slug, n.Name, n.Description, n.Position, n.ParentID, n.GroupID, n.Color, n.Icon))
 	if _, ok := uniqueViolation(err); ok {
 		return nil, &ConflictError{Field: "slug"}
+	}
+	if isForeignKeyViolation(err) {
+		return nil, ErrUnknownForumGroup
 	}
 	if err != nil {
 		return nil, err
@@ -268,8 +275,11 @@ type ForumPatch struct {
 	// SetParent moves the forum; ParentID nil makes it top-level.
 	SetParent bool
 	ParentID  *int64
-	Color     *string
-	Icon      *string
+	// SetGroup moves the forum to a group; GroupID nil takes it out.
+	SetGroup bool
+	GroupID  *int64
+	Color    *string
+	Icon     *string
 }
 
 func (s *Store) UpdateForum(ctx context.Context, id int64, p ForumPatch) (*Forum, error) {
@@ -286,9 +296,12 @@ func (s *Store) UpdateForum(ctx context.Context, id int64, p ForumPatch) (*Forum
 	f, err := scanForum(tx.QueryRow(ctx,
 		`UPDATE forums SET name = COALESCE($2, name), description = COALESCE($3, description),
 		        position = COALESCE($4, position), parent_id = CASE WHEN $5 THEN $6 ELSE parent_id END,
-		        color = COALESCE($7, color), icon = COALESCE($8, icon)
+		        color = COALESCE($7, color), icon = COALESCE($8, icon), group_id = CASE WHEN $9 THEN $10 ELSE group_id END
 		 WHERE id = $1 AND deleted_at IS NULL RETURNING `+forumColumns,
-		id, p.Name, p.Description, p.Position, p.SetParent, p.ParentID, p.Color, p.Icon))
+		id, p.Name, p.Description, p.Position, p.SetParent, p.ParentID, p.Color, p.Icon, p.SetGroup, p.GroupID))
+	if isForeignKeyViolation(err) {
+		return nil, ErrUnknownForumGroup
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -326,4 +339,61 @@ func (s *Store) DeleteForum(ctx context.Context, id int64) error {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// ForumGroup gathers forums under a heading of their own in the forum list.
+type ForumGroup struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Position int    `json:"position" doc:"Groups are listed in ascending position, after the forums in none."`
+}
+
+func scanForumGroup(row pgx.Row) (*ForumGroup, error) {
+	var g ForumGroup
+	err := row.Scan(&g.ID, &g.Name, &g.Position)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if _, ok := uniqueViolation(err); ok {
+		return nil, &ConflictError{Field: "name"}
+	}
+	return &g, err
+}
+
+// ListForumGroups returns every group in its order.
+func (s *Store) ListForumGroups(ctx context.Context) ([]ForumGroup, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, name, position FROM forum_groups ORDER BY position, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	groups := []ForumGroup{}
+	for rows.Next() {
+		g, err := scanForumGroup(rows)
+		if err != nil {
+			return nil, err
+		}
+		groups = append(groups, *g)
+	}
+	return groups, rows.Err()
+}
+
+func (s *Store) CreateForumGroup(ctx context.Context, name string, position int) (*ForumGroup, error) {
+	return scanForumGroup(s.pool.QueryRow(ctx,
+		`INSERT INTO forum_groups (name, position) VALUES ($1, $2) RETURNING id, name, position`, name, position))
+}
+
+func (s *Store) UpdateForumGroup(ctx context.Context, id int64, name *string, position *int) (*ForumGroup, error) {
+	return scanForumGroup(s.pool.QueryRow(ctx,
+		`UPDATE forum_groups SET name = COALESCE($2, name), position = COALESCE($3, position)
+		 WHERE id = $1 RETURNING id, name, position`, id, name, position))
+}
+
+// DeleteForumGroup removes the group; its forums stay, in none.
+func (s *Store) DeleteForumGroup(ctx context.Context, id int64) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM forum_groups WHERE id = $1`, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
 }

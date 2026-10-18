@@ -100,6 +100,7 @@ type Forum struct {
 	Description string `json:"description"`
 	Position    int    `json:"position"`
 	ParentID    *int64 `json:"parent_id,omitempty" doc:"The forum this one sits under. Its posts also show in the parent's list."`
+	GroupID     *int64 `json:"group_id,omitempty" doc:"The forum group it is listed under; a sub-forum is listed under its parent instead."`
 	Color       string `json:"color,omitempty" doc:"A colour as #rrggbb, or empty."`
 	Icon        string `json:"icon,omitempty" doc:"A Lucide icon name, or brand: and a Simple Icons slug; empty for none."`
 	// Moderators are those named for this forum; they also moderate its

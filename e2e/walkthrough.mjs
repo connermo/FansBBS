@@ -951,10 +951,30 @@ await page.getByRole('button', { name: '取消' }).click()
 await pick(page.locator('.page tbody tr', { hasText: 'embedded' }).getByLabel(/更多操作/), '删除…')
 await page.getByRole('button', { name: '删除', exact: true }).last().click()
 await page.waitForFunction(() => !document.querySelector('aside nav')?.innerText.includes('嵌入式开发'))
+// A group puts its forums under its name in the forum column, after those in none.
+await page.getByRole('button', { name: '新建分组' }).click()
+await page.locator('dialog[open]').getByLabel('名称').fill('技术交流')
+await page.locator('dialog[open]').getByRole('button', { name: '保存' }).click()
+await page.getByText('分组已添加').waitFor()
+await page.locator('.page tbody tr', { hasText: 'kernel' }).getByRole('button', { name: '编辑' }).click()
+await pick(page.locator('dialog[open]').getByLabel(/^分组/), '技术交流')
+await page.locator('dialog[open]').getByRole('button', { name: '保存' }).click()
+await page.locator('aside nav > h2', { hasText: '技术交流' }).waitFor()
+const under = await page.evaluate(() => {
+  const heads = [...document.querySelectorAll('aside nav > h2')]
+  const group = heads.find((h) => h.innerText.trim() === '技术交流')
+  return { first: group.nextElementSibling.querySelector('.label').innerText, before: heads.indexOf(group) > heads.findIndex((h) => h.innerText.trim() === '版块') }
+})
+assert.deepEqual(under, { first: '内核技术', before: true })
+assert.match(await page.locator('.page tbody tr', { hasText: 'kernel' }).innerText(), /技术交流/)
+await shot('09c-forum-groups')
+page.once('dialog', (d) => d.accept())
+await page.getByRole('button', { name: '删除分组 技术交流' }).click()
+await page.waitForFunction(() => ![...document.querySelectorAll('aside nav > h2')].some((h) => h.innerText.includes('技术交流')))
 await page.locator('aside summary').click()
 await page.getByRole('menuitem', { name: '退出登录' }).click()
 await page.waitForURL(B + '/')
-step('forum admin: gated to administrators; add, duplicate slug rejected, rename, reorder, delete only when empty')
+step('forum admin: gated to administrators; add, duplicate slug rejected, rename, reorder, delete only when empty; a group lists its forums under its name')
 
 // M5: notifications, images, webhooks, export.
 const aliceApi = await call('POST', '/api/v1/auth/login', { login: 'alice', password: 'correct horse' })

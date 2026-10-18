@@ -178,6 +178,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerSite(api)
 	s.registerTokens(api)
 	s.registerForums(api)
+	s.registerForumGroups(api)
 	s.registerPosts(api)
 	s.registerComments(api)
 	s.registerKB(api)
@@ -362,6 +363,8 @@ func storeError(ctx context.Context, err error, what string) error {
 		return newError(http.StatusNotFound, "", what+" not found")
 	case errors.Is(err, store.ErrForumNotEmpty):
 		return newError(http.StatusConflict, "forum_not_empty", "the forum still has posts or sub-forums; move or delete them first")
+	case errors.Is(err, store.ErrUnknownForumGroup):
+		return newError(http.StatusUnprocessableEntity, "invalid_group", "there is no forum group with that id")
 	case errors.Is(err, store.ErrInvalidParent):
 		return newError(http.StatusUnprocessableEntity, "invalid_parent",
 			"forums nest one level deep: the parent must be a top-level forum other than this one, and a forum with sub-forums cannot go under another")

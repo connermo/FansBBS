@@ -31,6 +31,10 @@ curl http://localhost:8080/healthz
 docker compose exec app fansbbs set-role <用户名> admin
 ```
 
+### 版块分组
+
+管理后台「版块」页下方可以建分组（名称和排序）。左侧栏先列不分组的版块（标题「版块」），再按排序列出各分组，每组的版块列在分组名下；子版块跟随上级版块，不单独分组。删除分组不会删除版块，只是改为不分组。接口：`GET /api/v1/forums` 的 `groups` 和每个版块的 `group_id`，`POST/PATCH/DELETE /api/v1/forum-groups`（管理员）。
+
 ### 注册方式与账号暂停
 
 管理后台的「站点」页可以关闭公开注册：之后只有持邀请链接（`/register?invite=…`）的人能注册。邀请可以设可用次数（0 为不限）和有效天数，随时撤销；链接只在创建时显示一次，库里只存哈希。

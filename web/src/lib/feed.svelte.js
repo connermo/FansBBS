@@ -1,7 +1,7 @@
 import { api } from './api.js'
 import { route } from './router.svelte.js'
 
-export const forums = $state({ items: [], loading: true, error: null })
+export const forums = $state({ items: [], groups: [], loading: true, error: null })
 
 // Which forums show depends on who is logged in, so the list is loaded
 // again on logging in and out; only the latest load counts.
@@ -12,8 +12,11 @@ export async function loadForums() {
   forums.loading = true
   forums.error = null
   try {
-    const items = (await api('GET', '/api/v1/forums')).items
-    if (load === forumLoads) forums.items = items
+    const { items, groups } = await api('GET', '/api/v1/forums')
+    if (load === forumLoads) {
+      forums.items = items
+      forums.groups = groups ?? []
+    }
   } catch (err) {
     if (load === forumLoads) forums.error = err
   } finally {

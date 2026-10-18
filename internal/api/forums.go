@@ -13,7 +13,8 @@ import (
 )
 
 type forumListBody struct {
-	Items []store.Forum `json:"items"`
+	Items  []store.Forum      `json:"items"`
+	Groups []store.ForumGroup `json:"groups" doc:"The groups forums are listed under, in their order; forums with no group_id come first."`
 }
 
 type forumListOutput struct {
@@ -35,6 +36,7 @@ type createForumInput struct {
 		Description string `json:"description,omitempty" maxLength:"500"`
 		Position    int    `json:"position,omitempty" doc:"Forums are listed in ascending position."`
 		ParentID    *int64 `json:"parent_id,omitempty" minimum:"1" doc:"A top-level forum to put this one under. Forums nest one level deep."`
+		GroupID     *int64 `json:"group_id,omitempty" minimum:"1" doc:"The forum group to list it under."`
 		Color       string `json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A colour as #rrggbb."`
 		Icon        string `json:"icon,omitempty" maxLength:"70" doc:"An icon: a Lucide icon name such as terminal or cpu (lucide.dev/icons), or brand: and a Simple Icons slug such as brand:ubuntu (simpleicons.org); empty for none."`
 	}
@@ -47,6 +49,7 @@ type updateForumInput struct {
 		Description *string `json:"description,omitempty" maxLength:"500"`
 		Position    *int    `json:"position,omitempty"`
 		ParentID    *int64  `json:"parent_id,omitempty" minimum:"0" doc:"Put the forum under this top-level forum; 0 makes it top-level."`
+		GroupID     *int64  `json:"group_id,omitempty" minimum:"0" doc:"List the forum under this group; 0 takes it out of its group."`
 		Color       *string `json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A colour as #rrggbb; empty for none."`
 		Icon        *string `json:"icon,omitempty" maxLength:"70" doc:"An icon: a Lucide icon name such as terminal or cpu (lucide.dev/icons), or brand: and a Simple Icons slug such as brand:ubuntu (simpleicons.org); empty for none."`
 	}
@@ -126,8 +129,12 @@ func (s *Server) registerForums(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
+		groups, err := s.store.ListForumGroups(ctx)
+		if err != nil {
+			return nil, storeError(ctx, err, "forum group")
+		}
 		out := &forumListOutput{}
-		out.Body.Items = forums
+		out.Body.Items, out.Body.Groups = forums, groups
 		return out, nil
 	})
 
@@ -159,7 +166,7 @@ func (s *Server) registerForums(api huma.API) {
 		}
 		forum, err := s.store.CreateForum(ctx, store.NewForum{
 			Slug: b.Slug, Name: b.Name, Description: b.Description, Position: b.Position,
-			ParentID: b.ParentID, Color: strings.ToLower(b.Color), Icon: b.Icon,
+			ParentID: b.ParentID, GroupID: b.GroupID, Color: strings.ToLower(b.Color), Icon: b.Icon,
 		})
 		if err != nil {
 			return nil, storeError(ctx, err, "forum")
@@ -193,6 +200,12 @@ func (s *Server) registerForums(api huma.API) {
 			p.SetParent = true
 			if *b.ParentID > 0 {
 				p.ParentID = b.ParentID
+			}
+		}
+		if b.GroupID != nil {
+			p.SetGroup = true
+			if *b.GroupID > 0 {
+				p.GroupID = b.GroupID
 			}
 		}
 		if _, err := s.store.UpdateForum(ctx, in.ID, p); err != nil {
@@ -243,5 +256,85 @@ func (s *Server) registerForums(api huma.API) {
 			return nil, storeError(ctx, err, "forum")
 		}
 		return nil, nil
+	})
+}
+
+type forumGroupOutput struct {
+	Body store.ForumGroup
+}
+
+type createForumGroupInput struct {
+	Body struct {
+		Name     string `json:"name" minLength:"1" maxLength:"50"`
+		Position int    `json:"position,omitempty" doc:"Groups are listed in ascending position."`
+	}
+}
+
+type updateForumGroupInput struct {
+	ID   int64 `path:"id"`
+	Body struct {
+		Name     *string `json:"name,omitempty" minLength:"1" maxLength:"50"`
+		Position *int    `json:"position,omitempty"`
+	}
+}
+
+func (s *Server) registerForumGroups(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID:   "create-forum-group",
+		Method:        http.MethodPost,
+		Path:          "/api/v1/forum-groups",
+		Summary:       "Add a forum group (administrators)",
+		Description:   "Forums put in a group are listed under its name; GET /api/v1/forums lists the groups.",
+		Tags:          []string{"forums"},
+		Security:      bearerAuth,
+		DefaultStatus: http.StatusCreated,
+	}, func(ctx context.Context, in *createForumGroupInput) (*forumGroupOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		g, err := s.store.CreateForumGroup(ctx, strings.TrimSpace(in.Body.Name), in.Body.Position)
+		if err != nil {
+			return nil, storeError(ctx, err, "forum group")
+		}
+		return &forumGroupOutput{Body: *g}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "update-forum-group",
+		Method:      http.MethodPatch,
+		Path:        "/api/v1/forum-groups/{id}",
+		Summary:     "Rename or reorder a forum group (administrators)",
+		Tags:        []string{"forums"},
+		Security:    bearerAuth,
+	}, func(ctx context.Context, in *updateForumGroupInput) (*forumGroupOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		name := in.Body.Name
+		if name != nil {
+			trimmed := strings.TrimSpace(*name)
+			name = &trimmed
+		}
+		g, err := s.store.UpdateForumGroup(ctx, in.ID, name, in.Body.Position)
+		if err != nil {
+			return nil, storeError(ctx, err, "forum group")
+		}
+		return &forumGroupOutput{Body: *g}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "delete-forum-group",
+		Method:        http.MethodDelete,
+		Path:          "/api/v1/forum-groups/{id}",
+		Summary:       "Delete a forum group (administrators)",
+		Description:   "Its forums stay, in no group.",
+		Tags:          []string{"forums"},
+		Security:      bearerAuth,
+		DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *forumIDInput) (*struct{}, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		return nil, storeErrorOrNil(ctx, s.store.DeleteForumGroup(ctx, in.ID), "forum group")
 	})
 }

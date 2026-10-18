@@ -1,6 +1,8 @@
 <script>
   import Ellipsis from '@lucide/svelte/icons/ellipsis'
   import Pencil from '@lucide/svelte/icons/pencil'
+  import Plus from '@lucide/svelte/icons/plus'
+  import Trash from '@lucide/svelte/icons/trash'
   import { api, download } from '../lib/api.js'
   import { forums, loadForums } from '../lib/feed.svelte.js'
   import AdminToolbar from './AdminToolbar.svelte'
@@ -14,7 +16,7 @@
   import { toast } from '../lib/ui.svelte.js'
   import ForumIcon from './ForumIcon.svelte'
   import IconPicker from './IconPicker.svelte'
-  import { forumTree, commonIcons, isBrand } from '../lib/forums.js'
+  import { forumSections, commonIcons, isBrand } from '../lib/forums.js'
 
   // Only a top-level forum other than this one, which has no sub-forums of
   // its own, can take it in.
@@ -23,6 +25,49 @@
     ...forums.items.filter((f) => !f.parent_id && f.id !== self?.id).map((f) => ({ value: f.id, label: f.name })),
   ]
   const hasChildren = (forum) => forums.items.some((f) => f.parent_id === forum.id)
+  const groupOptions = $derived([{ value: 0, label: '不分组' }, ...forums.groups.map((g) => ({ value: g.id, label: g.name }))])
+  const groupName = (forum) => {
+    const top = (forum.parent_id && forums.items.find((f) => f.id === forum.parent_id)) || forum
+    return forums.groups.find((g) => g.id === top.group_id)?.name ?? ''
+  }
+
+  // A group being added (group null) or changed.
+  let grouping = $state({ open: false, group: null, name: '', position: '', busy: false, error: '' })
+  const nextGroupPosition = $derived(Math.max(0, ...forums.groups.map((g) => g.position)) + 1)
+
+  function editGroup(group = null) {
+    grouping = { open: true, group, name: group?.name ?? '', position: group?.position ?? '', busy: false, error: '' }
+  }
+
+  async function saveGroup(event) {
+    event.preventDefault()
+    if (grouping.busy) return
+    grouping.busy = true
+    grouping.error = ''
+    const body = { name: grouping.name.trim(), position: grouping.position === '' ? nextGroupPosition : Number(grouping.position) }
+    try {
+      if (grouping.group) await api('PATCH', `/api/v1/forum-groups/${grouping.group.id}`, { body })
+      else await api('POST', '/api/v1/forum-groups', { body })
+      grouping.open = false
+      toast(grouping.group ? '分组已修改' : '分组已添加')
+      await loadForums()
+    } catch (err) {
+      grouping.error = err.code === 'name_taken' ? '已经有同名的分组' : err.message
+    } finally {
+      grouping.busy = false
+    }
+  }
+
+  async function removeGroup(group) {
+    if (!window.confirm(`删除分组「${group.name}」？其中的版块会保留，改为不分组。`)) return
+    try {
+      await api('DELETE', `/api/v1/forum-groups/${group.id}`)
+      toast('分组已删除')
+      await loadForums()
+    } catch (err) {
+      toast(err.message)
+    }
+  }
 
   // New forums go to the end unless a position is given.
   const nextPosition = $derived(Math.max(0, ...forums.items.map((f) => f.position)) + 1)
@@ -118,7 +163,7 @@
     editor.icon = name
   }
 
-  let editor = $state({ open: false, id: null, name: '', slug: '', description: '', position: '', parentId: 0, color: '', icon: '', childless: true, busy: false, error: '' })
+  let editor = $state({ open: false, id: null, name: '', slug: '', description: '', position: '', parentId: 0, groupId: 0, color: '', icon: '', childless: true, busy: false, error: '' })
 
   function openEditor(forum = null) {
     editor = forum
@@ -130,13 +175,14 @@
           description: forum.description,
           position: forum.position,
           parentId: forum.parent_id ?? 0,
+          groupId: forum.group_id ?? 0,
           color: forum.color ?? '',
           icon: forum.icon ?? '',
           childless: !hasChildren(forum),
           busy: false,
           error: '',
         }
-      : { open: true, id: null, name: '', slug: '', description: '', position: '', parentId: 0, color: '', icon: '', childless: true, busy: false, error: '' }
+      : { open: true, id: null, name: '', slug: '', description: '', position: '', parentId: 0, groupId: 0, color: '', icon: '', childless: true, busy: false, error: '' }
   }
 
   async function save(event) {
@@ -151,11 +197,14 @@
       color: editor.color,
       icon: editor.icon,
     }
+    // A sub-forum is listed under its parent, whatever its group.
+    const group = editor.parentId ? 0 : editor.groupId
     try {
       if (editor.id) {
-        await api('PATCH', `/api/v1/forums/${editor.id}`, { body: { ...body, ...(editor.childless ? { parent_id: editor.parentId } : {}) } })
+        await api('PATCH', `/api/v1/forums/${editor.id}`, { body: { ...body, group_id: group, ...(editor.childless ? { parent_id: editor.parentId } : {}) } })
       } else {
-        await api('POST', '/api/v1/forums', { body: { ...body, slug: editor.slug.trim(), ...(editor.parentId ? { parent_id: editor.parentId } : {}) } })
+        const placed = { ...(editor.parentId ? { parent_id: editor.parentId } : {}), ...(group ? { group_id: group } : {}) }
+        await api('POST', '/api/v1/forums', { body: { ...body, slug: editor.slug.trim(), ...placed } })
       }
       toast(editor.id ? '已保存' : '版块已创建')
       editor.open = false
@@ -177,13 +226,20 @@
 
   const columns = [
     { key: 'name', label: '名称', width: '200px' },
+    { key: 'group', label: '分组', width: '110px' },
     { key: 'description', label: '简介' },
     { key: 'slug', label: '标识', width: '130px' },
     { key: 'position', label: '排序', width: '56px', align: 'right' },
     { key: 'moderators', label: '版主', width: '220px' },
     { key: 'access', label: '权限', width: '180px' },
   ]
-  const rows = $derived(forumTree(forums.items).map(({ forum, depth }) => ({ ...forum, depth })))
+  // In the order the forum column shows them.
+  const rows = $derived(forumSections(forums.items, forums.groups).flatMap(({ entries }) => entries.map(({ forum, depth }) => ({ ...forum, depth }))))
+  const groupColumns = [
+    { key: 'name', label: '分组' },
+    { key: 'position', label: '排序', width: '56px', align: 'right' },
+    { key: 'count', label: '版块', width: '80px', align: 'right' },
+  ]
 </script>
 
 <AdminToolbar
@@ -210,6 +266,8 @@
           <div class="title">{forum.name}{#if !forum.permissions.view.includes('everyone')}<span class="tag">不公开</span>{/if}</div>
         </div>
       </div>
+    {:else if key === 'group'}
+      {#if groupName(forum)}{groupName(forum)}{:else}<span class="muted">—</span>{/if}
     {:else if key === 'description'}
       {#if forum.description}<span class="desc">{forum.description}</span>{:else}<span class="muted">—</span>{/if}
     {:else if key === 'slug'}
@@ -244,6 +302,51 @@
     />
   {/snippet}
 </DataTable>
+
+<div class="groups">
+  <div class="head">
+    <div>
+      <h3>分组</h3>
+      <p class="muted">左侧栏里，不分组的版块列在「版块」下，其余按分组各列在分组名下；子版块跟随上级版块。</p>
+    </div>
+    <button class="btn" onclick={() => editGroup()}><Plus size={16} />新建分组</button>
+  </div>
+  <DataTable label="版块分组" columns={groupColumns} rows={forums.groups} loading={forums.loading && forums.items.length === 0} empty="还没有分组。">
+    {#snippet cell(group, key)}
+      {#if key === 'name'}
+        <span class="group-name">{group.name}</span>
+      {:else if key === 'position'}
+        {group.position}
+      {:else if key === 'count'}
+        {forums.items.filter((f) => !f.parent_id && f.group_id === group.id).length}
+      {/if}
+    {/snippet}
+    {#snippet actions(group)}
+      <button class="icon-btn row" aria-label="修改分组 {group.name}" title="修改" onclick={() => editGroup(group)}><Pencil size={16} /></button>
+      <button class="icon-btn row danger" aria-label="删除分组 {group.name}" title="删除" onclick={() => removeGroup(group)}><Trash size={16} /></button>
+    {/snippet}
+  </DataTable>
+</div>
+
+<Dialog bind:open={grouping.open} title={grouping.group ? '修改分组' : '新建分组'}>
+  <form onsubmit={saveGroup}>
+    <label class="field">
+      <span>名称</span>
+      <input class="input" bind:value={grouping.name} required maxlength="50" placeholder="例如 技术交流" />
+    </label>
+    <label class="field">
+      <span>排序（数字小的排前面{grouping.group ? '' : '，留空排在最后'}）</span>
+      <input class="input narrow" type="number" step="1" bind:value={grouping.position} placeholder={String(nextGroupPosition)} required={!!grouping.group} />
+    </label>
+    {#if grouping.error}
+      <p class="error-text" role="alert">{grouping.error}</p>
+    {/if}
+    <div class="actions end">
+      <button class="btn" type="button" onclick={() => (grouping.open = false)}>取消</button>
+      <button class="btn primary" disabled={grouping.busy || !grouping.name.trim()}>{grouping.busy ? '请稍候…' : '保存'}</button>
+    </div>
+  </form>
+</Dialog>
 
 <IconPicker bind:open={picking} value={editor.icon} onpick={pickIcon} />
 
@@ -280,6 +383,12 @@
       <div class="field">
         <span>上级版块</span>
         <Select label="上级版块" bind:value={editor.parentId} options={parentOptions(editor.id ? { id: editor.id } : null)} />
+      </div>
+    {/if}
+    {#if !editor.parentId}
+      <div class="field">
+        <span>分组</span>
+        <Select label="分组" bind:value={editor.groupId} options={groupOptions} />
       </div>
     {/if}
     <div class="row2">
@@ -482,6 +591,37 @@
   .actions {
     display: flex;
     gap: 8px;
+  }
+
+  .groups {
+    margin-top: 28px;
+  }
+
+  .groups .head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 10px;
+  }
+
+  .groups h3 {
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .groups .head p {
+    margin-top: 2px;
+    font-size: 12px;
+  }
+
+  .groups .btn {
+    flex: none;
+    gap: 4px;
+  }
+
+  .group-name {
+    font-weight: 600;
   }
 
   .actions.end {
