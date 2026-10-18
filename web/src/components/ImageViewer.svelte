@@ -53,7 +53,7 @@
   let notes = $state([])
   function note(...parts) {
     if (!debug) return
-    notes = [...notes.slice(-15), `${(performance.now() / 1000).toFixed(2)} ${parts.join(' ')}`]
+    notes = [...untrack(() => notes).slice(-15), `${(performance.now() / 1000).toFixed(2)} ${parts.join(' ')}`]
   }
   $effect(() => {
     if (debug) note('natural', natural.width, natural.height, 'fitted', fitted.toFixed(3), 'frame', frame?.clientWidth, frame?.clientHeight)
