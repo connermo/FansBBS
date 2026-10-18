@@ -74,6 +74,7 @@
     clearTimeout(tapTimer)
     if (closing) return
     closing = true
+    covering = false
     if (!still() && shown && overlay) {
       // A zoomed image goes back from where it is, not from fitted first.
       const now = shown.style.transform || 'none'
@@ -215,11 +216,11 @@
     return Math.sign(dx) * (1 - 1 / ((Math.abs(dx) * 0.55) / width + 1)) * width
   }
 
-  // The image shown and those either side of it sit in a row, a gap
-  // apart, and move together: swiped, the next is already there beside it,
+  // The image shown and those either side of it sit in a row, edge to
+  // edge, and move together: swiped, the next is already there beside it,
   // fetched and decoded. Moving on, the row slides by one place and the
   // next is then the one shown, where it already is.
-  const gap = 16
+  const gap = 0
   let frameWidth = $state(0)
   const slots = $derived(
     open ? [-1, 0, 1].map((at) => ({ at, i: viewer.index + at, ...viewer.images[viewer.index + at] })).filter((slot) => slot.src) : [],
@@ -332,6 +333,25 @@
     if (!el) return
     el.style.visibility = 'hidden'
     return () => (el.style.visibility = '')
+  })
+
+  // Once it has opened, the page behind is not drawn at all, so that a
+  // phone has only the viewer to put on the screen; it is back before the
+  // viewer closes, for the picture to shrink back into.
+  let covering = $state(false)
+  $effect(() => {
+    if (!open) return
+    const timer = setTimeout(() => (covering = true), still() ? 0 : opening.duration + 40)
+    return () => {
+      clearTimeout(timer)
+      covering = false
+    }
+  })
+  $effect(() => {
+    const page = document.querySelector('.shell')
+    if (!page || !covering) return
+    page.style.visibility = 'hidden'
+    return () => (page.style.visibility = '')
   })
 
   // Focus goes in when it opens, and the page behind does not scroll.
@@ -458,7 +478,7 @@
   .backdrop {
     position: absolute;
     inset: 0;
-    background: rgb(12 12 14 / 94%);
+    background: rgb(12 12 14);
   }
 
   .bar,
