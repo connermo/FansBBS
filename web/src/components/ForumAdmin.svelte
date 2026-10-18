@@ -433,11 +433,6 @@
 </Dialog>
 
 <style>
-  /* No wider than reads well, however wide the page. */
-  .forums {
-    max-width: 960px;
-  }
-
   .hint {
     display: flex;
     align-items: center;

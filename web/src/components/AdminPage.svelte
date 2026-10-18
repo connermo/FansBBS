@@ -174,9 +174,12 @@
     text-align: center;
   }
 
+  /* No wider than reads well, in the middle of what is left of the page. */
   .content {
     flex: 1;
     min-width: 0;
+    max-width: 1024px;
+    margin: 0 auto;
     padding: 24px 32px 48px;
   }
 
