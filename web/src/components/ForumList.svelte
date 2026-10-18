@@ -365,13 +365,12 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 52px;
-    padding: 6px 10px 6px 6px;
+    min-height: 46px;
+    padding: 4px 10px 4px 6px;
     border-bottom: 1px solid var(--border);
   }
 
   .forum-row.sub {
-    padding-left: 34px;
     background: rgb(0 0 0 / 1.5%);
   }
 
@@ -435,7 +434,6 @@
   }
 
   .adding {
-    align-items: flex-start;
     background: var(--tint);
   }
 

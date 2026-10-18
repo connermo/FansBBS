@@ -903,7 +903,7 @@ await page.waitForURL(B + '/admin/forums')
 // The list names its columns. A new forum is filled in in place, at the
 // end of the list, with its icon, moderators and who may see it; Escape
 // drops it.
-assert.match(await page.locator('.page .forum-row.head').innerText(), /版块[\s\S]*版主[\s\S]*可见度/)
+assert.match(await page.locator('.page .forum-row.head').innerText(), /名称[\s\S]*标识[\s\S]*简介[\s\S]*版主[\s\S]*可见度/)
 await page.getByRole('button', { name: '新建版块' }).click()
 await page.locator('.page .adding form').waitFor()
 await page.keyboard.press('Escape')
@@ -923,7 +923,7 @@ await iconsFor.waitFor({ state: 'detached' })
 await adding.getByLabel('简介').fill('单片机与开发板')
 await adding.getByLabel('添加版主').fill('bob')
 await adding.getByLabel('添加版主').press('Enter')
-await adding.locator('.chip', { hasText: 'bob' }).waitFor()
+await adding.locator('.chip[title*="bob"]').waitFor()
 await pick(adding.locator('.select button'), '公告')
 await shot('09-forum-adding')
 await adding.getByLabel('标识').press('Enter')

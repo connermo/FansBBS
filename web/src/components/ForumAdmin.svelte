@@ -1,4 +1,5 @@
 <script>
+  import Check from '@lucide/svelte/icons/check'
   import Ellipsis from '@lucide/svelte/icons/ellipsis'
   import GripVertical from '@lucide/svelte/icons/grip-vertical'
   import Pencil from '@lucide/svelte/icons/pencil'
@@ -327,7 +328,9 @@
 
 {#snippet head()}
   <span class="icon"></span>
-  <div class="main">版块</div>
+  <div class="name">名称</div>
+  <div class="slug">标识</div>
+  <div class="desc">简介</div>
   <div class="mods">版主</div>
   <div class="access">可见度</div>
   <span class="row-actions"></span>
@@ -335,57 +338,52 @@
 
 {#snippet newRow(where)}
   <form class="draft" onsubmit={(event) => createForum(where, event)}>
-    <div class="line">
-      <button class="btn icon-pick" type="button" aria-label="选择图标" title="图标" onclick={() => chooseIcon(draft)}
-        ><span style:color={draft.color || null}><ForumIcon name={draft.icon} size={18} /></span></button
-      >
-      <input class="input name" bind:value={draft.name} required maxlength="64" placeholder={where.sub ? '子版块名称' : '版块名称，如 内核技术'} aria-label="名称" onkeydown={giveUp} oninput={changed} use:focus />
-      <input
-        class="input slug"
-        bind:value={draft.slug}
-        required
-        maxlength="64"
-        pattern={'[a-z0-9]+(-[a-z0-9]+)*'}
-        title="小写字母、数字，可用连字符分隔，例如 kernel 或 front-end；创建后不能修改"
-        placeholder="标识，如 kernel"
-        aria-label="标识"
-        autocapitalize="none"
-        onkeydown={giveUp}
-        oninput={changed}
-      />
-      <span class="choice"><Select label="可见度" bind:value={draft.access} options={accessOptions} /></span>
-      <button class="btn primary small" disabled={draft.busy || !draft.name.trim() || !draft.slug.trim()}>{draft.busy ? '创建中…' : '创建'}</button>
-      <button class="btn plain small" type="button" onclick={() => list?.done()}>取消</button>
+    <button class="icon-btn row icon-pick" type="button" aria-label="选择图标" title="图标" onclick={() => chooseIcon(draft)}
+      ><span style:color={draft.color || null}><ForumIcon name={draft.icon} size={16} /></span></button
+    >
+    <input class="input name" bind:value={draft.name} required maxlength="64" placeholder={where.sub ? '子版块名称' : '名称'} aria-label="名称" onkeydown={giveUp} oninput={changed} use:focus />
+    <input
+      class="input slug"
+      bind:value={draft.slug}
+      required
+      maxlength="64"
+      pattern={'[a-z0-9]+(-[a-z0-9]+)*'}
+      title="小写字母、数字，可用连字符分隔，例如 kernel 或 front-end；创建后不能修改"
+      placeholder="如 kernel"
+      aria-label="标识"
+      autocapitalize="none"
+      onkeydown={giveUp}
+      oninput={changed}
+    />
+    <input class="input desc" bind:value={draft.description} maxlength="500" placeholder="可选" aria-label="简介" onkeydown={giveUp} oninput={changed} />
+    <div class="people">
+      {#each draft.moderators as person, i (person.username)}
+        <span class="chip" title="{person.display_name || person.username} @{person.username}"
+          ><Avatar user={person} size={20} /><button type="button" class="off" aria-label="移除 {person.display_name || person.username}" onclick={() => draft.moderators.splice(i, 1)}
+            ><X size={11} /></button
+          ></span
+        >
+      {/each}
+      <UserPicker label="添加版主" placeholder="搜索添加" exclude={draft.moderators.map((p) => p.username)} onpick={(user) => addPerson(draft.moderators, user)} />
     </div>
-    <div class="line">
-      <input class="input desc" bind:value={draft.description} maxlength="500" placeholder="简介（可选）" aria-label="简介" onkeydown={giveUp} oninput={changed} />
-      <div class="people">
-        {#each draft.moderators as person, i (person.username)}
-          <span class="chip"
-            ><Avatar user={person} size={18} />{person.display_name || person.username}<button type="button" class="off" aria-label="移除 {person.display_name || person.username}" onclick={() => draft.moderators.splice(i, 1)}
-              ><X size={12} /></button
-            ></span
-          >
-        {/each}
-        <UserPicker label="添加版主" placeholder="版主：输入用户名搜索添加" exclude={draft.moderators.map((p) => p.username)} onpick={(user) => addPerson(draft.moderators, user)} />
-      </div>
-    </div>
+    <span class="access"><Select label="可见度" bind:value={draft.access} options={accessOptions} /></span>
+    <span class="row-actions">
+      <button class="icon-btn row make" aria-label="创建" title="创建（回车）" disabled={draft.busy || !draft.name.trim() || !draft.slug.trim()}><Check size={16} /></button>
+      <button class="icon-btn row" type="button" aria-label="取消" title="取消（Esc）" onclick={() => list?.done()}><X size={16} /></button>
+    </span>
     {#if draft.error}<p class="error-text" role="alert">{draft.error}</p>{/if}
   </form>
 {/snippet}
 
 {#snippet forumRow(forum)}
   <span class="icon" style:color={forum.color || null}><ForumIcon name={forum.icon} size={16} /></span>
-  <div class="main">
-    <div class="title">
-      {forum.name}<code class="slug">{forum.slug}</code>{#if !forum.permissions.view.includes('everyone')}<span class="tag">不公开</span>{/if}
-    </div>
-    {#if forum.description}<div class="desc">{forum.description}</div>{/if}
+  <div class="name" class:child={!!forum.parent_id} title={forum.name}>{forum.name}</div>
+  <code class="slug" title={forum.slug}>{forum.slug}</code>
+  <div class="desc muted" title={forum.description}>{forum.description}</div>
+  <div class="mods" title={forum.moderators.map((m) => `${m.display_name} @${m.username}`).join('，')}>
+    {#each forum.moderators as m (m.id)}<span class="person"><Avatar user={m} size={20} />{m.display_name}</span>{/each}
   </div>
-  <div class="mods" title="版主">
-    {#each forum.moderators as m (m.id)}<span class="person" title="@{m.username}"><Avatar user={m} size={20} />{m.display_name}</span>{/each}
-  </div>
-  <div class="access muted" title="可见度">{summary(forum.permissions, groups) || '公开'}</div>
+  <div class="access muted" title={summary(forum.permissions, groups) || '公开'}>{summary(forum.permissions, groups) || '公开'}</div>
   <span class="row-actions">
     <button class="icon-btn row" aria-label="编辑" title="编辑" onclick={() => openEditor(forum)}><Pencil size={16} /></button>
     <Select
@@ -552,29 +550,74 @@
     gap: 4px;
   }
 
+  /* Each of a forum's columns: the row, the heading over it and the form a
+     new one is filled in on all place them the same, as one line. */
   .icon {
     display: inline-flex;
     flex: none;
-    width: 20px;
+    width: 30px;
     justify-content: center;
     color: var(--muted);
   }
 
-  .main {
-    flex: 1;
+  .name {
+    flex: 1 1 0;
     min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .slug {
-    margin-left: 8px;
+  /* A sub-forum's name sits in from its parent's. */
+  .name.child {
+    padding-left: 18px;
+  }
+
+  .name.child::before {
+    content: '↳';
+    margin-right: 5px;
     color: var(--muted);
     font-weight: 400;
   }
 
+  .slug {
+    flex: none;
+    width: 110px;
+    overflow: hidden;
+    color: var(--muted);
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .desc {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mods {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    width: 200px;
+    overflow: hidden;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
   .access {
     flex: none;
-    width: 160px;
+    width: 120px;
+    overflow: hidden;
     font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .row-actions {
@@ -583,84 +626,78 @@
     align-items: center;
     gap: 2px;
     /* Two buttons' worth, so that the heading over them is placed too. */
-    min-width: 62px;
+    width: 62px;
   }
 
-  /* The form a forum is filled in on, in two lines: what names it and who
-     sees it, then what it is about and who moderates it. */
+  /* Narrow, a forum keeps its name and its actions to the row. */
+  @media (max-width: 899px) {
+    .desc,
+    .mods,
+    .access {
+      display: none;
+    }
+  }
+
+  /* The form a forum is filled in on: an input in each column. */
   .draft {
     display: flex;
     flex: 1;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
-    padding: 4px 0;
-  }
-
-  .line {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .icon-pick {
-    flex: none;
-    width: 34px;
-    padding: 0;
-  }
-
-  .draft .name {
-    flex: 1 1 160px;
-    min-width: 0;
-  }
-
-  .draft .slug {
-    flex: 0 1 150px;
-    min-width: 0;
-    font-family: var(--mono);
-  }
-
-  .choice {
-    flex: none;
-    width: 112px;
-  }
-
-  .draft .desc {
-    flex: 1 1 200px;
-    min-width: 0;
-  }
-
-  .people {
-    display: flex;
-    flex: 1 1 260px;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     min-width: 0;
   }
 
-  .people :global(.input) {
-    flex: 1 1 160px;
+  .icon-pick {
+    width: 30px;
+    margin: 0;
+  }
+
+  .draft .input {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+
+  .draft .name,
+  .draft .desc {
+    font-weight: 400;
+  }
+
+  .draft .slug {
+    color: var(--text);
+    font-family: var(--mono);
+  }
+
+  .people {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    width: 200px;
     min-width: 0;
   }
 
+  .people :global(.input) {
+    flex: 1 1 0;
+    min-width: 60px;
+  }
+
   .chip {
+    position: relative;
     display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 2px 4px 2px 3px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--surface);
-    font-size: 12px;
+    flex: none;
   }
 
   .off {
+    position: absolute;
+    top: -5px;
+    right: -5px;
     display: inline-flex;
-    padding: 2px;
-    border: 0;
+    padding: 1px;
+    border: 1px solid var(--border);
     border-radius: 999px;
-    background: none;
+    background: var(--surface);
     color: var(--muted);
     cursor: pointer;
   }
@@ -670,54 +707,24 @@
     color: var(--text);
   }
 
+  .make:not(:disabled) {
+    color: var(--accent);
+  }
+
   .draft .error-text {
-    margin: 0;
-  }
-
-  .title {
-    font-weight: 600;
-  }
-
-  .desc {
-    color: var(--muted);
-    font-size: 12px;
-  }
-
-  .mods {
-    display: flex;
-    flex: none;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    width: 200px;
-    font-size: 13px;
-  }
-
-  /* Narrow, a forum keeps its name and its actions to the row. */
-  @media (max-width: 899px) {
-    .mods,
-    .access {
-      display: none;
-    }
+    flex-basis: 100%;
+    margin: 0 0 4px 36px;
   }
 
   .person {
     display: inline-flex;
+    flex: none;
     align-items: center;
     gap: 6px;
     min-width: 0;
   }
 
   .person .who {
-    font-weight: 600;
-  }
-
-  .tag {
-    margin-left: 6px;
-    padding: 0 6px;
-    border-radius: 4px;
-    background: var(--tint);
-    color: var(--muted);
-    font-size: 11px;
     font-weight: 600;
   }
 
