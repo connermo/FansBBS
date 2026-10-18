@@ -1565,13 +1565,23 @@ await page.waitForFunction(() => getComputedStyle(document.querySelector('aside'
 await page.setViewportSize({ width: 390, height: 800 })
 assert.ok(await page.locator('.column').isVisible())
 assert.ok(!(await page.locator('.pane').isVisible()))
+// A post opened slides in over the list, which is then put away; going
+// back just shows the list.
 await page.locator('.column li a').first().click()
+await page.locator('.app.sliding').waitFor()
+await page.locator('.app.reading:not(.sliding)').waitFor()
 await page.locator('.pane article h1').waitFor()
 assert.ok(!(await page.locator('.column').isVisible()))
 await shot('08-phone-post')
 await page.getByRole('link', { name: '返回列表' }).click()
 await page.locator('.column li a').first().waitFor()
 assert.ok(await page.locator('.column').isVisible())
+assert.equal(await page.locator('.app.sliding').count(), 0)
+await page.getByRole('button', { name: '打开版块列表' }).click()
+await page.locator('aside.open').waitFor()
+await page.waitForTimeout(250)
+await shot('08b-phone-drawer')
+await page.keyboard.press('Escape')
 // A profile on a phone: who they are and the rest of it, above the tabs.
 await page.goto(B + '/u/conner')
 await page.locator('.column .profile', { hasText: '@conner' }).waitFor()

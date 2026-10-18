@@ -597,6 +597,68 @@
     }
   }
 
+  /* A size up on a phone, to be read and tapped held in the hand. */
+  @media (max-width: 767px) {
+    aside {
+      width: 280px;
+      font-size: 16px;
+    }
+
+    h2 {
+      margin: 20px 12px 6px;
+      font-size: 15px;
+    }
+
+    .item {
+      gap: 10px;
+      padding: 9px 12px;
+    }
+
+    .item > :global(svg) {
+      width: 18px;
+      height: 18px;
+    }
+
+    .icon {
+      zoom: 1.125;
+    }
+
+    .initial {
+      width: 26px;
+      height: 26px;
+      font-size: 14px;
+    }
+
+    .initial.sub {
+      width: 22px;
+      height: 22px;
+      font-size: 13px;
+    }
+
+    .item.sub {
+      padding-left: 30px;
+      font-size: 15px;
+    }
+
+    .count {
+      min-width: 22px;
+      font-size: 12px;
+      line-height: 22px;
+    }
+
+    .manage,
+    .more,
+    .note {
+      font-size: 14px;
+    }
+
+    .menu a,
+    .menu button {
+      padding: 10px 12px;
+      font-size: 16px;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     aside {
       transition: none;
