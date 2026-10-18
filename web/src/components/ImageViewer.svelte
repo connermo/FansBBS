@@ -545,8 +545,8 @@
 
     <!-- Always there, and as tall whatever it holds, so that the image does
          not move when the button for the original turns up. -->
+    <!-- The button for the original, to the left. -->
     <p class="caption">
-      {#if image.alt}<span class="alt">{image.alt}</span>{/if}
       {#if reduced}
         <button class="original" disabled={!!fetched} onclick={() => showOriginal(viewer.index)}>
           {#if fetched}原图 {Math.round(fetched.progress * 100)}%{:else}查看原图{#if sizes[image.original]}（{formatBytes(sizes[image.original])}）{/if}{/if}
@@ -724,26 +724,15 @@
     flex: none;
     box-sizing: border-box;
     align-items: center;
-    justify-content: center;
-    gap: 12px;
     height: 58px;
     margin: 0;
     padding: 10px 20px 18px;
-    color: rgb(255 255 255 / 80%);
-    font-size: 14px;
-    text-align: center;
-  }
-
-  .alt {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .original {
     flex: none;
     height: 30px;
+    white-space: nowrap;
     padding: 0 12px;
     border: 1px solid rgb(255 255 255 / 30%);
     border-radius: 15px;
