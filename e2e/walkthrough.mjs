@@ -892,11 +892,12 @@ await pick(page.locator('dialog[open]').getByLabel(/^上级版块/), forums[0].n
 // Icons are searched for; a brand comes in its own colour, which can be changed.
 await page.locator('dialog[open]').getByRole('button', { name: '选择图标' }).click()
 const picker = page.locator('dialog[open]', { hasText: '品牌标志' })
-// The common tab, open first, searches every icon.
+// The search looks through every icon; picking a tab ends it.
 await picker.getByLabel('搜索图标').fill('nvidia')
 await picker.getByRole('button', { name: 'NVIDIA', exact: true }).waitFor()
-await picker.getByLabel('搜索图标').fill('')
 await picker.getByRole('tab', { name: '品牌标志' }).click()
+assert.equal(await picker.getByLabel('搜索图标').inputValue(), '')
+await picker.getByRole('tab', { name: '常用' }).click()
 await picker.getByLabel('搜索图标').fill('raspberry')
 await shot('09b-icon-picker')
 await picker.getByRole('button', { name: 'Raspberry Pi', exact: true }).click()

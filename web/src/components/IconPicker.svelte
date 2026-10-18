@@ -38,12 +38,11 @@
   const lucide = () => index.lucide.map(([name, tags]) => [name, name, name + ' ' + tags, ''])
   const brand = () => index.brand.map(([slug, title, hex, aka]) => ['brand:' + slug, title, slug + ' ' + title + ' ' + aka, hex])
   const words = $derived(query.trim().toLowerCase().split(/\s+/).filter(Boolean))
-  // Searching the common tab looks through every icon: the common ones are
-  // few, and what is sought is most likely among the rest.
-  const everywhere = $derived(tab === 'common' && words.length > 0)
+  // A search looks through every icon; the tabs are for looking around.
+  const searching = $derived(words.length > 0)
   const choices = $derived.by(() => {
-    if (!index) return tab === 'common' ? common() : []
-    if (everywhere) {
+    if (!index) return tab === 'common' && !searching ? common() : []
+    if (searching) {
       const seen = new Set()
       return [...common(), ...lucide(), ...brand()].filter((c) => !seen.has(c[0]) && seen.add(c[0]))
     }
@@ -63,16 +62,17 @@
 </script>
 
 <Dialog bind:open title="选择图标" wide>
-  <div class="tabs" role="tablist">
-    {#each tabs as [key, label] (key)}
-      <button role="tab" aria-selected={tab === key} class:on={tab === key} onclick={() => (tab = key)}>{label}</button>
-    {/each}
-  </div>
   <label class="search">
     <Search size={15} />
-    <input type="search" bind:value={query} placeholder={tab === 'brand' ? '英文名搜索，如 ubuntu、docker、nvidia' : tab === 'lucide' ? '英文名搜索，如 terminal、cpu、book' : '在全部图标里搜英文名，如 terminal、nvidia'} aria-label="搜索图标" />
+    <input type="search" bind:value={query} placeholder="搜索全部图标（英文名），如 terminal、cpu、ubuntu、nvidia" aria-label="搜索图标" />
   </label>
-  {#if tab !== 'common' && !index}
+  <!-- Picking a tab ends a search, so that what it holds is shown. -->
+  <div class="tabs" role="tablist">
+    {#each tabs as [key, label] (key)}
+      <button role="tab" aria-selected={!searching && tab === key} class:on={!searching && tab === key} onclick={() => ((tab = key), (query = ''))}>{label}</button>
+    {/each}
+  </div>
+  {#if (searching || tab !== 'common') && !index}
     <p class="muted">{failed ? '图标列表加载失败，请刷新后再试。' : '加载中…'}</p>
   {:else if matches.length === 0}
     <p class="muted">没有找到，换个英文词试试。</p>
@@ -89,7 +89,7 @@
     </ul>
     {#if matches.length > shown}<p class="muted more">还有 {matches.length - shown} 个，搜索可以缩小范围。</p>{/if}
   {/if}
-  {#if tab === 'brand'}
+  {#if searching ? matches.slice(0, shown).some((c) => c[3]) : tab === 'brand'}
     <p class="muted note">品牌标志来自 Simple Icons，商标归各自所有者；用来指代对应的版块一般没问题，个别品牌对颜色和变形有要求。</p>
   {/if}
 </Dialog>
