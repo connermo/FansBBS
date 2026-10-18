@@ -392,9 +392,12 @@
     min-width: 0;
   }
 
+  /* Signing in and up, one above the other, large enough to hit. */
   .guest {
     display: flex;
-    gap: 8px;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 4px;
   }
 
   .guest-icon {
@@ -406,8 +409,16 @@
     color: var(--muted);
   }
 
+  /* Beside the lower of the two buttons, not between them. */
+  footer:has(.guest) .toggle {
+    align-self: flex-end;
+    margin-bottom: 10px;
+  }
+
   .guest .btn {
-    flex: 1;
+    height: 46px;
+    font-size: 16px;
+    font-weight: 600;
   }
 
   summary {
@@ -543,6 +554,11 @@
       padding: 10px 0;
     }
 
+    .collapsed footer .toggle {
+      align-self: auto;
+      margin-bottom: 0;
+    }
+
     .collapsed footer details {
       flex: none;
     }
@@ -656,22 +672,6 @@
     .menu button {
       padding: 10px 12px;
       font-size: 16px;
-    }
-
-    footer {
-      padding: 12px 12px 16px;
-    }
-
-    .guest {
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .guest .btn {
-      flex: none;
-      height: 46px;
-      font-size: 16px;
-      font-weight: 600;
     }
   }
 
