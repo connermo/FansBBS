@@ -1235,15 +1235,12 @@ const pinched = (await viewer.locator('img').boundingBox()).width / fitBox.width
 assert.ok(Math.abs(pinched - 3) < 0.2, `pinched to ${pinched}x`)
 await pinchTo(120, 30)
 await viewer.locator('img:not(.zoomed)').waitFor()
-// A finger's one tap leaves it; two zoom in, and two more back out.
+// A finger's two taps zoom in, and two more back out.
 const tap = async () => {
   const at = [{ x: fitBox.x + fitBox.width / 3, y: fitBox.y + fitBox.height / 2, id: 1 }]
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at })
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
-await tap()
-await page.waitForTimeout(400)
-assert.equal(await viewer.locator('img.zoomed').count(), 0)
 await tap()
 await tap()
 await viewer.locator('img.zoomed').waitFor()
@@ -1253,13 +1250,29 @@ await page.waitForTimeout(400)
 await tap()
 await tap()
 await viewer.locator('img:not(.zoomed)').waitFor()
+await page.waitForTimeout(400)
+assert.equal(await viewer.count(), 1, 'a double tap closed the viewer')
 await cdp.detach()
 assert.match(await viewer.getByRole('link', { name: '下载' }).getAttribute('href'), /^\/media\/[0-9a-f]{64}\.jpg$/)
 // The backdrop closes it.
 const frameBox = await viewer.locator('.frame').boundingBox()
 await page.mouse.click(frameBox.x + 4, frameBox.y + 4)
 await viewer.waitFor({ state: 'detached' })
-step('images: uploaded, pasted and dropped into the editor, given a width that is kept; a non-image is refused; a file attached; viewed full screen')
+// On a phone the photo meets the screen's edges, and one tap closes it.
+await page.setViewportSize({ width: 390, height: 844 })
+await page.locator('.pane article .markdown img[alt="照片"]').click()
+await viewer.locator('img').waitFor()
+await viewer.locator('img').evaluate((el) => el.complete || new Promise((resolve) => el.addEventListener('load', resolve, { once: true })))
+const edge = await viewer.locator('img').boundingBox()
+assert.ok(Math.abs(edge.x) < 1 && Math.abs(edge.width - 390) < 1, `phone photo at ${edge.x}, ${edge.width} wide`)
+const touch = await page.context().newCDPSession(page)
+const middle = [{ x: 195, y: edge.y + edge.height / 2, id: 1 }]
+await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: middle })
+await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+await viewer.waitFor({ state: 'detached' })
+await touch.detach()
+await page.setViewportSize({ width: 1440, height: 900 })
+step('images: uploaded, pasted and dropped into the editor, given a width that is kept; a non-image is refused; a file attached; viewed full screen, on a phone edge to edge and closed by a tap')
 
 await page.getByRole('button', { name: '发帖' }).click()
 const editor = page.locator('.editor .tiptap')

@@ -2,7 +2,7 @@
   // The images of a post or reply full screen, as Discourse shows them: one
   // at a time, fitted to the screen, the others a key, a button or a swipe
   // away. Clicking the image, or tapping it twice, zooms in to drag about;
-  // the wheel or two fingers zoom further. It grows out of the picture clicked,
+  // the wheel or two fingers zoom further; a single tap closes. It grows out of the picture clicked,
   // and shrinks back into the one shown when it closes.
   import ChevronLeft from '@lucide/svelte/icons/chevron-left'
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
@@ -28,9 +28,12 @@
   let closeButton = $state()
 
   // What the fitted image is scaled by, so zooming starts from what is seen.
+  // On a phone it meets the screen's edges; elsewhere a margin is kept.
+  const phone = () => matchMedia('(max-width: 767px)').matches
   const fitted = $derived.by(() => {
     if (!natural.width || !frame) return 1
-    return Math.min(1, (frame.clientWidth - 32) / natural.width, (frame.clientHeight - 32) / natural.height)
+    const margin = phone() ? 0 : 32
+    return Math.min(1, (frame.clientWidth - margin) / natural.width, (frame.clientHeight - margin) / natural.height)
   })
 
   function reset() {
@@ -69,6 +72,7 @@
   }
 
   async function close() {
+    clearTimeout(tapTimer)
     if (closing) return
     closing = true
     if (!still() && shown && overlay) {
@@ -119,6 +123,8 @@
   let swallow = false
   // A finger's last tap on the image, for telling a double tap.
   let lastTap = null
+  // A single tap closes once it is clear no second one follows.
+  let tapTimer
 
   function startDrag(event, onImage) {
     drag = { sx: event.clientX, sy: event.clientY, x, y, moved: false, onImage, id: event.pointerId }
@@ -133,6 +139,7 @@
 
   function down(event) {
     if (event.button !== 0 || event.target.closest('button')) return
+    clearTimeout(tapTimer)
     swallow = false
     frame.setPointerCapture(event.pointerId)
     fingers.set(event.pointerId, event)
@@ -192,12 +199,18 @@
     }
     if (moved || !onImage) return
     // A finger zooms with a double tap, into where it taps, as in a phone's
-    // photos; one tap does nothing, so that touching the image is safe.
+    // photos; a single tap, once no second one follows, closes.
     if (event.pointerType === 'touch') {
       const tap = { time: event.timeStamp, x: event.clientX, y: event.clientY }
       const double = lastTap && tap.time - lastTap.time < 300 && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < 40
       lastTap = double ? null : tap
-      if (!double) return
+      if (!double) {
+        tapTimer = setTimeout(() => {
+          lastTap = null
+          close()
+        }, 300)
+        return
+      }
       if (scale) reset()
       else zoomTo(fitted * 2.5, ...offset(event))
       return
@@ -473,6 +486,12 @@
   @media (max-width: 767px) {
     .nav {
       display: none;
+    }
+
+    img {
+      max-width: 100%;
+      max-height: 100%;
+      border-radius: 0;
     }
   }
 </style>
