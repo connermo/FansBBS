@@ -15,6 +15,7 @@
   import { api } from '../lib/api.js'
   import { previewSide } from '../lib/markdown.js'
   import { formatBytes } from '../lib/format.js'
+  import { findOriginal, keepOriginal, keptOriginal } from '../lib/originals.js'
   import { viewer } from '../lib/ui.svelte.js'
 
   const open = $derived(viewer.images.length > 0)
@@ -404,8 +405,22 @@
   // The originals' sizes, by address.
   let sizes = $state({})
   const fetched = $derived(originals[viewer.index])
-  // A copy no larger than the server makes them was made smaller.
-  const reduced = $derived(!!image && image.original !== image.src && !fetched?.url && Math.max(natural.width, natural.height) >= previewSide)
+  // A copy no larger than the server makes them was made smaller; once its
+  // original has been fetched, that is shown instead, here on.
+  const reduced = $derived(
+    !!image && image.original !== image.src && !fetched?.url && !keptOriginal(image.original) && Math.max(natural.width, natural.height) >= previewSide,
+  )
+  const shownSrc = (slot) => originals[slot.i]?.url ?? keptOriginal(slot.original) ?? slot.src
+
+  // An original kept in the browser's storage from an earlier visit.
+  $effect(() => {
+    for (const slot of slots) {
+      if (slot.original === slot.src || keptOriginal(slot.original) || untrack(() => originals[slot.i])) continue
+      findOriginal(slot.original).then((url) => {
+        if (url && viewer.images[slot.i]?.original === slot.original) originals[slot.i] = { url }
+      })
+    }
+  })
 
   $effect(() => {
     const original = reduced ? image.original : null
@@ -436,14 +451,14 @@
         if (total && originals[i]) originals[i].progress = Math.min(0.99, got / total)
       }
       if (!originals[i]) return
-      const url = URL.createObjectURL(new Blob(chunks, { type: res.headers.get('Content-Type') ?? '' }))
+      const url = await keepOriginal(img.original, new Blob(chunks, { type: res.headers.get('Content-Type') ?? '' }))
       // Decoded before it takes the copy's place, so that it is there, at
       // its own size, the moment it does.
       const probe = new Image()
       probe.src = url
       await probe.decode().catch(() => {})
-      if (!originals[i]) return URL.revokeObjectURL(url)
-      originals[i] = { url, own: true }
+      if (!originals[i]) return
+      originals[i] = { url }
       if (i === viewer.index) natural = { width: probe.naturalWidth, height: probe.naturalHeight }
     } catch (err) {
       // Where it cannot be read as it comes, it is just shown.
@@ -452,14 +467,11 @@
     if (i === viewer.index) reset()
   }
 
-  // Closing stops what is still coming and lets go of what came.
+  // Closing stops what is still coming; what came is kept for next time.
   $effect(() => {
     if (open) return
     untrack(() => {
-      for (const o of Object.values(originals)) {
-        o.stop?.abort()
-        if (o.own) URL.revokeObjectURL(o.url)
-      }
+      for (const o of Object.values(originals)) o.stop?.abort()
       originals = {}
     })
   })
@@ -515,7 +527,7 @@
         >
           <img
             use:enterOnce={slot.at}
-            src={originals[slot.i]?.url ?? slot.src}
+            src={shownSrc(slot)}
             alt={slot.alt}
             class:zoomed={slot.at === 0 && scale > 0}
             draggable="false"
@@ -531,16 +543,16 @@
       {/if}
     </div>
 
-    {#if image.alt || reduced}
-      <p class="caption">
-        {#if image.alt}<span>{image.alt}</span>{/if}
-        {#if reduced}
-          <button class="original" disabled={!!fetched} onclick={() => showOriginal(viewer.index)}>
-            {#if fetched}原图 {Math.round(fetched.progress * 100)}%{:else}查看原图{#if sizes[image.original]}（{formatBytes(sizes[image.original])}）{/if}{/if}
-          </button>
-        {/if}
-      </p>
-    {/if}
+    <!-- Always there, and as tall whatever it holds, so that the image does
+         not move when the button for the original turns up. -->
+    <p class="caption">
+      {#if image.alt}<span class="alt">{image.alt}</span>{/if}
+      {#if reduced}
+        <button class="original" disabled={!!fetched} onclick={() => showOriginal(viewer.index)}>
+          {#if fetched}原图 {Math.round(fetched.progress * 100)}%{:else}查看原图{#if sizes[image.original]}（{formatBytes(sizes[image.original])}）{/if}{/if}
+        </button>
+      {/if}
+    </p>
   </div>
 {/if}
 
@@ -710,10 +722,11 @@
   .caption {
     display: flex;
     flex: none;
-    flex-wrap: wrap;
+    box-sizing: border-box;
     align-items: center;
     justify-content: center;
-    gap: 8px 12px;
+    gap: 12px;
+    height: 58px;
     margin: 0;
     padding: 10px 20px 18px;
     color: rgb(255 255 255 / 80%);
@@ -721,7 +734,15 @@
     text-align: center;
   }
 
+  .alt {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .original {
+    flex: none;
     height: 30px;
     padding: 0 12px;
     border: 1px solid rgb(255 255 255 / 30%);
