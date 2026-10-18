@@ -34,14 +34,22 @@
   const hexOf = (slug) => index?.brand.find((b) => b[0] === slug)?.[2]
 
   // Each choice is [name, label, words searched, brand colour].
+  const common = () => commonIcons.map(([name, label]) => [name, label, name + ' ' + label, name.startsWith('brand:') ? hexOf(name.slice(6)) : ''])
+  const lucide = () => index.lucide.map(([name, tags]) => [name, name, name + ' ' + tags, ''])
+  const brand = () => index.brand.map(([slug, title, hex, aka]) => ['brand:' + slug, title, slug + ' ' + title + ' ' + aka, hex])
+  const words = $derived(query.trim().toLowerCase().split(/\s+/).filter(Boolean))
+  // Searching the common tab looks through every icon: the common ones are
+  // few, and what is sought is most likely among the rest.
+  const everywhere = $derived(tab === 'common' && words.length > 0)
   const choices = $derived.by(() => {
-    if (tab === 'common') return commonIcons.map(([name, label]) => [name, label, name + ' ' + label, name.startsWith('brand:') ? hexOf(name.slice(6)) : ''])
-    if (!index) return []
-    if (tab === 'lucide') return index.lucide.map(([name, tags]) => [name, name, name + ' ' + tags, ''])
-    return index.brand.map(([slug, title, hex, aka]) => ['brand:' + slug, title, slug + ' ' + title + ' ' + aka, hex])
+    if (!index) return tab === 'common' ? common() : []
+    if (everywhere) {
+      const seen = new Set()
+      return [...common(), ...lucide(), ...brand()].filter((c) => !seen.has(c[0]) && seen.add(c[0]))
+    }
+    return tab === 'common' ? common() : tab === 'lucide' ? lucide() : brand()
   })
   const matches = $derived.by(() => {
-    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
     const found = words.length ? choices.filter((c) => words.every((w) => c[2].toLowerCase().includes(w))) : choices
     // Names that start with the search come first.
     if (words.length) found.sort((a, b) => Number(!a[1].toLowerCase().startsWith(words[0])) - Number(!b[1].toLowerCase().startsWith(words[0])))
@@ -62,7 +70,7 @@
   </div>
   <label class="search">
     <Search size={15} />
-    <input type="search" bind:value={query} placeholder={tab === 'brand' ? '英文名搜索，如 ubuntu、docker、nvidia' : '英文名搜索，如 terminal、cpu、book'} aria-label="搜索图标" />
+    <input type="search" bind:value={query} placeholder={tab === 'brand' ? '英文名搜索，如 ubuntu、docker、nvidia' : tab === 'lucide' ? '英文名搜索，如 terminal、cpu、book' : '在全部图标里搜英文名，如 terminal、nvidia'} aria-label="搜索图标" />
   </label>
   {#if tab !== 'common' && !index}
     <p class="muted">{failed ? '图标列表加载失败，请刷新后再试。' : '加载中…'}</p>
