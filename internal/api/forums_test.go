@@ -143,3 +143,36 @@ func TestForumGroups(t *testing.T) {
 		}
 	}
 }
+
+// The forum admin page puts forums and groups in order in one request.
+func TestArrangeForums(t *testing.T) {
+	s, _ := newSite(t)
+	tech := s.admin.do("POST", "/api/v1/forum-groups", map[string]any{"name": "技术"}).want(t, 201, "").id()
+	life := s.admin.do("POST", "/api/v1/forum-groups", map[string]any{"name": "生活"}).want(t, 201, "").id()
+	sub := s.admin.do("POST", "/api/v1/forums", map[string]any{"slug": "drivers", "name": "驱动", "parent_id": s.kernel}).want(t, 201, "").id()
+	order := map[string]any{
+		"groups": []int64{life, tech},
+		"forums": []map[string]any{{"id": s.desktop}, {"id": s.kernel, "group_id": tech}, {"id": sub}},
+	}
+	s.mod.do("PUT", "/api/v1/forums/order", order).want(t, 403, "")
+	s.admin.do("PUT", "/api/v1/forums/order", order).want(t, 204, "")
+
+	list := s.anon.do("GET", "/api/v1/forums", nil).want(t, 200, "")
+	var groups, forums []string
+	for _, g := range list.body["groups"].([]any) {
+		groups = append(groups, g.(map[string]any)["name"].(string))
+	}
+	for _, f := range list.items() {
+		m := f.(map[string]any)
+		forums = append(forums, fmt.Sprintf("%s:%v", m["slug"], m["group_id"]))
+	}
+	if fmt.Sprint(groups) != "[生活 技术]" {
+		t.Errorf("groups = %v", groups)
+	}
+	if want := fmt.Sprintf("[desktop:<nil> kernel:%d drivers:<nil>]", tech); fmt.Sprint(forums) != want {
+		t.Errorf("forums = %v, want %s", forums, want)
+	}
+
+	s.admin.do("PUT", "/api/v1/forums/order", map[string]any{"forums": []map[string]any{{"id": s.desktop, "group_id": 999}}}).want(t, 422, "invalid_group")
+	s.admin.do("PUT", "/api/v1/forums/order", map[string]any{"forums": []map[string]any{{"id": 999}}}).want(t, 404, "")
+}

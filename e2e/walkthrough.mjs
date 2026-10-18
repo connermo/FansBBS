@@ -910,15 +910,41 @@ await page.getByLabel(/简介/).fill('单片机与开发板')
 await page.getByRole('button', { name: '创建' }).click()
 await page.locator('aside').getByRole('link', { name: '嵌入式' }).waitFor()
 assert.equal(await page.locator('aside nav > h2 ~ a.item .label').last().innerText(), '嵌入式')
-await page.locator('.page tbody tr', { hasText: 'embedded' }).getByRole('button', { name: '编辑' }).click()
+await page.locator('.page .forum-row', { hasText: 'embedded' }).getByRole('button', { name: '编辑' }).click()
 await page.locator('dialog[open]').getByLabel('名称').fill('嵌入式开发')
-await page.locator('dialog[open]').getByLabel('排序').fill('-1')
 await page.getByRole('button', { name: '保存' }).click()
 await page.locator('aside').getByRole('link', { name: '嵌入式开发' }).waitFor()
-assert.equal(await page.locator('aside nav > h2 ~ a.item .label').first().innerText(), '嵌入式开发')
+// Forums are put in order by dragging them by their handles, or with the
+// arrow keys on one; the forum column follows, and the order is kept.
+const handleOf = (name) => page.getByRole('button', { name: `拖动或用方向键调整 ${name} 的位置` })
+const dragTo = async (handle, target, at = 'top', shotName = '') => {
+  const from = await handle.boundingBox()
+  const to = await target.boundingBox()
+  const x = from.x + from.width / 2
+  const y = at === 'top' ? to.y + 3 : to.y + to.height / 2
+  await page.mouse.move(x, from.y + from.height / 2)
+  await page.mouse.down()
+  for (let i = 1; i <= 12; i++) await page.mouse.move(x, from.y + from.height / 2 + ((y - from.y - from.height / 2) * i) / 12)
+  if (shotName) await shot(shotName)
+  await page.mouse.up()
+}
+const firstInColumn = () => page.locator('aside nav > h2 ~ a.item .label').first().innerText()
+await dragTo(handleOf('嵌入式开发'), page.locator('.page .block').first())
+await page.waitForFunction(() => document.querySelector('aside nav > h2 ~ a.item .label')?.innerText === '嵌入式开发')
+// Shown at once, saved a moment later.
+const savedFirst = async (slug) => {
+  for (let i = 0; i < 50 && (await call('GET', '/api/v1/forums')).items[0].slug !== slug; i++) await new Promise((r) => setTimeout(r, 100))
+  assert.equal((await call('GET', '/api/v1/forums')).items[0].slug, slug)
+}
+await savedFirst('embedded')
+await handleOf('嵌入式开发').press('ArrowDown')
+await page.waitForFunction(() => document.querySelector('aside nav > h2 ~ a.item .label')?.innerText !== '嵌入式开发')
+await handleOf('嵌入式开发').press('ArrowUp')
+await page.waitForFunction(() => document.querySelector('aside nav > h2 ~ a.item .label')?.innerText === '嵌入式开发')
+assert.equal(await firstInColumn(), '嵌入式开发')
 await shot('09-forum-admin')
 // A sub-forum, with an icon and a colour, sits under its parent.
-await page.locator('.page tbody tr', { hasText: 'embedded' }).getByRole('button', { name: '编辑' }).click()
+await page.locator('.page .forum-row', { hasText: 'embedded' }).getByRole('button', { name: '编辑' }).click()
 await pick(page.locator('dialog[open]').getByLabel(/^上级版块/), forums[0].name)
 // Icons are searched for; a brand comes in its own colour, which can be changed.
 await page.locator('dialog[open]').getByRole('button', { name: '选择图标' }).click()
@@ -944,11 +970,11 @@ assert.equal(embedded.icon, 'brand:raspberrypi')
 assert.match(await page.locator('aside a.item.sub .forum-icon').getAttribute('style'), /\/icons\/brand\/raspberrypi\.svg/)
 assert.equal((await fetch(B + '/icons/brand/raspberrypi.svg')).headers.get('content-type'), 'image/svg+xml')
 // Only an empty forum can be deleted.
-await pick(page.locator('.page tbody tr', { hasText: 'kernel' }).getByLabel(/更多操作/), '删除…')
+await pick(page.locator('.page .forum-row', { hasText: 'kernel' }).getByLabel(/更多操作/), '删除…')
 await page.getByRole('button', { name: '删除', exact: true }).last().click()
 await page.getByRole('alert').filter({ hasText: '版块里还有帖子' }).waitFor()
 await page.getByRole('button', { name: '取消' }).click()
-await pick(page.locator('.page tbody tr', { hasText: 'embedded' }).getByLabel(/更多操作/), '删除…')
+await pick(page.locator('.page .forum-row', { hasText: 'embedded' }).getByLabel(/更多操作/), '删除…')
 await page.getByRole('button', { name: '删除', exact: true }).last().click()
 await page.waitForFunction(() => !document.querySelector('aside nav')?.innerText.includes('嵌入式开发'))
 // A group puts its forums under its name in the forum column, after those in none.
@@ -956,7 +982,7 @@ await page.getByRole('button', { name: '新建分组' }).click()
 await page.locator('dialog[open]').getByLabel('名称').fill('技术交流')
 await page.locator('dialog[open]').getByRole('button', { name: '保存' }).click()
 await page.getByText('分组已添加').waitFor()
-await page.locator('.page tbody tr', { hasText: 'kernel' }).getByRole('button', { name: '编辑' }).click()
+await page.locator('.page .forum-row', { hasText: 'kernel' }).getByRole('button', { name: '编辑' }).click()
 await pick(page.locator('dialog[open]').getByLabel(/^分组/), '技术交流')
 await page.locator('dialog[open]').getByRole('button', { name: '保存' }).click()
 await page.locator('aside nav > h2', { hasText: '技术交流' }).waitFor()
@@ -966,15 +992,39 @@ const under = await page.evaluate(() => {
   return { first: group.nextElementSibling.querySelector('.label').innerText, before: heads.indexOf(group) > heads.findIndex((h) => h.innerText.trim() === '版块') }
 })
 assert.deepEqual(under, { first: '内核技术', before: true })
-assert.match(await page.locator('.page tbody tr', { hasText: 'kernel' }).innerText(), /技术交流/)
+await page.locator('.page section[aria-label="分组「技术交流」"] .forum-row', { hasText: 'kernel' }).waitFor()
+// A forum dragged into another group goes in it; groups are dragged too.
+await page.getByRole('button', { name: '新建分组' }).click()
+await page.locator('dialog[open]').getByLabel('名称').fill('生活')
+await page.locator('dialog[open]').getByRole('button', { name: '保存' }).click()
+const life = page.locator('.page section[aria-label="分组「生活」"]')
+await life.locator('.empty').waitFor()
+await dragTo(handleOf(forums[1].name), life.locator('.empty'), 'middle', '09d-forum-dragging')
+await life.locator('.forum-row', { hasText: 'desktop' }).waitFor()
+await dragTo(handleOf('生活'), page.locator('.page section[aria-label="分组「技术交流」"]'))
+const headings = () => page.evaluate(() => [...document.querySelectorAll('aside nav > h2')].map((h) => h.innerText.trim()))
+await page.waitForFunction(() => [...document.querySelectorAll('aside nav > h2')].map((h) => h.innerText.trim()).join() === '版块,生活,技术交流')
+let saved = await call('GET', '/api/v1/forums')
+for (let i = 0; i < 50 && saved.groups[0]?.name !== '生活'; i++) {
+  await new Promise((r) => setTimeout(r, 100))
+  saved = await call('GET', '/api/v1/forums')
+}
+assert.deepEqual(saved.groups.map((g) => g.name), ['生活', '技术交流'])
+assert.equal(saved.items.find((f) => f.slug === 'desktop').group_id, saved.groups[0].id)
 await shot('09c-forum-groups')
-page.once('dialog', (d) => d.accept())
-await page.getByRole('button', { name: '删除分组 技术交流' }).click()
-await page.waitForFunction(() => ![...document.querySelectorAll('aside nav > h2')].some((h) => h.innerText.includes('技术交流')))
+for (const name of ['技术交流', '生活']) {
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: `删除分组 ${name}` }).click()
+  await page.locator(`.page section[aria-label="分组「${name}」"]`).waitFor({ state: 'detached' })
+}
+assert.deepEqual(await headings(), ['版块'])
+// Back in the order the rest of the walkthrough expects.
+await call('PUT', '/api/v1/forums/order', { forums: forums.map((f) => ({ id: f.id })) }, admin.token)
+await page.reload()
 await page.locator('aside summary').click()
 await page.getByRole('menuitem', { name: '退出登录' }).click()
 await page.waitForURL(B + '/')
-step('forum admin: gated to administrators; add, duplicate slug rejected, rename, reorder, delete only when empty; a group lists its forums under its name')
+step('forum admin: gated to administrators; add, duplicate slug rejected, rename, dragged and keyed into order, delete only when empty; groups list their forums under their names, forums dragged between them, groups dragged in order')
 
 // M5: notifications, images, webhooks, export.
 const aliceApi = await call('POST', '/api/v1/auth/login', { login: 'alice', password: 'correct horse' })
@@ -1415,7 +1465,7 @@ await page.getByRole('button', { name: '登录', exact: true }).last().click()
 await page.locator('aside summary').waitFor()
 await page.goto(B + '/admin/forums')
 const downloading = page.waitForEvent('download')
-await pick(page.locator('.page tbody tr', { hasText: 'frontend' }).getByLabel(/更多操作/), '导出为 Markdown')
+await pick(page.locator('.page .forum-row', { hasText: 'frontend' }).getByLabel(/更多操作/), '导出为 Markdown')
 const archive = await downloading
 assert.equal(archive.suggestedFilename(), 'frontend.zip')
 const zipped = readFileSync(await archive.path())
@@ -1444,7 +1494,7 @@ await groupRow.locator('td[data-label="成员"]', { hasText: '1' }).waitFor()
 
 // The forum was made through the API, so the list is loaded afresh.
 await page.goto(B + '/admin/forums')
-const innerRow = page.locator('.page tbody tr', { hasText: 'inner' })
+const innerRow = page.locator('.page .forum-row', { hasText: 'inner' })
 await pick(innerRow.getByLabel(/更多操作/), '权限…')
 // A preset first, then one action at a time.
 const perms = page.locator('dialog[open]')
@@ -1472,7 +1522,7 @@ await pick(innerRow.getByLabel(/更多操作/), '版主…')
 await page.getByLabel('添加版主的用户名').fill('alic')
 await page.getByLabel('添加版主的用户名').press('Enter')
 await page.getByRole('button', { name: '保存' }).last().click()
-await innerRow.locator('td[data-label="版主"]', { hasText: '爱丽丝 A' }).waitFor()
+await innerRow.locator('.mods', { hasText: '爱丽丝 A' }).waitFor()
 await page.locator('aside nav a.item', { hasText: '内部讨论' }).locator('.private').waitFor({ state: 'attached' })
 // Her profile says where she moderates.
 await page.goto(B + '/u/alice')

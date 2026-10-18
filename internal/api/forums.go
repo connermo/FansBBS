@@ -278,7 +278,37 @@ type updateForumGroupInput struct {
 	}
 }
 
+type arrangeForumsInput struct {
+	Body struct {
+		Groups []int64 `json:"groups,omitempty" maxItems:"500" doc:"Forum groups in the order to list them."`
+		Forums []struct {
+			ID      int64  `json:"id" minimum:"1"`
+			GroupID *int64 `json:"group_id,omitempty" minimum:"1" doc:"The group a top-level forum is listed in; left out for none."`
+		} `json:"forums,omitempty" maxItems:"2000" doc:"Forums in the order to list them, each top-level one with its group. A sub-forum is listed under its parent, in the order given."`
+	}
+}
+
 func (s *Server) registerForumGroups(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID:   "arrange-forums",
+		Method:        http.MethodPut,
+		Path:          "/api/v1/forums/order",
+		Summary:       "Put forums and forum groups in order (administrators)",
+		Description:   "Sets the order of the groups and of the forums, and the group of each forum, in one go. Those left out keep their place.",
+		Tags:          []string{"forums"},
+		Security:      bearerAuth,
+		DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *arrangeForumsInput) (*struct{}, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		places := make([]store.ForumPlace, len(in.Body.Forums))
+		for i, f := range in.Body.Forums {
+			places[i] = store.ForumPlace{ID: f.ID, GroupID: f.GroupID}
+		}
+		return nil, storeErrorOrNil(ctx, s.store.ArrangeForums(ctx, in.Body.Groups, places), "forum")
+	})
+
 	huma.Register(api, huma.Operation{
 		OperationID:   "create-forum-group",
 		Method:        http.MethodPost,

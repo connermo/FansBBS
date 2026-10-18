@@ -397,3 +397,40 @@ func (s *Store) DeleteForumGroup(ctx context.Context, id int64) error {
 	}
 	return err
 }
+
+// ForumPlace is where a forum goes when they are arranged: the group a
+// top-level one is listed in, none for no group.
+type ForumPlace struct {
+	ID      int64
+	GroupID *int64
+}
+
+// ArrangeForums lists the groups and the forums in the order given, the
+// forums each in its group, all at once. Forums and groups left out keep
+// their place.
+func (s *Store) ArrangeForums(ctx context.Context, groups []int64, forums []ForumPlace) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	for i, id := range groups {
+		if _, err := tx.Exec(ctx, `UPDATE forum_groups SET position = $2 WHERE id = $1`, id, i); err != nil {
+			return err
+		}
+	}
+	for i, f := range forums {
+		tag, err := tx.Exec(ctx,
+			`UPDATE forums SET position = $2, group_id = $3 WHERE id = $1 AND deleted_at IS NULL`, f.ID, i, f.GroupID)
+		if isForeignKeyViolation(err) {
+			return ErrUnknownForumGroup
+		}
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+	}
+	return tx.Commit(ctx)
+}

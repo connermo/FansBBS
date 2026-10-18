@@ -1,12 +1,13 @@
 <script>
   import Ellipsis from '@lucide/svelte/icons/ellipsis'
+  import GripVertical from '@lucide/svelte/icons/grip-vertical'
   import Pencil from '@lucide/svelte/icons/pencil'
   import Plus from '@lucide/svelte/icons/plus'
   import Trash from '@lucide/svelte/icons/trash'
   import { api, download } from '../lib/api.js'
   import { forums, loadForums } from '../lib/feed.svelte.js'
   import AdminToolbar from './AdminToolbar.svelte'
-  import DataTable from './DataTable.svelte'
+  import ForumList from './ForumList.svelte'
   import Dialog from './Dialog.svelte'
   import Select from './Select.svelte'
   import ForumPermissions from './ForumPermissions.svelte'
@@ -16,7 +17,7 @@
   import { toast } from '../lib/ui.svelte.js'
   import ForumIcon from './ForumIcon.svelte'
   import IconPicker from './IconPicker.svelte'
-  import { forumSections, commonIcons, isBrand } from '../lib/forums.js'
+  import { commonIcons, isBrand } from '../lib/forums.js'
 
   // Only a top-level forum other than this one, which has no sub-forums of
   // its own, can take it in.
@@ -26,17 +27,30 @@
   ]
   const hasChildren = (forum) => forums.items.some((f) => f.parent_id === forum.id)
   const groupOptions = $derived([{ value: 0, label: '不分组' }, ...forums.groups.map((g) => ({ value: g.id, label: g.name }))])
-  const groupName = (forum) => {
-    const top = (forum.parent_id && forums.items.find((f) => f.id === forum.parent_id)) || forum
-    return forums.groups.find((g) => g.id === top.group_id)?.name ?? ''
+
+  // A new order from dragging, shown at once and saved whole; put back as
+  // it was if saving fails.
+  async function arrange({ groups: groupIds, forums: placed }) {
+    const before = { items: forums.items, groups: forums.groups }
+    const byId = new Map(forums.items.map((f) => [f.id, f]))
+    forums.items = placed.map(({ id, group_id }, position) => ({ ...byId.get(id), position, group_id: group_id ?? undefined }))
+    forums.groups = groupIds.map((id, position) => ({ ...forums.groups.find((g) => g.id === id), position }))
+    try {
+      await api('PUT', '/api/v1/forums/order', {
+        body: { groups: groupIds, forums: placed.map(({ id, group_id }) => (group_id ? { id, group_id } : { id })) },
+      })
+    } catch (err) {
+      Object.assign(forums, before)
+      toast('顺序没有保存：' + err.message)
+    }
   }
 
   // A group being added (group null) or changed.
-  let grouping = $state({ open: false, group: null, name: '', position: '', busy: false, error: '' })
+  let grouping = $state({ open: false, group: null, name: '', busy: false, error: '' })
   const nextGroupPosition = $derived(Math.max(0, ...forums.groups.map((g) => g.position)) + 1)
 
   function editGroup(group = null) {
-    grouping = { open: true, group, name: group?.name ?? '', position: group?.position ?? '', busy: false, error: '' }
+    grouping = { open: true, group, name: group?.name ?? '', busy: false, error: '' }
   }
 
   async function saveGroup(event) {
@@ -44,7 +58,8 @@
     if (grouping.busy) return
     grouping.busy = true
     grouping.error = ''
-    const body = { name: grouping.name.trim(), position: grouping.position === '' ? nextGroupPosition : Number(grouping.position) }
+    // A new group goes last; groups are put in order by dragging.
+    const body = { name: grouping.name.trim(), ...(grouping.group ? {} : { position: nextGroupPosition }) }
     try {
       if (grouping.group) await api('PATCH', `/api/v1/forum-groups/${grouping.group.id}`, { body })
       else await api('POST', '/api/v1/forum-groups', { body })
@@ -163,9 +178,10 @@
     editor.icon = name
   }
 
-  let editor = $state({ open: false, id: null, name: '', slug: '', description: '', position: '', parentId: 0, groupId: 0, color: '', icon: '', childless: true, busy: false, error: '' })
+  let editor = $state({ open: false, id: null, name: '', slug: '', description: '', parentId: 0, groupId: 0, color: '', icon: '', childless: true, busy: false, error: '' })
 
-  function openEditor(forum = null) {
+  // A new forum may come with its group or its parent chosen already.
+  function openEditor(forum = null, { groupId = 0, parentId = 0 } = {}) {
     editor = forum
       ? {
           open: true,
@@ -173,7 +189,6 @@
           name: forum.name,
           slug: forum.slug,
           description: forum.description,
-          position: forum.position,
           parentId: forum.parent_id ?? 0,
           groupId: forum.group_id ?? 0,
           color: forum.color ?? '',
@@ -182,7 +197,7 @@
           busy: false,
           error: '',
         }
-      : { open: true, id: null, name: '', slug: '', description: '', position: '', parentId: 0, groupId: 0, color: '', icon: '', childless: true, busy: false, error: '' }
+      : { open: true, id: null, name: '', slug: '', description: '', parentId, groupId, color: '', icon: '', childless: true, busy: false, error: '' }
   }
 
   async function save(event) {
@@ -193,7 +208,6 @@
     const body = {
       name: editor.name.trim(),
       description: editor.description.trim(),
-      position: editor.position === '' ? nextPosition : Number(editor.position),
       color: editor.color,
       icon: editor.icon,
     }
@@ -204,7 +218,8 @@
         await api('PATCH', `/api/v1/forums/${editor.id}`, { body: { ...body, group_id: group, ...(editor.childless ? { parent_id: editor.parentId } : {}) } })
       } else {
         const placed = { ...(editor.parentId ? { parent_id: editor.parentId } : {}), ...(group ? { group_id: group } : {}) }
-        await api('POST', '/api/v1/forums', { body: { ...body, slug: editor.slug.trim(), ...placed } })
+        // Last in its group; forums are put in order by dragging.
+        await api('POST', '/api/v1/forums', { body: { ...body, position: nextPosition, slug: editor.slug.trim(), ...placed } })
       }
       toast(editor.id ? '已保存' : '版块已创建')
       editor.open = false
@@ -218,28 +233,13 @@
 
   // What the row's menu does.
   function act(forum, action) {
-    if (action === 'moderators') nameModerators(forum)
+    if (action === 'sub') openEditor(null, { parentId: forum.id })
+    else if (action === 'moderators') nameModerators(forum)
     else if (action === 'access') editAccess(forum)
     else if (action === 'export') exportForum(forum)
     else if (action === 'delete') removing = { open: true, forum, busy: false, error: '' }
   }
 
-  const columns = [
-    { key: 'name', label: '名称', width: '200px' },
-    { key: 'group', label: '分组', width: '110px' },
-    { key: 'description', label: '简介' },
-    { key: 'slug', label: '标识', width: '130px' },
-    { key: 'position', label: '排序', width: '56px', align: 'right' },
-    { key: 'moderators', label: '版主', width: '220px' },
-    { key: 'access', label: '权限', width: '180px' },
-  ]
-  // In the order the forum column shows them.
-  const rows = $derived(forumSections(forums.items, forums.groups).flatMap(({ entries }) => entries.map(({ forum, depth }) => ({ ...forum, depth }))))
-  const groupColumns = [
-    { key: 'name', label: '分组' },
-    { key: 'position', label: '排序', width: '56px', align: 'right' },
-    { key: 'count', label: '版块', width: '80px', align: 'right' },
-  ]
 </script>
 
 <AdminToolbar
@@ -249,42 +249,40 @@
   oncreate={() => openEditor()}
 />
 
-<DataTable
-  label="版块"
-  {columns}
-  {rows}
-  loading={forums.loading && forums.items.length === 0}
-  error={forums.error}
-  onretry={loadForums}
-  empty="还没有版块。"
->
-  {#snippet cell(forum, key)}
-    {#if key === 'name'}
-      <div class="name" class:sub={forum.depth > 0}>
-        <span class="icon" style:color={forum.color || null}><ForumIcon name={forum.icon} size={15} /></span>
-        <div>
-          <div class="title">{forum.name}{#if !forum.permissions.view.includes('everyone')}<span class="tag">不公开</span>{/if}</div>
-        </div>
-      </div>
-    {:else if key === 'group'}
-      {#if groupName(forum)}{groupName(forum)}{:else}<span class="muted">—</span>{/if}
-    {:else if key === 'description'}
-      {#if forum.description}<span class="desc">{forum.description}</span>{:else}<span class="muted">—</span>{/if}
-    {:else if key === 'slug'}
-      <code>{forum.slug}</code>
-    {:else if key === 'position'}
-      {forum.position}
-    {:else if key === 'moderators'}
-      {#if forum.moderators.length}
-        <div class="mods">
-          {#each forum.moderators as m (m.id)}<span class="person" title="@{m.username}"><Avatar user={m} size={20} />{m.display_name}</span>{/each}
-        </div>
-      {:else}<span class="muted">—</span>{/if}
-    {:else if key === 'access'}
-      {#if summary(forum.permissions, groups)}{summary(forum.permissions, groups)}{:else}<span class="muted">公开</span>{/if}
-    {/if}
-  {/snippet}
-  {#snippet actions(forum)}
+<div class="hint">
+  <p class="muted">拖动 <GripVertical size={14} /> 调整顺序：版块拖到别的分组下即可换组，子版块在上级版块内调整，分组标题也可以拖动。左侧栏按这里的顺序显示。</p>
+  <button class="btn" onclick={() => editGroup()}><Plus size={16} />新建分组</button>
+</div>
+
+{#if forums.loading && forums.items.length === 0}
+  <p class="muted">加载中…</p>
+{:else if forums.error}
+  <p class="error-text">版块加载失败。<button class="btn small" onclick={loadForums}>重试</button></p>
+{:else}
+  <ForumList
+    items={forums.items}
+    groups={forums.groups}
+    row={forumRow}
+    onarrange={arrange}
+    onaddforum={(groupId) => openEditor(null, { groupId: groupId ?? 0 })}
+    oneditgroup={editGroup}
+    onremovegroup={removeGroup}
+  />
+{/if}
+
+{#snippet forumRow(forum)}
+  <span class="icon" style:color={forum.color || null}><ForumIcon name={forum.icon} size={16} /></span>
+  <div class="main">
+    <div class="title">
+      {forum.name}<code class="slug">{forum.slug}</code>{#if !forum.permissions.view.includes('everyone')}<span class="tag">不公开</span>{/if}
+    </div>
+    {#if forum.description}<div class="desc">{forum.description}</div>{/if}
+  </div>
+  <div class="mods" title="版主">
+    {#each forum.moderators as m (m.id)}<span class="person" title="@{m.username}"><Avatar user={m} size={20} />{m.display_name}</span>{/each}
+  </div>
+  <div class="access muted" title="权限">{summary(forum.permissions, groups) || '公开'}</div>
+  <span class="row-actions">
     <button class="icon-btn row" aria-label="编辑" title="编辑" onclick={() => openEditor(forum)}><Pencil size={16} /></button>
     <Select
       icon={Ellipsis}
@@ -293,6 +291,7 @@
       disabled={exporting === forum.id}
       title={exporting === forum.id ? '导出中…' : '更多操作'}
       options={[
+        ...(forum.parent_id ? [] : [{ value: 'sub', label: '新建子版块…' }]),
         { value: 'moderators', label: '版主…' },
         { value: 'access', label: '权限…' },
         { value: 'export', label: '导出为 Markdown' },
@@ -300,43 +299,14 @@
       ]}
       onchange={(action) => act(forum, action)}
     />
-  {/snippet}
-</DataTable>
-
-<div class="groups">
-  <div class="head">
-    <div>
-      <h3>分组</h3>
-      <p class="muted">左侧栏里，不分组的版块列在「版块」下，其余按分组各列在分组名下；子版块跟随上级版块。</p>
-    </div>
-    <button class="btn" onclick={() => editGroup()}><Plus size={16} />新建分组</button>
-  </div>
-  <DataTable label="版块分组" columns={groupColumns} rows={forums.groups} loading={forums.loading && forums.items.length === 0} empty="还没有分组。">
-    {#snippet cell(group, key)}
-      {#if key === 'name'}
-        <span class="group-name">{group.name}</span>
-      {:else if key === 'position'}
-        {group.position}
-      {:else if key === 'count'}
-        {forums.items.filter((f) => !f.parent_id && f.group_id === group.id).length}
-      {/if}
-    {/snippet}
-    {#snippet actions(group)}
-      <button class="icon-btn row" aria-label="修改分组 {group.name}" title="修改" onclick={() => editGroup(group)}><Pencil size={16} /></button>
-      <button class="icon-btn row danger" aria-label="删除分组 {group.name}" title="删除" onclick={() => removeGroup(group)}><Trash size={16} /></button>
-    {/snippet}
-  </DataTable>
-</div>
+  </span>
+{/snippet}
 
 <Dialog bind:open={grouping.open} title={grouping.group ? '修改分组' : '新建分组'}>
   <form onsubmit={saveGroup}>
     <label class="field">
       <span>名称</span>
       <input class="input" bind:value={grouping.name} required maxlength="50" placeholder="例如 技术交流" />
-    </label>
-    <label class="field">
-      <span>排序（数字小的排前面{grouping.group ? '' : '，留空排在最后'}）</span>
-      <input class="input narrow" type="number" step="1" bind:value={grouping.position} placeholder={String(nextGroupPosition)} required={!!grouping.group} />
     </label>
     {#if grouping.error}
       <p class="error-text" role="alert">{grouping.error}</p>
@@ -374,10 +344,6 @@
     <label class="field">
       <span>简介（可选）</span>
       <input class="input" bind:value={editor.description} maxlength="500" />
-    </label>
-    <label class="field">
-      <span>排序（数字小的排前面{editor.id ? '' : '，留空排在最后'}）</span>
-      <input class="input narrow" type="number" step="1" bind:value={editor.position} placeholder={String(nextPosition)} required={!!editor.id} />
     </label>
     {#if editor.childless}
       <div class="field">
@@ -476,20 +442,57 @@
 </Dialog>
 
 <style>
-  .name {
+  .hint {
     display: flex;
-    align-items: flex-start;
-    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 14px;
   }
 
-  .name.sub {
-    padding-left: 22px;
+  .hint p {
+    font-size: 13px;
+  }
+
+  .hint p :global(svg) {
+    vertical-align: -2px;
+  }
+
+  .hint .btn {
+    flex: none;
+    gap: 4px;
   }
 
   .icon {
     display: inline-flex;
-    margin-top: 2px;
+    flex: none;
+    width: 20px;
+    justify-content: center;
     color: var(--muted);
+  }
+
+  .main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .slug {
+    margin-left: 8px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .access {
+    flex: none;
+    width: 160px;
+    font-size: 13px;
+  }
+
+  .row-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
   }
 
   .title {
@@ -503,8 +506,19 @@
 
   .mods {
     display: flex;
+    flex: none;
     flex-wrap: wrap;
     gap: 4px 12px;
+    width: 200px;
+    font-size: 13px;
+  }
+
+  /* Narrow, a forum keeps its name and its actions to the row. */
+  @media (max-width: 899px) {
+    .mods,
+    .access {
+      display: none;
+    }
   }
 
   .person {
@@ -537,10 +551,6 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
-  }
-
-  .narrow {
-    width: 140px;
   }
 
   .icon-choice {
@@ -591,37 +601,6 @@
   .actions {
     display: flex;
     gap: 8px;
-  }
-
-  .groups {
-    margin-top: 28px;
-  }
-
-  .groups .head {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 10px;
-  }
-
-  .groups h3 {
-    font-size: 14px;
-    font-weight: 700;
-  }
-
-  .groups .head p {
-    margin-top: 2px;
-    font-size: 12px;
-  }
-
-  .groups .btn {
-    flex: none;
-    gap: 4px;
-  }
-
-  .group-name {
-    font-weight: 600;
   }
 
   .actions.end {
