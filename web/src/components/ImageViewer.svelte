@@ -47,6 +47,18 @@
     x = y = 0
   }
 
+  // Opened at an address with ?debug, the page has the viewer write what
+  // it does on the screen: for looking into what a phone makes of it.
+  const debug = location.search.includes('debug')
+  let notes = $state([])
+  function note(...parts) {
+    if (!debug) return
+    notes = [...notes.slice(-15), `${(performance.now() / 1000).toFixed(2)} ${parts.join(' ')}`]
+  }
+  $effect(() => {
+    if (debug) note('natural', natural.width, natural.height, 'fitted', fitted.toFixed(3), 'frame', frame?.clientWidth, frame?.clientHeight)
+  })
+
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
   const opening = { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
   const closingTiming = { duration: 240, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' }
@@ -77,7 +89,8 @@
     else node.addEventListener('load', grow, { once: true })
   }
 
-  async function close() {
+  async function close(why = 'button') {
+    note('close', why)
     clearTimeout(tapTimer)
     if (closing) return
     closing = true
@@ -110,6 +123,7 @@
   function zoomTo(next, cx = 0, cy = 0) {
     const from = scale || fitted
     next = Math.min(8, Math.max(fitted, next))
+    note('zoom', next.toFixed(3), 'from', from.toFixed(3), 'fitted', fitted.toFixed(3))
     if (next <= fitted + 0.001) return reset()
     x = cx - ((cx - x) * next) / from
     y = cy - ((cy - y) * next) / from
@@ -156,6 +170,7 @@
 
   function down(event) {
     if (event.button !== 0 || event.target.closest('button')) return
+    note('down', event.pointerId, event.pointerType, event.target.tagName, 'fingers', fingers.size + 1)
     clearTimeout(tapTimer)
     swallow = false
     frame.setPointerCapture(event.pointerId)
@@ -247,6 +262,7 @@
 
   function up(event) {
     if (!fingers.has(event.pointerId)) return
+    note('up', event.pointerId, 'moved', !!drag?.moved, 'onImage', !!drag?.onImage, 'pinch', !!pinch)
     flush()
     fingers.delete(event.pointerId)
     if (fingers.size === 0) {
@@ -275,14 +291,14 @@
       // Swipes, fitted: sideways for the next or last, down to close.
       if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) && canGo(dx < 0 ? 1 : -1)) return swipeTo(dx < 0 ? 1 : -1)
       swipe = 0
-      if (dy > 80 && dy > Math.abs(dx)) close()
+      if (dy > 80 && dy > Math.abs(dx)) close('swipe down')
       return
     }
     // A finger's tap beside the image closes, without waiting on the click
     // a browser may or may not make of it.
     if (!moved && !onImage && event.pointerType === 'touch') {
       swallow = true
-      return close()
+      return close('tap beside')
     }
     if (moved || !onImage) return
     // A finger zooms with a double tap, into where it taps, as in a phone's
@@ -291,10 +307,11 @@
       const tap = { time: event.timeStamp, x: event.clientX, y: event.clientY }
       const double = lastTap && tap.time - lastTap.time < 300 && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < 40
       lastTap = double ? null : tap
+      note('tap', double ? 'double' : 'single', 'at', tap.time.toFixed(0))
       if (!double) {
         tapTimer = setTimeout(() => {
           lastTap = null
-          close()
+          close('single tap')
         }, 300)
         return
       }
@@ -307,6 +324,7 @@
   }
 
   function cancel(event) {
+    note('cancel', event.pointerId)
     cancelAnimationFrame(frameRequest)
     frameRequest = 0
     latest = null
@@ -318,7 +336,7 @@
   }
 
   function clickFrame(event) {
-    if ((event.target === frame || event.target.classList.contains('slot')) && !swallow) close()
+    if ((event.target === frame || event.target.classList.contains('slot')) && !swallow) close('click')
     swallow = false
   }
 
@@ -329,7 +347,7 @@
 
   function key(event) {
     if (!open) return
-    if (event.key === 'Escape') close()
+    if (event.key === 'Escape') close('escape')
     else if (event.key === 'ArrowRight') go(1)
     else if (event.key === 'ArrowLeft') go(-1)
     else if (event.key === '+' || event.key === '=') zoomTo((scale || fitted) * 1.5)
@@ -481,8 +499,9 @@
     // own size, the moment it does.
     const probe = new Image()
     probe.src = url
-    await probe.decode().catch(() => {})
+    await probe.decode().catch((err) => note('decode failed', err.name))
     if (!originals[i]) return
+    note('original', i, probe.naturalWidth, probe.naturalHeight, url.slice(0, 5))
     if (i === viewer.index && probe.naturalWidth) natural = { width: probe.naturalWidth, height: probe.naturalHeight }
     originals[i] = { url }
   }
@@ -519,7 +538,7 @@
         >
         <a href={image.original ?? image.src} target="_blank" rel="noopener" aria-label="打开原图" title="打开原图"><ExternalLink size={18} /></a>
         <a href={image.original ?? image.src} download={fileName(image.original ?? image.src)} aria-label="下载" title="下载"><Download size={18} /></a>
-        <button aria-label="关闭" title="关闭（Esc）" onclick={close}><X size={20} /></button>
+        <button aria-label="关闭" title="关闭（Esc）" onclick={() => close()}><X size={20} /></button>
       </span>
     </div>
 
@@ -557,6 +576,10 @@
           />
         </div>
       {/each}
+      {#if debug}
+        <pre class="debug">zoom {zoom.toFixed(3)} fitted {fitted.toFixed(3)} natural {natural.width}×{natural.height} frame {frameWidth}×{frame?.clientHeight} vv {visualViewport?.scale.toFixed(2)} {visualViewport?.height}
+{notes.join('\n')}</pre>
+      {/if}
       {#if many}
         <button class="nav prev" aria-label="上一张" title="上一张（←）" onclick={() => go(-1)}><ChevronLeft size={28} /></button>
         <button class="nav next" aria-label="下一张" title="下一张（→）" onclick={() => go(1)}><ChevronRight size={28} /></button>
@@ -713,6 +736,20 @@
 
   img.zoomed:active {
     cursor: grabbing;
+  }
+
+  .debug {
+    position: absolute;
+    z-index: 3;
+    bottom: 0;
+    left: 0;
+    margin: 0;
+    padding: 6px 8px;
+    background: rgb(0 0 0 / 70%);
+    color: #9f9;
+    font: 11px/1.3 monospace;
+    white-space: pre-wrap;
+    pointer-events: none;
   }
 
   .nav {
