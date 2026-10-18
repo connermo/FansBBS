@@ -199,6 +199,21 @@ func serve(ctx context.Context, st *store.Store) error {
 		NotifyMailDelay:     time.Duration(envInt("FANSBBS_NOTIFY_MAIL_DELAY_SECONDS", 600)) * time.Second,
 		ResponseCacheTTL:    time.Duration(envInt("FANSBBS_CACHE_SECONDS", 5)) * time.Second,
 		RankingTTL:          time.Duration(envInt("FANSBBS_RANKING_CACHE_SECONDS", 60)) * time.Second,
+
+		Signup: api.SignupConfig{
+			ProofBits:       envCount("FANSBBS_SIGNUP_PROOF_BITS", 18),
+			MinFill:         time.Duration(envCount("FANSBBS_SIGNUP_MIN_SECONDS", 3)) * time.Second,
+			PerIPHour:       envCount("FANSBBS_SIGNUP_PER_IP_HOUR", 3),
+			PerIPDay:        envCount("FANSBBS_SIGNUP_PER_IP_DAY", 10),
+			PerNetDay:       envCount("FANSBBS_SIGNUP_PER_NETWORK_DAY", 20),
+			BlockDisposable: os.Getenv("FANSBBS_SIGNUP_ALLOW_DISPOSABLE") != "true",
+		},
+		NewAccounts: api.NewAccountConfig{
+			Age:            time.Duration(envCount("FANSBBS_NEW_ACCOUNT_HOURS", 24)) * time.Hour,
+			PostsPerHour:   envCount("FANSBBS_NEW_ACCOUNT_POSTS_PER_HOUR", 3),
+			RepliesPerHour: envCount("FANSBBS_NEW_ACCOUNT_REPLIES_PER_HOUR", 10),
+			MaxLinks:       envCount("FANSBBS_NEW_ACCOUNT_MAX_LINKS", 2),
+		},
 	}
 
 	// With Redis, instances share rate limits and caches; without, each
@@ -289,6 +304,20 @@ func envString(name, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// envCount reads a setting where 0 turns something off.
+func envCount(name string, fallback int) int {
+	v := os.Getenv(name)
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		slog.Warn("ignoring invalid setting", "name", name, "value", v)
+		return fallback
+	}
+	return n
 }
 
 func envInt(name string, fallback int) int {

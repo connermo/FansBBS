@@ -1,0 +1,70 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"time"
+)
+
+// A new account, until it is NewAccounts.Age old, makes only so many posts
+// and replies an hour and links to only a few other sites in each: what
+// someone registering to advertise wants most. Staff and anyone given a
+// trust level are not held to it.
+
+var linkPattern = regexp.MustCompile(`(?i)\bhttps?://[^\s<>()\[\]"'` + "`" + `]+`)
+
+// externalLinks counts the different addresses on other sites a body
+// links to.
+func (s *Server) externalLinks(body string) int {
+	own := ""
+	if u, err := url.Parse(s.cfg.PublicURL); err == nil {
+		own = u.Hostname()
+	}
+	seen := map[string]bool{}
+	for _, link := range linkPattern.FindAllString(body, -1) {
+		u, err := url.Parse(link)
+		if err != nil || u.Hostname() == "" || (own != "" && u.Hostname() == own) {
+			continue
+		}
+		seen[link] = true
+	}
+	return len(seen)
+}
+
+func (s *Server) isNewAccount(p *principal) bool {
+	age := s.cfg.NewAccounts.Age
+	return age > 0 && !p.isStaff() && p.User.TrustLevel == 0 && time.Since(p.User.CreatedAt) < age
+}
+
+// checkNewAccount holds a new account to its limits for a body it writes;
+// creating, a post or with reply set a reply, also to how many it makes.
+func (s *Server) checkNewAccount(ctx context.Context, body string, creating, reply bool) error {
+	p := currentPrincipal(ctx)
+	if p == nil || !s.isNewAccount(p) {
+		return nil
+	}
+	cfg := s.cfg.NewAccounts
+	if cfg.MaxLinks > 0 && s.externalLinks(body) > cfg.MaxLinks {
+		return newError(http.StatusUnprocessableEntity, "too_many_links",
+			"an account this new may link to at most "+strconv.Itoa(cfg.MaxLinks)+" addresses on other sites in one post or reply")
+	}
+	limit, what := cfg.PostsPerHour, "posts"
+	if reply {
+		limit, what = cfg.RepliesPerHour, "replies"
+	}
+	if !creating || limit <= 0 {
+		return nil
+	}
+	n, err := s.store.AuthoredSince(ctx, p.User.ID, reply, time.Now().Add(-time.Hour))
+	if err != nil {
+		return storeError(ctx, err, "user")
+	}
+	if n >= limit {
+		return newError(http.StatusTooManyRequests, "new_account_rate_limited",
+			"an account this new may make "+strconv.Itoa(limit)+" "+what+" an hour; try again later")
+	}
+	return nil
+}

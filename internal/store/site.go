@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"time"
 
@@ -30,6 +32,21 @@ func (s *Store) SetSetting(ctx context.Context, key, value string) error {
 		`INSERT INTO site_settings (key, value) VALUES ($1, $2)
 		 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, value)
 	return err
+}
+
+// SecretSetting returns a random secret kept under key, made on first use
+// and the same for every instance of the server.
+func (s *Store) SecretSetting(ctx context.Context, key string) (string, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	if _, err := s.pool.Exec(ctx,
+		`INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING`,
+		key, hex.EncodeToString(raw)); err != nil {
+		return "", err
+	}
+	return s.Setting(ctx, key, "")
 }
 
 type Invite struct {

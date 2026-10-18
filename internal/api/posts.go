@@ -352,6 +352,9 @@ func (s *Server) createPost(ctx context.Context, forumID int64, title, body stri
 	if err := s.checkUploads(ctx, forumID, body); err != nil {
 		return nil, err
 	}
+	if err := s.checkNewAccount(ctx, title+"\n"+body, true, false); err != nil {
+		return nil, err
+	}
 	pending, err := s.needsReview(ctx, forumID)
 	if err != nil {
 		return nil, err
@@ -478,6 +481,9 @@ func (s *Server) registerPosts(api huma.API) {
 				return nil, storeError(ctx, err, "post")
 			}
 			if err := s.checkUploads(ctx, post.ForumID, *b.Body); err != nil {
+				return nil, err
+			}
+			if err := s.checkNewAccount(ctx, *b.Body, false, false); err != nil {
 				return nil, err
 			}
 		}

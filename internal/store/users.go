@@ -35,6 +35,8 @@ type NewUser struct {
 	// InviteHash is the invite the registration comes with, if any. The
 	// invite is spent along with creating the account.
 	InviteHash string
+	// SignupIP is the address the account is registered from, if known.
+	SignupIP string
 }
 
 // CreateUser adds an account.
@@ -55,9 +57,9 @@ func (s *Store) CreateUser(ctx context.Context, n NewUser) (*User, error) {
 		}
 	}
 	u, err := scanUser(tx.QueryRow(ctx,
-		`INSERT INTO users (username, email, display_name, password_hash, email_verified_at)
-		 VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END) RETURNING `+userColumns,
-		n.Username, n.Email, n.DisplayName, n.PasswordHash, n.Verified))
+		`INSERT INTO users (username, email, display_name, password_hash, email_verified_at, signup_ip)
+		 VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END, NULLIF($6, '')::inet) RETURNING `+userColumns,
+		n.Username, n.Email, n.DisplayName, n.PasswordHash, n.Verified, n.SignupIP))
 	if constraint, ok := uniqueViolation(err); ok {
 		if constraint == "users_email_key" {
 			return nil, &ConflictError{Field: "email"}
@@ -68,6 +70,18 @@ func (s *Store) CreateUser(ctx context.Context, n NewUser) (*User, error) {
 		return nil, err
 	}
 	return u, tx.Commit(ctx)
+}
+
+// SignupsSince counts the accounts registered since then from the network
+// of ip with the given prefix length: the address itself at 32 bits for
+// IPv4 or 128 for IPv6.
+func (s *Store) SignupsSince(ctx context.Context, ip string, bits int, since time.Time) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx,
+		`SELECT count(*) FROM users
+		 WHERE signup_ip IS NOT NULL AND created_at > $3 AND signup_ip <<= set_masklen($1::inet, $2)::cidr`,
+		ip, bits, since).Scan(&n)
+	return n, err
 }
 
 // UserForLogin finds a user by username or email and returns the stored
@@ -222,4 +236,17 @@ func (s *Store) RevokeSessions(ctx context.Context, userID int64) (int64, error)
 	tag, err := s.pool.Exec(ctx,
 		`UPDATE tokens SET revoked_at = now() WHERE user_id = $1 AND kind = $2 AND revoked_at IS NULL`, userID, TokenSession)
 	return tag.RowsAffected(), err
+}
+
+// AuthoredSince counts the posts, or with replies set the replies, a user
+// has made since then, deleted ones too.
+func (s *Store) AuthoredSince(ctx context.Context, userID int64, replies bool, since time.Time) (int, error) {
+	table := "posts"
+	if replies {
+		table = "comments"
+	}
+	var n int
+	err := s.pool.QueryRow(ctx,
+		`SELECT count(*) FROM `+table+` WHERE author_id = $1 AND created_at > $2`, userID, since).Scan(&n)
+	return n, err
 }

@@ -30,6 +30,15 @@ const messages = {
   no_mail: '这个站点没有配置邮件服务，请联系管理员',
   account_suspended: '这个账号已被暂停使用',
   invite_required: '本站需要邀请才能注册，请使用邀请链接',
+  signup_rate_limited: '你所在的网络最近注册的账号太多，请过几个小时再试',
+  disposable_email: '不接受临时邮箱注册，请换一个常用的邮箱',
+  registration_refused: '注册没有成功，请刷新页面后再试',
+  invalid_challenge: '人机验证没有通过，请再试一次',
+  challenge_expired: '页面停留太久，验证已过期，请再试一次',
+  challenge_required: '人机验证没有完成，请再试一次',
+  too_fast: '提交得太快了，请稍等几秒再试',
+  too_many_links: '新注册的账号一篇帖子或回复里只能放少量外部链接，请删掉一些，或过一天再发',
+  new_account_rate_limited: '新注册的账号发得太频繁了，请过一会儿再发',
   invalid_invite: '邀请链接无效、已撤销、已过期或已用完',
 }
 

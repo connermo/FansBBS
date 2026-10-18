@@ -244,14 +244,23 @@ func (s *Server) clientIP(remoteAddr, forwardedFor string) string {
 	return host
 }
 
+type clientIPKey struct{}
+
+// requestIP is the address a request to the REST API came from.
+func requestIP(ctx context.Context) string {
+	ip, _ := ctx.Value(clientIPKey{}).(string)
+	return ip
+}
+
 // authMiddleware admits requests to the REST API.
 func (s *Server) authMiddleware(api huma.API) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
-		adm := s.admit(ctx.Context(), ctx.Header("Authorization"),
-			s.clientIP(ctx.RemoteAddr(), ctx.Header("X-Forwarded-For")))
+		ip := s.clientIP(ctx.RemoteAddr(), ctx.Header("X-Forwarded-For"))
+		adm := s.admit(ctx.Context(), ctx.Header("Authorization"), ip)
 		for name, value := range adm.headers {
 			ctx.SetHeader(name, value)
 		}
+		ctx = huma.WithValue(ctx, clientIPKey{}, ip)
 		action := ctx.Operation().OperationID
 		if adm.err != nil {
 			// Written directly, so that the error keeps its code.

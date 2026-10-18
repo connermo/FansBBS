@@ -1,9 +1,14 @@
 <script>
+  import { untrack } from 'svelte'
   import Dialog from './Dialog.svelte'
+  import { api } from '../lib/api.js'
+  import { solve } from '../lib/pow.js'
   import { authDialog, login, register, requestPasswordReset } from '../lib/session.svelte.js'
   import { site } from '../lib/site.svelte.js'
 
-  let fields = $state({ login: '', username: '', email: '', displayName: '', password: '' })
+  // trap is a field people do not see: a script filling in every field
+  // fills it in too, and the server turns the registration away.
+  let fields = $state({ login: '', username: '', email: '', displayName: '', password: '', trap: '' })
   let busy = $state(false)
   let error = $state('')
 
@@ -25,6 +30,46 @@
     }
   })
 
+  // Registering takes the server's challenge solved, which is worked out
+  // while the form is being filled in, and not too soon after it was given.
+  let proof = null
+  function prepareProof() {
+    proof?.stop.abort()
+    const stop = new AbortController()
+    const asked = Date.now()
+    const pending = api('POST', '/api/v1/auth/challenge').then(async (c) => ({
+      challenge: c.challenge,
+      readyAt: asked + c.wait_seconds * 1000 + 300,
+      solution: await solve(c.challenge, c.bits, stop.signal),
+    }))
+    pending.catch(() => {})
+    proof = { stop, pending }
+  }
+
+  $effect(() => {
+    const wanted = authDialog.open && registering && !needsInvite
+    untrack(() => {
+      if (wanted && !proof) prepareProof()
+      else if (!wanted && proof) {
+        proof.stop.abort()
+        proof = null
+      }
+    })
+  })
+
+  async function solved() {
+    let done
+    try {
+      done = await proof.pending
+    } catch {
+      prepareProof()
+      throw new Error('人机验证没有完成，请再试一次')
+    }
+    const wait = done.readyAt - Date.now()
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
+    return done
+  }
+
   function switchMode(mode) {
     authDialog.mode = mode
     error = ''
@@ -41,18 +86,24 @@
         await requestPasswordReset(fields.login.trim())
         sent = true
       } else if (registering) {
+        const { challenge, solution } = await solved()
         await register({
           username: fields.username.trim(),
           email: fields.email.trim(),
           password: fields.password,
           display_name: fields.displayName.trim() || undefined,
           invite: authDialog.invite || undefined,
+          challenge,
+          solution,
+          website: fields.trap || undefined,
         })
       } else {
         await login(fields.login.trim(), fields.password)
       }
     } catch (err) {
       error = err.message
+      // A challenge refused or spent is no use for another try.
+      if (['invalid_challenge', 'challenge_expired', 'challenge_required'].includes(err.code)) prepareProof()
     } finally {
       busy = false
     }
@@ -94,6 +145,10 @@
       <label class="field">
         <span>昵称（可选，默认用用户名）</span>
         <input class="input" bind:value={fields.displayName} maxlength="64" autocomplete="nickname" />
+      </label>
+      <label class="trap" aria-hidden="true">
+        <span>留空</span>
+        <input tabindex="-1" bind:value={fields.trap} autocomplete="off" name="leave_empty" />
       </label>
       <label class="field">
         <span>密码（至少 8 位）</span>
@@ -165,6 +220,15 @@
     height: 46px;
     padding: 0 14px;
     font-size: 16px;
+  }
+
+  /* Out of sight and out of reach, but in the form for a script to find. */
+  .trap {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
   }
 
   .submit {

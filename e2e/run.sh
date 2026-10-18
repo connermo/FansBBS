@@ -42,7 +42,9 @@ for _ in $(seq 30); do
 done
 
 export DATABASE_URL="postgres://postgres:test@127.0.0.1:$db_port/fansbbs"
-# The walkthrough loads pages faster than anyone would.
+# The walkthrough loads pages faster than anyone would, registers more
+# accounts from one address, and has them post as soon as they are made.
+FANSBBS_SIGNUP_MIN_SECONDS=1 FANSBBS_SIGNUP_PER_IP_HOUR=50 FANSBBS_SIGNUP_PER_IP_DAY=50 FANSBBS_SIGNUP_PER_NETWORK_DAY=50 FANSBBS_NEW_ACCOUNT_HOURS=0 \
 FANSBBS_RATE_LIMIT_ANON=600 FANSBBS_WEBHOOK_ALLOW_PRIVATE=true FANSBBS_ADDR="127.0.0.1:$port" FANSBBS_PUBLIC_URL="http://127.0.0.1:$port" \
   FANSBBS_MAIL_URL="smtp://127.0.0.1:$smtp_port" FANSBBS_MAIL_FROM="LinuxFans <noreply@example.com>" \
   "$work/fansbbs" >"$work/server.log" 2>&1 &

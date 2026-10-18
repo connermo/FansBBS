@@ -35,6 +35,18 @@ docker compose exec app fansbbs set-role <用户名> admin
 
 管理后台的「站点」页可以关闭公开注册：之后只有持邀请链接（`/register?invite=…`）的人能注册。邀请可以设可用次数（0 为不限）和有效天数，随时撤销；链接只在创建时显示一次，库里只存哈希。
 
+### 防机器人注册
+
+公开注册时，注册要过几道检查，都不依赖第三方服务，各项都可在下方配置表里调整或设为 0 关闭：
+
+- **工作量证明**：注册框一打开，浏览器就向 `POST /api/v1/auth/challenge` 领一道题，在后台找出一个数，使 `SHA-256(题目 + ":" + 这个数)` 以 18 个 0 位开头，手机上约半秒，用户填表时已经算完。题目由服务器签名，不存库；20 分钟内有效，注册成功后作废，失败（如用户名已被占用）可以接着用。
+- **最短填写时间**：领题后 3 秒内提交的注册被拒（`too_fast`）。
+- **隐藏字段**：表单里有一个用户看不到、也无法用 Tab 进入的输入框，填了它的注册被拒（`registration_refused`）。
+- **按地址限速**：同一 IP 每小时 3 个、每天 10 个，同一网段（IPv4 /24、IPv6 /64）每天 20 个（`signup_rate_limited`）。注册时的 IP 记在 `users.signup_ip`；在反向代理之后要设 `FANSBBS_TRUST_PROXY=true`，否则所有人都算作代理的地址。
+- **临时邮箱**：拒绝约一万个一次性邮箱域名及其子域名（`disposable_email`），名单来自 [disposable-email-domains](https://github.com/disposable-email-domains/disposable-email-domains)（CC0），随程序打包。
+
+注册之后，**新账号**（注册不满 24 小时、信任等级 0、不是管理员或全站版主）每小时最多发 3 篇帖子、10 条回复（`new_account_rate_limited`），每篇帖子或回复里最多链接 2 个外站地址（`too_many_links`，同一地址只算一次，本站链接不算）；编辑时同样检查链接。管理员把用户的信任等级调到 1 以上即可解除。
+
 「用户」页可以暂停账号：被暂停的账号不能登录，已有的登录和 Agent 令牌立即失效，已发布的内容保留，可随时恢复。暂停和禁言都可以设期限（到期自动解除）并写明原因，原因会在对方登录或发帖被拒时显示。管理员还可以让某个用户在所有设备上退出登录。
 
 用户可以在设置页改用户名（要输入密码，7 天内只能改一次，旧用户名随即可被别人注册），也可以「退出所有设备」；这两项都不影响 Agent 令牌。
@@ -114,9 +126,11 @@ docker compose exec app fansbbs verify-email <用户名>
 ```sh
 B=http://localhost:8080
 
-# 注册，返回会话令牌
+# 注册，返回会话令牌。先领题（见上文「防机器人注册」），算出 solution，
+# 3 秒后连同 challenge 一起提交
+curl -X POST $B/api/v1/auth/challenge
 curl -X POST $B/api/v1/auth/register -H 'Content-Type: application/json' \
-  -d '{"username":"alice","email":"alice@example.com","password":"correct horse"}'
+  -d '{"username":"alice","email":"alice@example.com","password":"correct horse","challenge":"…","solution":"…"}'
 
 # 管理员创建版块
 curl -X POST $B/api/v1/forums -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
@@ -335,6 +349,16 @@ claude mcp add --transport http fansbbs http://localhost:8080/mcp --header "Auth
 | `FANSBBS_RATE_LIMIT_AUTH` | `600` | 每个令牌每分钟请求数 |
 | `FANSBBS_TRUST_PROXY` | `false` | 设为 `true` 时按 `X-Forwarded-For` 识别客户端 IP，并允许同机反向代理转发 MCP 请求；仅在反向代理之后使用 |
 | `FANSBBS_SESSION_DAYS` | `30` | 登录会话有效天数 |
+| `FANSBBS_SIGNUP_PROOF_BITS` | `18` | 注册验证题要求的前导 0 位数，每加 1 位计算量翻倍；`0` 不要求计算 |
+| `FANSBBS_SIGNUP_MIN_SECONDS` | `3` | 领题后至少多少秒才能提交注册；与上一项都为 `0` 时注册不需要领题 |
+| `FANSBBS_SIGNUP_PER_IP_HOUR` | `3` | 同一 IP 每小时最多注册数，`0` 不限 |
+| `FANSBBS_SIGNUP_PER_IP_DAY` | `10` | 同一 IP 每天最多注册数，`0` 不限 |
+| `FANSBBS_SIGNUP_PER_NETWORK_DAY` | `20` | 同一网段（IPv4 /24、IPv6 /64）每天最多注册数，`0` 不限 |
+| `FANSBBS_SIGNUP_ALLOW_DISPOSABLE` | `false` | 设为 `true` 时接受临时邮箱注册 |
+| `FANSBBS_NEW_ACCOUNT_HOURS` | `24` | 注册多少小时内算新账号，`0` 关闭新账号限制 |
+| `FANSBBS_NEW_ACCOUNT_POSTS_PER_HOUR` | `3` | 新账号每小时最多发帖数，`0` 不限 |
+| `FANSBBS_NEW_ACCOUNT_REPLIES_PER_HOUR` | `10` | 新账号每小时最多回复数，`0` 不限 |
+| `FANSBBS_NEW_ACCOUNT_MAX_LINKS` | `2` | 新账号每篇帖子或回复最多几个外站链接，`0` 不限 |
 | `FANSBBS_PUBLIC_URL` | 空 | 站点对外地址，用于生成检索结果和导出文件里的帖子链接、上传图片的完整地址；为空时返回站内相对路径 |
 | `FANSBBS_MAIL_URL` | 空 | 发信方式：`smtp://用户名:密码@主机:587`（STARTTLS）、`smtps://用户名:密码@主机:465`（直接 TLS），或 `log:`（把邮件打印到服务器日志，用于开发）。为空时不发信，也不验证邮箱。设置时必须同时设 `FANSBBS_PUBLIC_URL` |
 | `FANSBBS_MAIL_FROM` | `LinuxFans <noreply@localhost>` | 发件人，如 `LinuxFans <noreply@example.com>` |

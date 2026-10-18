@@ -48,6 +48,9 @@ type registerInput struct {
 		Password    string `json:"password" minLength:"8" maxLength:"72"`
 		DisplayName string `json:"display_name,omitempty" maxLength:"64" doc:"Shown next to content. Defaults to the username."`
 		Invite      string `json:"invite,omitempty" maxLength:"100" doc:"An invite code. Required when the site's registration setting is invite."`
+		Challenge   string `json:"challenge,omitempty" maxLength:"500" doc:"From POST /api/v1/auth/challenge, when the site asks for one."`
+		Solution    string `json:"solution,omitempty" maxLength:"20" doc:"The challenge's solution, a decimal number."`
+		Website     string `json:"website,omitempty" maxLength:"200" doc:"Leave out. A registration that fills it in is refused."`
 	}
 }
 
@@ -74,11 +77,13 @@ type meOutput struct {
 
 func (s *Server) registerAuth(api huma.API) {
 	huma.Register(api, huma.Operation{
-		OperationID:   "register",
-		Method:        http.MethodPost,
-		Path:          "/api/v1/auth/register",
-		Summary:       "Create an account",
-		Description:   "When the site sends mail, a link to confirm the address is mailed to it; the account can read but not write until it is opened.",
+		OperationID: "register",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/auth/register",
+		Summary:     "Create an account",
+		Description: "When the site sends mail, a link to confirm the address is mailed to it; the account can read but not write until it is opened. " +
+			"A registration needs a solved challenge from POST /api/v1/auth/challenge, at least a few seconds old; " +
+			"only a few are accepted from one address or network in a day, and addresses at throwaway mail services are refused.",
 		Tags:          []string{"auth"},
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *registerInput) (*sessionOutput, error) {
@@ -90,13 +95,17 @@ func (s *Server) registerAuth(api huma.API) {
 		if registration == store.RegistrationInvite && invite == "" {
 			return nil, newError(http.StatusForbidden, "invite_required", "this site registers by invitation only; use an invite link")
 		}
+		used, err := s.checkSignup(ctx, in)
+		if err != nil {
+			return nil, err
+		}
 		hash, err := bcrypt.GenerateFromPassword([]byte(in.Body.Password), bcrypt.DefaultCost)
 		if err != nil {
 			return nil, storeError(ctx, err, "user")
 		}
 		n := store.NewUser{
 			Username: in.Body.Username, Email: in.Body.Email, DisplayName: in.Body.DisplayName,
-			PasswordHash: string(hash), Verified: s.outbox == nil,
+			PasswordHash: string(hash), Verified: s.outbox == nil, SignupIP: requestIP(ctx),
 		}
 		if n.DisplayName == "" {
 			n.DisplayName = in.Body.Username
@@ -113,6 +122,7 @@ func (s *Server) registerAuth(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "user")
 		}
+		s.spendChallenge(ctx, used)
 		s.welcome(ctx, user)
 		return s.newSession(ctx, user)
 	})

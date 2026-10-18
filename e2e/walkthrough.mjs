@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { createServer } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -17,7 +17,26 @@ import { mkdirSync, readFileSync } from 'node:fs'
 const B = process.env.BASE ?? 'http://127.0.0.1:18080'
 const shots = process.env.SHOTS ?? new URL('./shots', import.meta.url).pathname
 mkdirSync(shots, { recursive: true })
+// Registering through the API takes a challenge solved, as the page does.
+const solveChallenge = async () => {
+  const res = await fetch(B + '/api/v1/auth/challenge', { method: 'POST' })
+  const { challenge, bits, wait_seconds: wait } = await res.json()
+  const start = Date.now()
+  const zeros = (digest) => {
+    let n = 0
+    for (const byte of digest) {
+      if (byte) return n + Math.clz32(byte) - 24
+      n += 8
+    }
+    return n
+  }
+  let solution = 0
+  while (zeros(createHash('sha256').update(`${challenge}:${solution}`).digest()) < bits) solution++
+  await new Promise((resolve) => setTimeout(resolve, Math.max(0, start + wait * 1000 + 200 - Date.now())))
+  return { challenge, solution: String(solution) }
+}
 const call = async (method, path, body, token, extra = {}) => {
+  if (path === '/api/v1/auth/register' && !body.challenge) body = { ...body, ...(await solveChallenge()) }
   const res = await fetch(B + path, {
     method,
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...extra },
@@ -97,7 +116,9 @@ const agentToken = await call('POST', '/api/v1/tokens', { name: 'helper-bot', sc
 const agentPost = await call('POST', '/api/v1/posts', { forum_id: forums[1].id, title: 'Agent 整理的桌面环境对比', body: '由 Agent 发布。\n\n- GNOME\n- KDE' }, agentToken.token)
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined })
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+// Without motion: a dialog going away would otherwise hold the page for a
+// moment after each one is done with. The steps about motion turn it on.
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
 await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: B })
 const page = await context.newPage()
 const sortBy = async (name) => {
@@ -150,13 +171,21 @@ await page.getByRole('button', { name: '登录', exact: true }).last().click()
 await page.getByText('用户名或密码不正确').waitFor()
 await page.getByRole('button', { name: '注册', exact: true }).last().click()
 await page.getByLabel('用户名', { exact: true }).fill('alice')
-await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
+await page.getByLabel('邮箱', { exact: true }).fill('alice@mailinator.com')
 await page.getByLabel(/昵称/).fill('爱丽丝')
 await page.getByLabel(/密码/).fill('correct horse')
+// The field for scripts is in the form, out of sight and reach.
+const trap = await page.locator('dialog[open] .trap').boundingBox()
+assert.ok(trap.x + trap.width < 0, `trap at ${trap.x}`)
+assert.equal(await page.locator('dialog[open] .trap input').getAttribute('tabindex'), '-1')
+// A throwaway address is refused; the challenge stays good for the next try.
+await page.getByRole('button', { name: '注册并登录' }).click()
+await page.getByText('不接受临时邮箱注册').waitFor()
+await page.getByLabel('邮箱', { exact: true }).fill('alice@example.com')
 await shot('02-register')
 await page.getByRole('button', { name: '注册并登录' }).click()
 await page.getByRole('region', { name: '发帖' }).waitFor()
-step('login gate: wrong password message, register, composer opens afterwards')
+step('login gate: wrong password message, register past a throwaway address refused, composer opens afterwards')
 
 // The address is confirmed from the mail, in another tab; this one learns of
 // it without a reload.
@@ -725,7 +754,7 @@ assert.match(inviteLink, /\/register\?invite=/)
 await page.locator('.page tbody tr', { hasText: '给 Bob' }).waitFor()
 await shot('15-admin-site')
 await assert.rejects(call('POST', '/api/v1/auth/register', { username: 'mallory', email: 'm@example.com', password: 'correct horse' }), /invite_required/)
-const visitor = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+const visitor = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
 const guest = await visitor.newPage()
 guest.on('pageerror', (e) => problems.push('pageerror: ' + e.message))
 await guest.goto(B + '/')
@@ -1569,6 +1598,7 @@ assert.ok(await page.locator('.column').isVisible())
 assert.ok(!(await page.locator('.pane').isVisible()))
 // A post opened slides in over the list, which is then put away; going
 // back just shows the list.
+await page.emulateMedia({ reducedMotion: 'no-preference' })
 await page.locator('.column li a').first().click()
 await page.locator('.app.sliding').waitFor()
 await page.locator('.app.reading:not(.sliding)').waitFor()
@@ -1595,7 +1625,7 @@ step('responsive: drawer below 1200px, one column below 768px; a profile in the 
 
 await browser.close()
 // Failed requests the test provoked on purpose are logged by the browser.
-const expected = /400|401|403|404|409|415/
+const expected = /400|401|403|404|409|415|422/
 const unexpected = problems.filter((p) => !expected.test(p))
 console.log('console problems:', problems.length, 'unexpected:', unexpected)
 assert.equal(unexpected.length, 0)
