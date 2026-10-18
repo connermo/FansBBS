@@ -189,12 +189,12 @@
   }
 
   const columns = [
-    { key: 'user', label: '用户', width: '26%' },
+    { key: 'user', label: '用户', width: '22%' },
     { key: 'email', label: '邮箱' },
     { key: 'role', label: '角色', width: '96px' },
     { key: 'trust', label: '信任', width: '64px', align: 'right' },
     { key: 'state', label: '状态', width: '150px' },
-    { key: 'joined', label: '注册', width: '112px' },
+    { key: 'joined', label: '注册', width: '100px' },
   ]
 </script>
 
