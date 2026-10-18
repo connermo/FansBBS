@@ -344,24 +344,22 @@
   })
 
   // Safari on iPhones ignores touch-action: none, and would zoom or scroll
-  // the page itself under a double tap or two fingers. Touches on the image
-  // are taken from it here; its pointer events still come.
+  // the page itself under a double tap or two fingers: it tells a double
+  // tap by the fingers coming up, and pinches by gesture events of its own.
+  // Touches in the viewer, but on its buttons and links, are taken from it
+  // here; its pointer events still come.
   $effect(() => {
-    const node = frame
+    const node = overlay
     if (!node) return
     const keep = (event) => {
       if (!event.target.closest('button, a')) event.preventDefault()
     }
     const refuse = (event) => event.preventDefault()
-    node.addEventListener('touchstart', keep, { passive: false })
-    node.addEventListener('touchmove', keep, { passive: false })
-    document.addEventListener('gesturestart', refuse)
-    document.addEventListener('gesturechange', refuse)
+    for (const type of ['touchstart', 'touchmove', 'touchend']) node.addEventListener(type, keep, { passive: false })
+    for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, refuse, { passive: false })
     return () => {
-      node.removeEventListener('touchstart', keep)
-      node.removeEventListener('touchmove', keep)
-      document.removeEventListener('gesturestart', refuse)
-      document.removeEventListener('gesturechange', refuse)
+      for (const type of ['touchstart', 'touchmove', 'touchend']) node.removeEventListener(type, keep)
+      for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.removeEventListener(type, refuse)
     }
   })
 
@@ -580,6 +578,7 @@
     flex-direction: column;
     color: #fff;
     user-select: none;
+    touch-action: manipulation;
   }
 
   .backdrop {
@@ -661,6 +660,9 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
+    /* Safari, which knows only auto and manipulation, keeps to the first:
+       no zooming the page on a double tap. */
+    touch-action: manipulation;
     touch-action: none;
   }
 
