@@ -20,9 +20,11 @@
   const image = $derived(viewer.images[viewer.index])
   const many = $derived(viewer.images.length > 1)
 
-  // scale 0 fits the image to the screen; otherwise it is times its own size,
-  // moved by x and y from the middle.
-  let scale = $state(0)
+  // zoom 0 fits the image to the screen; otherwise it is times its fitted
+  // size, moved by x and y from the middle. Kept so, not in the image's own
+  // pixels, what is seen stays as it is when the original takes the smaller
+  // copy's place, or the screen's height changes with the browser's bars.
+  let zoom = $state(0)
   let x = $state(0)
   let y = $state(0)
   let natural = $state({ width: 0, height: 0 })
@@ -36,9 +38,12 @@
     const margin = phone() ? 0 : 32
     return Math.min(1, (frame.clientWidth - margin) / natural.width, (frame.clientHeight - margin) / natural.height)
   })
+  // The same, as times the image's own size: 1 is one to one.
+  const scale = $derived(zoom * fitted)
+  const oneToOne = () => Math.abs(scale - 1) < 0.001
 
   function reset() {
-    scale = 0
+    zoom = 0
     x = y = 0
   }
 
@@ -108,7 +113,7 @@
     if (next <= fitted + 0.001) return reset()
     x = cx - ((cx - x) * next) / from
     y = cy - ((cy - y) * next) / from
-    scale = next
+    zoom = next / fitted
   }
 
   // From the middle of the frame, where the image is placed.
@@ -193,7 +198,7 @@
       if (next <= fitted + 0.001) return reset()
       x = mid[0] - ((pinch.mid[0] - pinch.x) * next) / pinch.scale
       y = mid[1] - ((pinch.mid[1] - pinch.y) * next) / pinch.scale
-      scale = next
+      zoom = next / fitted
       return
     }
     if (!drag || drag.id !== event.pointerId) return
@@ -329,7 +334,7 @@
     else if (event.key === 'ArrowLeft') go(-1)
     else if (event.key === '+' || event.key === '=') zoomTo((scale || fitted) * 1.5)
     else if (event.key === '-') zoomTo((scale || fitted) / 1.5)
-    else if (event.key === '1') scale === 1 ? reset() : ((x = y = 0), zoomTo(1))
+    else if (event.key === '1') oneToOne() ? reset() : ((x = y = 0), zoomTo(1))
     else return
     event.preventDefault()
   }
@@ -478,11 +483,7 @@
     probe.src = url
     await probe.decode().catch(() => {})
     if (!originals[i]) return
-    if (i === viewer.index && probe.naturalWidth) {
-      // A zoomed copy stays as zoomed: the original is larger by this much.
-      if (scale) scale *= natural.width / probe.naturalWidth
-      natural = { width: probe.naturalWidth, height: probe.naturalHeight }
-    }
+    if (i === viewer.index && probe.naturalWidth) natural = { width: probe.naturalWidth, height: probe.naturalHeight }
     originals[i] = { url }
   }
 
@@ -511,10 +512,10 @@
         <button
           class="actual"
           aria-label="原始大小"
-          aria-pressed={scale === 1 || (!scale && fitted >= 1)}
+          aria-pressed={oneToOne() || (!scale && fitted >= 1)}
           title={fitted >= 1 ? '已是原始大小' : '原始大小（1）'}
           disabled={fitted >= 1}
-          onclick={() => (scale === 1 ? reset() : ((x = y = 0), zoomTo(1)))}>1:1</button
+          onclick={() => (oneToOne() ? reset() : ((x = y = 0), zoomTo(1)))}>1:1</button
         >
         <a href={image.original ?? image.src} target="_blank" rel="noopener" aria-label="打开原图" title="打开原图"><ExternalLink size={18} /></a>
         <a href={image.original ?? image.src} download={fileName(image.original ?? image.src)} aria-label="下载" title="下载"><Download size={18} /></a>
@@ -551,7 +552,7 @@
             class:zoomed={slot.at === 0 && scale > 0}
             draggable="false"
             class:held
-            style:transform={slot.at === 0 && scale ? `translate(${x}px, ${y}px) scale(${scale / fitted})` : null}
+            style:transform={slot.at === 0 && scale ? `translate(${x}px, ${y}px) scale(${zoom})` : null}
             onload={(event) => slot.at === 0 && (natural = { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
           />
         </div>

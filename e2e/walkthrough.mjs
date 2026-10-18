@@ -1332,6 +1332,40 @@ await viewer.waitFor({ state: 'detached' })
 // On a phone the photo meets the screen's edges, and one tap closes it.
 // Its original, fetched before, is shown again, even after a reload.
 await page.setViewportSize({ width: 390, height: 844 })
+// Zoomed in on the smaller copy before the original comes, it stays as
+// large when the original takes its place.
+await page.evaluate(() => caches.delete('fansbbs-originals'))
+await page.reload()
+let release
+const held = new Promise((resolve) => (release = resolve))
+const original = /\/media\/[0-9a-f]{64}\.jpg$/
+await page.route(original, async (route) => {
+  await held
+  await route.continue()
+})
+await page.locator('.pane article .markdown img[alt="照片"]').click()
+await viewer.locator('.slot.current img').waitFor()
+await page.waitForTimeout(400)
+const early = await page.context().newCDPSession(page)
+const copyBox = await viewer.locator('.slot.current img').boundingBox()
+for (let i = 0; i < 2; i++) {
+  const at = [{ x: copyBox.x + copyBox.width / 2, y: copyBox.y + copyBox.height / 2, id: 1 }]
+  await early.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at })
+  await early.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+await viewer.locator('.slot.current img.zoomed').waitFor()
+await page.waitForTimeout(400)
+assert.match(await viewer.locator('.slot.current img').getAttribute('src'), /\?w=1600$/)
+const zoomedCopy = await viewer.locator('.slot.current img').boundingBox()
+release()
+await page.waitForFunction(() => document.querySelector('.viewer .slot.current img')?.getAttribute('src').startsWith('blob:'))
+await page.waitForTimeout(400)
+const zoomedOriginal = await viewer.locator('.slot.current img').boundingBox()
+assert.ok(Math.abs(zoomedOriginal.width - zoomedCopy.width) < 1, `zoomed ${zoomedCopy.width} wide on the copy, ${zoomedOriginal.width} on the original`)
+await page.unroute(original)
+await page.keyboard.press('Escape')
+await viewer.waitFor({ state: 'detached' })
+await early.detach()
 await page.reload()
 await page.locator('.pane article .markdown img[alt="照片"]').click()
 await viewer.locator('.slot.current img').waitFor()
@@ -1772,7 +1806,11 @@ step('responsive: drawer below 1200px, one column below 768px; a profile in the 
 await browser.close()
 // Failed requests the test provoked on purpose are logged by the browser.
 const expected = /400|401|403|404|409|415|422/
-const unexpected = problems.filter((p) => !expected.test(p))
+// Chromium reports the hostile post's onerror as refused even where it is
+// only parsed, by the sanitiser, in a document of its own; that it never
+// ran is checked where the post is shown.
+const parsedOnly = /Executing inline event handler violates the following Content Security Policy/
+const unexpected = problems.filter((p) => !expected.test(p) && !parsedOnly.test(p))
 console.log('console problems:', problems.length, 'unexpected:', unexpected)
 assert.equal(unexpected.length, 0)
 console.log('ALL PASSED')
