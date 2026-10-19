@@ -16,7 +16,7 @@
   import Dialog from './Dialog.svelte'
   import Markdown from './Markdown.svelte'
   import { api } from '../lib/api.js'
-  import { session, requireLogin, canReply, canChangeComment } from '../lib/session.svelte.js'
+  import { session, requireLogin, canReply, canChangeComment, moderatesForum } from '../lib/session.svelte.js'
   import { openReport, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
   import { randomId } from '../lib/browser.js'
@@ -28,7 +28,15 @@
   // number of replies after one is added or deleted.
   let { post, scroller, oncount } = $props()
 
-  let comments = $state({ items: [], cursor: '', done: false, loading: false, error: null })
+  // A post counted as having no replies has none to fetch, unless the
+  // visitor may see replies waiting for review, which are not counted: the
+  // post's author, the forum's moderators, and a new account whose own
+  // replies are held.
+  const maySeeHeld = () =>
+    !!session.user && (session.user.id === post.author.id || session.user.trust_level === 0 || moderatesForum(post.forum_id))
+  // The section is made anew for each post, so this is read once.
+  const nothingToLoad = untrack(() => post.comment_count === 0 && !maySeeHeld())
+  let comments = $state({ items: [], cursor: '', done: nothingToLoad, loading: false, error: null })
   let reply = $state(newReply())
   let confirm = $state({ open: false, comment: null, busy: false, error: '' })
   let replyBox = $state()
