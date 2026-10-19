@@ -148,30 +148,6 @@ func (s *Store) GetProfile(ctx context.Context, username string) (*Profile, erro
 	return &p, nil
 }
 
-// ListUsers returns users whose username, display name or email contains
-// query (all users when it is empty), newest first, with IDs below before.
-func (s *Store) ListUsers(ctx context.Context, query string, before int64, limit int) ([]User, error) {
-	rows, err := s.pool.Query(ctx,
-		`SELECT `+userColumns+` FROM users
-		 WHERE ($1 = '' OR strpos(lower(username), lower($1)) > 0 OR strpos(lower(display_name), lower($1)) > 0
-		        OR strpos(lower(email), lower($1)) > 0)
-		   AND ($2::bigint = 0 OR id < $2)
-		 ORDER BY id DESC LIMIT $3`, query, before, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	users := []User{}
-	for rows.Next() {
-		u, err := scanUser(rows)
-		if err != nil {
-			return nil, err
-		}
-		users = append(users, *u)
-	}
-	return users, rows.Err()
-}
-
 type UserPatch struct {
 	Role *string
 	// SetMute changes the mute; MutedUntil nil then lifts it.
@@ -249,4 +225,13 @@ func (s *Store) AuthoredSince(ctx context.Context, userID int64, replies bool, s
 	err := s.pool.QueryRow(ctx,
 		`SELECT count(*) FROM `+table+` WHERE author_id = $1 AND created_at > $2`, userID, since).Scan(&n)
 	return n, err
+}
+
+// SameSignupIP reports whether both accounts registered from the same
+// address, as far as it was recorded.
+func (s *Store) SameSignupIP(ctx context.Context, a, b int64) (bool, error) {
+	var same bool
+	err := s.pool.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM users x JOIN users y ON y.signup_ip = x.signup_ip WHERE x.id = $1 AND y.id = $2)`, a, b).Scan(&same)
+	return same, err
 }

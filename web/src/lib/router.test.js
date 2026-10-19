@@ -39,6 +39,11 @@ describe('router', () => {
     expect(at(path)).toMatchObject(expected)
   })
 
+  it('/admin/users/:username is one account', () => {
+    expect(at('/admin/users/alice')).toMatchObject({ page: 'admin', tab: 'users', username: 'alice' })
+    expect(at('/admin/users/a').page).toBe('notfound')
+  })
+
   it('/admin is the overview', () => {
     expect(at('/admin')).toMatchObject({ page: 'admin', tab: 'overview' })
   })

@@ -23,6 +23,7 @@
   import TagAdmin from './TagAdmin.svelte'
   import TokenAdmin from './TokenAdmin.svelte'
   import UserAdmin from './UserAdmin.svelte'
+  import UserDetail from './UserDetail.svelte'
   import WordAdmin from './WordAdmin.svelte'
   import { route, link } from '../lib/router.svelte.js'
   import { unread } from '../lib/feed.svelte.js'
@@ -101,6 +102,8 @@
           <OverviewAdmin />
         {:else if route.tab === 'forums'}
           <ForumAdmin />
+        {:else if route.tab === 'users' && route.username}
+          <UserDetail />
         {:else if route.tab === 'users'}
           <UserAdmin />
         {:else if route.tab === 'groups'}

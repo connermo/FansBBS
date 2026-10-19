@@ -38,7 +38,8 @@ type profileOutput struct {
 
 type listUsersInput struct {
 	PageInput
-	Query string `query:"q" maxLength:"64" doc:"Part of a username, display name or email."`
+	Query  string `query:"q" maxLength:"64" doc:"Part of a username, display name or email."`
+	Filter string `query:"filter" enum:"new,staff,suspended,muted,unverified,closed" doc:"Only these: new registered in the last 7 days; staff moderators and administrators; suspended, muted and unverified as they are now; closed accounts."`
 }
 
 type userListOutput struct {
@@ -177,7 +178,7 @@ func (s *Server) registerUsers(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		users, err := s.store.ListUsers(ctx, strings.TrimSpace(in.Query), before, in.Limit+1)
+		users, err := s.store.ListUsers(ctx, strings.TrimSpace(in.Query), in.Filter, before, in.Limit+1)
 		if err != nil {
 			return nil, storeError(ctx, err, "user")
 		}

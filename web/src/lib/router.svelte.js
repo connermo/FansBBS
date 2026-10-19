@@ -20,7 +20,8 @@
 //   /settings/tokens   agent tokens
 //   /settings/webhooks webhooks
 //   /admin             the overview; /admin/:tab one of overview, forums, tags, users, groups,
-//                      badges, reports, review, words, tokens, site, actions
+//                      badges, reports, review, words, tokens, site, actions;
+//                      /admin/users/:username one account in full
 
 const adminTabs = ['overview', 'forums', 'tags', 'users', 'groups', 'badges', 'reports', 'review', 'words', 'tokens', 'site', 'actions']
 
@@ -65,6 +66,9 @@ function parse(path, search) {
     if (parts.length === 1 && parts[0] === 'admin') return { ...base, page: 'admin', tab: 'overview' }
     if (parts.length === 2 && parts[0] === 'admin' && adminTabs.includes(parts[1])) {
       return { ...base, page: 'admin', tab: parts[1] }
+    }
+    if (parts.length === 3 && parts[0] === 'admin' && parts[1] === 'users' && /^[A-Za-z0-9_-]{3,32}$/.test(parts[2])) {
+      return { ...base, page: 'admin', tab: 'users', username: parts[2] }
     }
   }
   return { ...base, page: 'notfound' }
