@@ -39,7 +39,11 @@ describe('router', () => {
     expect(at(path)).toMatchObject(expected)
   })
 
-  it.each(['/nowhere', '/f/0', '/f/abc', '/f/3/extra', '/u/ab', '/admin/secrets', '/admin', '/tags', '/users', '/settings/tokens/p/3', '/p/0', '/messages/0', '/messages/3/p/4', '/messages/3/x'])(
+  it('/admin is the overview', () => {
+    expect(at('/admin')).toMatchObject({ page: 'admin', tab: 'overview' })
+  })
+
+  it.each(['/nowhere', '/f/0', '/f/abc', '/f/3/extra', '/u/ab', '/admin/secrets', '/tags', '/users', '/settings/tokens/p/3', '/p/0', '/messages/0', '/messages/3/p/4', '/messages/3/x'])(
     '%s is not a page',
     (path) => {
       expect(at(path).page).toBe('notfound')

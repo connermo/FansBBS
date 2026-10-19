@@ -180,7 +180,7 @@
           <a href="/settings/tokens" role="menuitem" onclick={go}><KeyRound size={16} />Agent 令牌</a>
           <a href="/settings/webhooks" role="menuitem" onclick={go}><Webhook size={16} />Webhook</a>
           {#if moderatesAny()}
-            <a href={isAdmin() ? '/admin/forums' : '/admin/reports'} role="menuitem" onclick={go}><Shield size={16} />管理后台</a>
+            <a href={isStaff() ? '/admin/overview' : '/admin/reports'} role="menuitem" onclick={go}><Shield size={16} />管理后台</a>
           {/if}
           <button type="button" role="menuitem" onclick={signOut}><LogOut size={16} />退出登录</button>
         </div>

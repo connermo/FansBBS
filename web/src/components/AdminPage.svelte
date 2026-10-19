@@ -3,6 +3,7 @@
   import Bot from '@lucide/svelte/icons/bot'
   import ClipboardCheck from '@lucide/svelte/icons/clipboard-check'
   import Flag from '@lucide/svelte/icons/flag'
+  import Gauge from '@lucide/svelte/icons/gauge'
   import History from '@lucide/svelte/icons/history'
   import LayoutList from '@lucide/svelte/icons/layout-list'
   import Settings from '@lucide/svelte/icons/settings'
@@ -13,6 +14,7 @@
   import BadgeAdmin from './BadgeAdmin.svelte'
   import ForumAdmin from './ForumAdmin.svelte'
   import GroupAdmin from './GroupAdmin.svelte'
+  import OverviewAdmin from './OverviewAdmin.svelte'
   import Page from './Page.svelte'
   import ReportAdmin from './ReportAdmin.svelte'
   import ReviewAdmin from './ReviewAdmin.svelte'
@@ -27,6 +29,10 @@
   // Moderators handle reports and review, site moderators tags too; the
   // rest is for administrators.
   const sections = [
+    {
+      title: '',
+      tabs: [{ tab: 'overview', label: '概览', icon: Gauge, admin: false, staff: true }],
+    },
     {
       title: '内容',
       tabs: [
@@ -70,7 +76,7 @@
       <nav aria-label="管理后台">
         {#each sections as section (section.title)}
           {#if section.tabs.some(may)}
-            <h2>{section.title}</h2>
+            {#if section.title}<h2>{section.title}</h2>{/if}
             {#each section.tabs as t (t.tab)}
               {#if may(t)}
                 {@const Icon = t.icon}
@@ -88,6 +94,8 @@
           <div class="state"><p>这一页只有管理员可以使用。</p></div>
         {:else if current && !may(current)}
           <div class="state"><p>这一页只有管理员和全站版主可以使用。</p></div>
+        {:else if route.tab === 'overview'}
+          <OverviewAdmin />
         {:else if route.tab === 'forums'}
           <ForumAdmin />
         {:else if route.tab === 'users'}

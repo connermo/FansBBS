@@ -13,7 +13,6 @@
   import ProfilePage from './components/ProfilePage.svelte'
   import ReportDialog from './components/ReportDialog.svelte'
   import ImageViewer from './components/ImageViewer.svelte'
-  import AdminPage from './components/AdminPage.svelte'
   import TokensPage from './components/TokensPage.svelte'
   import VerifyEmailPage from './components/VerifyEmailPage.svelte'
   import ResetPasswordPage from './components/ResetPasswordPage.svelte'
@@ -34,6 +33,13 @@
   $effect(() => {
     route.page
     untrack(placeSide)
+  })
+
+  // The admin pages are for a few people; their code is fetched when one
+  // of them first goes there, not with the page everyone opens.
+  let adminModule = $state()
+  $effect(() => {
+    if (route.page === 'admin') adminModule ??= import('./components/AdminPage.svelte')
   })
 
   restoreSession().then(() => {
@@ -194,7 +200,9 @@
   {:else if route.page === 'profile'}
     <ProfilePage />
   {:else if route.page === 'admin'}
-    <AdminPage />
+    {#await adminModule then module}
+      {#if module}<module.default />{/if}
+    {/await}
   {:else if route.page === 'verify'}
     <VerifyEmailPage />
   {:else if route.page === 'reset'}

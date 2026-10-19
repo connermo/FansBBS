@@ -19,9 +19,10 @@
 //   /settings/profile  the visitor's profile
 //   /settings/tokens   agent tokens
 //   /settings/webhooks webhooks
-//   /admin/:tab        forums, tags, users, groups, badges, reports, review, tokens, site, actions
+//   /admin             the overview; /admin/:tab one of overview, forums, tags, users, groups,
+//                      badges, reports, review, tokens, site, actions
 
-const adminTabs = ['forums', 'tags', 'users', 'groups', 'badges', 'reports', 'review', 'tokens', 'site', 'actions']
+const adminTabs = ['overview', 'forums', 'tags', 'users', 'groups', 'badges', 'reports', 'review', 'tokens', 'site', 'actions']
 
 function parse(path, search) {
   const parts = path.split('/').filter(Boolean)
@@ -61,6 +62,7 @@ function parse(path, search) {
     if (path === '/settings/tokens') return { ...base, page: 'tokens' }
     if (path === '/settings/profile') return { ...base, page: 'profile' }
     if (path === '/settings/webhooks') return { ...base, page: 'webhooks' }
+    if (parts.length === 1 && parts[0] === 'admin') return { ...base, page: 'admin', tab: 'overview' }
     if (parts.length === 2 && parts[0] === 'admin' && adminTabs.includes(parts[1])) {
       return { ...base, page: 'admin', tab: parts[1] }
     }
