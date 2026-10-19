@@ -132,6 +132,7 @@ func (s *Server) registerReview(api huma.API) {
 			return nil, storeError(ctx, err, in.Kind+" waiting for review")
 		}
 		s.kb.Wake()
+		s.logAction(ctx, "review."+in.Body.Action, target{in.Kind, in.ID, post.Title}, map[string]any{"post_id": postID})
 		return nil, nil
 	})
 }

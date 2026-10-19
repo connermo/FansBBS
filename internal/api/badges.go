@@ -144,6 +144,7 @@ func (s *Server) registerBadges(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "badge")
 		}
+		s.logAction(ctx, "badge.create", target{"badge", badge.ID, badge.Name}, nil)
 		return &badgeOutput{Body: *badge}, nil
 	})
 
@@ -164,6 +165,9 @@ func (s *Server) registerBadges(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "badge")
 		}
+		s.logAction(ctx, "badge.update", target{"badge", badge.ID, badge.Name}, changes(map[string]any{
+			"name": b.Name, "description": b.Description, "tier": b.Tier, "rule": b.Rule, "threshold": b.Threshold, "enabled": b.Enabled,
+		}))
 		return &badgeOutput{Body: *badge}, nil
 	})
 
@@ -179,9 +183,14 @@ func (s *Server) registerBadges(api huma.API) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
 		}
+		badge, err := s.store.GetBadge(ctx, in.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "badge")
+		}
 		if err := s.store.DeleteBadge(ctx, in.ID); err != nil {
 			return nil, storeError(ctx, err, "badge")
 		}
+		s.logAction(ctx, "badge.delete", target{"badge", badge.ID, badge.Name}, nil)
 		return nil, nil
 	})
 
@@ -200,6 +209,7 @@ func (s *Server) registerBadges(api huma.API) {
 		if err := s.store.GrantBadge(ctx, in.ID, in.Body.Username, currentPrincipal(ctx).User.ID, in.Body.Reason); err != nil {
 			return nil, storeError(ctx, err, "badge")
 		}
+		s.logAction(ctx, "badge.grant", target{"badge", in.ID, ""}, map[string]any{"username": in.Body.Username, "reason": in.Body.Reason})
 		return nil, nil
 	})
 
@@ -218,6 +228,7 @@ func (s *Server) registerBadges(api huma.API) {
 		if err := s.store.RevokeBadge(ctx, in.ID, in.Username); err != nil {
 			return nil, storeError(ctx, err, "badge")
 		}
+		s.logAction(ctx, "badge.revoke", target{"badge", in.ID, ""}, map[string]any{"username": in.Username})
 		return nil, nil
 	})
 }

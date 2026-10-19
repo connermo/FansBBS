@@ -172,6 +172,7 @@ func (s *Server) registerAudit(api huma.API) {
 		if err := s.store.BanAgentToken(ctx, in.ID); err != nil {
 			return nil, storeError(ctx, err, "token")
 		}
+		s.logAction(ctx, "token.ban", target{"token", in.ID, ""}, nil)
 		return nil, nil
 	})
 

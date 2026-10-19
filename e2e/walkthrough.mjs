@@ -721,7 +721,18 @@ await botRow.getByRole('button', { name: '封禁' }).click()
 await page.getByRole('button', { name: '封禁', exact: true }).last().click()
 await botRow.locator('.tag', { hasText: '已吊销' }).waitFor()
 await assert.rejects(call('GET', '/api/v1/me', null, agentToken.token), /401/)
-step('admin: report resolved, role changed, mute enforced and lifted, agent token banned, audit log shown')
+
+// Everything done so far is on record, newest first, filtered by kind.
+await page.getByRole('link', { name: '操作日志' }).click()
+await page.waitForURL(B + '/admin/actions')
+const actionLog = page.locator('.page tbody')
+await actionLog.locator('tr', { hasText: '封禁令牌' }).waitFor()
+assert.match(await actionLog.innerText(), /封禁令牌[\s\S]*修改角色[\s\S]*解除禁言[\s\S]*禁言[\s\S]*原因：测试禁言[\s\S]*角色：普通用户 → 版主[\s\S]*处理举报/)
+await pick(page.getByLabel('操作类型'), '用户')
+await actionLog.locator('tr', { hasText: '封禁令牌' }).waitFor({ state: 'detached' })
+await actionLog.locator('tr', { hasText: '解除禁言' }).waitFor()
+await shot('15-admin-actions')
+step('admin: report resolved, role changed, mute enforced and lifted, agent token banned, audit log shown, actions on record')
 
 // Suspension: the account is shut out at once, then let back in.
 await page.getByRole('navigation', { name: '管理后台' }).getByRole('link', { name: '用户', exact: true }).click()

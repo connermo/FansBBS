@@ -331,10 +331,17 @@ func (s *Server) registerComments(api huma.API) {
 		if err := s.authorizeComment(ctx, in.ID); err != nil {
 			return nil, err
 		}
+		comment, err := s.store.GetComment(ctx, in.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "comment")
+		}
 		if err := s.store.DeleteComment(ctx, in.ID); err != nil {
 			return nil, storeError(ctx, err, "comment")
 		}
 		s.kb.Wake()
+		if comment.Author.ID != currentPrincipal(ctx).User.ID {
+			s.logAction(ctx, "comment.delete", target{"comment", comment.ID, excerptOf(comment.Body)}, map[string]any{"post_id": comment.PostID})
+		}
 		return nil, nil
 	})
 }

@@ -174,6 +174,7 @@ func (s *Server) registerGroups(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "group")
 		}
+		s.logAction(ctx, "group.create", target{"group", g.ID, g.Name}, nil)
 		return &groupOutput{Body: *g}, nil
 	})
 
@@ -192,6 +193,7 @@ func (s *Server) registerGroups(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "group")
 		}
+		s.logAction(ctx, "group.update", target{"group", g.ID, g.Name}, changes(map[string]any{"name": in.Body.Name, "description": in.Body.Description, "messageable": in.Body.Messageable}))
 		return &groupOutput{Body: *g}, nil
 	})
 
@@ -208,9 +210,14 @@ func (s *Server) registerGroups(api huma.API) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
 		}
+		g, err := s.store.GetGroup(ctx, in.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "group")
+		}
 		if err := s.store.DeleteGroup(ctx, in.ID); err != nil {
 			return nil, storeError(ctx, err, "group")
 		}
+		s.logAction(ctx, "group.delete", target{"group", g.ID, g.Name}, nil)
 		return nil, nil
 	})
 
@@ -258,6 +265,11 @@ func (s *Server) registerGroups(api huma.API) {
 			if err := s.store.SetGroupMember(ctx, m.ID, m.Username, in); err != nil {
 				return nil, storeError(ctx, err, "group")
 			}
+			action := "group.remove_member"
+			if in {
+				action = "group.add_member"
+			}
+			s.logAction(ctx, action, target{"group", m.ID, ""}, map[string]any{"username": m.Username})
 			return nil, nil
 		})
 	}
@@ -292,6 +304,11 @@ func (s *Server) registerGroups(api huma.API) {
 			}
 			return nil, storeError(ctx, err, "forum")
 		}
-		return s.forum(ctx, in.ID)
+		out, err := s.forum(ctx, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		s.logAction(ctx, "forum.access", forumTarget(&out.Body), map[string]any{"view": perms.View, "reply": perms.Reply, "post": perms.Post, "upload": perms.Upload})
+		return out, nil
 	})
 }

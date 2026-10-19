@@ -114,6 +114,7 @@ func (s *Server) registerTags(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "tag")
 		}
+		s.logAction(ctx, "tag.create", target{"tag", tag.ID, tag.Name}, nil)
 		return &tagOutput{Body: *tag}, nil
 	})
 
@@ -147,6 +148,7 @@ func (s *Server) registerTags(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "tag")
 		}
+		s.logAction(ctx, "tag.update", target{"tag", tag.ID, tag.Name}, changes(map[string]any{"name": p.Name, "description": p.Description, "group_id": in.Body.GroupID}))
 		return &tagOutput{Body: *tag}, nil
 	})
 
@@ -163,7 +165,11 @@ func (s *Server) registerTags(api huma.API) {
 		if err := requireStaff(ctx); err != nil {
 			return nil, err
 		}
-		return nil, storeErrorOrNil(ctx, s.store.DeleteTag(ctx, in.ID), "tag")
+		if err := s.store.DeleteTag(ctx, in.ID); err != nil {
+			return nil, storeError(ctx, err, "tag")
+		}
+		s.logAction(ctx, "tag.delete", target{"tag", in.ID, ""}, nil)
+		return nil, nil
 	})
 
 	huma.Register(api, huma.Operation{
@@ -182,6 +188,7 @@ func (s *Server) registerTags(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "tag group")
 		}
+		s.logAction(ctx, "tag_group.create", target{"tag_group", g.ID, g.Name}, nil)
 		return &tagGroupOutput{Body: *g}, nil
 	})
 
@@ -205,6 +212,7 @@ func (s *Server) registerTags(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "tag group")
 		}
+		s.logAction(ctx, "tag_group.update", target{"tag_group", g.ID, g.Name}, changes(map[string]any{"name": name, "one_per_post": in.Body.OnePerPost}))
 		return &tagGroupOutput{Body: *g}, nil
 	})
 
@@ -221,7 +229,11 @@ func (s *Server) registerTags(api huma.API) {
 		if err := requireStaff(ctx); err != nil {
 			return nil, err
 		}
-		return nil, storeErrorOrNil(ctx, s.store.DeleteTagGroup(ctx, in.ID), "tag group")
+		if err := s.store.DeleteTagGroup(ctx, in.ID); err != nil {
+			return nil, storeError(ctx, err, "tag group")
+		}
+		s.logAction(ctx, "tag_group.delete", target{"tag_group", in.ID, ""}, nil)
+		return nil, nil
 	})
 }
 

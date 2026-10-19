@@ -230,10 +230,15 @@ func (s *Server) registerUsers(api huma.API) {
 				patch.MuteReason = strings.TrimSpace(in.Body.MuteReason)
 			}
 		}
+		before, err := s.store.GetUser(ctx, in.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "user")
+		}
 		user, err := s.store.UpdateUser(ctx, in.ID, patch)
 		if err != nil {
 			return nil, storeError(ctx, err, "user")
 		}
+		s.logUserChanges(ctx, before, user, patch)
 		return &userOutput{Body: *user}, nil
 	})
 
@@ -249,10 +254,15 @@ func (s *Server) registerUsers(api huma.API) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
 		}
+		user, err := s.store.GetUser(ctx, in.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "user")
+		}
 		n, err := s.store.RevokeSessions(ctx, in.ID)
 		if err != nil {
 			return nil, storeError(ctx, err, "user")
 		}
+		s.logAction(ctx, "user.logout", userTarget(user), map[string]any{"sessions": n})
 		out := &revokedOutput{}
 		out.Body.Revoked = n
 		return out, nil
@@ -284,6 +294,38 @@ func (s *Server) registerUsers(api huma.API) {
 		}
 		return &userOutput{Body: *user}, nil
 	})
+}
+
+// logUserChanges notes each thing the patch changed about the user, one
+// action a thing, with what it was before.
+func (s *Server) logUserChanges(ctx context.Context, before, after *store.User, p store.UserPatch) {
+	t := userTarget(before)
+	if p.Role != nil && *p.Role != before.Role {
+		s.logAction(ctx, "user.role", t, map[string]any{"role": after.Role, "previous": before.Role})
+	}
+	if p.TrustLevel != nil && *p.TrustLevel != before.TrustLevel {
+		s.logAction(ctx, "user.trust_level", t, map[string]any{"trust_level": after.TrustLevel, "previous": before.TrustLevel})
+	}
+	if p.SetMute {
+		if p.MutedUntil != nil {
+			s.logAction(ctx, "user.mute", t, map[string]any{"until": p.MutedUntil, "reason": p.MuteReason})
+		} else if before.MutedUntil != nil {
+			s.logAction(ctx, "user.unmute", t, nil)
+		}
+	}
+	if p.SetSuspended {
+		if p.Suspended {
+			s.logAction(ctx, "user.suspend", t, map[string]any{"until": p.SuspendedUntil, "reason": p.SuspendReason})
+		} else if before.SuspendedAt != nil {
+			s.logAction(ctx, "user.unsuspend", t, nil)
+		}
+	}
+	if p.VerifyEmail && !before.EmailVerified {
+		s.logAction(ctx, "user.verify_email", t, nil)
+	}
+	if p.Username != nil && *p.Username != before.Username {
+		s.logAction(ctx, "user.rename", t, map[string]any{"username": after.Username, "previous": before.Username})
+	}
 }
 
 // checkPassword confirms the user's current password.

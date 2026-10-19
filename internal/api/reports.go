@@ -140,6 +140,7 @@ func (s *Server) registerReports(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "report")
 		}
+		s.logAction(ctx, "report."+in.Body.Status, target{"report", report.ID, report.Title}, map[string]any{"post_id": report.PostID, "comment_id": report.CommentID})
 		return &reportOutput{Body: *report}, nil
 	})
 }

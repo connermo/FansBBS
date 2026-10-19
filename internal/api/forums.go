@@ -171,6 +171,7 @@ func (s *Server) registerForums(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "forum")
 		}
+		s.logAction(ctx, "forum.create", forumTarget(forum), map[string]any{"slug": b.Slug, "parent_id": b.ParentID, "group_id": b.GroupID})
 		return s.forum(ctx, forum.ID)
 	})
 
@@ -208,9 +209,14 @@ func (s *Server) registerForums(api huma.API) {
 				p.GroupID = b.GroupID
 			}
 		}
-		if _, err := s.store.UpdateForum(ctx, in.ID, p); err != nil {
+		forum, err := s.store.UpdateForum(ctx, in.ID, p)
+		if err != nil {
 			return nil, storeError(ctx, err, "forum")
 		}
+		s.logAction(ctx, "forum.update", forumTarget(forum), changes(map[string]any{
+			"name": b.Name, "description": b.Description, "position": b.Position, "color": b.Color, "icon": b.Icon,
+			"parent_id": b.ParentID, "group_id": b.GroupID,
+		}))
 		return s.forum(ctx, in.ID)
 	})
 
@@ -236,7 +242,12 @@ func (s *Server) registerForums(api huma.API) {
 		if err := s.store.SetForumModerators(ctx, in.ID, names); err != nil {
 			return nil, storeError(ctx, err, "forum")
 		}
-		return s.forum(ctx, in.ID)
+		out, err := s.forum(ctx, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		s.logAction(ctx, "forum.moderators", forumTarget(&out.Body), map[string]any{"usernames": names})
+		return out, nil
 	})
 
 	huma.Register(api, huma.Operation{
@@ -252,9 +263,14 @@ func (s *Server) registerForums(api huma.API) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
 		}
+		forum, err := s.store.GetForum(ctx, in.ID, 0)
+		if err != nil {
+			return nil, storeError(ctx, err, "forum")
+		}
 		if err := s.store.DeleteForum(ctx, in.ID); err != nil {
 			return nil, storeError(ctx, err, "forum")
 		}
+		s.logAction(ctx, "forum.delete", forumTarget(forum), nil)
 		return nil, nil
 	})
 }
@@ -306,7 +322,11 @@ func (s *Server) registerForumGroups(api huma.API) {
 		for i, f := range in.Body.Forums {
 			places[i] = store.ForumPlace{ID: f.ID, GroupID: f.GroupID}
 		}
-		return nil, storeErrorOrNil(ctx, s.store.ArrangeForums(ctx, in.Body.Groups, places), "forum")
+		if err := s.store.ArrangeForums(ctx, in.Body.Groups, places); err != nil {
+			return nil, storeError(ctx, err, "forum")
+		}
+		s.logAction(ctx, "forum.arrange", target{kind: "forum"}, nil)
+		return nil, nil
 	})
 
 	huma.Register(api, huma.Operation{
@@ -326,6 +346,7 @@ func (s *Server) registerForumGroups(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "forum group")
 		}
+		s.logAction(ctx, "forum_group.create", target{"forum_group", g.ID, g.Name}, nil)
 		return &forumGroupOutput{Body: *g}, nil
 	})
 
@@ -349,6 +370,7 @@ func (s *Server) registerForumGroups(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "forum group")
 		}
+		s.logAction(ctx, "forum_group.update", target{"forum_group", g.ID, g.Name}, changes(map[string]any{"name": name, "position": in.Body.Position}))
 		return &forumGroupOutput{Body: *g}, nil
 	})
 
@@ -365,6 +387,10 @@ func (s *Server) registerForumGroups(api huma.API) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
 		}
-		return nil, storeErrorOrNil(ctx, s.store.DeleteForumGroup(ctx, in.ID), "forum group")
+		if err := s.store.DeleteForumGroup(ctx, in.ID); err != nil {
+			return nil, storeError(ctx, err, "forum group")
+		}
+		s.logAction(ctx, "forum_group.delete", target{"forum_group", in.ID, ""}, nil)
+		return nil, nil
 	})
 }

@@ -3,11 +3,13 @@
   import Bot from '@lucide/svelte/icons/bot'
   import ClipboardCheck from '@lucide/svelte/icons/clipboard-check'
   import Flag from '@lucide/svelte/icons/flag'
+  import History from '@lucide/svelte/icons/history'
   import LayoutList from '@lucide/svelte/icons/layout-list'
   import Settings from '@lucide/svelte/icons/settings'
   import Tags from '@lucide/svelte/icons/tags'
   import UserRound from '@lucide/svelte/icons/user-round'
   import UsersRound from '@lucide/svelte/icons/users-round'
+  import ActionAdmin from './ActionAdmin.svelte'
   import BadgeAdmin from './BadgeAdmin.svelte'
   import ForumAdmin from './ForumAdmin.svelte'
   import GroupAdmin from './GroupAdmin.svelte'
@@ -47,6 +49,7 @@
       tabs: [
         { tab: 'tokens', label: 'Agent 令牌', icon: Bot, admin: true },
         { tab: 'site', label: '站点', icon: Settings, admin: true },
+        { tab: 'actions', label: '操作日志', icon: History, admin: true },
       ],
     },
   ]
@@ -101,6 +104,8 @@
           <ReviewAdmin />
         {:else if route.tab === 'site'}
           <SiteAdmin />
+        {:else if route.tab === 'actions'}
+          <ActionAdmin />
         {:else}
           <TokenAdmin />
         {/if}

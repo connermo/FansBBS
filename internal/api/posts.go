@@ -518,6 +518,15 @@ func (s *Server) registerPosts(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
+		if moderates {
+			s.logAction(ctx, "post.moderate", postTarget(post), changes(map[string]any{
+				"pinned": b.Pinned, "pinned_globally": b.PinnedGlobally, "pinned_until": b.PinnedUntil, "featured": b.Featured, "forum_id": b.ForumID,
+				"closed": b.Closed, "close_at": b.CloseAt, "archived": b.Archived, "hidden": b.Hidden, "locked": b.Locked,
+			}))
+		}
+		if edits && post.Author.ID != currentPrincipal(ctx).User.ID {
+			s.logAction(ctx, "post.edit", postTarget(post), nil)
+		}
 		return &postOutput{Body: *post}, nil
 	})
 
@@ -533,8 +542,15 @@ func (s *Server) registerPosts(api huma.API) {
 		if err := s.authorizePost(ctx, in.ID); err != nil {
 			return nil, err
 		}
+		post, err := s.store.GetPost(ctx, in.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "post")
+		}
 		if err := s.store.DeletePost(ctx, in.ID); err != nil {
 			return nil, storeError(ctx, err, "post")
+		}
+		if post.Author.ID != currentPrincipal(ctx).User.ID {
+			s.logAction(ctx, "post.delete", postTarget(post), nil)
 		}
 		return nil, nil
 	})

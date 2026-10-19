@@ -80,6 +80,11 @@ func (s *Server) registerClosing(api huma.API) {
 		if err := s.store.AnonymizeUser(ctx, target.ID, in.Body.DeleteContent); err != nil {
 			return nil, storeError(ctx, err, "user")
 		}
+		action := "user.close"
+		if in.Body.DeleteContent {
+			action = "user.purge"
+		}
+		s.logAction(ctx, action, userTarget(target), nil)
 		return nil, nil
 	})
 
@@ -108,6 +113,7 @@ func (s *Server) registerClosing(api huma.API) {
 			}
 			return nil, storeError(ctx, err, "user")
 		}
+		s.logAction(ctx, "user.merge", userTarget(from), map[string]any{"into": into.Username})
 		return nil, nil
 	})
 }

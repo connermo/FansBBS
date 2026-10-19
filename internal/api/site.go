@@ -136,6 +136,21 @@ func (s *Server) review(ctx context.Context) (string, error) {
 	return s.store.Setting(ctx, "review", "off")
 }
 
+// changeSetting sets a setting and notes the change, with what it was.
+func (s *Server) changeSetting(ctx context.Context, key, value, fallback string) error {
+	previous, err := s.store.Setting(ctx, key, fallback)
+	if err != nil {
+		return storeError(ctx, err, "site")
+	}
+	if err := s.store.SetSetting(ctx, key, value); err != nil {
+		return storeError(ctx, err, "site")
+	}
+	if previous != value {
+		s.logAction(ctx, "setting.change", target{"setting", 0, key}, map[string]any{"value": value, "previous": previous})
+	}
+	return nil
+}
+
 // registration is the current registration setting.
 func (s *Server) registration(ctx context.Context) (string, error) {
 	return s.store.Setting(ctx, store.SettingRegistration, store.RegistrationOpen)
@@ -165,13 +180,13 @@ func (s *Server) registerSite(api huma.API) {
 			return nil, err
 		}
 		if in.Body.Review != nil {
-			if err := s.store.SetSetting(ctx, "review", *in.Body.Review); err != nil {
-				return nil, storeError(ctx, err, "site")
+			if err := s.changeSetting(ctx, "review", *in.Body.Review, "off"); err != nil {
+				return nil, err
 			}
 		}
 		if in.Body.Registration != nil {
-			if err := s.store.SetSetting(ctx, store.SettingRegistration, *in.Body.Registration); err != nil {
-				return nil, storeError(ctx, err, "site")
+			if err := s.changeSetting(ctx, store.SettingRegistration, *in.Body.Registration, store.RegistrationOpen); err != nil {
+				return nil, err
 			}
 		}
 		return s.site(ctx)
@@ -206,6 +221,7 @@ func (s *Server) registerSite(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "invite")
 		}
+		s.logAction(ctx, "invite.create", target{"invite", invite.ID, invite.Prefix}, map[string]any{"note": n.Note, "max_uses": n.MaxUses, "expires_at": n.ExpiresAt})
 		out := &createInviteOutput{}
 		out.Body.Invite = *invite
 		out.Body.Code = code
@@ -248,6 +264,7 @@ func (s *Server) registerSite(api huma.API) {
 		if err := s.store.RevokeInvite(ctx, in.ID); err != nil {
 			return nil, storeError(ctx, err, "invite")
 		}
+		s.logAction(ctx, "invite.revoke", target{"invite", in.ID, ""}, nil)
 		return nil, nil
 	})
 
