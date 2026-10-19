@@ -76,9 +76,9 @@
       <span class="n">{data.pending.review}</span><span class="what">待审核</span>
     </a>
     {#if isAdmin()}
-      <div class="card" class:hot={data.pending.mail_failed > 0}>
+      <a class="card" class:hot={data.pending.mail_failed > 0} href="/admin/mail" onclick={link}>
         <span class="n">{data.pending.mail_failed}</span><span class="what">邮件发送失败</span>
-      </div>
+      </a>
     {/if}
   </div>
 

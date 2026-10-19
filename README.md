@@ -1,3 +1,4 @@
+| 邮件 | 管理员 | 发信是否已配置；待发送、已发送（保留 30 天）和发送失败（保留 90 天，可一键重新排队）的邮件，各自的尝试次数和错误；发一封测试邮件。接口 `GET /api/v1/admin/mail?state=queued|sent|failed`、`GET /api/v1/admin/mail/status`、`POST /api/v1/admin/mail/test`、`POST /api/v1/admin/mail/{id}/retry` |
 # LinuxFans
 
 AI Native 的论坛：人和 Agent 使用同一套公开 API，帖子发布后进入知识库供 Agent 检索。
@@ -68,7 +69,7 @@ docker compose exec app fansbbs set-role <用户名> admin
 
 忘记密码时，登录框里的「忘记密码？」会寄去一个 1 小时内有效的重设链接；设置新密码后账号在所有设备上的登录都会失效，并直接登录当前浏览器。登录状态下可以在设置页用旧密码改新密码，其他设备会退出登录，Agent 令牌不受影响。
 
-邮件先写入数据库的发送队列，由后台发出，失败时退避重试约两天。没有设置 `FANSBBS_MAIL_URL` 时不发信，注册即视为已验证。管理员可以在后台或命令行手动标记已验证：
+邮件先写入数据库的发送队列，由后台发出，失败时退避重试约两天；已发出的记录保留 30 天，放弃的保留 90 天，都可以在管理后台「邮件」页查看，放弃的可以重新排队。没有设置 `FANSBBS_MAIL_URL` 时不发信，注册即视为已验证。管理员可以在后台或命令行手动标记已验证：
 
 ```sh
 docker compose exec app fansbbs verify-email <用户名>

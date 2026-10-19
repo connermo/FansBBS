@@ -165,7 +165,7 @@ func (s *Store) ClaimMail(ctx context.Context, lease time.Duration) (*OutboxMail
 		`UPDATE mail_outbox SET locked_until = now() + make_interval(secs => $1)
 		 WHERE id = (
 			SELECT id FROM mail_outbox
-			WHERE failed_at IS NULL AND next_attempt_at <= now() AND (locked_until IS NULL OR locked_until < now())
+			WHERE failed_at IS NULL AND sent_at IS NULL AND next_attempt_at <= now() AND (locked_until IS NULL OR locked_until < now())
 			ORDER BY next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED)
 		 RETURNING id, attempts, to_addr, subject, body`, lease.Seconds()).
 		Scan(&m.ID, &m.Attempts, &m.To, &m.Subject, &m.Body)
@@ -178,9 +178,10 @@ func (s *Store) ClaimMail(ctx context.Context, lease time.Duration) (*OutboxMail
 	return &m, nil
 }
 
-// MailSent removes a mail the mail server has accepted.
+// MailSent marks a mail the mail server has accepted; it stays on record
+// until pruned.
 func (s *Store) MailSent(ctx context.Context, id int64) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM mail_outbox WHERE id = $1`, id)
+	_, err := s.pool.Exec(ctx, `UPDATE mail_outbox SET sent_at = now(), locked_until = NULL WHERE id = $1`, id)
 	return err
 }
 

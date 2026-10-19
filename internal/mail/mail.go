@@ -204,6 +204,10 @@ const (
 	sendLease    = 2 * time.Minute
 	// About two days of retries with the backoff below.
 	maxAttempts = 12
+	// How long sent mail, and mail given up on, stay on record.
+	keepSent   = 30 * 24 * time.Hour
+	keepFailed = 90 * 24 * time.Hour
+	pruneEvery = time.Hour
 )
 
 func NewOutbox(st *store.Store, sender Sender) *Outbox {
@@ -218,10 +222,12 @@ func (o *Outbox) Wake() {
 	}
 }
 
-// Run sends mail until ctx ends.
+// Run sends mail until ctx ends, and now and then forgets old records.
 func (o *Outbox) Run(ctx context.Context) {
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
+	pruner := time.NewTicker(pruneEvery)
+	defer pruner.Stop()
 	for {
 		for {
 			sent, err := o.sendNext(ctx)
@@ -237,6 +243,10 @@ func (o *Outbox) Run(ctx context.Context) {
 			return
 		case <-o.wake:
 		case <-ticker.C:
+		case <-pruner.C:
+			if err := o.store.PruneMail(ctx, keepSent, keepFailed); err != nil && ctx.Err() == nil {
+				slog.ErrorContext(ctx, "mail outbox: prune", "err", err)
+			}
 		}
 	}
 }

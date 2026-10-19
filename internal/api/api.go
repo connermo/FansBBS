@@ -208,6 +208,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerWords(api)
 	s.registerSettings(api)
 	s.registerUserAdmin(api)
+	s.registerMailAdmin(api)
 	s.registerNotifications(api)
 	s.registerUploads(api)
 	s.registerWebhooks(api)
