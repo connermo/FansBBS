@@ -31,6 +31,103 @@
     { value: 'new_users', label: '新用户（信任等级 0）先审后发' },
   ]
 
+  // What the site says about itself, and the announcement across the top.
+  let info = $state({
+    name: site.name ?? '',
+    description: site.description ?? '',
+    contact_email: site.contact_email ?? '',
+    terms_url: site.terms_url ?? '',
+    privacy_url: site.privacy_url ?? '',
+    busy: false,
+    error: '',
+  })
+  let notice = $state({ text: site.notice ?? '', busy: false })
+
+  async function saveInfo(event) {
+    event.preventDefault()
+    info.busy = true
+    info.error = ''
+    try {
+      const { name, description, contact_email, terms_url, privacy_url } = info
+      Object.assign(site, await api('PATCH', '/api/v1/site', { body: { name, description, contact_email, terms_url, privacy_url } }))
+      toast('已保存')
+    } catch (err) {
+      info.error = err.message
+    } finally {
+      info.busy = false
+    }
+  }
+
+  async function saveNotice(text) {
+    notice.busy = true
+    try {
+      Object.assign(site, await api('PATCH', '/api/v1/site', { body: { notice: text } }))
+      notice.text = site.notice ?? ''
+      toast(text ? '公告已发布' : '公告已撤下')
+    } catch (err) {
+      toast(err.message)
+    } finally {
+      notice.busy = false
+    }
+  }
+
+  // The limits and rules, with their defaults, changed in place.
+  const groups = [
+    { key: 'registration', title: '注册防护' },
+    { key: 'new_accounts', title: '新账号限制' },
+    { key: 'spam', title: '垃圾内容规则' },
+  ]
+  const names = {
+    signup_proof_bits: ['注册验证题的难度', '要求的前导 0 位数，每加 1 位计算量翻倍；0 不要求计算'],
+    signup_min_seconds: ['注册最短填写秒数', '领题后不满这些秒就提交的注册被拒；0 不限'],
+    signup_per_ip_hour: ['同一 IP 每小时注册数', '0 不限'],
+    signup_per_ip_day: ['同一 IP 每天注册数', '0 不限'],
+    signup_per_network_day: ['同一网段每天注册数', 'IPv4 /24、IPv6 /64；0 不限'],
+    signup_allow_disposable: ['接受临时邮箱注册', '关闭时拒绝约一万个一次性邮箱域名'],
+    new_account_hours: ['新账号的时长（小时）', '注册多少小时内算新账号；信任等级升到 1 以上即不再算；0 关闭新账号限制'],
+    new_account_posts_per_hour: ['新账号每小时发帖数', '0 不限'],
+    new_account_replies_per_hour: ['新账号每小时回复数', '0 不限'],
+    new_account_max_links: ['新账号每篇最多外站链接数', '同一地址只算一次，本站链接不算；0 不限'],
+    hide_after_reports: ['被举报后自动处理', '一篇帖子被多少个不同用户举报后自动隐藏，回复则送审，等版主处理；0 关闭'],
+    mute_after_reports: ['新用户被举报后自动禁言', '信任等级 0 的用户的内容被多少个不同用户举报后自动禁言，直到版主解除；0 关闭'],
+    sockpuppet_review: ['疑似马甲先审', '新用户从与楼主相同的注册地址回复时，回复先进审核队列'],
+    fast_post_seconds: ['新用户最短撰写秒数', '信任等级 0 的用户打开编辑器不满这些秒就发出的内容先进审核队列；0 关闭'],
+  }
+  const hidden = ['registration', 'review']
+  let settings = $state({ items: [], loading: true, error: null })
+  let filter = $state('')
+  const shown = $derived(
+    settings.items.filter((i) => i.group !== 'site' && !hidden.includes(i.key) && (!filter.trim() || (names[i.key]?.[0] ?? i.key).includes(filter.trim()) || i.key.includes(filter.trim()))),
+  )
+
+  async function loadSettings() {
+    settings.loading = true
+    try {
+      settings.items = (await api('GET', '/api/v1/admin/settings')).items
+      settings.error = null
+    } catch (err) {
+      settings.error = err
+    } finally {
+      settings.loading = false
+    }
+  }
+  loadSettings()
+
+  async function saveSetting(item, value) {
+    try {
+      const saved = await api('PUT', `/api/v1/admin/settings/${item.key}`, { body: { value } })
+      Object.assign(item, saved)
+      toast(value === null ? '已恢复默认' : '已保存')
+    } catch (err) {
+      toast(err.message)
+      settings.items = [...settings.items] // put the field back to what the server has
+    }
+  }
+  const onOff = [
+    { value: 'true', label: '开' },
+    { value: 'false', label: '关' },
+  ]
+
   async function setReview(review) {
     try {
       Object.assign(site, await api('PATCH', '/api/v1/site', { body: { review } }))
@@ -149,6 +246,29 @@
 
 </script>
 
+<AdminToolbar title="基本信息" description="站名用于页面标题和邮件；联系邮箱、服务条款和隐私政策的链接显示在注册框里。" />
+<form class="info" onsubmit={saveInfo}>
+  <label class="field"><span>站名</span><input class="input" bind:value={info.name} maxlength="200" required /></label>
+  <label class="field"><span>一句话简介</span><input class="input" bind:value={info.description} maxlength="200" placeholder="例如：Linux 爱好者的技术社区" /></label>
+  <label class="field"><span>联系邮箱</span><input class="input" type="email" bind:value={info.contact_email} maxlength="200" /></label>
+  <label class="field"><span>服务条款链接</span><input class="input" type="url" bind:value={info.terms_url} maxlength="200" placeholder="https://…" /></label>
+  <label class="field"><span>隐私政策链接</span><input class="input" type="url" bind:value={info.privacy_url} maxlength="200" placeholder="https://…" /></label>
+  {#if info.error}<p class="error-text" role="alert">{info.error}</p>{/if}
+  <div class="actions"><button class="btn primary" disabled={info.busy}>{info.busy ? '保存中…' : '保存'}</button></div>
+</form>
+
+<section>
+  <AdminToolbar title="公告" description="发布后显示在每个页面顶部，访客可以关掉，改动后会再次出现；清空即撤下。" />
+  <textarea class="input notice" rows="3" bind:value={notice.text} maxlength="2000" aria-label="公告内容" placeholder="例如：本周六凌晨 2 点到 4 点停机维护。"></textarea>
+  <div class="actions">
+    {#if site.notice}<button class="btn" disabled={notice.busy} onclick={() => saveNotice('')}>撤下</button>{/if}
+    <button class="btn primary" disabled={notice.busy || !notice.text.trim() || notice.text.trim() === (site.notice ?? '')} onclick={() => saveNotice(notice.text.trim())}>
+      {site.notice ? '更新公告' : '发布公告'}
+    </button>
+  </div>
+</section>
+
+<section>
 <AdminToolbar title="站点设置" description="改动立即生效。" />
 <div class="settings">
   <div class="setting">
@@ -166,6 +286,60 @@
     <Select label="发帖审核" value={site.review ?? 'off'} options={reviews} onchange={setReview} />
   </div>
 </div>
+</section>
+
+<section>
+  <AdminToolbar title="防护与限额" description="默认值来自环境变量；这里改过的优先，恢复默认后又按环境变量。改动几秒内在所有实例生效，并记入操作日志。" bind:search={filter} searchLabel="筛选设置" />
+  {#if settings.error}
+    <p class="state">{settings.error.message}<button class="btn small" onclick={loadSettings}>重试</button></p>
+  {:else if settings.loading}
+    <p class="state" aria-busy="true">加载中…</p>
+  {:else}
+    {#each groups as group (group.key)}
+      {@const items = shown.filter((i) => i.group === group.key)}
+      {#if items.length}
+        <h3 class="group">{group.title}</h3>
+        <table class="limits" aria-label={group.title}>
+          <tbody>
+            {#each items as item (item.key)}
+              {@const [name, help] = names[item.key] ?? [item.key, '']}
+              <tr class:changed={item.changed}>
+                <th scope="row">
+                  <span class="name">{name}</span>
+                  {#if help}<span class="help muted">{help}</span>{/if}
+                </th>
+                <td class="value">
+                  {#if item.kind === 'bool'}
+                    <Select label={name} value={item.value} options={onOff} onchange={(v) => saveSetting(item, v)} />
+                  {:else}
+                    <input
+                      class="input num"
+                      type="number"
+                      min={item.min}
+                      max={item.max}
+                      value={item.value}
+                      aria-label={name}
+                      onchange={(event) => saveSetting(item, event.currentTarget.value)}
+                    />
+                  {/if}
+                </td>
+                <td class="default muted">
+                  {#if item.changed}
+                    默认 {item.kind === 'bool' ? (item.default === 'true' ? '开' : '关') : item.default}
+                    <button class="btn plain small" onclick={() => saveSetting(item, null)}>恢复默认</button>
+                  {:else}
+                    默认
+                  {/if}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
+    {/each}
+    {#if !shown.length}<p class="state">没有匹配的设置。</p>{/if}
+  {/if}
+</section>
 
 <section>
   <AdminToolbar title="邀请链接" description="关闭公开注册时，只有持邀请链接的人能注册。链接只在创建时显示一次。" create="新建邀请" oncreate={() => (form.open = true)} />
@@ -293,6 +467,118 @@
 
   section {
     margin-top: 32px;
+  }
+
+  .info {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 20px;
+    max-width: 760px;
+  }
+
+  .info .error-text,
+  .info .actions {
+    grid-column: 1 / -1;
+  }
+
+  .info .actions {
+    margin-top: 0;
+  }
+
+  .notice {
+    width: 100%;
+    max-width: 760px;
+    resize: vertical;
+  }
+
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .info .actions,
+  section .actions {
+    justify-content: flex-start;
+  }
+
+  .state {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--muted);
+  }
+
+  .group {
+    margin: 18px 0 6px;
+    font-size: 13px;
+  }
+
+  .limits {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 13px;
+  }
+
+  .limits th,
+  .limits td {
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    vertical-align: middle;
+  }
+
+  .limits tr:first-child th,
+  .limits tr:first-child td {
+    border-top: 0;
+  }
+
+  .limits th {
+    font-weight: 500;
+    text-align: left;
+  }
+
+  .limits .name {
+    display: block;
+  }
+
+  .limits .help {
+    display: block;
+    margin-top: 1px;
+    font-size: 11px;
+  }
+
+  .limits .value {
+    width: 150px;
+  }
+
+  .limits :global(.select) {
+    width: 120px;
+  }
+
+  .num {
+    width: 120px;
+    height: 32px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+
+  .limits .default {
+    width: 180px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .limits tr.changed .default {
+    color: var(--text);
+  }
+
+  @media (max-width: 767px) {
+    .info {
+      grid-template-columns: 1fr;
+    }
   }
 
   .made {

@@ -6,6 +6,7 @@
   // it fills the reading pane; compact, above the list on a phone, it keeps
   // to the counts and the rules.
   import Bot from '@lucide/svelte/icons/bot'
+  import { site } from '../lib/site.svelte.js'
   import Lock from '@lucide/svelte/icons/lock'
   import MessageSquare from '@lucide/svelte/icons/message-square'
   import Pencil from '@lucide/svelte/icons/pencil'
@@ -79,7 +80,7 @@
       <div class="what">
         {#if parent}<a class="parent muted" href={forumPath(parent.id)} onclick={link}>{parent.name} ›</a>{/if}
         <h1>
-          {forum ? forum.name : 'LinuxFans'}
+          {forum ? forum.name : site.name || 'LinuxFans'}
           {#if forum && !forum.permissions.view.includes('everyone')}<span class="tag" title="不是所有人都能看到这个版块"><Lock size={11} />不公开</span>{/if}
           {#if forum && session.user && !forum.viewer.post && forum.viewer.view}<span class="tag">只读</span>{/if}
           {#if forum && moderatesForum(forum.id)}<span class="tag staff">你是版主</span>{/if}

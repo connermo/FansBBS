@@ -25,8 +25,9 @@ const (
 	// How often a user can be sent a link.
 	mailGap     = time.Minute
 	mailsPerDay = 5
-	siteName    = "LinuxFans"
-	verifyPath  = "/verify-email"
+	// siteName is what the site is called until an administrator names it.
+	siteName   = "LinuxFans"
+	verifyPath = "/verify-email"
 )
 
 var errUnverified = newError(http.StatusForbidden, "email_unverified",
@@ -72,6 +73,7 @@ func (s *Server) sendVerification(ctx context.Context, user *store.User, email, 
 		return storeError(ctx, err, "user")
 	}
 	link := s.cfg.PublicURL + verifyPath + "?token=" + url.QueryEscape(plain)
+	siteName := s.siteName(ctx)
 	mails := []store.Mail{{
 		To:      email,
 		Subject: "验证你在 " + siteName + " 的邮箱",

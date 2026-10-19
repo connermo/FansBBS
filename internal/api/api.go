@@ -112,6 +112,9 @@ type Server struct {
 	webhooks *webhookSender
 	outbox   *mail.Outbox // nil when the site sends no mail
 	words    wordsCache
+	// settingDefs are the settings there are; settingValues their values here.
+	settingDefs   []settingDef
+	settingValues settingsCache
 	// signupSecret signs registration challenges, read once.
 	signupMu     sync.Mutex
 	signupSecret []byte
@@ -134,6 +137,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 		events: newEventHub(ctx, st), audit: newAuditor(ctx, st),
 		webhooks: newWebhookSender(ctx, st, cfg.WebhookAllowPrivate),
 	}
+	s.settingDefs = defineSettings(cfg)
 	if s.cfg.DirectUploadBytes == 0 {
 		s.cfg.DirectUploadBytes = 1 << 30
 	}
@@ -202,6 +206,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerStaff(api)
 	s.registerOverview(api)
 	s.registerWords(api)
+	s.registerSettings(api)
 	s.registerNotifications(api)
 	s.registerUploads(api)
 	s.registerWebhooks(api)

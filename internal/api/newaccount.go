@@ -34,8 +34,8 @@ func (s *Server) externalLinks(body string) int {
 	return len(seen)
 }
 
-func (s *Server) isNewAccount(p *principal) bool {
-	age := s.cfg.NewAccounts.Age
+func (s *Server) isNewAccount(ctx context.Context, p *principal) bool {
+	age := s.newAccountLimits(ctx).Age
 	return age > 0 && !p.isStaff() && p.User.TrustLevel == 0 && time.Since(p.User.CreatedAt) < age
 }
 
@@ -43,10 +43,10 @@ func (s *Server) isNewAccount(p *principal) bool {
 // creating, a post or with reply set a reply, also to how many it makes.
 func (s *Server) checkNewAccount(ctx context.Context, body string, creating, reply bool) error {
 	p := currentPrincipal(ctx)
-	if p == nil || !s.isNewAccount(p) {
+	if p == nil || !s.isNewAccount(ctx, p) {
 		return nil
 	}
-	cfg := s.cfg.NewAccounts
+	cfg := s.newAccountLimits(ctx)
 	if cfg.MaxLinks > 0 && s.externalLinks(body) > cfg.MaxLinks {
 		return newError(http.StatusUnprocessableEntity, "too_many_links",
 			"an account this new may link to at most "+strconv.Itoa(cfg.MaxLinks)+" addresses on other sites in one post or reply")

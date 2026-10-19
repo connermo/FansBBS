@@ -50,8 +50,9 @@ func (s *Server) signupKey(ctx context.Context) ([]byte, error) {
 	return s.signupSecret, nil
 }
 
-func (s *Server) challengeRequired() bool {
-	return s.cfg.Signup.ProofBits > 0 || s.cfg.Signup.MinFill > 0
+func (s *Server) challengeRequired(ctx context.Context) bool {
+	limits := s.signupLimits(ctx)
+	return limits.ProofBits > 0 || limits.MinFill > 0
 }
 
 func (s *Server) newChallenge(ctx context.Context) (string, error) {
@@ -63,7 +64,7 @@ func (s *Server) newChallenge(ctx context.Context) (string, error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return "", err
 	}
-	claims, _ := json.Marshal(challengeClaims{Nonce: hex.EncodeToString(nonce), Issued: time.Now().UnixMilli(), Bits: s.cfg.Signup.ProofBits})
+	claims, _ := json.Marshal(challengeClaims{Nonce: hex.EncodeToString(nonce), Issued: time.Now().UnixMilli(), Bits: s.signupLimits(ctx).ProofBits})
 	payload := base64.RawURLEncoding.EncodeToString(claims)
 	return payload + "." + base64.RawURLEncoding.EncodeToString(sign(key, payload)), nil
 }
@@ -92,7 +93,7 @@ var errBadChallenge = newError(http.StatusUnprocessableEntity, "invalid_challeng
 // too fresh nor too old, and not registered with already. It returns the
 // key that marks it used once the registration succeeds.
 func (s *Server) checkChallenge(ctx context.Context, challenge, solution string) (string, error) {
-	if !s.challengeRequired() {
+	if !s.challengeRequired(ctx) {
 		return "", nil
 	}
 	if challenge == "" {
@@ -116,9 +117,9 @@ func (s *Server) checkChallenge(ctx context.Context, challenge, solution string)
 	if age > challengeTTL {
 		return "", newError(http.StatusUnprocessableEntity, "challenge_expired", "the challenge is more than 20 minutes old; get a new one")
 	}
-	if age < s.cfg.Signup.MinFill {
+	if minFill := s.signupLimits(ctx).MinFill; age < minFill {
 		return "", newError(http.StatusUnprocessableEntity, "too_fast",
-			"registered "+strconv.Itoa(int(age.Seconds()))+"s after the challenge; wait at least "+s.cfg.Signup.MinFill.String())
+			"registered "+strconv.Itoa(int(age.Seconds()))+"s after the challenge; wait at least "+minFill.String())
 	}
 	sum := sha256.Sum256([]byte(challenge + ":" + solution))
 	if leadingZeroBits(sum[:]) < claims.Bits {
@@ -155,15 +156,16 @@ func (s *Server) checkSignupRate(ctx context.Context) error {
 		full, network = 32, 24
 	}
 	now := time.Now()
+	set := s.signupLimits(ctx)
 	limits := []struct {
 		bits  int
 		since time.Time
 		limit int
 		what  string
 	}{
-		{full, now.Add(-time.Hour), s.cfg.Signup.PerIPHour, "from this address in the last hour"},
-		{full, now.Add(-24 * time.Hour), s.cfg.Signup.PerIPDay, "from this address in the last day"},
-		{network, now.Add(-24 * time.Hour), s.cfg.Signup.PerNetDay, "from this network in the last day"},
+		{full, now.Add(-time.Hour), set.PerIPHour, "from this address in the last hour"},
+		{full, now.Add(-24 * time.Hour), set.PerIPDay, "from this address in the last day"},
+		{network, now.Add(-24 * time.Hour), set.PerNetDay, "from this network in the last day"},
 	}
 	for _, l := range limits {
 		if l.limit <= 0 {
@@ -220,7 +222,7 @@ func (s *Server) checkSignup(ctx context.Context, in *registerInput) (string, er
 	if err != nil {
 		return "", err
 	}
-	if s.cfg.Signup.BlockDisposable && disposableEmail(in.Body.Email) {
+	if s.signupLimits(ctx).BlockDisposable && disposableEmail(in.Body.Email) {
 		return "", newError(http.StatusUnprocessableEntity, "disposable_email", "addresses at throwaway mail services are not accepted")
 	}
 	return used, s.checkSignupRate(ctx)
@@ -252,8 +254,9 @@ func (s *Server) registerSignup(api huma.API) {
 		}
 		out := &challengeOutput{}
 		now := time.Now()
-		out.Body.Challenge, out.Body.Bits = challenge, s.cfg.Signup.ProofBits
-		out.Body.Wait, out.Body.ExpiresAt = s.cfg.Signup.MinFill.Seconds(), now.Add(challengeTTL)
+		limits := s.signupLimits(ctx)
+		out.Body.Challenge, out.Body.Bits = challenge, limits.ProofBits
+		out.Body.Wait, out.Body.ExpiresAt = limits.MinFill.Seconds(), now.Add(challengeTTL)
 		return out, nil
 	})
 }

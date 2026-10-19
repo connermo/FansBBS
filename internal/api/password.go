@@ -50,6 +50,7 @@ func (s *Server) sendReset(ctx context.Context, user *store.User) error {
 		return err
 	}
 	link := s.cfg.PublicURL + resetPath + "?token=" + url.QueryEscape(plain)
+	siteName := s.siteName(ctx)
 	err = s.store.IssueEmailToken(ctx, store.NewEmailToken{
 		UserID: user.ID, Purpose: store.PurposeResetPassword, Email: user.Email, Hash: hash,
 		ExpiresAt: time.Now().Add(resetLinkTTL),

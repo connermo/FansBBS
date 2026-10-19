@@ -16,6 +16,11 @@ import (
 
 type siteBody struct {
 	Name         string `json:"name"`
+	Description  string `json:"description" doc:"A line about the site."`
+	ContactEmail string `json:"contact_email,omitempty"`
+	TermsURL     string `json:"terms_url,omitempty"`
+	PrivacyURL   string `json:"privacy_url,omitempty"`
+	Notice       string `json:"notice,omitempty" doc:"An announcement shown across the top of every page while set."`
 	Registration string `json:"registration" enum:"open,invite" doc:"open: anyone may register. invite: only with an invite code."`
 	Review       string `json:"review" enum:"off,new_users" doc:"new_users: posts and replies of trust level 0 accounts wait for a moderator's approval."`
 	// Mail tells clients whether addresses are confirmed by mail.
@@ -68,7 +73,9 @@ func (s *Server) site(ctx context.Context) (*siteOutput, error) {
 		return nil, storeError(ctx, err, "forum group")
 	}
 	return &siteOutput{Body: siteBody{
-		Name: siteName, Registration: registration, Review: review, Mail: s.outbox != nil,
+		Name: s.siteName(ctx), Description: s.settingText(ctx, settingSiteDescription), ContactEmail: s.settingText(ctx, settingContactEmail),
+		TermsURL: s.settingText(ctx, settingTermsURL), PrivacyURL: s.settingText(ctx, settingPrivacyURL), Notice: s.settingText(ctx, settingNotice),
+		Registration: registration, Review: review, Mail: s.outbox != nil,
 		Forums: forums, ForumGroups: forumGroups, Tags: tags, TagGroups: groups,
 		Limits: siteLimits{
 			PostTags: store.MaxPostTags, TitleLength: 200, PostLength: 100000, ReplyLength: 20000,
@@ -79,6 +86,12 @@ func (s *Server) site(ctx context.Context) (*siteOutput, error) {
 
 type updateSiteInput struct {
 	Body struct {
+		Name         *string `json:"name,omitempty" maxLength:"200"`
+		Description  *string `json:"description,omitempty" maxLength:"200"`
+		ContactEmail *string `json:"contact_email,omitempty" maxLength:"200"`
+		TermsURL     *string `json:"terms_url,omitempty" maxLength:"200"`
+		PrivacyURL   *string `json:"privacy_url,omitempty" maxLength:"200"`
+		Notice       *string `json:"notice,omitempty" maxLength:"2000" doc:"Empty takes the announcement down."`
 		Registration *string `json:"registration,omitempty" enum:"open,invite"`
 		Review       *string `json:"review,omitempty" enum:"off,new_users" doc:"new_users holds posts and replies of trust level 0 accounts for approval."`
 	}
@@ -133,27 +146,12 @@ func (s *Server) directBytes() int64 {
 
 // review is whether new accounts' posts wait for approval.
 func (s *Server) review(ctx context.Context) (string, error) {
-	return s.store.Setting(ctx, "review", "off")
-}
-
-// changeSetting sets a setting and notes the change, with what it was.
-func (s *Server) changeSetting(ctx context.Context, key, value, fallback string) error {
-	previous, err := s.store.Setting(ctx, key, fallback)
-	if err != nil {
-		return storeError(ctx, err, "site")
-	}
-	if err := s.store.SetSetting(ctx, key, value); err != nil {
-		return storeError(ctx, err, "site")
-	}
-	if previous != value {
-		s.logAction(ctx, "setting.change", target{"setting", 0, key}, map[string]any{"value": value, "previous": previous})
-	}
-	return nil
+	return s.settingText(ctx, settingReview), nil
 }
 
 // registration is the current registration setting.
 func (s *Server) registration(ctx context.Context) (string, error) {
-	return s.store.Setting(ctx, store.SettingRegistration, store.RegistrationOpen)
+	return s.settingText(ctx, store.SettingRegistration), nil
 }
 
 func (s *Server) registerSite(api huma.API) {
@@ -179,13 +177,19 @@ func (s *Server) registerSite(api huma.API) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
 		}
-		if in.Body.Review != nil {
-			if err := s.changeSetting(ctx, "review", *in.Body.Review, "off"); err != nil {
-				return nil, err
+		b := in.Body
+		for _, c := range []struct {
+			key   string
+			value *string
+		}{
+			{settingSiteName, b.Name}, {settingSiteDescription, b.Description}, {settingContactEmail, b.ContactEmail},
+			{settingTermsURL, b.TermsURL}, {settingPrivacyURL, b.PrivacyURL}, {settingNotice, b.Notice},
+			{settingReview, b.Review}, {store.SettingRegistration, b.Registration},
+		} {
+			if c.value == nil {
+				continue
 			}
-		}
-		if in.Body.Registration != nil {
-			if err := s.changeSetting(ctx, store.SettingRegistration, *in.Body.Registration, store.RegistrationOpen); err != nil {
+			if _, err := s.setSetting(ctx, c.key, c.value); err != nil {
 				return nil, err
 			}
 		}

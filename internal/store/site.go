@@ -27,6 +27,30 @@ func (s *Store) Setting(ctx context.Context, key, fallback string) (string, erro
 	return value, err
 }
 
+// ListSettings returns every setting that was set.
+func (s *Store) ListSettings(ctx context.Context) (map[string]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT key, value FROM site_settings`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	set := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		set[k] = v
+	}
+	return set, rows.Err()
+}
+
+// DeleteSetting unsets a setting, so that its default applies again.
+func (s *Store) DeleteSetting(ctx context.Context, key string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM site_settings WHERE key = $1`, key)
+	return err
+}
+
 func (s *Store) SetSetting(ctx context.Context, key, value string) error {
 	_, err := s.pool.Exec(ctx,
 		`INSERT INTO site_settings (key, value) VALUES ($1, $2)

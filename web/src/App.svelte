@@ -3,6 +3,7 @@
   import AuthDialog from './components/AuthDialog.svelte'
   import Composer from './components/Composer.svelte'
   import EmailBanner from './components/EmailBanner.svelte'
+  import NoticeBanner from './components/NoticeBanner.svelte'
   import ForumColumn from './components/ForumColumn.svelte'
   import NotificationColumn from './components/NotificationColumn.svelte'
   import MessageColumn from './components/MessageColumn.svelte'
@@ -20,7 +21,7 @@
   import { loadForums, loadUnread, loadWatches, clearUnread } from './lib/feed.svelte.js'
   import { route, link, navigate, nav } from './lib/router.svelte.js'
   import { session, restoreSession, openAuth } from './lib/session.svelte.js'
-  import { loadSite } from './lib/site.svelte.js'
+  import { loadSite, site } from './lib/site.svelte.js'
   import { ui, composer, dismissToast, placeSide } from './lib/ui.svelte.js'
 
   // Going anywhere else puts the editor away. A new post's draft is kept.
@@ -49,6 +50,11 @@
     if (session.user) (window.requestIdleCallback ?? setTimeout)(() => import('./components/RichEditor.svelte').catch(() => {}))
   })
   loadSite()
+
+  // The window is named after the site, as the administrators named it.
+  $effect(() => {
+    document.title = site.name || 'LinuxFans'
+  })
 
   // An invite link opens registration with its code, over the front page.
   $effect(() => {
@@ -165,6 +171,7 @@
 {#if session.user && !session.user.email_verified && route.page !== 'verify'}
   <EmailBanner />
 {/if}
+<NoticeBanner />
 <!-- Three columns, each scrolling on its own: forums, posts, one post. On a
      narrow screen only the deepest column the URL names is shown. -->
 <div

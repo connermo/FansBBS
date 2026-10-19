@@ -68,7 +68,7 @@ func (s *Server) mailNotifications(ctx context.Context) {
 			if len(due) == 0 {
 				break
 			}
-			if err := s.store.EnqueueMails(ctx, s.notificationMails(due)); err != nil {
+			if err := s.store.EnqueueMails(ctx, s.notificationMails(ctx, due)); err != nil {
 				slog.ErrorContext(ctx, "queueing notification mail", "err", err)
 				break
 			}
@@ -102,7 +102,7 @@ func notificationLine(n store.Notification) string {
 
 // notificationMails groups the notifications, which come ordered by user,
 // into one mail per user.
-func (s *Server) notificationMails(due []store.MailableNotification) []store.Mail {
+func (s *Server) notificationMails(ctx context.Context, due []store.MailableNotification) []store.Mail {
 	var mails []store.Mail
 	for start := 0; start < len(due); {
 		end := start
@@ -122,7 +122,7 @@ func (s *Server) notificationMails(due []store.MailableNotification) []store.Mai
 		body.WriteString("不想收到这类邮件？在这里修改：" + s.cfg.PublicURL + "/settings/profile\n")
 		subject := notificationLine(group[0].Notification)
 		if len(group) > 1 {
-			subject = siteName + "：你有 " + strconv.Itoa(len(group)) + " 条新通知"
+			subject = s.siteName(ctx) + "：你有 " + strconv.Itoa(len(group)) + " 条新通知"
 		}
 		mails = append(mails, store.Mail{To: group[0].Email, Subject: subject, Body: body.String()})
 		start = end

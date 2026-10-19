@@ -126,6 +126,11 @@
       <p class="sent">本站目前只接受邀请注册。如果你有邀请链接，请直接打开它。</p>
     {:else if registering}
       {#if authDialog.invite}<p class="muted hint">你正在通过邀请链接注册。</p>{/if}
+      {#if site.terms_url || site.privacy_url}
+        <p class="muted hint">
+          注册即表示你同意本站的{#if site.terms_url}<a href={site.terms_url} target="_blank" rel="noopener">服务条款</a>{/if}{#if site.terms_url && site.privacy_url}和{/if}{#if site.privacy_url}<a href={site.privacy_url} target="_blank" rel="noopener">隐私政策</a>{/if}。
+        </p>
+      {/if}
       <label class="field">
         <span>用户名</span>
         <input
