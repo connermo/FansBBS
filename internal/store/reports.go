@@ -43,6 +43,27 @@ func (s *Store) CreateReport(ctx context.Context, reporterID int64, postID, comm
 	return id, err
 }
 
+// OpenReporters counts the different people with an open report on the
+// post, or on the comment when commentID is set.
+func (s *Store) OpenReporters(ctx context.Context, postID int64, commentID *int64) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx,
+		`SELECT count(DISTINCT reporter_id) FROM reports WHERE status = 'open'
+		   AND (($2::bigint IS NULL AND post_id = $1) OR ($2::bigint IS NOT NULL AND comment_id = $2))`, postID, commentID).Scan(&n)
+	return n, err
+}
+
+// OpenReportersOf counts the different people with an open report on
+// anything the user wrote.
+func (s *Store) OpenReportersOf(ctx context.Context, authorID int64) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx,
+		`SELECT count(DISTINCT r.reporter_id) FROM reports r
+		 LEFT JOIN posts p ON p.id = r.post_id LEFT JOIN comments c ON c.id = r.comment_id
+		 WHERE r.status = 'open' AND r.reporter_id <> $1 AND (p.author_id = $1 OR c.author_id = $1)`, authorID).Scan(&n)
+	return n, err
+}
+
 const reportSelect = `SELECT r.id, r.reason, r.status, r.created_at, r.resolved_at,
 	u.id, u.username, u.display_name,
 	p.id, p.forum_id, p.title, r.comment_id,

@@ -41,7 +41,7 @@ func (s *Server) listComments(ctx context.Context, postID int64, page PageInput)
 	return out, nil
 }
 
-func (s *Server) createComment(ctx context.Context, postID int64, body string, quoteID *int64, quoteText, idempotencyKey string) (*store.Comment, error) {
+func (s *Server) createComment(ctx context.Context, postID int64, body string, quoteID *int64, quoteText, idempotencyKey string, composeSeconds float64) (*store.Comment, error) {
 	p, err := requireWriter(ctx)
 	if err != nil {
 		return nil, err
@@ -62,6 +62,11 @@ func (s *Server) createComment(ctx context.Context, postID int64, body string, q
 	reason, err := s.screen(ctx, post.ForumID, false, &body)
 	if err != nil {
 		return nil, err
+	}
+	if reason == "" {
+		if reason, err = s.spamReason(ctx, post, composeSeconds); err != nil {
+			return nil, err
+		}
 	}
 	if reason, err = s.reviewReason(ctx, post.ForumID, reason); err != nil {
 		return nil, err
@@ -128,9 +133,10 @@ type createCommentInput struct {
 	ID             int64  `path:"id"`
 	IdempotencyKey string `header:"Idempotency-Key" maxLength:"255" doc:"A unique value per intended comment. Repeating a request with the same key returns the original comment."`
 	Body           struct {
-		Body      string `json:"body" minLength:"1" maxLength:"20000" doc:"Markdown source."`
-		QuoteID   *int64 `json:"quote_id,omitempty" minimum:"1" doc:"A comment on the same post that this one answers. It is shown above the reply."`
-		QuoteText string `json:"quote_text,omitempty" maxLength:"1000" doc:"With quote_id, the part of that comment being answered, as it reads on the page; shown above the reply instead of the comment's start."`
+		Body           string  `json:"body" minLength:"1" maxLength:"20000" doc:"Markdown source."`
+		QuoteID        *int64  `json:"quote_id,omitempty" minimum:"1" doc:"A comment on the same post that this one answers. It is shown above the reply."`
+		QuoteText      string  `json:"quote_text,omitempty" maxLength:"1000" doc:"With quote_id, the part of that comment being answered, as it reads on the page; shown above the reply instead of the comment's start."`
+		ComposeSeconds float64 `json:"compose_seconds,omitempty" minimum:"0" doc:"Seconds the writer spent since opening the reply box, as a client reports it. A new account that wrote faster than the site's limit is held for review."`
 	}
 }
 
@@ -290,7 +296,7 @@ func (s *Server) registerComments(api huma.API) {
 		Security:      bearerAuth,
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *createCommentInput) (*commentOutput, error) {
-		comment, err := s.createComment(ctx, in.ID, in.Body.Body, in.Body.QuoteID, strings.TrimSpace(in.Body.QuoteText), in.IdempotencyKey)
+		comment, err := s.createComment(ctx, in.ID, in.Body.Body, in.Body.QuoteID, strings.TrimSpace(in.Body.QuoteText), in.IdempotencyKey, in.Body.ComposeSeconds)
 		if err != nil {
 			return nil, err
 		}

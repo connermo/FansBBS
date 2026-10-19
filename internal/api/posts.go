@@ -61,6 +61,8 @@ type createPostInput struct {
 		Tags    []string `json:"tags,omitempty" maxItems:"5" doc:"Names of existing tags to put on the post."`
 		// ExternalID lets an import run again without making copies.
 		ExternalID string `json:"external_id,omitempty" maxLength:"200" doc:"The post's ID where it is imported from. Posting again with the same external_id returns the post made the first time instead of a copy; another user's post with it is a conflict."`
+		// ComposeSeconds lets the site hold what a new account dashed off.
+		ComposeSeconds float64 `json:"compose_seconds,omitempty" minimum:"0" doc:"Seconds the writer spent since opening the editor, as a client reports it. A new account that wrote faster than the site's limit is held for review."`
 	}
 }
 
@@ -336,7 +338,7 @@ func (s *Server) getPost(ctx context.Context, id int64) (*store.Post, error) {
 
 // createPost and createComment serve both the REST endpoints and the MCP
 // tools. Content written with an agent token is recorded as the agent's.
-func (s *Server) createPost(ctx context.Context, forumID int64, title, body string, tags []string, externalID, idempotencyKey string) (*store.Post, error) {
+func (s *Server) createPost(ctx context.Context, forumID int64, title, body string, tags []string, externalID, idempotencyKey string, composeSeconds float64) (*store.Post, error) {
 	p, err := requireWriter(ctx)
 	if err != nil {
 		return nil, err
@@ -358,6 +360,11 @@ func (s *Server) createPost(ctx context.Context, forumID int64, title, body stri
 	reason, err := s.screen(ctx, forumID, false, &title, &body)
 	if err != nil {
 		return nil, err
+	}
+	if reason == "" {
+		if reason, err = s.spamReason(ctx, nil, composeSeconds); err != nil {
+			return nil, err
+		}
 	}
 	if reason, err = s.reviewReason(ctx, forumID, reason); err != nil {
 		return nil, err
@@ -451,7 +458,7 @@ func (s *Server) registerPosts(api huma.API) {
 		Security:      bearerAuth,
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *createPostInput) (*postOutput, error) {
-		post, err := s.createPost(ctx, in.Body.ForumID, in.Body.Title, in.Body.Body, in.Body.Tags, in.Body.ExternalID, in.IdempotencyKey)
+		post, err := s.createPost(ctx, in.Body.ForumID, in.Body.Title, in.Body.Body, in.Body.Tags, in.Body.ExternalID, in.IdempotencyKey, in.Body.ComposeSeconds)
 		if err != nil {
 			return nil, err
 		}

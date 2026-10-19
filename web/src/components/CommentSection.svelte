@@ -139,7 +139,12 @@
       try {
         // The key makes a retry after a lost response return the same comment.
         const comment = await api('POST', `/api/v1/posts/${post.id}/comments`, {
-          body: { body: reply.body, quote_id: reply.quote?.id, quote_text: (reply.quote && reply.quoteText) || undefined },
+          body: {
+            body: reply.body,
+            quote_id: reply.quote?.id,
+            quote_text: (reply.quote && reply.quoteText) || undefined,
+            compose_seconds: reply.since ? Math.max(0, Math.round((Date.now() - reply.since) / 1000)) : undefined,
+          },
           idempotencyKey: reply.key,
         })
         if (!alive) return
@@ -273,7 +278,10 @@
         aria-label="回复内容"
         bind:this={replyBox}
         bind:value={reply.body}
-        onfocus={() => (replying = true)}
+        onfocus={() => {
+          replying = true
+          reply.since ??= Date.now()
+        }}
         onblur={() => (replying = false)}
         onkeydown={replyKey}
       ></textarea>

@@ -304,7 +304,7 @@ func (s *Server) mcpHandler() http.Handler {
 		if len(in.ExternalID) > 200 {
 			return nil, newError(http.StatusUnprocessableEntity, "", "external_id is at most 200 characters")
 		}
-		post, err := s.createPost(ctx, in.ForumID, in.Title, in.Body, in.Tags, in.ExternalID, in.IdempotencyKey)
+		post, err := s.createPost(ctx, in.ForumID, in.Title, in.Body, in.Tags, in.ExternalID, in.IdempotencyKey, 0)
 		return post, err
 	})
 
@@ -329,7 +329,7 @@ func (s *Server) mcpHandler() http.Handler {
 		if in.QuoteID > 0 {
 			quoteID = &in.QuoteID
 		}
-		comment, err := s.createComment(ctx, in.PostID, in.Body, quoteID, strings.TrimSpace(in.QuoteText), in.IdempotencyKey)
+		comment, err := s.createComment(ctx, in.PostID, in.Body, quoteID, strings.TrimSpace(in.QuoteText), in.IdempotencyKey, 0)
 		return comment, err
 	})
 

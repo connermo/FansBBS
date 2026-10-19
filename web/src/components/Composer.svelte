@@ -1,4 +1,6 @@
 <script>
+  // When the editor was opened: how long the writing took goes with a new post.
+  const openedAt = Date.now()
   // Writing a new post or editing one, in the reading pane's place. The list
   // beside it shows the title as it is typed.
   import Paperclip from '@lucide/svelte/icons/paperclip'
@@ -267,7 +269,7 @@
       } else {
         // The key makes a retry after a lost response return the same post.
         const create = () =>
-          api('POST', '/api/v1/posts', { body: { forum_id: draft.forumId, ...fields }, idempotencyKey: draft.key })
+          api('POST', '/api/v1/posts', { body: { forum_id: draft.forumId, ...fields, compose_seconds: Math.max(0, Math.round((Date.now() - openedAt) / 1000)) }, idempotencyKey: draft.key })
         let saved = await create()
         // A key that was already used returns the post it made back then.
         // That is not this text, so this is sent again as a new post.

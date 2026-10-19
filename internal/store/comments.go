@@ -356,3 +356,28 @@ func quotes(source, text string) bool {
 	want := letters(text)
 	return want != "" && strings.Contains(letters(markdownTarget.ReplaceAllString(source, "]")), want)
 }
+
+// HoldComment takes a published comment back to wait for review, with the
+// reason, and reports whether it was not waiting already. Approving it
+// publishes it again.
+func (s *Store) HoldComment(ctx context.Context, id int64, reason string) (bool, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	var postID int64
+	err = tx.QueryRow(ctx,
+		`UPDATE comments SET pending_at = now(), pending_reason = $2
+		 WHERE id = $1 AND pending_at IS NULL AND deleted_at IS NULL RETURNING post_id`, id, reason).Scan(&postID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE posts SET comment_count = greatest(comment_count - 1, 0) WHERE id = $1`, postID); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
+}

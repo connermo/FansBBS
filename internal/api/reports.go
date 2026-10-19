@@ -78,6 +78,7 @@ func (s *Server) registerReports(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "report")
 		}
+		s.afterReport(ctx, report)
 		return &reportOutput{Body: *report}, nil
 	})
 
