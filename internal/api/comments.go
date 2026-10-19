@@ -59,12 +59,15 @@ func (s *Server) createComment(ctx context.Context, postID int64, body string, q
 	if err := s.checkNewAccount(ctx, body, true, true); err != nil {
 		return nil, err
 	}
-	pending, err := s.needsReview(ctx, post.ForumID)
+	reason, err := s.screen(ctx, post.ForumID, false, &body)
 	if err != nil {
 		return nil, err
 	}
+	if reason, err = s.reviewReason(ctx, post.ForumID, reason); err != nil {
+		return nil, err
+	}
 	comment, err := s.store.CreateComment(ctx, store.NewComment{
-		PostID: postID, AuthorID: p.User.ID, AgentTokenID: p.agentTokenID(), Pending: pending,
+		PostID: postID, AuthorID: p.User.ID, AgentTokenID: p.agentTokenID(), Pending: reason != "", PendingReason: reason,
 		Body: body, QuoteID: quoteID, QuoteText: quoteText, IdempotencyKey: idempotencyKey,
 	})
 	if err != nil {
@@ -311,6 +314,11 @@ func (s *Server) registerComments(api huma.API) {
 		if err := s.checkNewAccount(ctx, in.Body.Body, false, true); err != nil {
 			return nil, err
 		}
+		if forumID, err := s.commentForum(ctx, in.ID); err != nil {
+			return nil, err
+		} else if _, err := s.screen(ctx, forumID, true, &in.Body.Body); err != nil {
+			return nil, err
+		}
 		comment, err := s.store.UpdateComment(ctx, in.ID, in.Body.Body)
 		if err != nil {
 			return nil, storeError(ctx, err, "comment")
@@ -344,6 +352,19 @@ func (s *Server) registerComments(api huma.API) {
 		}
 		return nil, nil
 	})
+}
+
+// commentForum is the forum of the post the comment is on.
+func (s *Server) commentForum(ctx context.Context, commentID int64) (int64, error) {
+	comment, err := s.store.GetComment(ctx, commentID)
+	if err != nil {
+		return 0, storeError(ctx, err, "comment")
+	}
+	post, err := s.store.GetPost(ctx, comment.PostID)
+	if err != nil {
+		return 0, storeError(ctx, err, "post")
+	}
+	return post.ForumID, nil
 }
 
 // checkCommentUploads is checkUploads for a new text of the comment.

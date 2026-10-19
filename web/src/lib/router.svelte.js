@@ -20,9 +20,9 @@
 //   /settings/tokens   agent tokens
 //   /settings/webhooks webhooks
 //   /admin             the overview; /admin/:tab one of overview, forums, tags, users, groups,
-//                      badges, reports, review, tokens, site, actions
+//                      badges, reports, review, words, tokens, site, actions
 
-const adminTabs = ['overview', 'forums', 'tags', 'users', 'groups', 'badges', 'reports', 'review', 'tokens', 'site', 'actions']
+const adminTabs = ['overview', 'forums', 'tags', 'users', 'groups', 'badges', 'reports', 'review', 'words', 'tokens', 'site', 'actions']
 
 function parse(path, search) {
   const parts = path.split('/').filter(Boolean)

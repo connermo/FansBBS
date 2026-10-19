@@ -173,8 +173,10 @@ type NewComment struct {
 	// QuoteText, when set, is the part of the quoted comment quoted.
 	QuoteText      string
 	IdempotencyKey string
-	// Pending holds the comment for a moderator, as NewPost.Pending.
-	Pending bool
+	// Pending holds the comment for a moderator, as NewPost.Pending;
+	// PendingReason says why.
+	Pending       bool
+	PendingReason string
 }
 
 func (s *Store) CreateComment(ctx context.Context, nc NewComment) (*Comment, error) {
@@ -234,9 +236,9 @@ func (s *Store) CreateComment(ctx context.Context, nc NewComment) (*Comment, err
 
 	var id int64
 	if err := tx.QueryRow(ctx,
-		`INSERT INTO comments (post_id, author_id, agent_token_id, body_md, quote_id, quote_text, pending_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7 THEN now() END) RETURNING id`,
-		nc.PostID, nc.AuthorID, nc.AgentTokenID, nc.Body, nc.QuoteID, quoteText, nc.Pending).Scan(&id); err != nil {
+		`INSERT INTO comments (post_id, author_id, agent_token_id, body_md, quote_id, quote_text, pending_at, pending_reason)
+		 VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7 THEN now() END, $8) RETURNING id`,
+		nc.PostID, nc.AuthorID, nc.AgentTokenID, nc.Body, nc.QuoteID, quoteText, nc.Pending, nc.PendingReason).Scan(&id); err != nil {
 		return nil, err
 	}
 	// Replying means having seen the post, the new reply included. A reply

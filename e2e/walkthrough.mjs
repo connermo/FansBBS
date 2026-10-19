@@ -304,7 +304,14 @@ const me = await call('GET', '/api/v1/me', null, secret)
 assert.equal(me.token.kind, 'agent')
 assert.deepEqual(me.token.scopes, ['read', 'write'])
 await shot('05-tokens')
-await new Promise((r) => setTimeout(r, 1500)) // the audit log is written in batches
+// The audit log is written in batches; the list is opened once the call is in it.
+const aliceEarly = (await call('POST', '/api/v1/auth/login', { login: 'alice', password: 'correct horse' })).token
+const aliceBot = (await call('GET', '/api/v1/tokens', null, aliceEarly)).items.find((t) => t.name === 'alice-bot')
+for (let i = 0; i < 40; i++) {
+  if ((await call('GET', `/api/v1/tokens/${aliceBot.id}/calls`, null, aliceEarly)).items.some((c) => c.action === 'get-me')) break
+  await new Promise((r) => setTimeout(r, 250))
+}
+await call('POST', '/api/v1/auth/logout', null, aliceEarly)
 await page.getByRole('button', { name: '调用记录' }).click()
 await page.locator('li.calls td', { hasText: 'get-me' }).waitFor()
 await page.getByRole('button', { name: '吊销' }).click()
@@ -743,6 +750,42 @@ await actionLog.locator('tr', { hasText: '解除禁言' }).waitFor()
 await shot('15-admin-actions')
 step('admin: report resolved, role changed, mute enforced and lifted, agent token banned, audit log shown, actions on record')
 
+// Watched words: a post is refused, covered, or held with the reason shown.
+await page.getByRole('link', { name: '敏感词' }).click()
+await page.waitForURL(B + '/admin/words')
+const watch = async (words, action) => {
+  await page.getByLabel('词语').fill(words)
+  await pick(page.getByLabel(/^动作/), action)
+  await page.getByRole('button', { name: '添加' }).click()
+  await page.locator('.page tbody tr', { hasText: words }).waitFor()
+}
+await watch('赌博', '拦截')
+await watch('代开发票', '送审')
+await watch('傻瓜', '打码')
+await page.locator('.page tbody tr', { hasText: '傻瓜' }).waitFor()
+await page.getByLabel('测试文本').fill('来赌博吧，你这个傻瓜')
+await page.getByRole('button', { name: '测试' }).click()
+assert.match(await page.locator('.verdict').innerText(), /拦截赌博[\s\S]*打码傻瓜，显示为：[\s\S]*来赌博吧，你这个\*\*/)
+await shot('15-admin-words')
+await assert.rejects(call('POST', '/api/v1/posts', { forum_id: forums[0].id, title: '广告', body: '来赌博' }, mutedAlice.token), /blocked_words/)
+const starred = await call('POST', '/api/v1/posts', { forum_id: forums[0].id, title: '吐槽', body: '你这个傻瓜' }, mutedAlice.token)
+assert.equal(starred.body, '你这个**')
+const heldPost = await call('POST', '/api/v1/posts', { forum_id: forums[0].id, title: '代开发票', body: '联系我' }, mutedAlice.token)
+assert.equal(heldPost.pending, true)
+await page.getByRole('navigation', { name: '管理后台' }).getByRole('link', { name: /^审核/ }).click()
+const heldRow = page.locator('.page tbody tr', { hasText: '代开发票' })
+await heldRow.locator('.why', { hasText: '敏感词：代开发票' }).waitFor()
+await heldRow.getByRole('button', { name: '拒绝' }).click()
+await page.getByText('已拒绝并删除').waitFor()
+await call('DELETE', `/api/v1/posts/${starred.id}`, undefined, admin.token)
+await page.getByRole('link', { name: '敏感词' }).click()
+for (const word of ['赌博', '代开发票', '傻瓜']) {
+  await page.getByRole('button', { name: `删除 ${word}` }).click()
+  await page.getByText(`已删除「${word}」`).waitFor()
+}
+await page.getByText('还没有敏感词').waitFor()
+step('watched words: added, tried out, a post refused, covered and held for review, taken off again')
+
 // Suspension: the account is shut out at once, then let back in.
 await page.getByRole('navigation', { name: '管理后台' }).getByRole('link', { name: '用户', exact: true }).click()
 await page.getByLabel('搜索用户').fill('alice')
@@ -919,6 +962,8 @@ await page.getByLabel('密码').fill('correct horse')
 await page.getByRole('button', { name: '登录', exact: true }).last().click()
 await page.locator('aside summary').click()
 await page.getByRole('menuitem', { name: '管理后台' }).click()
+await page.waitForURL(B + '/admin/overview')
+await page.getByRole('navigation', { name: '管理后台' }).getByRole('link', { name: '版块' }).click()
 await page.waitForURL(B + '/admin/forums')
 // The list names its columns. A new forum is filled in in place, at the
 // end of the list, with its icon, moderators and who may see it; Escape

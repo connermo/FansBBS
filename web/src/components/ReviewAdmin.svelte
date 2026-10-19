@@ -48,7 +48,7 @@
 
 <AdminToolbar
   title="审核"
-  description="站点开启「新用户先审后发」后，信任等级为 0 的用户发的帖子和回复先在这里等待审核，通过后才公开；拒绝即删除。你只会看到自己管理的版块里的内容。"
+  description="开启「新用户先审后发」后信任等级为 0 的用户发的内容，以及含有「送审」敏感词的内容，先在这里等待审核，通过后才公开；拒绝即删除。你只会看到自己管理的版块里的内容。"
 />
 
 <DataTable label="待审核" {columns} rows={queue.items} key={(item) => `${item.kind}:${item.id}`} loading={queue.loading} error={queue.error} onretry={load} empty="没有等待审核的内容。">
@@ -56,6 +56,7 @@
     {#if key === 'content'}
       <div class="what">
         <span class="kind">{item.kind === 'post' ? '发帖' : '回复'}</span>
+        {#if item.reason}<span class="kind why">{item.reason}</span>{/if}
         <a href="/f/{item.post.forum_id}/p/{item.post.id}" onclick={link}>{item.post.title}</a>
       </div>
       <p class="excerpt">{item.excerpt}</p>
@@ -92,6 +93,11 @@
     color: var(--muted);
     font-size: 11px;
     font-weight: 600;
+  }
+
+  .why {
+    background: #fbefd5;
+    color: #7a5200;
   }
 
   .excerpt {

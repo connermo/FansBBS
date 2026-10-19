@@ -99,6 +99,7 @@ type ReviewItem struct {
 	ID         int64       `json:"id" doc:"The post's or comment's ID."`
 	Post       CommentPost `json:"post" doc:"The post, or the post commented on."`
 	Excerpt    string      `json:"excerpt"`
+	Reason     string      `json:"reason" doc:"Why it waits: a new account, or the watched words found."`
 	AuthorType string      `json:"author_type" enum:"human,agent"`
 	Author     Author      `json:"author"`
 	Agent      *AgentRef   `json:"agent,omitempty"`
@@ -107,10 +108,10 @@ type ReviewItem struct {
 
 const reviewSelect = `SELECT * FROM (
 	SELECT 'post' AS kind, p.id, p.id AS post_id, p.forum_id, p.title, left(p.body_md, 300) AS excerpt,
-	       p.author_id, p.agent_token_id, p.created_at
+	       p.author_id, p.agent_token_id, p.created_at, p.pending_reason AS reason
 	FROM posts p WHERE p.pending_at IS NOT NULL AND p.deleted_at IS NULL
 	UNION ALL
-	SELECT 'comment', c.id, p.id, p.forum_id, p.title, left(c.body_md, 300), c.author_id, c.agent_token_id, c.created_at
+	SELECT 'comment', c.id, p.id, p.forum_id, p.title, left(c.body_md, 300), c.author_id, c.agent_token_id, c.created_at, c.pending_reason
 	FROM comments c JOIN posts p ON p.id = c.post_id
 	WHERE c.pending_at IS NOT NULL AND c.deleted_at IS NULL AND p.deleted_at IS NULL) r`
 
@@ -118,7 +119,7 @@ const reviewSelect = `SELECT * FROM (
 // all), oldest first.
 func (s *Store) ListPending(ctx context.Context, forums []int64, limit int) ([]ReviewItem, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT r.kind, r.id, r.post_id, r.forum_id, r.title, r.excerpt, r.created_at,
+		`SELECT r.kind, r.id, r.post_id, r.forum_id, r.title, r.excerpt, r.created_at, r.reason,
 		        u.id, u.username, u.display_name, u.avatar_url, t.id, t.name
 		 FROM (`+reviewSelect+`) r JOIN users u ON u.id = r.author_id LEFT JOIN tokens t ON t.id = r.agent_token_id
 		 WHERE $1::bigint[] IS NULL OR r.forum_id = ANY($1)
@@ -132,7 +133,7 @@ func (s *Store) ListPending(ctx context.Context, forums []int64, limit int) ([]R
 		var it ReviewItem
 		var agentID *int64
 		var agentName *string
-		if err := rows.Scan(&it.Kind, &it.ID, &it.Post.ID, &it.Post.ForumID, &it.Post.Title, &it.Excerpt, &it.CreatedAt,
+		if err := rows.Scan(&it.Kind, &it.ID, &it.Post.ID, &it.Post.ForumID, &it.Post.Title, &it.Excerpt, &it.CreatedAt, &it.Reason,
 			&it.Author.ID, &it.Author.Username, &it.Author.DisplayName, &it.Author.AvatarURL, &agentID, &agentName); err != nil {
 			return nil, err
 		}

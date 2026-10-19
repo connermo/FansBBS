@@ -7,6 +7,7 @@
   import History from '@lucide/svelte/icons/history'
   import LayoutList from '@lucide/svelte/icons/layout-list'
   import Settings from '@lucide/svelte/icons/settings'
+  import ShieldAlert from '@lucide/svelte/icons/shield-alert'
   import Tags from '@lucide/svelte/icons/tags'
   import UserRound from '@lucide/svelte/icons/user-round'
   import UsersRound from '@lucide/svelte/icons/users-round'
@@ -22,6 +23,7 @@
   import TagAdmin from './TagAdmin.svelte'
   import TokenAdmin from './TokenAdmin.svelte'
   import UserAdmin from './UserAdmin.svelte'
+  import WordAdmin from './WordAdmin.svelte'
   import { route, link } from '../lib/router.svelte.js'
   import { unread } from '../lib/feed.svelte.js'
   import { session, openAuth, isAdmin, isStaff, moderatesAny } from '../lib/session.svelte.js'
@@ -40,6 +42,7 @@
         { tab: 'tags', label: '标签', icon: Tags, admin: false, staff: true },
         { tab: 'reports', label: '举报', icon: Flag, admin: false },
         { tab: 'review', label: '审核', icon: ClipboardCheck, admin: false, count: () => unread.review },
+        { tab: 'words', label: '敏感词', icon: ShieldAlert, admin: true },
       ],
     },
     {
@@ -110,6 +113,8 @@
           <ReportAdmin />
         {:else if route.tab === 'review'}
           <ReviewAdmin />
+        {:else if route.tab === 'words'}
+          <WordAdmin />
         {:else if route.tab === 'site'}
           <SiteAdmin />
         {:else if route.tab === 'actions'}

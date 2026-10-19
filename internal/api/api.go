@@ -111,6 +111,7 @@ type Server struct {
 	audit    *auditor
 	webhooks *webhookSender
 	outbox   *mail.Outbox // nil when the site sends no mail
+	words    wordsCache
 	// signupSecret signs registration challenges, read once.
 	signupMu     sync.Mutex
 	signupSecret []byte
@@ -200,6 +201,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerAudit(api)
 	s.registerStaff(api)
 	s.registerOverview(api)
+	s.registerWords(api)
 	s.registerNotifications(api)
 	s.registerUploads(api)
 	s.registerWebhooks(api)

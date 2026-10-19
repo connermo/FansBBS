@@ -50,6 +50,23 @@ func (s *Server) needsReview(ctx context.Context, forumID int64) (bool, error) {
 	return !mod, nil
 }
 
+// reviewReason is why what the caller writes in the forum should wait for
+// a moderator: the reason given, found already, or that the account is new
+// and the site holds new accounts' writing; empty when it need not wait.
+func (s *Server) reviewReason(ctx context.Context, forumID int64, reason string) (string, error) {
+	if reason != "" {
+		return reason, nil
+	}
+	pending, err := s.needsReview(ctx, forumID)
+	if err != nil {
+		return "", err
+	}
+	if pending {
+		return "新用户先审后发", nil
+	}
+	return "", nil
+}
+
 // giveTrust raises trust levels now and then, until ctx ends; it rides on
 // the badge loop's timing.
 func (s *Server) giveTrust(ctx context.Context) {

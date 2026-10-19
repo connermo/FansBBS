@@ -355,12 +355,15 @@ func (s *Server) createPost(ctx context.Context, forumID int64, title, body stri
 	if err := s.checkNewAccount(ctx, title+"\n"+body, true, false); err != nil {
 		return nil, err
 	}
-	pending, err := s.needsReview(ctx, forumID)
+	reason, err := s.screen(ctx, forumID, false, &title, &body)
 	if err != nil {
 		return nil, err
 	}
+	if reason, err = s.reviewReason(ctx, forumID, reason); err != nil {
+		return nil, err
+	}
 	post, err := s.store.CreatePost(ctx, store.NewPost{
-		ForumID: forumID, AuthorID: p.User.ID, AgentTokenID: p.agentTokenID(), Pending: pending,
+		ForumID: forumID, AuthorID: p.User.ID, AgentTokenID: p.agentTokenID(), Pending: reason != "", PendingReason: reason,
 		Title: title, Body: body, Tags: tags, ExternalID: strings.TrimSpace(externalID), IdempotencyKey: idempotencyKey,
 	})
 	if err != nil {
@@ -475,15 +478,26 @@ func (s *Server) registerPosts(api huma.API) {
 				return nil, err
 			}
 		}
-		if b.Body != nil {
+		if b.Title != nil || b.Body != nil {
 			post, err := s.store.GetPost(ctx, in.ID)
 			if err != nil {
 				return nil, storeError(ctx, err, "post")
 			}
-			if err := s.checkUploads(ctx, post.ForumID, *b.Body); err != nil {
-				return nil, err
+			if b.Body != nil {
+				if err := s.checkUploads(ctx, post.ForumID, *b.Body); err != nil {
+					return nil, err
+				}
+				if err := s.checkNewAccount(ctx, *b.Body, false, false); err != nil {
+					return nil, err
+				}
 			}
-			if err := s.checkNewAccount(ctx, *b.Body, false, false); err != nil {
+			var texts []*string
+			for _, t := range []*string{b.Title, b.Body} {
+				if t != nil {
+					texts = append(texts, t)
+				}
+			}
+			if _, err := s.screen(ctx, post.ForumID, true, texts...); err != nil {
 				return nil, err
 			}
 		}

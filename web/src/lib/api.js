@@ -38,6 +38,8 @@ const messages = {
   challenge_required: '人机验证没有完成，请再试一次',
   too_fast: '提交得太快了，请稍等几秒再试',
   too_many_links: '新注册的账号一篇帖子或回复里只能放少量外部链接，请删掉一些，或过一天再发',
+  blocked_words: '内容含有本站不允许的词语，请修改后再发',
+  review_words: '内容含有需要版主先看过的词语，编辑时不能加入，请修改后再提交',
   new_account_rate_limited: '新注册的账号发得太频繁了，请过一会儿再发',
   invalid_invite: '邀请链接无效、已撤销、已过期或已用完',
 }

@@ -274,8 +274,9 @@ type NewPost struct {
 	// the first call created instead of creating another.
 	IdempotencyKey string
 	// Pending holds the post for a moderator: nobody is told of it and it
-	// is not listed until approved.
-	Pending bool
+	// is not listed until approved. PendingReason says why, for them.
+	Pending       bool
+	PendingReason string
 }
 
 func (s *Store) CreatePost(ctx context.Context, np NewPost) (*Post, error) {
@@ -325,9 +326,9 @@ func (s *Store) CreatePost(ctx context.Context, np NewPost) (*Post, error) {
 
 	var id int64
 	if err := tx.QueryRow(ctx,
-		`INSERT INTO posts (forum_id, author_id, agent_token_id, title, body_md, external_id, pending_at)
-		 VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), CASE WHEN $7 THEN now() END) RETURNING id`,
-		np.ForumID, np.AuthorID, np.AgentTokenID, np.Title, np.Body, np.ExternalID, np.Pending).Scan(&id); err != nil {
+		`INSERT INTO posts (forum_id, author_id, agent_token_id, title, body_md, external_id, pending_at, pending_reason)
+		 VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), CASE WHEN $7 THEN now() END, $8) RETURNING id`,
+		np.ForumID, np.AuthorID, np.AgentTokenID, np.Title, np.Body, np.ExternalID, np.Pending, np.PendingReason).Scan(&id); err != nil {
 		if _, ok := uniqueViolation(err); ok {
 			return nil, &ConflictError{Field: "external_id"}
 		}
