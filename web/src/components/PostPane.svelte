@@ -2,6 +2,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import ChevronUp from '@lucide/svelte/icons/chevron-up'
   import Bookmark from '@lucide/svelte/icons/bookmark'
+  import BookX from '@lucide/svelte/icons/book-x'
   import Ellipsis from '@lucide/svelte/icons/ellipsis'
   import Archive from '@lucide/svelte/icons/archive'
   import Clock from '@lucide/svelte/icons/clock'
@@ -42,7 +43,14 @@
   import { forumTree, forumLabel } from '../lib/forums.js'
   import { copyText } from '../lib/browser.js'
 
-  const kbLabels = { pending: '知识库：入库中', indexed: '知识库：已入库', failed: '知识库：入库失败' }
+  const kbLabels = { pending: '知识库：入库中', indexed: '知识库：已入库', failed: '知识库：入库失败', excluded: '知识库：未收录' }
+
+  // Why a post is not in the knowledge base, in the order the server decides.
+  function kbReason(post) {
+    if (post.kb_excluded) return '版主移出了知识库'
+    if (forums.items.find((f) => f.id === post.forum_id)?.kb_excluded) return '本版块的帖子不入知识库'
+    return '内容太短，不入知识库；加精或有长回复后会收录'
+  }
 
   // hidden keeps the post loaded while the editor takes its place.
   let { hidden = false } = $props()
@@ -408,6 +416,12 @@
               <button role="menuitem" onclick={() => moderate({ featured: !post.featured }, post.featured ? '已取消精华' : '已设为精华')}>
                 <Star size={15} />{post.featured ? '取消精华' : '加精'}
               </button>
+              <button
+                role="menuitem"
+                onclick={() => moderate({ kb_excluded: !post.kb_excluded }, post.kb_excluded ? '已放回知识库' : '已移出知识库，站内搜索仍能找到')}
+              >
+                <BookX size={15} />{post.kb_excluded ? '放回知识库' : '移出知识库'}
+              </button>
               <button role="menuitem" onclick={() => (moving = { open: true, forumId: post.forum_id, busy: false, error: '' })}>
                 <FolderInput size={15} />移动
               </button>
@@ -462,7 +476,9 @@
               <span title={fullTime(post.updated_at)}>· 编辑于 {relativeTime(post.updated_at)}</span>
             {/if}
             {#if canModify(post.author.id, post.forum_id) && kbLabels[post.kb_status]}
-              <span class="kb" class:failed={post.kb_status === 'failed'}>· {kbLabels[post.kb_status]}</span>
+              <span class="kb" class:failed={post.kb_status === 'failed'} title={post.kb_status === 'excluded' ? kbReason(post) : null}
+                >· {kbLabels[post.kb_status]}</span
+              >
             {/if}
           </span>
           {#if post.pinned}

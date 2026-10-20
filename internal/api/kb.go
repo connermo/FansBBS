@@ -56,6 +56,8 @@ type kbQuery struct {
 	CreatedAfter  *time.Time
 	CreatedBefore *time.Time
 	Tag           string
+	// All also searches posts left out of the knowledge base.
+	All bool
 }
 
 const (
@@ -75,7 +77,7 @@ func (s *Server) searchKB(ctx context.Context, q kbQuery) (*kbSearchBody, error)
 	q.Limit = min(q.Limit, kbMaxLimit)
 	result, err := s.kb.Search(ctx, q.Query, store.KBFilter{
 		Viewer: viewerID(ctx), ForumID: q.ForumID, AuthorType: q.AuthorType, Author: q.Author,
-		CreatedAfter: q.CreatedAfter, CreatedBefore: q.CreatedBefore, Tag: q.Tag,
+		CreatedAfter: q.CreatedAfter, CreatedBefore: q.CreatedBefore, Tag: q.Tag, All: q.All,
 	}, q.Limit)
 	if err != nil {
 		return nil, storeError(ctx, err, "search")
@@ -108,6 +110,7 @@ type kbSearchInput struct {
 		CreatedAfter  *time.Time `json:"created_after,omitempty" doc:"Only posts and replies published at or after this time."`
 		CreatedBefore *time.Time `json:"created_before,omitempty" doc:"Only posts and replies published before this time."`
 		Tag           string     `json:"tag,omitempty" maxLength:"30" doc:"Only posts carrying this tag."`
+		All           bool       `json:"all,omitempty" doc:"Also search posts left out of the knowledge base (kb_status excluded), by keywords: short ones, and those a moderator or their forum keeps out. The site's own search sets this; leave it off to search the knowledge base."`
 	}
 }
 
@@ -137,15 +140,17 @@ func (s *Server) registerKB(api huma.API) {
 		OperationID: "search-knowledge",
 		Method:      http.MethodPost,
 		Path:        "/api/v1/kb/search",
-		Summary:     "Search the knowledge base built from all posts",
+		Summary:     "Search the knowledge base built from the forum's posts",
 		Description: "Returns the post fragments most relevant to the query, each with its source post so that answers can cite it. " +
-			"A post becomes searchable shortly after it is published (see kb_status on the post) and stops being so as soon as it is deleted.",
+			"A post becomes searchable shortly after it is published (see kb_status on the post) and stops being so as soon as it is deleted. " +
+			"Very short posts, and those a moderator or their forum keeps out, are left out unless all is set. " +
+			"Among fragments about as relevant, those liked, discussed, written by trusted users or in featured posts come first, and those in reported posts last.",
 		Tags: []string{"knowledge base"},
 	}, func(ctx context.Context, in *kbSearchInput) (*kbSearchOutput, error) {
 		b := in.Body
 		body, err := s.searchKB(ctx, kbQuery{
 			Query: b.Query, Limit: b.Limit, ForumID: b.ForumID, AuthorType: b.AuthorType,
-			Author: b.Author, CreatedAfter: b.CreatedAfter, CreatedBefore: b.CreatedBefore, Tag: b.Tag,
+			Author: b.Author, CreatedAfter: b.CreatedAfter, CreatedBefore: b.CreatedBefore, Tag: b.Tag, All: b.All,
 		})
 		if err != nil {
 			return nil, err

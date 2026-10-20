@@ -103,6 +103,7 @@ type Forum struct {
 	GroupID     *int64 `json:"group_id,omitempty" doc:"The forum group it is listed under; a sub-forum is listed under its parent instead."`
 	Color       string `json:"color,omitempty" doc:"A colour as #rrggbb, or empty."`
 	Icon        string `json:"icon,omitempty" doc:"A Lucide icon name, or brand: and a Simple Icons slug; empty for none."`
+	KBExcluded  bool   `json:"kb_excluded" doc:"The forum's posts are left out of the knowledge base, except those marked featured."`
 	// Moderators are those named for this forum; they also moderate its
 	// sub-forums. Staff moderate every forum without being listed.
 	Moderators  []Author         `json:"moderators" doc:"Users named to moderate this forum and its sub-forums. Moderators and administrators by role moderate every forum besides."`
@@ -157,7 +158,8 @@ type Post struct {
 	Pending        bool       `json:"pending" doc:"Waiting for a moderator's approval; until then only its author and the forum's moderators see it."`
 	Tags           []string   `json:"tags" doc:"Names of the tags on the post."`
 	ExternalID     string     `json:"external_id,omitempty" doc:"The post's ID where it was imported from."`
-	KBStatus       string     `json:"kb_status" enum:"pending,indexed,failed" doc:"Whether the post is searchable in the knowledge base yet."`
+	KBStatus       string     `json:"kb_status" enum:"pending,indexed,failed,excluded" doc:"Whether the post is searchable in the knowledge base yet. excluded: left out, as too short or by kb_excluded or its forum; the site's search still finds it."`
+	KBExcluded     bool       `json:"kb_excluded" doc:"Taken out of the knowledge base by a moderator, featured or not. Otherwise a featured post is in it however short and wherever it is."`
 	// Viewer is how the post stands for the caller; absent without a token.
 	Viewer         *PostViewer `json:"viewer,omitempty" doc:"The caller's own relation to the post. Absent for anonymous callers."`
 	CreatedAt      time.Time   `json:"created_at"`

@@ -52,6 +52,7 @@ type updateForumInput struct {
 		GroupID     *int64  `json:"group_id,omitempty" minimum:"0" doc:"List the forum under this group; 0 takes it out of its group."`
 		Color       *string `json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A colour as #rrggbb; empty for none."`
 		Icon        *string `json:"icon,omitempty" maxLength:"70" doc:"An icon: a Lucide icon name such as terminal or cpu (lucide.dev/icons), or brand: and a Simple Icons slug such as brand:ubuntu (simpleicons.org); empty for none."`
+		KBExcluded  *bool   `json:"kb_excluded,omitempty" doc:"Leave the forum's posts out of the knowledge base, except featured ones; the site's search still finds them."`
 	}
 }
 
@@ -187,7 +188,7 @@ func (s *Server) registerForums(api huma.API) {
 			return nil, err
 		}
 		b := in.Body
-		p := store.ForumPatch{Name: b.Name, Description: b.Description, Position: b.Position, Color: b.Color, Icon: b.Icon}
+		p := store.ForumPatch{Name: b.Name, Description: b.Description, Position: b.Position, Color: b.Color, Icon: b.Icon, KBExcluded: b.KBExcluded}
 		if b.Icon != nil {
 			if err := checkIcon(*b.Icon); err != nil {
 				return nil, err
@@ -209,13 +210,26 @@ func (s *Server) registerForums(api huma.API) {
 				p.GroupID = b.GroupID
 			}
 		}
+		before, err := s.store.ForumKBExcluded(ctx, in.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "forum")
+		}
 		forum, err := s.store.UpdateForum(ctx, in.ID, p)
 		if err != nil {
 			return nil, storeError(ctx, err, "forum")
 		}
+		if forum.KBExcluded != before {
+			if err := s.store.EnqueueAllKB(ctx, forum.ID); err != nil {
+				return nil, storeError(ctx, err, "forum")
+			}
+			s.kb.Wake()
+		}
+		if b.KBExcluded != nil && *b.KBExcluded == before {
+			b.KBExcluded = nil // not a change worth noting
+		}
 		s.logAction(ctx, "forum.update", forumTarget(forum), changes(map[string]any{
 			"name": b.Name, "description": b.Description, "position": b.Position, "color": b.Color, "icon": b.Icon,
-			"parent_id": b.ParentID, "group_id": b.GroupID,
+			"parent_id": b.ParentID, "group_id": b.GroupID, "kb_excluded": b.KBExcluded,
 		}))
 		return s.forum(ctx, in.ID)
 	})

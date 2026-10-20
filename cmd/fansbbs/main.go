@@ -214,6 +214,7 @@ func serve(ctx context.Context, st *store.Store) error {
 			RepliesPerHour: envCount("FANSBBS_NEW_ACCOUNT_REPLIES_PER_HOUR", 10),
 			MaxLinks:       envCount("FANSBBS_NEW_ACCOUNT_MAX_LINKS", 2),
 		},
+		KBMinRunes: envCount("FANSBBS_KB_MIN_RUNES", 100),
 	}
 
 	// With Redis, instances share rate limits and caches; without, each

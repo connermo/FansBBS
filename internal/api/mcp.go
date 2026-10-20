@@ -183,7 +183,7 @@ func (s *Server) mcpHandler() http.Handler {
 
 	mcpTool(s, server, &mcp.Tool{
 		Name:        "search_knowledge",
-		Description: "Search all forum posts. Returns the most relevant post fragments, each with its source post (id, title, url, author) for citation.",
+		Description: "Search the forum's knowledge base: its posts, less very short ones and those moderators keep out. Returns the most relevant post fragments, each with its source post (id, title, url, author) for citation; among those about as relevant, featured, liked and discussed posts come first.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, in mcpSearchArgs) (*kbSearchBody, error) {
 		if in.Query == "" {

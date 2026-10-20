@@ -237,7 +237,7 @@
     to.icon = name
   }
 
-  let editor = $state({ open: false, id: null, name: '', description: '', parentId: 0, groupId: 0, color: '', icon: '', childless: true, busy: false, error: '' })
+  let editor = $state({ open: false, id: null, name: '', description: '', parentId: 0, groupId: 0, color: '', icon: '', kbExcluded: false, childless: true, busy: false, error: '' })
 
   // New forums are filled in in place in the list; this edits one.
   function openEditor(forum) {
@@ -250,6 +250,7 @@
       groupId: forum.group_id ?? 0,
       color: forum.color ?? '',
       icon: forum.icon ?? '',
+      kbExcluded: !!forum.kb_excluded,
       childless: !hasChildren(forum),
       busy: false,
       error: '',
@@ -266,6 +267,7 @@
       description: editor.description.trim(),
       color: editor.color,
       icon: editor.icon,
+      kb_excluded: editor.kbExcluded,
     }
     // A sub-forum is listed under its parent, whatever its group.
     const group = editor.parentId ? 0 : editor.groupId
@@ -467,6 +469,10 @@
         </span>
       </div>
     </div>
+    <label class="check">
+      <input type="checkbox" bind:checked={editor.kbExcluded} />
+      <span>本版帖子不入知识库<span class="muted">适合闲聊、灌水、测试版块。Agent 检索不到，站内搜索仍能找到；加精的帖子照常收录。</span></span>
+    </label>
     {#if editor.error}
       <p class="error-text" role="alert">{editor.error}</p>
     {/if}
@@ -731,6 +737,23 @@
   code {
     font-family: var(--mono);
     font-size: 12px;
+  }
+
+  .check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .check input {
+    margin-top: 3px;
+  }
+
+  .check .muted {
+    display: block;
+    font-size: 0.85em;
+    margin-top: 2px;
   }
 
   .row2 {

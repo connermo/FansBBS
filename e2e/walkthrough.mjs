@@ -924,6 +924,17 @@ await page.locator('.column li').first().locator('.tag', { hasText: '置顶' }).
 assert.match(await page.locator('.column li').first().innerText(), /第 5 篇/)
 await more('加精')
 await page.locator('.pane .byline .tag.featured').waitFor()
+// Taken out of the knowledge base, featured as it is, and put back.
+await more('移出知识库')
+await page.getByText('已移出知识库，站内搜索仍能找到').waitFor()
+for (let i = 0; (await call('GET', `/api/v1/posts/${fifth.id}`)).kb_status !== 'excluded'; i++) {
+  assert.ok(i < 100, 'the post never left the knowledge base')
+  await new Promise((r) => setTimeout(r, 100))
+}
+await page.reload()
+await page.locator('.pane .byline .kb[title="版主移出了知识库"]', { hasText: '知识库：未收录' }).waitFor()
+await more('放回知识库')
+await page.getByText('已放回知识库').waitFor()
 await more('取消置顶')
 await page.getByText('已取消置顶').waitFor()
 await more('移动')
@@ -934,7 +945,7 @@ await page.getByRole('button', { name: '移动', exact: true }).last().click()
 await page.waitForURL(B + `/f/${forums[2].id}/p/${fifth.id}`)
 await page.locator('.column li', { hasText: '第 5 篇' }).waitFor()
 assert.equal(await page.locator('.column li').count(), 1)
-step('moderation: pin puts the post first, feature tags it, move changes its forum')
+step('moderation: pin puts the post first, feature tags it, out of the knowledge base and back, move changes its forum')
 
 // States: closed, timed close, locked, archived, hidden.
 const aliceAgain = await call('POST', '/api/v1/auth/login', { login: 'alice', password: 'correct horse' })

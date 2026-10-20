@@ -15,6 +15,9 @@ const (
 	KBPending = "pending"
 	KBIndexed = "indexed"
 	KBFailed  = "failed"
+	// KBExcluded posts are found by the site's search but are not part of
+	// the knowledge base agents search.
+	KBExcluded = "excluded"
 )
 
 // enqueueKBJob asks for post $1 to be (re)indexed. Re-enqueueing bumps the
@@ -95,10 +98,11 @@ func vectorLiteral(v []float32) *string {
 	return &s
 }
 
-// CompleteKBJob replaces the post's chunks and finishes the job. If the post
-// was edited or deleted while the job ran, it writes nothing: a newer job
-// (or the deletion) already covers it.
-func (s *Store) CompleteKBJob(ctx context.Context, job *KBJob, chunks []KBChunk) error {
+// CompleteKBJob replaces the post's chunks and finishes the job; excluded
+// keeps the post out of the knowledge base. If the post was edited or
+// deleted while the job ran, it writes nothing: a newer job (or the
+// deletion) already covers it.
+func (s *Store) CompleteKBJob(ctx context.Context, job *KBJob, chunks []KBChunk, excluded bool) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -126,11 +130,15 @@ func (s *Store) CompleteKBJob(ctx context.Context, job *KBJob, chunks []KBChunk)
 	batch := &pgx.Batch{}
 	for i, c := range chunks {
 		batch.Queue(
-			`INSERT INTO kb_chunks (post_id, seq, comment_id, heading, content, text_hash, tsv, embedding)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7::tsvector, $8::vector)`,
-			job.PostID, i, c.CommentID, c.Heading, c.Content, c.TextHash, c.TSV, vectorLiteral(c.Embedding))
+			`INSERT INTO kb_chunks (post_id, seq, comment_id, heading, content, text_hash, tsv, embedding, excluded)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7::tsvector, $8::vector, $9)`,
+			job.PostID, i, c.CommentID, c.Heading, c.Content, c.TextHash, c.TSV, vectorLiteral(c.Embedding), excluded)
 	}
-	batch.Queue(`UPDATE posts SET kb_status = 'indexed' WHERE id = $1`, job.PostID)
+	status := KBIndexed
+	if excluded {
+		status = KBExcluded
+	}
+	batch.Queue(`UPDATE posts SET kb_status = $2 WHERE id = $1`, job.PostID, status)
 	batch.Queue(`DELETE FROM kb_jobs WHERE post_id = $1`, job.PostID)
 	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 		return err
@@ -178,11 +186,34 @@ func (s *Store) EnqueueKB(ctx context.Context, postID int64) error {
 	return tx.Commit(ctx)
 }
 
+// EnqueueAllKB schedules every post, or every post of one forum, for
+// reindexing: after a change to what goes into the knowledge base. Their
+// status stays as it is until each is done.
+func (s *Store) EnqueueAllKB(ctx context.Context, forumID int64) error {
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO kb_jobs (post_id) SELECT id FROM posts WHERE deleted_at IS NULL AND ($1::bigint = 0 OR forum_id = $1)
+		 ON CONFLICT (post_id) DO UPDATE SET generation = kb_jobs.generation + 1, attempts = 0,
+			next_attempt_at = now(), locked_until = NULL, last_error = NULL`, forumID)
+	return err
+}
+
+// ForumKBExcluded reports whether the forum keeps its posts out of the
+// knowledge base.
+func (s *Store) ForumKBExcluded(ctx context.Context, forumID int64) (bool, error) {
+	var excluded bool
+	err := s.pool.QueryRow(ctx, `SELECT kb_excluded FROM forums WHERE id = $1`, forumID).Scan(&excluded)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return excluded, err
+}
+
 type KBStats struct {
-	Pending int `json:"pending" doc:"Posts waiting to be indexed."`
-	Indexed int `json:"indexed" doc:"Posts that are searchable."`
-	Failed  int `json:"failed" doc:"Posts whose indexing keeps failing; they are still being retried."`
-	Chunks  int `json:"chunks" doc:"Searchable fragments across all posts."`
+	Pending  int `json:"pending" doc:"Posts waiting to be indexed."`
+	Indexed  int `json:"indexed" doc:"Posts in the knowledge base."`
+	Excluded int `json:"excluded" doc:"Posts left out of the knowledge base: too short, or taken out by a moderator or by their forum. The site's search still finds them."`
+	Failed   int `json:"failed" doc:"Posts whose indexing keeps failing; they are still being retried."`
+	Chunks   int `json:"chunks" doc:"Searchable fragments across all posts."`
 }
 
 func (s *Store) KBStats(ctx context.Context) (*KBStats, error) {
@@ -190,10 +221,11 @@ func (s *Store) KBStats(ctx context.Context) (*KBStats, error) {
 	err := s.pool.QueryRow(ctx,
 		`SELECT count(*) FILTER (WHERE kb_status = 'pending'),
 		        count(*) FILTER (WHERE kb_status = 'indexed'),
+		        count(*) FILTER (WHERE kb_status = 'excluded'),
 		        count(*) FILTER (WHERE kb_status = 'failed'),
 		        (SELECT count(*) FROM kb_chunks)
 		 FROM posts WHERE deleted_at IS NULL`).
-		Scan(&st.Pending, &st.Indexed, &st.Failed, &st.Chunks)
+		Scan(&st.Pending, &st.Indexed, &st.Excluded, &st.Failed, &st.Chunks)
 	return &st, err
 }
 
@@ -208,6 +240,9 @@ type KBFilter struct {
 	CreatedAfter  *time.Time
 	CreatedBefore *time.Time
 	Tag           string
+	// All also searches posts left out of the knowledge base, as the
+	// site's own search does.
+	All bool
 }
 
 // KBHit is one matching fragment and the post it comes from.
@@ -219,6 +254,10 @@ type KBHit struct {
 	Post    Post
 	// Reply is set when the fragment comes from a reply to the post.
 	Reply *Comment
+	// For ranking besides relevance: the trust level of whoever wrote the
+	// fragment, and whether its post has open reports.
+	AuthorTrust int
+	Reported    bool
 }
 
 // KBEmbeddings returns the embeddings the post's fragments have now, by the
@@ -280,16 +319,19 @@ func (s *Store) LongReplies(ctx context.Context, postID int64) ([]Comment, error
 
 // kbSearchSelect is completed with a score expression, an extra condition and an
 // ordering. $1 is the query (vector or tsquery), $2-$6 and $9 the filter, $7 the
-// limit, $8 the lowest score to return and $10 the viewer.
+// limit, $8 the lowest score to return, $10 the viewer and $11 whether to
+// search posts left out of the knowledge base too.
 // Deleted posts are excluded here as well as by DeletePost, hidden ones
 // here alone, so that they come back when shown again. Only content
 // the public may read is indexed at all.
 // A fragment of a reply is matched on author and time by the reply; a
 // deleted reply drops out at once, before its post is indexed again.
 var kbSearchSelect = `SELECT c.id, c.heading, c.content, %s AS score,
-	p.id, p.forum_id, p.title, p.comment_count, p.created_at, p.updated_at, p.kb_status,
+	p.id, p.forum_id, p.title, p.comment_count, p.like_count, p.featured, p.created_at, p.updated_at, p.kb_status,
 	u.id, u.username, u.display_name, t.id, t.name,
-	cm.id, cm.created_at, ru.id, ru.username, ru.display_name, rt.id, rt.name
+	cm.id, cm.created_at, cm.like_count, ru.id, ru.username, ru.display_name, rt.id, rt.name,
+	COALESCE(ru.trust_level, u.trust_level),
+	EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id AND r.status = 'open')
 	FROM kb_chunks c
 	JOIN posts p ON p.id = c.post_id
 	JOIN users u ON u.id = p.author_id
@@ -305,6 +347,7 @@ var kbSearchSelect = `SELECT c.id, c.heading, c.content, %s AS score,
 	  AND ($6::timestamptz IS NULL OR COALESCE(cm.created_at, p.created_at) < $6)
 	  AND ($9::text = '' OR ` + hasTag("$9") + `)
 	  AND ` + readable("$10") + `
+	  AND ($11::bool OR NOT c.excluded)
 	ORDER BY %s LIMIT $7`
 
 const (
@@ -320,7 +363,7 @@ var (
 )
 
 func kbSearch(ctx context.Context, tx pgx.Tx, sql, query string, f KBFilter, limit int, minScore float64) ([]KBHit, error) {
-	rows, err := tx.Query(ctx, sql, query, f.ForumID, f.AuthorType, f.Author, f.CreatedAfter, f.CreatedBefore, limit, minScore, f.Tag, f.Viewer)
+	rows, err := tx.Query(ctx, sql, query, f.ForumID, f.AuthorType, f.Author, f.CreatedAfter, f.CreatedBefore, limit, minScore, f.Tag, f.Viewer, f.All)
 	if err != nil {
 		return nil, err
 	}
@@ -331,16 +374,18 @@ func kbSearch(ctx context.Context, tx pgx.Tx, sql, query string, f KBFilter, lim
 		var agentID, replyID, replyAuthorID, replyAgentID *int64
 		var agentName, replyUsername, replyName, replyAgentName *string
 		var replyAt *time.Time
+		var replyLikes *int
 		p := &h.Post
 		if err := rows.Scan(&h.ChunkID, &h.Heading, &h.Content, &h.Score,
-			&p.ID, &p.ForumID, &p.Title, &p.CommentCount, &p.CreatedAt, &p.UpdatedAt, &p.KBStatus,
+			&p.ID, &p.ForumID, &p.Title, &p.CommentCount, &p.LikeCount, &p.Featured, &p.CreatedAt, &p.UpdatedAt, &p.KBStatus,
 			&p.Author.ID, &p.Author.Username, &p.Author.DisplayName, &agentID, &agentName,
-			&replyID, &replyAt, &replyAuthorID, &replyUsername, &replyName, &replyAgentID, &replyAgentName); err != nil {
+			&replyID, &replyAt, &replyLikes, &replyAuthorID, &replyUsername, &replyName, &replyAgentID, &replyAgentName,
+			&h.AuthorTrust, &h.Reported); err != nil {
 			return nil, err
 		}
 		p.AuthorType, p.Agent = agentRef(agentID, agentName)
 		if replyID != nil {
-			r := &Comment{ID: *replyID, PostID: p.ID, CreatedAt: *replyAt,
+			r := &Comment{ID: *replyID, PostID: p.ID, CreatedAt: *replyAt, LikeCount: *replyLikes,
 				Author: Author{ID: *replyAuthorID, Username: *replyUsername, DisplayName: *replyName}}
 			r.AuthorType, r.Agent = agentRef(replyAgentID, replyAgentName)
 			h.Reply = r

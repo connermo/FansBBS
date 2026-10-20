@@ -102,6 +102,7 @@ type updatePostInput struct {
 		Archived       *bool     `json:"archived,omitempty" doc:"Freeze the post: no replies, edits or likes. Moderators only."`
 		Hidden         *bool     `json:"hidden,omitempty" doc:"Take the post out of lists, search and exports; only its author and moderators can open it. Moderators only."`
 		Locked         *bool     `json:"locked,omitempty" doc:"Stop the author from editing or deleting the post. Moderators only."`
+		KBExcluded     *bool     `json:"kb_excluded,omitempty" doc:"Keep the post out of the knowledge base, though the site's search still finds it, featured or not. Moderators only."`
 	}
 }
 
@@ -478,7 +479,7 @@ func (s *Server) registerPosts(api huma.API) {
 		b := in.Body
 		edits := b.Title != nil || b.Body != nil || b.Tags != nil
 		moderates := b.Pinned != nil || b.PinnedGlobally != nil || b.PinnedUntil != nil || b.Featured != nil || b.ForumID != nil ||
-			b.Closed != nil || b.CloseAt != nil || b.Archived != nil || b.Hidden != nil || b.Locked != nil
+			b.Closed != nil || b.CloseAt != nil || b.Archived != nil || b.Hidden != nil || b.Locked != nil || b.KBExcluded != nil
 		// Everything is authorized before anything is changed.
 		if edits || !moderates {
 			if err := s.authorizePost(ctx, in.ID); err != nil {
@@ -514,7 +515,7 @@ func (s *Server) registerPosts(api huma.API) {
 			}
 			m := store.PostModeration{
 				Pinned: b.Pinned, PinnedGlobally: b.PinnedGlobally, Featured: b.Featured, ForumID: b.ForumID,
-				Closed: b.Closed, Archived: b.Archived, Hidden: b.Hidden, Locked: b.Locked,
+				Closed: b.Closed, Archived: b.Archived, Hidden: b.Hidden, Locked: b.Locked, KBExcluded: b.KBExcluded,
 			}
 			var err error
 			if m.SetPinnedUntil, m.PinnedUntil, err = optionalTime("pinned_until", b.PinnedUntil); err != nil {
@@ -525,6 +526,9 @@ func (s *Server) registerPosts(api huma.API) {
 			}
 			if _, err := s.store.ModeratePost(ctx, in.ID, m); err != nil {
 				return nil, storeError(ctx, err, "post")
+			}
+			if b.Featured != nil || b.ForumID != nil || b.KBExcluded != nil {
+				s.kb.Wake()
 			}
 		}
 		if edits {
@@ -543,6 +547,7 @@ func (s *Server) registerPosts(api huma.API) {
 			s.logAction(ctx, "post.moderate", postTarget(post), changes(map[string]any{
 				"pinned": b.Pinned, "pinned_globally": b.PinnedGlobally, "pinned_until": b.PinnedUntil, "featured": b.Featured, "forum_id": b.ForumID,
 				"closed": b.Closed, "close_at": b.CloseAt, "archived": b.Archived, "hidden": b.Hidden, "locked": b.Locked,
+				"kb_excluded": b.KBExcluded,
 			}))
 		}
 		if edits && post.Author.ID != currentPrincipal(ctx).User.ID {

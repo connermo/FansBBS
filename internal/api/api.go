@@ -74,6 +74,9 @@ type Config struct {
 	// an account does in its first hours. Each check is off at its zero.
 	Signup      SignupConfig
 	NewAccounts NewAccountConfig
+	// KBMinRunes is how long a post must be, with the replies that go in
+	// with it, to go into the knowledge base; every post goes in at 0.
+	KBMinRunes int
 }
 
 type SignupConfig struct {
@@ -138,6 +141,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 		webhooks: newWebhookSender(ctx, st, cfg.WebhookAllowPrivate),
 	}
 	s.settingDefs = defineSettings(cfg)
+	kbService.SetMinRunes(func(ctx context.Context) int { return s.settingInt(ctx, settingKBMinRunes) })
 	if s.cfg.DirectUploadBytes == 0 {
 		s.cfg.DirectUploadBytes = 1 << 30
 	}

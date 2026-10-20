@@ -100,6 +100,7 @@ export const fields = {
   pinned_globally: '全站置顶',
   pinned_until: '置顶至',
   featured: '加精',
+  kb_excluded: '移出知识库',
   forum_id: '移到版块',
   closed: '关闭回复',
   close_at: '定时关闭',

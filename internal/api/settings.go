@@ -23,7 +23,7 @@ import (
 
 type settingDef struct {
 	Key   string `json:"key"`
-	Group string `json:"group" enum:"site,registration,new_accounts,spam" doc:"What the setting is about."`
+	Group string `json:"group" enum:"site,registration,new_accounts,spam,knowledge" doc:"What the setting is about."`
 	Kind  string `json:"kind" enum:"text,int,bool,choice"`
 	// Default is what applies when nothing was set, as a string like the value.
 	Default string   `json:"default"`
@@ -36,7 +36,7 @@ type settingDef struct {
 
 type settingItem struct {
 	Key     string   `json:"key"`
-	Group   string   `json:"group" enum:"site,registration,new_accounts,spam"`
+	Group   string   `json:"group" enum:"site,registration,new_accounts,spam,knowledge"`
 	Kind    string   `json:"kind" enum:"text,int,bool,choice"`
 	Default string   `json:"default"`
 	Min     int      `json:"min,omitempty"`
@@ -59,6 +59,7 @@ const (
 	settingMuteAfter       = "mute_after_reports"
 	settingSockpuppet      = "sockpuppet_review"
 	settingFastPost        = "fast_post_seconds"
+	settingKBMinRunes      = "kb_min_runes"
 )
 
 func boolString(b bool) string { return strconv.FormatBool(b) }
@@ -97,6 +98,8 @@ func defineSettings(cfg Config) []settingDef {
 		n(settingMuteAfter, "spam", 5, 1000),
 		{Key: settingSockpuppet, Group: "spam", Kind: "bool", Default: "false"},
 		n(settingFastPost, "spam", 0, 600),
+
+		n(settingKBMinRunes, "knowledge", cfg.KBMinRunes, 10000),
 	}
 }
 
@@ -264,6 +267,13 @@ func (s *Server) setSetting(ctx context.Context, key string, value *string) (*se
 	}
 	if item.Value != previous {
 		s.logAction(ctx, "setting.change", target{"setting", 0, key}, map[string]any{"value": item.Value, "previous": previous})
+		if key == settingKBMinRunes {
+			// Every post is weighed again against the new length.
+			if err := s.store.EnqueueAllKB(context.WithoutCancel(ctx), 0); err != nil {
+				return nil, storeError(ctx, err, "setting")
+			}
+			s.kb.Wake()
+		}
 	}
 	return item, nil
 }

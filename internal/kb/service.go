@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"math"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"git.cocotask.com/connermo/fansbbs/internal/store"
 )
@@ -22,7 +24,10 @@ type Service struct {
 	// minSimilarity is the cosine similarity below which a fragment is not
 	// considered related to the query at all.
 	minSimilarity float64
-	wake          chan struct{}
+	// minRunes is how long a post must be, with its replies that are kept,
+	// to go into the knowledge base; nil or 0 lets every post in.
+	minRunes func(context.Context) int
+	wake     chan struct{}
 }
 
 // DefaultMinSimilarity is set high for BGE-M3: short queries and short
@@ -35,6 +40,12 @@ const DefaultMinSimilarity = 0.8
 
 func New(st *store.Store, embedder Embedder, minSimilarity float64) *Service {
 	return &Service{store: st, embedder: embedder, minSimilarity: minSimilarity, wake: make(chan struct{}, 1)}
+}
+
+// SetMinRunes sets how the indexer learns how long a post must be to go
+// into the knowledge base. It is asked for each post.
+func (s *Service) SetMinRunes(f func(context.Context) int) {
+	s.minRunes = f
 }
 
 // Wake makes the indexer look for work now instead of at its next poll.
@@ -93,7 +104,11 @@ func (s *Service) indexNext(ctx context.Context) (bool, error) {
 		return true, err
 	}
 
-	chunks, err := s.buildChunks(ctx, post)
+	excluded, err := s.excluded(ctx, post)
+	if err != nil {
+		return true, err
+	}
+	chunks, err := s.buildChunks(ctx, post, !excluded)
 	if err != nil {
 		if ctx.Err() != nil {
 			return true, ctx.Err()
@@ -102,13 +117,52 @@ func (s *Service) indexNext(ctx context.Context) (bool, error) {
 		slog.WarnContext(ctx, "indexing post failed, will retry", "post", post.ID, "attempt", job.Attempts+1, "retry_in", backoff, "err", err)
 		return true, s.store.FailKBJob(ctx, job, err.Error(), backoff)
 	}
-	return true, s.store.CompleteKBJob(ctx, job, chunks)
+	return true, s.store.CompleteKBJob(ctx, job, chunks, excluded)
+}
+
+// excluded reports whether the post is left out of the knowledge base. A
+// moderator decides first: kb_excluded keeps a post out, featured lets it
+// in. Then its forum may keep it out, and then its length, counting the
+// replies that would go in with it.
+func (s *Service) excluded(ctx context.Context, post *store.Post) (bool, error) {
+	switch {
+	case post.KBExcluded:
+		return true, nil
+	case post.Featured:
+		return false, nil
+	}
+	if out, err := s.store.ForumKBExcluded(ctx, post.ForumID); err != nil || out {
+		return out, err
+	}
+	if s.minRunes == nil {
+		return false, nil
+	}
+	min := s.minRunes(ctx)
+	if min <= 0 {
+		return false, nil
+	}
+	n := utf8.RuneCountInString(post.Body)
+	if n >= min {
+		return false, nil
+	}
+	replies, err := s.store.LongReplies(ctx, post.ID)
+	if err != nil {
+		return false, err
+	}
+	for _, r := range replies {
+		if n += utf8.RuneCountInString(r.Body); n >= min {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // buildChunks cuts the post, and its replies long enough to keep, into
 // fragments. Embeddings are made only for text that is new since the post
-// was last indexed; a fragment that did not change keeps its own.
-func (s *Service) buildChunks(ctx context.Context, post *store.Post) ([]store.KBChunk, error) {
+// was last indexed, and only with embed set; a fragment that did not change
+// keeps its own. A post left out of the knowledge base is searched by
+// keywords alone.
+func (s *Service) buildChunks(ctx context.Context, post *store.Post, embed bool) ([]store.KBChunk, error) {
 	replies, err := s.store.LongReplies(ctx, post.ID)
 	if err != nil {
 		return nil, err
@@ -156,7 +210,7 @@ func (s *Service) buildChunks(ctx context.Context, post *store.Post) ([]store.KB
 			missing = append(missing, i)
 		}
 	}
-	if len(missing) == 0 {
+	if len(missing) == 0 || !embed {
 		return chunks, nil
 	}
 	fresh := make([]string, len(missing))
@@ -234,7 +288,8 @@ func (s *Service) Search(ctx context.Context, query string, filter store.KBFilte
 
 // fuse merges ranked lists by reciprocal rank fusion: a fragment scores
 // 1/(rrfK+rank) in each list it appears in. Ranks are comparable across
-// retrievers where their raw scores are not.
+// retrievers where their raw scores are not. The sum is then weighed by
+// what readers and moderators made of the fragment.
 func fuse(lists [][]store.KBHit, limit int) []store.KBHit {
 	byChunk := map[int64]*store.KBHit{}
 	var order []int64
@@ -253,10 +308,30 @@ func fuse(lists [][]store.KBHit, limit int) []store.KBHit {
 	hits := make([]store.KBHit, len(order))
 	for i, id := range order {
 		hits[i] = *byChunk[id]
+		hits[i].Score *= quality(&hits[i])
 	}
 	sort.SliceStable(hits, func(i, j int) bool { return hits[i].Score > hits[j].Score })
 	if len(hits) > limit {
 		hits = hits[:limit]
 	}
 	return hits
+}
+
+// quality is what a fragment's score is multiplied by, 1 for one nobody
+// has reacted to. It moves a fragment a few places, as between ranks 1 and
+// 10 of one list; relevance still decides: a fragment found by both
+// keywords and meaning stays ahead of a liked one found by one of them.
+func quality(h *store.KBHit) float64 {
+	likes := h.Post.LikeCount
+	if h.Reply != nil {
+		likes = h.Reply.LikeCount
+	}
+	q := 1 + 0.15*math.Log1p(float64(likes)) + 0.05*math.Log1p(float64(h.Post.CommentCount)) + 0.05*float64(h.AuthorTrust)
+	if h.Post.Featured {
+		q += 0.5
+	}
+	if h.Reported {
+		q *= 0.6
+	}
+	return q
 }

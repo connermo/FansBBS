@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"git.cocotask.com/connermo/fansbbs/internal/store"
 )
 
 func TestTokenize(t *testing.T) {
@@ -185,5 +187,27 @@ func TestSplitUnbrokenLine(t *testing.T) {
 	}
 	if total != 3*maxRunes {
 		t.Fatalf("pieces hold %d runes, want %d", total, 3*maxRunes)
+	}
+}
+
+func TestFuseWeighsQuality(t *testing.T) {
+	hit := func(id int64) store.KBHit { return store.KBHit{ChunkID: id, Post: store.Post{ID: id}} }
+	plain, liked, featured, reported, both := hit(1), hit(2), hit(3), hit(4), hit(5)
+	liked.Post.LikeCount = 10
+	featured.Post.Featured = true
+	reported.Reported = true
+	// Each list holds its fragments in this order of relevance.
+	keyword := []store.KBHit{both, reported, plain, liked, featured}
+	vector := []store.KBHit{both}
+	got := fuse([][]store.KBHit{keyword, vector}, 10)
+	var ids []int64
+	for _, h := range got {
+		ids = append(ids, h.ChunkID)
+	}
+	// Found twice beats any weighing; featured and liked rise past plain;
+	// reported falls behind it.
+	want := []int64{5, 3, 2, 1, 4}
+	if !reflect.DeepEqual(ids, want) {
+		t.Fatalf("order = %v, want %v", ids, want)
 	}
 }

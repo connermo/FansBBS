@@ -102,7 +102,7 @@ describe('feed', () => {
       ],
     })
     await loadFeed('s', { kind: 'search', q: 'uname' })
-    expect(api).toHaveBeenLastCalledWith('POST', '/api/v1/kb/search', { body: { query: 'uname', limit: 40 } })
+    expect(api).toHaveBeenLastCalledWith('POST', '/api/v1/kb/search', { body: { query: 'uname', limit: 40, all: true } })
     expect(ids()).toEqual([5, 6])
     expect(feed.items[0].excerpt).toBe('用法 运行 uname -m，见文档。')
     expect(feed.items[1].excerpt).toBe('ls')

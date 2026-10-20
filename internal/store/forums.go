@@ -24,7 +24,7 @@ var (
 	ErrUnknownUser = errors.New("unknown user")
 )
 
-const forumColumns = `id, slug, name, description, position, parent_id, group_id, color, icon, created_at`
+const forumColumns = `id, slug, name, description, position, parent_id, group_id, color, icon, kb_excluded, created_at`
 
 // inForum is the condition that post p is in the forum given by arg, or in
 // one of its sub-forums.
@@ -45,7 +45,7 @@ func scanForum(row pgx.Row) (*Forum, error) {
 func scanForumWith(row pgx.Row, extra ...any) (*Forum, error) {
 	f := Forum{Moderators: []Author{}, Permissions: ForumPermissions{View: []string{}, Reply: []string{}, Post: []string{}, Upload: []string{}}}
 	err := row.Scan(append([]any{&f.ID, &f.Slug, &f.Name, &f.Description, &f.Position, &f.ParentID, &f.GroupID, &f.Color, &f.Icon,
-		&f.CreatedAt}, extra...)...)
+		&f.KBExcluded, &f.CreatedAt}, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -280,6 +280,8 @@ type ForumPatch struct {
 	GroupID  *int64
 	Color    *string
 	Icon     *string
+	// KBExcluded leaves the forum's posts out of the knowledge base.
+	KBExcluded *bool
 }
 
 func (s *Store) UpdateForum(ctx context.Context, id int64, p ForumPatch) (*Forum, error) {
@@ -296,9 +298,10 @@ func (s *Store) UpdateForum(ctx context.Context, id int64, p ForumPatch) (*Forum
 	f, err := scanForum(tx.QueryRow(ctx,
 		`UPDATE forums SET name = COALESCE($2, name), description = COALESCE($3, description),
 		        position = COALESCE($4, position), parent_id = CASE WHEN $5 THEN $6 ELSE parent_id END,
-		        color = COALESCE($7, color), icon = COALESCE($8, icon), group_id = CASE WHEN $9 THEN $10 ELSE group_id END
+		        color = COALESCE($7, color), icon = COALESCE($8, icon), group_id = CASE WHEN $9 THEN $10 ELSE group_id END,
+		        kb_excluded = COALESCE($11, kb_excluded)
 		 WHERE id = $1 AND deleted_at IS NULL RETURNING `+forumColumns,
-		id, p.Name, p.Description, p.Position, p.SetParent, p.ParentID, p.Color, p.Icon, p.SetGroup, p.GroupID))
+		id, p.Name, p.Description, p.Position, p.SetParent, p.ParentID, p.Color, p.Icon, p.SetGroup, p.GroupID, p.KBExcluded))
 	if isForeignKeyViolation(err) {
 		return nil, ErrUnknownForumGroup
 	}

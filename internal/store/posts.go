@@ -25,7 +25,7 @@ const postSelect = `SELECT p.id, p.forum_id, p.title, p.body_md, p.comment_count
 	p.closed_at IS NOT NULL OR COALESCE(p.close_at <= now(), false), p.close_at, p.archived_at IS NOT NULL, p.hidden_at IS NOT NULL, p.locked_at IS NOT NULL,
 	p.pending_at IS NOT NULL,
 	` + postTags + `, COALESCE(p.external_id, ''),
-	p.created_at, p.updated_at, p.last_activity_at, p.kb_status,
+	p.created_at, p.updated_at, p.last_activity_at, p.kb_status, p.kb_excluded,
 	u.id, u.username, u.display_name, u.avatar_url, t.id, t.name
 	FROM posts p JOIN users u ON u.id = p.author_id LEFT JOIN tokens t ON t.id = p.agent_token_id`
 
@@ -63,7 +63,7 @@ func scanPost(row pgx.Row) (*Post, error) {
 	err := row.Scan(&p.ID, &p.ForumID, &p.Title, &p.Body, &p.CommentCount, &p.LikeCount,
 		&p.Pinned, &p.PinnedGlobally, &p.PinnedUntil, &p.Featured,
 		&p.Closed, &p.CloseAt, &p.Archived, &p.Hidden, &p.Locked, &p.Pending, &p.Tags, &p.ExternalID,
-		&p.CreatedAt, &p.UpdatedAt, &p.LastActivityAt, &p.KBStatus,
+		&p.CreatedAt, &p.UpdatedAt, &p.LastActivityAt, &p.KBStatus, &p.KBExcluded,
 		&p.Author.ID, &p.Author.Username, &p.Author.DisplayName, &p.Author.AvatarURL, &agentID, &agentName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -431,6 +431,9 @@ type PostModeration struct {
 	PinnedUntil    *time.Time
 	Featured       *bool
 	ForumID        *int64
+	// KBExcluded keeps the post out of the knowledge base, whatever its
+	// length and forum.
+	KBExcluded *bool
 	// Closed false also cancels a timed close.
 	Closed     *bool
 	SetCloseAt bool
@@ -469,14 +472,14 @@ func (s *Store) ModeratePost(ctx context.Context, id int64, m PostModeration) (*
 		        pinned = CASE WHEN $6 THEN true ELSE COALESCE($2, pinned) END,
 		        pinned_globally = CASE WHEN $2 = false THEN false ELSE COALESCE($6, pinned_globally) END,
 		        pinned_until = CASE WHEN $7 THEN $8 ELSE pinned_until END,
-		        featured = COALESCE($3, featured),
+		        featured = COALESCE($3, featured), kb_excluded = COALESCE($14, kb_excluded),
 		        forum_id = COALESCE($4, forum_id),
 		        `+stamp("closed_at", 5)+`,
 		        close_at = CASE WHEN $9 THEN $10 WHEN $5 = false THEN NULL ELSE close_at END,
 		        `+stamp("archived_at", 11)+`, `+stamp("hidden_at", 12)+`, `+stamp("locked_at", 13)+`
 		 WHERE id = $1 AND deleted_at IS NULL RETURNING forum_id`,
 		id, m.Pinned, m.Featured, m.ForumID, m.Closed, m.PinnedGlobally, m.SetPinnedUntil, m.PinnedUntil,
-		m.SetCloseAt, m.CloseAt, m.Archived, m.Hidden, m.Locked).Scan(&forumID)
+		m.SetCloseAt, m.CloseAt, m.Archived, m.Hidden, m.Locked, m.KBExcluded).Scan(&forumID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -485,6 +488,12 @@ func (s *Store) ModeratePost(ctx context.Context, id int64, m PostModeration) (*
 	}
 	if _, err := tx.Exec(ctx, insertEvent, "post.updated", forumID, id, nil); err != nil {
 		return nil, err
+	}
+	// Each of these decides whether the post is in the knowledge base.
+	if m.Featured != nil || m.ForumID != nil || m.KBExcluded != nil {
+		if _, err := tx.Exec(ctx, enqueueKBJob, id); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
