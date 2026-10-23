@@ -112,4 +112,10 @@
     align-items: center;
     gap: 8px;
   }
+
+  /* A drop-down in the bar is as wide as what it shows, not the bar. */
+  .bar .filters :global(.select) {
+    width: auto;
+    min-width: 140px;
+  }
 </style>
