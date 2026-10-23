@@ -89,6 +89,8 @@ function card(video, href) {
   const figure = document.createElement('figure')
   figure.dataset.video = video.site
   figure.dataset.videoId = video.id
+  // Where the card's title and cover are asked for; the link itself is not shown.
+  figure.dataset.videoHref = href
   if (video.page && video.page !== 1) figure.dataset.videoPage = String(video.page)
   if (video.start) figure.dataset.videoStart = String(video.start)
 
@@ -105,15 +107,7 @@ function card(video, href) {
   note.textContent = `点击播放，将连接 ${site.host}`
   play.append(label, note)
 
-  const caption = document.createElement('figcaption')
-  const link = document.createElement('a')
-  link.href = href
-  link.target = '_blank'
-  link.rel = 'noopener noreferrer nofollow ugc'
-  link.textContent = href
-  caption.append(link)
-
-  figure.append(play, caption)
+  figure.append(play)
   return figure
 }
 

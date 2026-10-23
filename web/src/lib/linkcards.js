@@ -71,7 +71,7 @@ export function loadLinkCards(root) {
   }
   for (const figure of root.querySelectorAll('figure[data-video]:not([data-link-asked])')) {
     figure.dataset.linkAsked = ''
-    const href = figure.querySelector('figcaption a')?.getAttribute('href')
+    const href = figure.dataset.videoHref
     if (!href) continue
     preview(href).then((item) => {
       if (item && figure.isConnected && !('videoPlaying' in figure.dataset)) dressVideo(figure, item)

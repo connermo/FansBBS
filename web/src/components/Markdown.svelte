@@ -145,18 +145,6 @@
     color: #a1a1aa;
   }
 
-  .markdown :global(figure[data-video] figcaption) {
-    margin-top: 4px;
-    font-size: 12px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .markdown :global(figure[data-video] figcaption a) {
-    color: var(--muted);
-  }
-
   .markdown :global([data-link-card]) {
     margin: 0 0 1em;
     max-width: 640px;

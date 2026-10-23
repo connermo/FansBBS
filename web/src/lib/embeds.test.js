@@ -50,7 +50,8 @@ describe('video cards', () => {
     expect(root.querySelector('iframe')).toBeNull()
     const paragraphs = [...root.querySelectorAll('p')].map((p) => p.textContent.trim())
     expect(paragraphs).toEqual(['先看这个：', '看完再说'])
-    expect(figure.querySelector('figcaption a').getAttribute('href')).toBe('https://www.bilibili.com/video/BV1GJ411x7h7')
+    expect(figure.dataset.videoHref).toBe('https://www.bilibili.com/video/BV1GJ411x7h7')
+    expect(figure.querySelector('a, figcaption')).toBeNull()
 
     playVideo(figure)
     const frame = figure.querySelector('iframe')
