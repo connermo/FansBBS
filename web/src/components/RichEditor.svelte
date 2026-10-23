@@ -17,6 +17,7 @@
   import Minus from '@lucide/svelte/icons/minus'
   import ImagePlus from '@lucide/svelte/icons/image-plus'
   import LinkIcon from '@lucide/svelte/icons/link'
+  import Video from '@lucide/svelte/icons/square-play'
   import Undo from '@lucide/svelte/icons/undo-2'
   import Redo from '@lucide/svelte/icons/redo-2'
   import { onMount, untrack } from 'svelte'
@@ -27,6 +28,7 @@
   import { TableKit } from '@tiptap/extension-table'
   import { TaskList, TaskItem } from '@tiptap/extension-list'
   import { Placeholder } from '@tiptap/extensions'
+  import { parseVideo } from '../lib/embeds.js'
 
   // onfiles receives images that were pasted or dropped in; onpick opens the
   // file chooser. uploading is how many images are still on their way.
@@ -139,6 +141,30 @@
     else chain.setLink({ href: url.trim() }).run()
   }
 
+  // A video is its link on a line of its own, which posts show as a card
+  // that plays it.
+  function insertVideo() {
+    const url = window.prompt('B 站或 YouTube 视频的链接', 'https://')
+    if (url === null || !url.trim() || url.trim() === 'https://') return
+    const href = url.trim()
+    if (!parseVideo(href)) {
+      window.alert('只能嵌入 B 站和 YouTube 的视频链接，例如 https://www.bilibili.com/video/BV… 或 https://youtu.be/…')
+      return
+    }
+    const { selection } = editor.state
+    const from = selection.$from
+    const to = selection.$to
+    const line = { type: 'paragraph', content: [{ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] }] }
+    // An empty line takes the video; otherwise it goes after the block the cursor is in.
+    const chain = editor.chain().focus()
+    if (selection.empty && from.depth > 0 && from.parent.type.name === 'paragraph' && from.parent.content.size === 0) {
+      chain.insertContentAt({ from: from.before(), to: from.after() }, [line, { type: 'paragraph' }])
+    } else {
+      chain.insertContentAt(to.depth > 0 ? to.after(1) : to.pos, [line, { type: 'paragraph' }])
+    }
+    chain.run()
+  }
+
   const run = (name, ...args) => () => editor.chain().focus()[name](...args).run()
 
   const groups = [
@@ -162,6 +188,7 @@
     [
       { label: '链接', icon: LinkIcon, on: 'link', act: setLink },
       { label: '插入图片', icon: ImagePlus, image: true, act: () => onpick?.() },
+      { label: '插入视频', icon: Video, act: insertVideo },
       { label: '表格', icon: Table, on: 'table', act: run('insertTable', { rows: 3, cols: 3, withHeaderRow: true }) },
       { label: '分隔线', icon: Minus, act: run('setHorizontalRule') },
     ],
