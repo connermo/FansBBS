@@ -53,6 +53,12 @@ async function flush() {
   }
 }
 
+// linkPreview is what the server found at a link, or null while it has
+// nothing to show.
+export function linkPreview(url) {
+  return preview(url)
+}
+
 // forgetLinkPreviews drops what is known, as when someone signs in: they may have
 // links fetched that a visitor may not.
 export function forgetLinkPreviews() {
@@ -154,16 +160,20 @@ export function linkCard(href, item) {
   return el('a', { 'data-card': item.kind, href, target: '_blank', rel: 'noopener noreferrer nofollow ugc' }, text, image)
 }
 
+// videoFacts are who made a video, how long it is and how often it was played.
+export function videoFacts(item) {
+  const d = item.details ?? {}
+  return [d.author, d.duration ? duration(d.duration) : '', d.views ? `${compact.format(d.views)} 次播放` : ''].filter(Boolean)
+}
+
 // dressVideo gives a video card its title and cover.
 export function dressVideo(figure, item) {
   const play = figure.querySelector('[data-video-play]')
   const site = videoSites[figure.dataset.video]
   if (!play || !site || (item.kind !== 'bilibili' && item.kind !== 'youtube')) return
-  const d = item.details ?? {}
   if (item.image_url) play.prepend(el('img', { 'data-video-cover': true, src: item.image_url, alt: '' }))
   play.querySelector('[data-video-label]').textContent = item.title
-  const facts = [d.author, d.duration ? duration(d.duration) : '', d.views ? `${compact.format(d.views)} 次播放` : ''].filter(Boolean)
-  play.querySelector('[data-video-note]').textContent = [...facts, `点击播放，将连接 ${site.host}`].join(' · ')
+  play.querySelector('[data-video-note]').textContent = [...videoFacts(item), `点击播放，将连接 ${site.host}`].join(' · ')
   play.setAttribute('aria-label', `播放 ${site.label}：${item.title}`)
   figure.dataset.videoDressed = ''
 }

@@ -2,8 +2,9 @@
   import X from '@lucide/svelte/icons/x'
   // A modal on the native <dialog>, which traps focus and closes on Escape.
   // It rises in and sinks away as its backdrop fades; large is for the few
-  // that are a page of their own, such as signing in.
-  let { open = $bindable(false), title, wide = false, large = false, children } = $props()
+  // that are a page of their own, such as signing in. onclosed runs once it
+  // has gone and the browser has given focus back.
+  let { open = $bindable(false), title, wide = false, large = false, onclosed, children } = $props()
 
   let el
   let closeButton
@@ -38,7 +39,10 @@
   }
 </script>
 
-<dialog bind:this={el} class:wide class:large class:closing onclose={() => (open = false)} oncancel={cancel} onanimationend={gone} aria-label={title} tabindex="-1">
+<dialog bind:this={el} class:wide class:large class:closing onclose={() => {
+    open = false
+    onclosed?.()
+  }} oncancel={cancel} onanimationend={gone} aria-label={title} tabindex="-1">
   <header>
     <h2>{title}</h2>
     <button class="btn plain small" type="button" bind:this={closeButton} onclick={() => (open = false)} aria-label="关闭"><X size={large ? 20 : 16} /></button>

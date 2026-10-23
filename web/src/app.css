@@ -418,3 +418,133 @@ textarea.input {
 .markdown input[type='checkbox'] {
   margin-right: 0.4em;
 }
+
+/* The card shown for a link on a line of its own: in posts, and in the
+   editor's link dialog. */
+.markdown [data-link-card] {
+  margin: 0 0 1em;
+  max-width: 640px;
+}
+
+.markdown a[data-card] {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  line-height: 1.5;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.markdown a[data-card]:hover {
+  border-color: var(--muted);
+}
+
+.markdown [data-card-text] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.markdown [data-card-site] {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.markdown [data-card-title],
+.markdown [data-card-desc] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.markdown [data-card-title] {
+  font-weight: 600;
+}
+
+.markdown [data-card-desc] {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.markdown [data-card-meta] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.markdown [data-card-state],
+.markdown [data-card-label] {
+  padding: 0 8px;
+  border-radius: 999px;
+  line-height: 20px;
+}
+
+.markdown [data-card-label] {
+  background: var(--tint);
+}
+
+.markdown [data-card-state] {
+  color: #fff;
+  font-weight: 600;
+}
+
+.markdown [data-card-state='open'] {
+  background: #1f883d;
+}
+
+.markdown [data-card-state='merged'] {
+  background: #8250df;
+}
+
+.markdown [data-card-state='closed'] {
+  background: #cf222e;
+}
+
+.markdown [data-card-state='draft'] {
+  background: #6e7781;
+}
+
+.markdown img[data-card-image] {
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--tint);
+}
+
+.markdown img[data-card-image][data-shape='cover'] {
+  width: 132px;
+  height: 88px;
+}
+
+.markdown img[data-card-image][data-shape='avatar'] {
+  width: 56px;
+  height: 56px;
+  align-self: flex-start;
+}
+
+@media (max-width: 480px) {
+  .markdown img[data-card-image][data-shape='cover'] {
+    width: 88px;
+    height: 66px;
+  }
+
+  .markdown img[data-card-image][data-shape='avatar'] {
+    width: 40px;
+    height: 40px;
+  }
+}

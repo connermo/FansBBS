@@ -28,7 +28,8 @@
   import { TableKit } from '@tiptap/extension-table'
   import { TaskList, TaskItem } from '@tiptap/extension-list'
   import { Placeholder } from '@tiptap/extensions'
-  import { parseVideo } from '../lib/embeds.js'
+  import VideoDialog from './VideoDialog.svelte'
+  import LinkDialog from './LinkDialog.svelte'
 
   // onfiles receives images that were pasted or dropped in; onpick opens the
   // file chooser. uploading is how many images are still on their way.
@@ -132,30 +133,31 @@
       .run()
   }
 
-  function setLink() {
-    const current = editor.getAttributes('link').href ?? ''
-    const url = window.prompt('链接地址（留空则取消链接）', current || 'https://')
-    if (url === null) return
-    const chain = editor.chain().focus().extendMarkRange('link')
-    if (!url.trim() || url.trim() === 'https://') chain.unsetLink().run()
-    else chain.setLink({ href: url.trim() }).run()
+  let choosingVideo = $state(false)
+  // Where the cursor goes back to once a dialog has closed: the browser puts
+  // focus back on the text, but not the cursor where it was.
+  let resume = null
+
+  function openDialog(which) {
+    resume = editor.state.selection
+    if (which === 'video') choosingVideo = true
+    else linking = true
   }
 
-  // A video is its link on a line of its own, which posts show as a card
-  // that plays it.
-  function insertVideo() {
-    const url = window.prompt('B 站或 YouTube 视频的链接', 'https://')
-    if (url === null || !url.trim() || url.trim() === 'https://') return
-    const href = url.trim()
-    if (!parseVideo(href)) {
-      window.alert('只能嵌入 B 站和 YouTube 的视频链接，例如 https://www.bilibili.com/video/BV… 或 https://youtu.be/…')
-      return
-    }
+  function resumed() {
+    const size = editor.state.doc.content.size
+    const at = resume ?? editor.state.selection
+    editor.chain().focus().setTextSelection({ from: Math.min(at.from, size), to: Math.min(at.to, size) }).run()
+  }
+
+  // Puts a link on a line of its own, which posts show as a card: one that
+  // plays a video, or one that shows where the link leads.
+  function insertLine(href) {
     const { selection } = editor.state
     const from = selection.$from
     const to = selection.$to
     const line = { type: 'paragraph', content: [{ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] }] }
-    // An empty line takes the video; otherwise it goes after the block the cursor is in.
+    // An empty line takes it; otherwise it goes after the block the cursor is in.
     const chain = editor.chain().focus()
     if (selection.empty && from.depth > 0 && from.parent.type.name === 'paragraph' && from.parent.content.size === 0) {
       chain.insertContentAt({ from: from.before(), to: from.after() }, [line, { type: 'paragraph' }])
@@ -163,6 +165,50 @@
       chain.insertContentAt(to.depth > 0 ? to.after(1) : to.pos, [line, { type: 'paragraph' }])
     }
     chain.run()
+    resume = editor.state.selection
+  }
+
+  let linking = $state(false)
+  // What the link dialog opens with: the link under the cursor, or the text chosen.
+  let linkStart = $state({})
+
+  function openLink() {
+    if (editor.isActive('link')) {
+      editor.chain().extendMarkRange('link').run()
+      const { selection, doc } = editor.state
+      const href = editor.getAttributes('link').href ?? ''
+      const text = doc.textBetween(selection.from, selection.to)
+      const alone = selection.$from.parent.type.name === 'paragraph' && selection.$from.parent.textContent.trim() === text.trim()
+      linkStart = { href, text: text === href ? '' : text, mode: text === href && alone ? 'card' : 'text', editing: true }
+    } else {
+      const { selection, doc } = editor.state
+      const text = selection.empty ? '' : doc.textBetween(selection.from, selection.to, ' ').trim()
+      const pasted = /^(https?|mailto):\S+$/i.test(text)
+      linkStart = { href: pasted ? text : '', text: pasted ? '' : text, mode: text && !pasted ? 'text' : 'card', editing: false }
+    }
+    openDialog('link')
+  }
+
+  // A card is the link on a line of its own; words are a link where they are.
+  function placeLink({ href, text, mode }) {
+    if (mode === 'card') {
+      if (!editor.state.selection.empty) editor.chain().focus().deleteSelection().run()
+      insertLine(href)
+      return
+    }
+    const { from, to, empty } = editor.state.selection
+    const words = { type: 'text', text, marks: [{ type: 'link', attrs: { href } }] }
+    editor
+      .chain()
+      .focus()
+      .insertContentAt({ from, to }, empty ? [words, { type: 'text', text: ' ' }] : [words])
+      .run()
+    resume = editor.state.selection
+  }
+
+  function removeLink() {
+    editor.chain().focus().extendMarkRange('link').unsetLink().run()
+    resume = editor.state.selection
   }
 
   const run = (name, ...args) => () => editor.chain().focus()[name](...args).run()
@@ -186,9 +232,9 @@
       { label: '代码块', icon: CodeBlock, on: 'codeBlock', act: run('toggleCodeBlock') },
     ],
     [
-      { label: '链接', icon: LinkIcon, on: 'link', act: setLink },
+      { label: '链接', icon: LinkIcon, on: 'link', act: openLink },
       { label: '插入图片', icon: ImagePlus, image: true, act: () => onpick?.() },
-      { label: '插入视频', icon: Video, act: insertVideo },
+      { label: '插入视频', icon: Video, act: () => openDialog('video') },
       { label: '表格', icon: Table, on: 'table', act: run('insertTable', { rows: 3, cols: 3, withHeaderRow: true }) },
       { label: '分隔线', icon: Minus, act: run('setHorizontalRule') },
     ],
@@ -234,6 +280,9 @@
   </div>
   <div class="page" bind:this={host}></div>
 </div>
+
+<VideoDialog bind:open={choosingVideo} oninsert={insertLine} onclosed={resumed} />
+<LinkDialog bind:open={linking} start={linkStart} oninsert={placeLink} onremove={removeLink} onclosed={resumed} />
 
 <style>
   /* Stays in view while the text scrolls under it. */
