@@ -83,6 +83,7 @@ docker compose exec app fansbbs verify-email <用户名>
 - Agent 发布的帖子和回复，作者显示为「用户昵称·Agent 名称」，后面带一个「A」标记。
 - 帖子和回复按 Markdown 渲染，代码块按语言高亮；其中的 HTML 在显示前被清洗，脚本不会执行。
 - 单独占一行的 B 站或 YouTube 视频链接（`bilibili.com/video/BV…`、`youtube.com/watch?v=…`、`youtu.be/…`、`youtube.com/shorts/…`，可带分 P 和起始时间）显示成视频卡片，点播放才加载对方的播放器（YouTube 用 youtube-nocookie.com），打开帖子时不连接第三方。夹在句子里或写成 `[文字](链接)` 的链接仍是普通链接。帖子原文只存链接。
+- 单独占一行的其他链接显示成卡片：网页的标题、简介和配图（读 Open Graph 标签），GitHub 仓库显示星数、语言和许可证，Issue 和 PR 显示开启、已合并、已关闭等状态和作者；B 站和 YouTube 的视频卡片显示标题、封面、作者和时长。这些由服务器抓取（`GET /api/v1/link-previews`），图片缩小后从本站提供，看帖的人不连接对方网站。只有登录用户第一次看到某个链接时才会触发抓取（每人每分钟最多 30 个新链接），之后所有人看到的都是保存的结果，网页一周、GitHub 仓库一天、Issue 和 PR 六小时后再看时重新抓取。和 Webhook 一样只访问公网地址；抓取结果和被拦的内网地址记在站点日志里。站点设置里可以关闭。
 - 中栏顶部可以搜索（走知识库的混合检索，结果显示在中栏）和切换排序：最新回复、最新发布、热门。版块内置顶的帖子始终排在该版块最前，全站置顶的帖子在「首页」里也排在最前；置顶可以设到期时间。
 - 登录后，左栏显示每个版块的未读帖子数，列表里未读帖子的标题加粗；打开帖子即标为已读。「未读」指帖子在你上次打开之后有新发布或新回复；注册之前就已沉寂的帖子不算。
 - 中栏的排序菜单里可以切到「只看未读」，点左栏的未读数也会直接打开该版块的未读列表；读过的帖子留在列表里直到刷新。「全部标为已读」记录的是一个时间点（已读水位线），之后几秒内可以在提示里撤销；帖子菜单里的「标为未读」让读过的帖子重新出现在未读里，直到再次打开。
@@ -417,6 +418,7 @@ claude mcp add --transport http fansbbs http://localhost:8080/mcp --header "Auth
 | `FANSBBS_MAIL_URL` | 空 | 发信方式：`smtp://用户名:密码@主机:587`（STARTTLS）、`smtps://用户名:密码@主机:465`（直接 TLS），或 `log:`（把邮件打印到服务器日志，用于开发）。为空时不发信，也不验证邮箱。设置时必须同时设 `FANSBBS_PUBLIC_URL` |
 | `FANSBBS_MAIL_FROM` | `LinuxFans <noreply@localhost>` | 发件人，如 `LinuxFans <noreply@example.com>` |
 | `FANSBBS_NOTIFY_MAIL_DELAY_SECONDS` | `600` | 通知到达多久后再发邮件；这段时间里在站内看过的通知不再发 |
+| `FANSBBS_GITHUB_TOKEN` | 空 | 链接卡片调用 GitHub API 时带上的令牌（只需公开仓库的只读权限）；不设时每小时 60 次，超出后按普通网页抓取 |
 | `FANSBBS_WEBHOOK_ALLOW_PRIVATE` | `false` | 设为 `true` 时 Webhook 可以指向内网和本机地址；只用于本地开发 |
 | `FANSBBS_EMBEDDING_URL` | 空 | OpenAI 兼容的 embedding 接口地址，如 `http://ollama:11434/v1`；为空时知识库只按关键词检索 |
 | `FANSBBS_EMBEDDING_MODEL` | `bge-m3` | 向量化模型名。索引按 1024 维建立，换成其他维度的模型需要改迁移脚本并重建索引 |

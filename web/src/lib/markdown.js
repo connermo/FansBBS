@@ -1,6 +1,6 @@
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
-import { embedVideos } from './embeds.js'
+import { embedLinks } from './embeds.js'
 
 const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
 const escape = (s) => s.replace(/[&<>"]/g, (c) => escapes[c])
@@ -27,9 +27,12 @@ const uploadedImage = /^\/media\/[0-9a-f]{64}\.(jpg|jpeg|png|webp)$/
 export const previewSide = 1600
 
 purify.addHook('afterSanitizeAttributes', (node) => {
-  // Video cards are the page's own, made after this: a post cannot fake one.
+  // Video and link cards are the page's own, made after this: a post
+  // cannot fake one.
   for (const { name } of [...(node.attributes ?? [])]) {
-    if (name.startsWith('data-video')) node.removeAttribute(name)
+    if (name.startsWith('data-video') || name.startsWith('data-link') || name.startsWith('data-card') || name === 'data-href') {
+      node.removeAttribute(name)
+    }
   }
   if (node.tagName === 'A' && node.hasAttribute('href')) {
     node.setAttribute('target', '_blank')
@@ -64,14 +67,15 @@ const policy = {
 // that could run script or restyle the page is removed.
 export function renderMarkdown(source) {
   const html = linkMentions(purify.sanitize(marked.parse(source ?? ''), policy))
-  return /bilibili|youtu/i.test(html) ? withVideos(html) : html
+  return /<a [^>]*href="https?:/i.test(html) ? withLinks(html) : html
 }
 
-// A bare link to a video on a line of its own becomes a card that plays it.
-function withVideos(html) {
+// A bare link on a line of its own becomes a card: one that plays a video,
+// or one filled in with where it leads (see linkcards.js).
+function withLinks(html) {
   const root = document.createElement('template')
   root.innerHTML = html
-  embedVideos(root.content)
+  embedLinks(root.content)
   return root.innerHTML
 }
 

@@ -89,3 +89,19 @@ describe('video cards', () => {
     expect(figure.querySelector('iframe')).toBeNull()
   })
 })
+
+describe('link places', () => {
+  it('hold a bare link on its own line until its card is known', () => {
+    const root = dom('看这个：\nhttps://github.com/torvalds/linux\n\n句中 https://example.com/a 不算')
+    const place = root.querySelector('[data-link-card]')
+    expect(place.dataset.href).toBe('https://github.com/torvalds/linux')
+    expect(place.querySelector('a').getAttribute('href')).toBe('https://github.com/torvalds/linux')
+    expect(root.querySelectorAll('[data-link-card]')).toHaveLength(1)
+  })
+
+  it('cannot be written by a post', () => {
+    const root = dom('<div data-link-card data-href="https://evil.example" data-card-title="x">字</div>')
+    const div = root.querySelector('div')
+    expect([...div.attributes].map((a) => a.name)).toEqual([])
+  })
+})

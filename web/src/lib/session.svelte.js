@@ -1,5 +1,6 @@
 import { api, setToken, handleSessionLost } from './api.js'
 import { forums } from './feed.svelte.js'
+import { forgetLinkPreviews } from './linkcards.js'
 
 const storageKey = 'fansbbs.session'
 
@@ -12,6 +13,7 @@ export const authDialog = $state({ open: false, mode: 'login', then: null, invit
 
 function save(token, user) {
   setToken(token)
+  forgetLinkPreviews()
   session.user = user
   try {
     localStorage.setItem(storageKey, JSON.stringify({ token, user }))
@@ -23,6 +25,7 @@ function save(token, user) {
 
 function clear() {
   setToken(null)
+  forgetLinkPreviews()
   session.user = null
   session.pendingEmail = ''
   try {

@@ -1,5 +1,5 @@
-// Videos from Bilibili and YouTube, embedded where a post has a bare link to
-// one on a line of its own. The post keeps only the link; the page shows a
+// Links on a line of their own. One to a video from Bilibili or YouTube
+// plays in the page. The post keeps only the link; the page shows a
 // card in its place, and the player is loaded, from the site's own address
 // for it, only when the reader asks for it: until then the page asks
 // nothing of either site, which many readers cannot reach anyway.
@@ -117,14 +117,16 @@ function card(video, href) {
   return figure
 }
 
-// embedVideos puts a card in the place of each bare video link on a line of
-// its own, splitting its paragraph around it.
-export function embedVideos(root) {
+// embedLinks gives each bare link on a line of its own a block to itself,
+// splitting its paragraph around it: a card that plays a video, or a place
+// for a card that shows where the link leads, filled in once that is known.
+export function embedLinks(root) {
   for (const a of [...root.querySelectorAll('p > a[href]')]) {
     const p = a.parentElement
     if (p?.nodeName !== 'P' || !bare(a) || !alone(a)) continue
-    const video = parseVideo(a.getAttribute('href'))
-    if (!video) continue
+    const href = a.getAttribute('href')
+    if (!/^https?:\/\//i.test(href)) continue
+    const video = parseVideo(href)
 
     const before = document.createElement('p')
     const after = document.createElement('p')
@@ -142,7 +144,15 @@ export function embedVideos(root) {
 
     const parts = []
     if (before.childNodes.length) parts.push(before)
-    parts.push(card(video, a.getAttribute('href')))
+    if (video) {
+      parts.push(card(video, href))
+    } else {
+      const place = document.createElement('div')
+      place.dataset.linkCard = ''
+      place.dataset.href = href
+      place.append(a)
+      parts.push(place)
+    }
     if (after.childNodes.length) parts.push(after)
     p.replaceWith(...parts)
   }

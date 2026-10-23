@@ -46,6 +46,12 @@ type Config struct {
 	// addresses. For development; on a public site it would let users make
 	// the server call into its own network.
 	WebhookAllowPrivate bool
+	// LinkPreviewAllowPrivate lets link previews fetch from private and
+	// loopback addresses, and any port. For tests only, as above.
+	LinkPreviewAllowPrivate bool
+	// GitHubToken, when set, is sent with the GitHub API calls link
+	// previews make, which without one are limited to 60 an hour.
+	GitHubToken string
 	// Mail delivers the site's mail. Without it no mail is sent and email
 	// addresses count as confirmed.
 	Mail mail.Sender
@@ -121,6 +127,7 @@ type Server struct {
 	events   *eventHub
 	audit    *auditor
 	webhooks *webhookSender
+	links    *linkFetcher
 	outbox   *mail.Outbox // nil when the site sends no mail
 	logs     *logx.Recorder
 	words    wordsCache
@@ -148,6 +155,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 		store: st, kb: kbService, cfg: cfg, cache: cfg.Cache, blobs: cfg.Blobs,
 	}
 	s.settingDefs = defineSettings(cfg)
+	s.links = newLinkFetcher(cfg.LinkPreviewAllowPrivate, cfg.GitHubToken)
 	if s.cache == nil {
 		s.cache = cache.NewMemory(ctx)
 	}
@@ -229,6 +237,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerLogs(api)
 	s.registerNotifications(api)
 	s.registerUploads(api)
+	s.registerLinks(api)
 	s.registerWebhooks(api)
 	s.registerExport(api)
 	s.registerBackup(api)
@@ -238,6 +247,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	mux.Handle("GET /api/v1/events", s.admitHTTP("stream-events", http.HandlerFunc(s.serveEvents)))
 
 	mux.HandleFunc("GET /media/{name}", s.serveMedia)
+	mux.HandleFunc("GET /media/links/{id}", s.serveLinkImage)
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /llms.txt", llmsTxt)
 	if cfg.Web != nil {

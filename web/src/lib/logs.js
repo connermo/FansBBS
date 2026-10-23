@@ -19,6 +19,7 @@ const labels = {
   'security.rate_limited': '触发限流',
   'security.probe': '扫描探测',
   'security.webhook_blocked': 'Webhook 指向内网被拦',
+  'security.link_blocked': '链接预览指向内网被拦',
   'security.upload_rejected': '上传被拒',
   'content.blocked': '敏感词拦截',
   'content.held': '送审',
@@ -30,6 +31,7 @@ const labels = {
   'system.panic': '程序崩溃',
   'system.log_dropped': '日志丢弃',
   'system.started': '服务启动',
+  'system.link_fetched': '抓取链接预览',
 }
 
 export const eventLabel = (name) => labels[name] ?? name

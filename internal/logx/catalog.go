@@ -46,6 +46,8 @@ const (
 	SystemPanic        = "system.panic"
 	SystemLogDropped   = "system.log_dropped"
 	SystemStarted      = "system.started"
+	LinkFetched        = "system.link_fetched"
+	LinkBlocked        = "security.link_blocked"
 )
 
 // Catalog lists every event the site emits, by name.
@@ -83,4 +85,6 @@ func init() {
 	kind(SystemPanic, CategorySystem, LevelError, "A request crashed its handler and was answered 500. attrs.panic and attrs.stack say where.")
 	kind(SystemLogDropped, CategorySystem, LevelWarn, "Log entries were dropped because they came faster than they could be stored. attrs.events and attrs.requests are how many.")
 	kind(SystemStarted, CategorySystem, LevelInfo, "An instance of the server started. attrs.version is its build.")
+	kind(LinkFetched, CategorySystem, LevelInfo, "The server fetched what a link in a post leads to, for the card shown in its place, when someone signed in first viewed it. code: ok, or why not: blocked (a private address), bad_link, timeout, status_<n> (the other site's answer), not_a_page, no_title, failed. attrs.url, attrs.ms; attrs.kind and attrs.image when ok.")
+	kind(LinkBlocked, CategorySecurity, LevelWarn, "A link asked to be previewed leads to an address on a private network, which the server does not fetch: someone may be probing the server's own network. attrs.url.")
 }
