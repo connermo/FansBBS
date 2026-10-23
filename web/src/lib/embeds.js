@@ -1,0 +1,169 @@
+// Videos from Bilibili and YouTube, embedded where a post has a bare link to
+// one on a line of its own. The post keeps only the link; the page shows a
+// card in its place, and the player is loaded, from the site's own address
+// for it, only when the reader asks for it: until then the page asks
+// nothing of either site, which many readers cannot reach anyway.
+
+export const videoSites = {
+  bilibili: { name: 'B 站', label: 'B 站视频', host: 'bilibili.com' },
+  youtube: { name: 'YouTube', label: 'YouTube 视频', host: 'youtube.com' },
+}
+
+const bilibiliID = /^(BV[0-9A-Za-z]{10}|av[0-9]{1,12})$/
+const youtubeID = /^[0-9A-Za-z_-]{11}$/
+
+// seconds reads a start time: 90, 90s or 1h2m3s.
+function seconds(value) {
+  if (!value) return 0
+  if (/^\d+$/.test(value)) return Number(value)
+  const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(value)
+  if (!m || !m[0]) return 0
+  return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0)
+}
+
+// parseVideo reads a link to a video page, or returns null.
+export function parseVideo(href) {
+  let url
+  try {
+    url = new URL(href)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+  const host = url.hostname.toLowerCase().replace(/^(www|m)\./, '')
+  const parts = url.pathname.split('/').filter(Boolean)
+  const start = Math.min(seconds(url.searchParams.get('t') ?? url.searchParams.get('start') ?? ''), 360000)
+
+  if (host === 'bilibili.com' && parts[0] === 'video' && parts.length === 2 && bilibiliID.test(parts[1])) {
+    const p = Number(url.searchParams.get('p') ?? 1)
+    return { site: 'bilibili', id: parts[1], page: Number.isInteger(p) && p >= 1 && p <= 9999 ? p : 1, start }
+  }
+  let id = null
+  if (host === 'youtu.be' && parts.length === 1) id = parts[0]
+  if (host === 'youtube.com' || host === 'music.youtube.com') {
+    if (parts.length === 1 && parts[0] === 'watch') id = url.searchParams.get('v')
+    if (parts.length === 2 && ['shorts', 'live', 'embed'].includes(parts[0])) id = parts[1]
+  }
+  if (id && youtubeID.test(id)) return { site: 'youtube', id, start }
+  return null
+}
+
+// playerURL is where the player for a video is.
+export function playerURL(video) {
+  if (video.site === 'bilibili') {
+    const q = new URLSearchParams()
+    if (video.id.startsWith('BV')) q.set('bvid', video.id)
+    else q.set('aid', video.id.slice(2))
+    q.set('page', String(video.page ?? 1))
+    if (video.start) q.set('t', String(video.start))
+    q.set('autoplay', '1')
+    return `https://player.bilibili.com/player.html?${q}`
+  }
+  const q = new URLSearchParams({ autoplay: '1', rel: '0' })
+  if (video.start) q.set('start', String(video.start))
+  return `https://www.youtube-nocookie.com/embed/${video.id}?${q}`
+}
+
+// A bare link: written as the address itself, not given words of its own.
+function bare(a) {
+  const strip = (s) => s.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '')
+  return strip(a.textContent) === strip(a.getAttribute('href') ?? '')
+}
+
+const blank = (node) => node.nodeType === Node.TEXT_NODE && !node.nodeValue.trim()
+
+// alone tells whether a is a line to itself in its paragraph.
+function alone(a) {
+  let prev = a.previousSibling
+  while (prev && blank(prev)) prev = prev.previousSibling
+  let next = a.nextSibling
+  while (next && blank(next)) next = next.nextSibling
+  return (!prev || prev.nodeName === 'BR') && (!next || next.nodeName === 'BR')
+}
+
+const playIcon =
+  '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>'
+
+function card(video, href) {
+  const site = videoSites[video.site]
+  const figure = document.createElement('figure')
+  figure.dataset.video = video.site
+  figure.dataset.videoId = video.id
+  if (video.page && video.page !== 1) figure.dataset.videoPage = String(video.page)
+  if (video.start) figure.dataset.videoStart = String(video.start)
+
+  const play = document.createElement('button')
+  play.type = 'button'
+  play.dataset.videoPlay = ''
+  play.setAttribute('aria-label', `播放 ${site.label}`)
+  play.innerHTML = playIcon
+  const label = document.createElement('span')
+  label.dataset.videoLabel = ''
+  label.textContent = site.label
+  const note = document.createElement('span')
+  note.dataset.videoNote = ''
+  note.textContent = `点击播放，将连接 ${site.host}`
+  play.append(label, note)
+
+  const caption = document.createElement('figcaption')
+  const link = document.createElement('a')
+  link.href = href
+  link.target = '_blank'
+  link.rel = 'noopener noreferrer nofollow ugc'
+  link.textContent = href
+  caption.append(link)
+
+  figure.append(play, caption)
+  return figure
+}
+
+// embedVideos puts a card in the place of each bare video link on a line of
+// its own, splitting its paragraph around it.
+export function embedVideos(root) {
+  for (const a of [...root.querySelectorAll('p > a[href]')]) {
+    const p = a.parentElement
+    if (p?.nodeName !== 'P' || !bare(a) || !alone(a)) continue
+    const video = parseVideo(a.getAttribute('href'))
+    if (!video) continue
+
+    const before = document.createElement('p')
+    const after = document.createElement('p')
+    let into = before
+    for (const node of [...p.childNodes]) {
+      if (node === a) {
+        into = after
+        continue
+      }
+      into.append(node)
+    }
+    // The line breaks around the link went with it.
+    while (before.lastChild && (blank(before.lastChild) || before.lastChild.nodeName === 'BR')) before.lastChild.remove()
+    while (after.firstChild && (blank(after.firstChild) || after.firstChild.nodeName === 'BR')) after.firstChild.remove()
+
+    const parts = []
+    if (before.childNodes.length) parts.push(before)
+    parts.push(card(video, a.getAttribute('href')))
+    if (after.childNodes.length) parts.push(after)
+    p.replaceWith(...parts)
+  }
+}
+
+// playVideo puts the player in the card's place. What it plays is read
+// back from the card and checked again, never taken as an address.
+export function playVideo(figure) {
+  const site = figure.dataset.video
+  const id = figure.dataset.videoId ?? ''
+  if (!(site === 'bilibili' ? bilibiliID : site === 'youtube' ? youtubeID : null)?.test(id)) return
+  const video = { site, id, page: Number(figure.dataset.videoPage ?? 1) || 1, start: Number(figure.dataset.videoStart ?? 0) || 0 }
+  const frame = document.createElement('iframe')
+  frame.src = playerURL(video)
+  frame.title = videoSites[site].label
+  frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'
+  frame.allowFullscreen = true
+  // YouTube's player will not play without knowing which site it is on.
+  frame.referrerPolicy = 'strict-origin-when-cross-origin'
+  // The player may not take the reader away from the page.
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation')
+  figure.querySelector('[data-video-play]')?.replaceWith(frame)
+  figure.dataset.videoPlaying = ''
+}

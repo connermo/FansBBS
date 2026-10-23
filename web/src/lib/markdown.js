@@ -1,5 +1,6 @@
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
+import { embedVideos } from './embeds.js'
 
 const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
 const escape = (s) => s.replace(/[&<>"]/g, (c) => escapes[c])
@@ -26,6 +27,10 @@ const uploadedImage = /^\/media\/[0-9a-f]{64}\.(jpg|jpeg|png|webp)$/
 export const previewSide = 1600
 
 purify.addHook('afterSanitizeAttributes', (node) => {
+  // Video cards are the page's own, made after this: a post cannot fake one.
+  for (const { name } of [...(node.attributes ?? [])]) {
+    if (name.startsWith('data-video')) node.removeAttribute(name)
+  }
   if (node.tagName === 'A' && node.hasAttribute('href')) {
     node.setAttribute('target', '_blank')
     node.setAttribute('rel', 'noopener noreferrer nofollow ugc')
@@ -58,7 +63,16 @@ const policy = {
 // Posts and comments are untrusted: the Markdown is rendered, then everything
 // that could run script or restyle the page is removed.
 export function renderMarkdown(source) {
-  return linkMentions(purify.sanitize(marked.parse(source ?? ''), policy))
+  const html = linkMentions(purify.sanitize(marked.parse(source ?? ''), policy))
+  return /bilibili|youtu/i.test(html) ? withVideos(html) : html
+}
+
+// A bare link to a video on a line of its own becomes a card that plays it.
+function withVideos(html) {
+  const root = document.createElement('template')
+  root.innerHTML = html
+  embedVideos(root.content)
+  return root.innerHTML
 }
 
 // @username, as the server finds mentions: not inside a word, an address,
