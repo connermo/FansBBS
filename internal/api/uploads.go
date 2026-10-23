@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -93,6 +94,17 @@ type completeUploadInput struct {
 
 // fileKind says what an upload's name and content make of it: an image,
 // shown, or an attachment, downloaded. ext is what its address ends in.
+// uploadRejected notes a refused upload and returns why it was.
+func uploadRejected(ctx context.Context, filename string, size int64, err error) error {
+	e := logx.Event{Name: logx.UploadRejected, Attrs: logx.Attrs{"filename": truncate(filename, 200), "size": size}}
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		e.Code, e.Message = apiErr.Code, apiErr.Message
+	}
+	logx.Emit(ctx, e)
+	return err
+}
+
 func fileKind(filename string, data []byte) (ext, contentType string, image bool, err error) {
 	if data != nil {
 		if ext, ok := uploadExtensions[http.DetectContentType(data)]; ok {
@@ -163,10 +175,10 @@ func (s *Server) registerUploads(api huma.API) {
 		}
 		ext, contentType, image, err := fileKind(in.Filename, data)
 		if err != nil {
-			return nil, err
+			return nil, uploadRejected(ctx, in.Filename, int64(len(data)), err)
 		}
 		if image && len(data) > maxUploadBytes {
-			return nil, newError(http.StatusRequestEntityTooLarge, "", "images can be at most 5 MB")
+			return nil, uploadRejected(ctx, in.Filename, int64(len(data)), newError(http.StatusRequestEntityTooLarge, "", "images can be at most 5 MB"))
 		}
 		if err := s.uploadQuota(ctx, p.User.ID); err != nil {
 			return nil, err
@@ -212,11 +224,12 @@ func (s *Server) registerUploads(api huma.API) {
 			return nil, newError(http.StatusNotImplemented, "no_object_storage", "this site keeps files in its database; upload with POST /api/v1/uploads")
 		}
 		if max := s.cfg.DirectUploadBytes; in.Body.Size > max {
-			return nil, newError(http.StatusRequestEntityTooLarge, "", "the file is larger than this site takes: "+strconv.FormatInt(max>>20, 10)+" MB")
+			return nil, uploadRejected(ctx, in.Body.Filename, in.Body.Size,
+				newError(http.StatusRequestEntityTooLarge, "", "the file is larger than this site takes: "+strconv.FormatInt(max>>20, 10)+" MB"))
 		}
 		ext, contentType, image, err := fileKind(in.Body.Filename, nil)
 		if err != nil {
-			return nil, err
+			return nil, uploadRejected(ctx, in.Body.Filename, in.Body.Size, err)
 		}
 		if err := s.uploadQuota(ctx, p.User.ID); err != nil {
 			return nil, err

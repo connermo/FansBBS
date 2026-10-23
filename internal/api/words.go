@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"net/http"
 	"regexp"
 	"strings"
@@ -138,6 +139,7 @@ func (s *Server) screen(ctx context.Context, forumID int64, editing bool, texts 
 	}
 	v := m.judge(texts...)
 	if len(v.Blocked) > 0 {
+		logx.Emit(ctx, logx.Event{Name: logx.ContentBlocked, Code: "blocked_words", Attrs: logx.Attrs{"words": v.Blocked, "editing": editing}}.Target("forum", forumID, ""))
 		return "", newError(http.StatusUnprocessableEntity, "blocked_words", "the text has words not allowed here: "+strings.Join(v.Blocked, ", "))
 	}
 	if len(v.Review) == 0 {
@@ -154,6 +156,7 @@ func (s *Server) screen(ctx context.Context, forumID int64, editing bool, texts 
 		return "", nil
 	}
 	if editing {
+		logx.Emit(ctx, logx.Event{Name: logx.ContentBlocked, Code: "review_words", Attrs: logx.Attrs{"words": v.Review, "editing": true}}.Target("forum", forumID, ""))
 		return "", newError(http.StatusUnprocessableEntity, "review_words", "the text has words a moderator must look at first, which an edit cannot wait for: "+strings.Join(v.Review, ", "))
 	}
 	return "敏感词：" + strings.Join(v.Review, "、"), nil

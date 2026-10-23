@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"net/http"
 	"net/url"
 	"strings"
@@ -82,11 +83,16 @@ func (s *Server) registerPassword(api huma.API) {
 			return nil, newError(http.StatusConflict, "no_mail", "this site sends no mail; ask an administrator to reset the password")
 		}
 		user, _, err := s.store.UserForLogin(ctx, strings.TrimSpace(in.Body.Login))
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, nil
-		}
-		if err != nil {
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return nil, storeError(ctx, err, "user")
+		}
+		asked := logx.Event{Name: logx.PasswordResetAsked, Attrs: logx.Attrs{"known": user != nil, "login": maskEmail(truncate(in.Body.Login, 100))}}
+		if user != nil {
+			asked = asked.Target("user", user.ID, user.Username)
+		}
+		logx.Emit(ctx, asked)
+		if user == nil {
+			return nil, nil
 		}
 		// Over the limit is also answered with 202: it is no one else's
 		// business, and the mail already sent still works.
@@ -118,6 +124,8 @@ func (s *Server) registerPassword(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "user")
 		}
+		signedIn(ctx, user)
+		logx.Emit(ctx, logx.Event{Name: logx.PasswordReset})
 		return s.newSession(ctx, user)
 	})
 
@@ -149,6 +157,7 @@ func (s *Server) registerPassword(api huma.API) {
 		if err := s.store.ChangePassword(ctx, p.User.ID, string(hash), p.TokenID); err != nil {
 			return nil, storeError(ctx, err, "user")
 		}
+		logx.Emit(ctx, logx.Event{Name: logx.PasswordChanged})
 		return nil, nil
 	})
 }

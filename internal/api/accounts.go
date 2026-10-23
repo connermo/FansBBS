@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"net/http"
 	"strings"
 	"time"
@@ -75,6 +76,26 @@ type meOutput struct {
 	}
 }
 
+// signedIn notes on the request whom it signed in, for its log.
+func signedIn(ctx context.Context, user *store.User) {
+	if req := logx.RequestFrom(ctx); req != nil {
+		req.SetActor(user.ID, user.Username, 0, false)
+	}
+}
+
+// rejectSignup notes a registration refused by the checks against scripts.
+func rejectSignup(ctx context.Context, in *registerInput, err error) error {
+	ev := logx.Event{Name: logx.SignupRejected, Attrs: logx.Attrs{
+		"username": truncate(in.Body.Username, 64), "email": maskEmail(truncate(in.Body.Email, 200)),
+	}}
+	var e *APIError
+	if errors.As(err, &e) {
+		ev.Code, ev.Message = e.Code, e.Message
+	}
+	logx.Emit(ctx, ev)
+	return err
+}
+
 func (s *Server) registerAuth(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "register",
@@ -93,11 +114,11 @@ func (s *Server) registerAuth(api huma.API) {
 		}
 		invite := strings.TrimSpace(in.Body.Invite)
 		if registration == store.RegistrationInvite && invite == "" {
-			return nil, newError(http.StatusForbidden, "invite_required", "this site registers by invitation only; use an invite link")
+			return nil, rejectSignup(ctx, in, newError(http.StatusForbidden, "invite_required", "this site registers by invitation only; use an invite link"))
 		}
 		used, err := s.checkSignup(ctx, in)
 		if err != nil {
-			return nil, err
+			return nil, rejectSignup(ctx, in, err)
 		}
 		hash, err := bcrypt.GenerateFromPassword([]byte(in.Body.Password), bcrypt.DefaultCost)
 		if err != nil {
@@ -120,8 +141,14 @@ func (s *Server) registerAuth(api huma.API) {
 		}
 		user, err := s.store.CreateUser(ctx, n)
 		if err != nil {
+			if errors.Is(err, store.ErrInvalidInvite) {
+				return nil, rejectSignup(ctx, in, storeError(ctx, err, "user"))
+			}
 			return nil, storeError(ctx, err, "user")
 		}
+		signedIn(ctx, user)
+		logx.Emit(ctx, logx.Event{Name: logx.SignupCreated, Attrs: logx.Attrs{"invite": invite != "", "email": maskEmail(user.Email)}}.
+			Target("user", user.ID, user.Username))
 		s.spendChallenge(ctx, used)
 		s.welcome(ctx, user)
 		return s.newSession(ctx, user)
@@ -141,12 +168,26 @@ func (s *Server) registerAuth(api huma.API) {
 		if user == nil {
 			hash = string(dummyHash)
 		}
+		failed := func(e *APIError) error {
+			ev := logx.Event{Name: logx.LoginFailed, Code: e.Code, Attrs: logx.Attrs{"login": maskEmail(truncate(in.Body.Login, 100))}}
+			if user != nil {
+				ev = ev.Target("user", user.ID, user.Username)
+			}
+			logx.Emit(ctx, ev)
+			return e
+		}
 		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Body.Password)) != nil || user == nil {
-			return nil, newError(http.StatusUnauthorized, "invalid_credentials", "wrong login or password")
+			return nil, failed(newError(http.StatusUnauthorized, "invalid_credentials", "wrong login or password"))
 		}
 		if user.Suspended() {
-			return nil, errSuspended(user)
+			return nil, failed(errSuspended(user))
 		}
+		known, err := s.store.KnownLoginIP(ctx, user.ID, requestIP(ctx))
+		if err != nil {
+			return nil, storeError(ctx, err, "user")
+		}
+		signedIn(ctx, user)
+		logx.Emit(ctx, logx.Event{Name: logx.LoginSucceeded, Attrs: logx.Attrs{"known_ip": known}})
 		return s.newSession(ctx, user)
 	})
 
@@ -166,6 +207,7 @@ func (s *Server) registerAuth(api huma.API) {
 		if err := s.store.RevokeToken(ctx, p.User.ID, p.TokenID); err != nil {
 			return nil, storeError(ctx, err, "token")
 		}
+		logx.Emit(ctx, logx.Event{Name: logx.Logout})
 		return nil, nil
 	})
 
@@ -186,6 +228,7 @@ func (s *Server) registerAuth(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "token")
 		}
+		logx.Emit(ctx, logx.Event{Name: logx.LogoutEverywhere, Attrs: logx.Attrs{"sessions": n}})
 		out := &revokedOutput{}
 		out.Body.Revoked = n
 		return out, nil

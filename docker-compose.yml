@@ -1,7 +1,16 @@
 name: fansbbs
 
+# Containers' output is kept by Docker, at most 100 MB a service. The site
+# keeps its own log in the database besides (see /admin/logs).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   db:
+    logging: *logging
     # The pgvector image is plain PostgreSQL plus the vector extension, which
     # the knowledge base will need.
     image: pgvector/pgvector:pg18
@@ -21,6 +30,7 @@ services:
   # working while it is down: posts queue up for indexing and search falls
   # back to keywords.
   ollama:
+    logging: *logging
     image: ollama/ollama
     environment:
       # Keep the model in memory instead of unloading it after a few idle minutes.
@@ -31,6 +41,7 @@ services:
 
   # Downloads the model (about 1.2 GB) on first start, then exits.
   ollama-pull:
+    logging: *logging
     image: ollama/ollama
     environment:
       OLLAMA_HOST: http://ollama:11434
@@ -42,6 +53,7 @@ services:
   # Shared by the app instances: rate limits, the content version that
   # tells them when cached answers go stale, and costly results.
   redis:
+    logging: *logging
     image: redis:8-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     healthcheck:
@@ -56,6 +68,7 @@ services:
   # The key in deploy/s3.json is for a local site; change it on a public one,
   # and set allowedOrigins to the site's address.
   s3:
+    logging: *logging
     image: chrislusf/seaweedfs
     command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-s3.allowedOrigins=*"]
     volumes:
@@ -69,6 +82,7 @@ services:
   # the database and Redis, and background work (indexing, mail, webhooks)
   # is claimed through the database so that each job runs once.
   app:
+    logging: *logging
     build: .
     environment:
       DATABASE_URL: postgres://fansbbs:${POSTGRES_PASSWORD:-fansbbs}@db:5432/fansbbs
@@ -101,6 +115,7 @@ services:
     restart: unless-stopped
 
   proxy:
+    logging: *logging
     image: nginx:alpine
     volumes:
       - ./deploy/nginx.conf:/etc/nginx/nginx.conf:ro

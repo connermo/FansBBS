@@ -41,7 +41,8 @@ var ErrBackupSchema = errors.New("backup schema differs")
 var ErrNotEmpty = errors.New("database is not empty")
 
 // tableOrder returns the tables of the schema with every table after those
-// it refers to, so that rows can be loaded in that order.
+// it refers to, so that rows can be loaded in that order. The site's log is
+// not among them: it is not the site's content, and it is large.
 func tableOrder(ctx context.Context, q pgx.Tx) ([]string, error) {
 	rows, err := q.Query(ctx,
 		`SELECT c.relname,
@@ -50,7 +51,8 @@ func tableOrder(ctx context.Context, q pgx.Tx) ([]string, error) {
 		 JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = current_schema()
 		 LEFT JOIN pg_constraint k ON k.conrelid = c.oid AND k.contype = 'f'
 		 LEFT JOIN pg_class r ON r.oid = k.confrelid
-		 WHERE c.relkind = 'r' AND c.relname <> 'schema_migrations'
+		 WHERE c.relkind = 'r' AND c.relname <> 'schema_migrations' AND NOT c.relispartition
+		   AND c.relname NOT IN ('log_events', 'log_requests', 'log_minutes')
 		 GROUP BY c.relname ORDER BY c.relname`)
 	if err != nil {
 		return nil, err

@@ -10,10 +10,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strconv"
 	"syscall"
 	"time"
@@ -28,6 +30,8 @@ import (
 )
 
 func main() {
+	// One JSON line per entry, as the site's own log is written.
+	slog.SetDefault(slog.New(logx.NewHandler(os.Stdout, slog.LevelInfo)))
 	if err := run(os.Args[1:]); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
@@ -215,6 +219,8 @@ func serve(ctx context.Context, st *store.Store) error {
 			MaxLinks:       envCount("FANSBBS_NEW_ACCOUNT_MAX_LINKS", 2),
 		},
 		KBMinRunes: envCount("FANSBBS_KB_MIN_RUNES", 100),
+		LogOutput:  os.Stdout,
+		Version:    buildVersion(),
 	}
 
 	// With Redis, instances share rate limits and caches; without, each
@@ -274,11 +280,13 @@ func serve(ctx context.Context, st *store.Store) error {
 		minSimilarity = f
 	}
 	kbService := kb.New(st, embedder, minSimilarity)
+	// The server tells the indexer how to log, so it starts after.
+	handler := api.New(ctx, st, kbService, cfg)
 	go kbService.Run(ctx)
 
 	srv := &http.Server{
 		Addr:              envString("FANSBBS_ADDR", ":8080"),
-		Handler:           api.New(ctx, st, kbService, cfg),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -297,7 +305,9 @@ func serve(ctx context.Context, st *store.Store) error {
 	slog.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	err = srv.Shutdown(shutdownCtx)
+	handler.(*api.Handler).Wait()
+	return err
 }
 
 func envString(name, fallback string) string {
@@ -332,4 +342,18 @@ func envInt(name string, fallback int) int {
 		return fallback
 	}
 	return n
+}
+
+// buildVersion is the commit the binary was built from, when known.
+func buildVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	for _, setting := range info.Settings {
+		if setting.Key == "vcs.revision" {
+			return setting.Value
+		}
+	}
+	return info.Main.Version
 }

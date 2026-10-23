@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"net/http"
 	"strings"
 
@@ -77,6 +78,10 @@ func (s *Server) createComment(ctx context.Context, postID int64, body string, q
 	})
 	if err != nil {
 		return nil, storeError(ctx, err, "post")
+	}
+	if reason != "" {
+		logx.Emit(ctx, logx.Event{Name: logx.ContentHeld, Code: heldCode(reason), Message: reason, Attrs: logx.Attrs{"post_id": postID}}.
+			Target("comment", comment.ID, ""))
 	}
 	s.kb.Wake() // a long reply goes into the knowledge base
 	return comment, nil

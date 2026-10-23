@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -150,6 +151,7 @@ func (s *Server) registerEmail(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "user")
 		}
+		logx.Emit(ctx, logx.Event{Name: logx.EmailConfirmed, Attrs: logx.Attrs{"email": maskEmail(user.Email)}}.Target("user", user.ID, user.Username))
 		return &userOutput{Body: *user}, nil
 	})
 
@@ -237,6 +239,9 @@ func (s *Server) registerEmail(api huma.API) {
 		}
 		if out.Body.PendingEmail, err = s.store.PendingEmail(ctx, p.User.ID); err != nil {
 			return nil, storeError(ctx, err, "user")
+		}
+		if !strings.EqualFold(email, p.User.Email) {
+			logx.Emit(ctx, logx.Event{Name: logx.EmailChangeAsked, Attrs: logx.Attrs{"from": maskEmail(p.User.Email), "to": maskEmail(email)}})
 		}
 		return out, nil
 	})

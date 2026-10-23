@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"log/slog"
 	"net/http"
 
@@ -45,6 +46,21 @@ func (s *Server) logActionBy(ctx context.Context, actor int64, action string, t 
 	if err != nil {
 		slog.Error("record staff action", "err", err, "action", action, "target", t.label)
 	}
+	name := logx.StaffAction
+	switch action {
+	case "auto.mute":
+		name = logx.AccountAutoMuted
+	case "auto.hide", "auto.review":
+		name = logx.ContentAutoHidden
+	}
+	e := logx.Event{Name: name, Code: action, System: actor == 0, Attrs: logx.Attrs{"details": details}}.Target(t.kind, t.id, t.label)
+	if name == logx.StaffAction && actor != 0 {
+		e.Attrs["actor_id"] = actor
+	}
+	if r, ok := details["reporters"]; ok {
+		e.Attrs["reporters"] = r
+	}
+	logx.Emit(ctx, e)
 }
 
 // changes lists the fields of details that are set, for noting what a

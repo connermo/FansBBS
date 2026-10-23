@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"net/http"
 	"strconv"
 	"strings"
@@ -376,6 +377,10 @@ func (s *Server) createPost(ctx context.Context, forumID int64, title, body stri
 	})
 	if err != nil {
 		return nil, storeError(ctx, err, "forum")
+	}
+	if reason != "" {
+		logx.Emit(ctx, logx.Event{Name: logx.ContentHeld, Code: heldCode(reason), Message: reason, Attrs: logx.Attrs{"forum_id": forumID}}.
+			Target("post", post.ID, truncate(post.Title, 200)))
 	}
 	s.kb.Wake()
 	// With the caller's own state, like every other way of reading a post.

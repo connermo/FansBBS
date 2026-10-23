@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -53,6 +54,22 @@ func (s *Server) needsReview(ctx context.Context, forumID int64) (bool, error) {
 // reviewReason is why what the caller writes in the forum should wait for
 // a moderator: the reason given, found already, or that the account is new
 // and the site holds new accounts' writing; empty when it need not wait.
+// heldCode is the code in the log of why something was held: the reasons
+// are written for moderators.
+func heldCode(reason string) string {
+	switch {
+	case strings.HasPrefix(reason, "敏感词"):
+		return "words"
+	case strings.HasPrefix(reason, "填写过快"):
+		return "fast_post"
+	case strings.HasPrefix(reason, "与楼主"):
+		return "sockpuppet"
+	case reason == "新用户先审后发":
+		return "new_user"
+	}
+	return "other"
+}
+
 func (s *Server) reviewReason(ctx context.Context, forumID int64, reason string) (string, error) {
 	if reason != "" {
 		return reason, nil

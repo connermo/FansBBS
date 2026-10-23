@@ -18,8 +18,12 @@ func TestClientIP(t *testing.T) {
 		{"direct", false, "203.0.113.7:51000", "", "203.0.113.7"},
 		{"header ignored unless trusted", false, "203.0.113.7:51000", "198.51.100.9", "203.0.113.7"},
 		{"first hop behind a proxy", true, "10.0.0.2:4000", "198.51.100.9, 10.0.0.1", "198.51.100.9"},
+		{"what the client wrote is not believed", true, "10.0.0.2:4000", "6.6.6.6, 198.51.100.9, 192.168.3.25", "198.51.100.9"},
+		{"a private address the client wrote", true, "10.0.0.2:4000", "10.9.9.9, 198.51.100.9", "198.51.100.9"},
 		{"proxy sent no header", true, "10.0.0.2:4000", "", "10.0.0.2"},
-		{"blank header", true, "10.0.0.2:4000", " , 10.0.0.1", "10.0.0.2"},
+		{"blank header", true, "10.0.0.2:4000", " , 10.0.0.1", "10.0.0.1"},
+		{"garbage from the client", true, "10.0.0.2:4000", "x, 198.51.100.9", "198.51.100.9"},
+		{"a client on the internet sending the header itself", true, "203.0.113.7:51000", "198.51.100.9", "203.0.113.7"},
 		{"IPv6", false, "[2001:db8::1]:443", "", "2001:db8::1"},
 		{"no port", false, "203.0.113.7", "", "203.0.113.7"},
 	}

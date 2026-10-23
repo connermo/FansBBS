@@ -8,9 +8,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -225,43 +227,71 @@ func (s *Server) admit(ctx context.Context, authorization, clientIP string) admi
 		"X-RateLimit-Reset":     strconv.FormatInt(reset.Unix(), 10),
 	}}
 	if !ok {
+		s.noteRateLimited(ctx, key, limit)
 		adm.headers["Retry-After"] = strconv.Itoa(max(1, int(time.Until(reset).Seconds())+1))
 		adm.err = newError(http.StatusTooManyRequests, "", "rate limit exceeded; retry after the time in Retry-After")
 	}
 	return adm
 }
 
+// clientIP is the address a request came from. Behind proxies it is read
+// from X-Forwarded-For from the right, where each proxy appends whom it
+// heard from: the first address that is not a proxy's own is the client.
+// What lies to its left the client wrote itself and is not believed.
+// Proxies are those on private, loopback and link-local addresses.
 func (s *Server) clientIP(remoteAddr, forwardedFor string) string {
-	if s.cfg.TrustProxy {
-		if first, _, _ := strings.Cut(forwardedFor, ","); strings.TrimSpace(first) != "" {
-			return strings.TrimSpace(first)
-		}
-	}
 	host, _, err := net.SplitHostPort(remoteAddr)
 	if err != nil {
-		return remoteAddr
+		host = remoteAddr
 	}
-	return host
+	if !s.cfg.TrustProxy {
+		return host
+	}
+	client := host
+	hops := strings.Split(forwardedFor, ",")
+	for i := len(hops) - 1; i >= 0; i-- {
+		if !trustedProxy(client) {
+			break
+		}
+		hop := strings.TrimSpace(hops[i])
+		if _, err := netip.ParseAddr(hop); err != nil {
+			break // a proxy would not have written this
+		}
+		client = hop
+	}
+	return client
 }
 
-type clientIPKey struct{}
+// trustedProxy reports whether addr is one of the site's own proxies.
+func trustedProxy(addr string) bool {
+	ip, err := netip.ParseAddr(addr)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()
+}
 
-// requestIP is the address a request to the REST API came from.
+// requestIP is the address a request came from.
 func requestIP(ctx context.Context) string {
-	ip, _ := ctx.Value(clientIPKey{}).(string)
-	return ip
+	if req := logx.RequestFrom(ctx); req != nil {
+		return req.IP
+	}
+	return ""
 }
 
 // authMiddleware admits requests to the REST API.
 func (s *Server) authMiddleware(api huma.API) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
-		ip := s.clientIP(ctx.RemoteAddr(), ctx.Header("X-Forwarded-For"))
-		adm := s.admit(ctx.Context(), ctx.Header("Authorization"), ip)
+		action := ctx.Operation().OperationID
+		if req := logx.RequestFrom(ctx.Context()); req != nil {
+			req.SetRoute(ctx.Operation().Path, action)
+		}
+		adm := s.admit(ctx.Context(), ctx.Header("Authorization"), requestIP(ctx.Context()))
 		for name, value := range adm.headers {
 			ctx.SetHeader(name, value)
 		}
-		ctx = huma.WithValue(ctx, clientIPKey{}, ip)
-		action := ctx.Operation().OperationID
+		noteActor(ctx.Context(), adm.principal)
 		if adm.err != nil {
 			// Written directly, so that the error keeps its code.
 			ctx.SetStatus(adm.err.Status)
@@ -288,11 +318,11 @@ func (s *Server) authMiddleware(api huma.API) func(huma.Context, func(huma.Conte
 // non-empty action is written to the audit log when the caller is an agent.
 func (s *Server) admitHTTP(action string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		adm := s.admit(r.Context(), r.Header.Get("Authorization"),
-			s.clientIP(r.RemoteAddr, r.Header.Get("X-Forwarded-For")))
+		adm := s.admit(r.Context(), r.Header.Get("Authorization"), requestIP(r.Context()))
 		for name, value := range adm.headers {
 			w.Header().Set(name, value)
 		}
+		noteActor(r.Context(), adm.principal)
 		if adm.err != nil {
 			writeError(w, adm.err)
 			if action != "" {

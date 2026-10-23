@@ -27,7 +27,9 @@ type Service struct {
 	// minRunes is how long a post must be, with its replies that are kept,
 	// to go into the knowledge base; nil or 0 lets every post in.
 	minRunes func(context.Context) int
-	wake     chan struct{}
+	// logTo makes what the indexer logs go to the site's log.
+	logTo func(context.Context) context.Context
+	wake  chan struct{}
 }
 
 // DefaultMinSimilarity is set high for BGE-M3: short queries and short
@@ -46,6 +48,12 @@ func New(st *store.Store, embedder Embedder, minSimilarity float64) *Service {
 // into the knowledge base. It is asked for each post.
 func (s *Service) SetMinRunes(f func(context.Context) int) {
 	s.minRunes = f
+}
+
+// SetLog sets how the indexer's context is made to log into the site's
+// log. It is called before Run.
+func (s *Service) SetLog(f func(context.Context) context.Context) {
+	s.logTo = f
 }
 
 // Wake makes the indexer look for work now instead of at its next poll.
@@ -68,6 +76,9 @@ const (
 
 // Run indexes posts until ctx is cancelled.
 func (s *Service) Run(ctx context.Context) {
+	if s.logTo != nil {
+		ctx = s.logTo(ctx)
+	}
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	for {

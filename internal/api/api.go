@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -29,8 +31,9 @@ type Config struct {
 	// Requests per minute for callers without and with a valid token.
 	AnonRateLimit int
 	AuthRateLimit int
-	// TrustProxy makes the rate limiter key anonymous callers by the
-	// X-Forwarded-For header instead of the connection's remote address.
+	// TrustProxy takes the caller's address from the X-Forwarded-For
+	// header added by proxies on private addresses, not from the
+	// connection, for rate limits, registration checks and the logs.
 	TrustProxy bool
 	SessionTTL time.Duration
 	// PublicURL is the site's external base URL, used to build links to
@@ -77,6 +80,11 @@ type Config struct {
 	// KBMinRunes is how long a post must be, with the replies that go in
 	// with it, to go into the knowledge base; every post goes in at 0.
 	KBMinRunes int
+	// LogOutput is where the log is written as JSON lines besides the
+	// database; nowhere when nil.
+	LogOutput io.Writer
+	// Version names the build, for the log.
+	Version string
 }
 
 type SignupConfig struct {
@@ -114,6 +122,7 @@ type Server struct {
 	audit    *auditor
 	webhooks *webhookSender
 	outbox   *mail.Outbox // nil when the site sends no mail
+	logs     *logx.Recorder
 	words    wordsCache
 	// settingDefs are the settings there are; settingValues their values here.
 	settingDefs   []settingDef
@@ -137,11 +146,18 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	}
 	s := &Server{
 		store: st, kb: kbService, cfg: cfg, cache: cfg.Cache, blobs: cfg.Blobs,
-		events: newEventHub(ctx, st), audit: newAuditor(ctx, st),
-		webhooks: newWebhookSender(ctx, st, cfg.WebhookAllowPrivate),
 	}
 	s.settingDefs = defineSettings(cfg)
+	if s.cache == nil {
+		s.cache = cache.NewMemory(ctx)
+	}
+	s.logs = logx.NewRecorder(ctx, logSink{s}, cfg.LogOutput)
+	// What runs in the background logs with it too.
+	ctx = logx.WithRecorder(ctx, s.logs)
+	s.events, s.audit, s.webhooks = newEventHub(ctx, st), newAuditor(ctx, st), newWebhookSender(ctx, st, cfg.WebhookAllowPrivate)
+	logx.Emit(ctx, logx.Event{Name: logx.SystemStarted, Attrs: logx.Attrs{"version": cfg.Version}})
 	kbService.SetMinRunes(func(ctx context.Context) int { return s.settingInt(ctx, settingKBMinRunes) })
+	kbService.SetLog(func(ctx context.Context) context.Context { return logx.WithRecorder(ctx, s.logs) })
 	if s.cfg.DirectUploadBytes == 0 {
 		s.cfg.DirectUploadBytes = 1 << 30
 	}
@@ -149,9 +165,6 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 		s.cfg.BadgeEvery = 10 * time.Minute
 	}
 	go s.giveBadges(ctx)
-	if s.cache == nil {
-		s.cache = cache.NewMemory(ctx)
-	}
 	if cfg.ResponseCacheTTL > 0 {
 		s.responses = newResponseCache(cfg.ResponseCacheTTL)
 	}
@@ -213,6 +226,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerSettings(api)
 	s.registerUserAdmin(api)
 	s.registerMailAdmin(api)
+	s.registerLogs(api)
 	s.registerNotifications(api)
 	s.registerUploads(api)
 	s.registerWebhooks(api)
@@ -229,8 +243,17 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	if cfg.Web != nil {
 		mux.Handle("/", cfg.Web)
 	}
-	return withOrigin(mux)
+	return &Handler{Handler: s.withLog(withOrigin(mux)), logs: s.logs}
 }
+
+// Handler serves the site.
+type Handler struct {
+	http.Handler
+	logs *logx.Recorder
+}
+
+// Wait returns once the log is stored after the server's context ended.
+func (h *Handler) Wait() { <-h.logs.Done() }
 
 type originKey struct{}
 

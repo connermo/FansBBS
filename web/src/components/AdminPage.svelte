@@ -7,6 +7,7 @@
   import History from '@lucide/svelte/icons/history'
   import LayoutList from '@lucide/svelte/icons/layout-list'
   import Mail from '@lucide/svelte/icons/mail'
+  import ScrollText from '@lucide/svelte/icons/scroll-text'
   import Settings from '@lucide/svelte/icons/settings'
   import ShieldAlert from '@lucide/svelte/icons/shield-alert'
   import Tags from '@lucide/svelte/icons/tags'
@@ -16,6 +17,7 @@
   import BadgeAdmin from './BadgeAdmin.svelte'
   import ForumAdmin from './ForumAdmin.svelte'
   import MailAdmin from './MailAdmin.svelte'
+  import LogAdmin from './LogAdmin.svelte'
   import GroupAdmin from './GroupAdmin.svelte'
   import OverviewAdmin from './OverviewAdmin.svelte'
   import Page from './Page.svelte'
@@ -63,6 +65,7 @@
         { tab: 'site', label: '站点', icon: Settings, admin: true },
         { tab: 'mail', label: '邮件', icon: Mail, admin: true },
         { tab: 'actions', label: '操作日志', icon: History, admin: true },
+        { tab: 'logs', label: '日志', icon: ScrollText, admin: true },
       ],
     },
   ]
@@ -127,6 +130,8 @@
           <MailAdmin />
         {:else if route.tab === 'actions'}
           <ActionAdmin />
+        {:else if route.tab === 'logs'}
+          <LogAdmin />
         {:else}
           <TokenAdmin />
         {/if}

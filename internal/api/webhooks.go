@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"io"
 	"log/slog"
 	"net"
@@ -19,6 +20,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -112,6 +114,10 @@ func (s *Server) registerWebhooks(api huma.API) {
 			return nil, err
 		}
 		if err := s.webhooks.checkURL(in.Body.URL); err != nil {
+			var e *APIError
+			if errors.As(err, &e) && strings.Contains(e.Message, "public internet") {
+				logx.Emit(ctx, logx.Event{Name: logx.WebhookBlocked, Code: "private_address", Attrs: logx.Attrs{"url": truncate(in.Body.URL, 300)}})
+			}
 			return nil, err
 		}
 		raw := make([]byte, 32)
@@ -412,6 +418,9 @@ func (d *webhookSender) send(ctx context.Context, hook *store.Webhook, e store.E
 		// can act on, without the server's own addresses.
 		switch {
 		case errors.Is(err, errPrivateAddress):
+			// The name resolved to a private address only when called.
+			logx.Emit(ctx, logx.Event{Name: logx.WebhookBlocked, Code: "resolves_private", System: true,
+				Attrs: logx.Attrs{"url": truncate(hook.URL, 300), "owner_id": hook.UserID}}.Target("webhook", hook.ID, ""))
 			return 0, errPrivateAddress
 		case errors.Is(err, context.DeadlineExceeded):
 			return 0, errors.New("no response within 10 seconds")

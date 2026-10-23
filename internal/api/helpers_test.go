@@ -106,11 +106,12 @@ func newTestServerWith(t *testing.T, cfg api.Config, embedder kb.Embedder) (*htt
 	}
 	cfg.SessionTTL = time.Hour
 	kbService := kb.New(st, embedder, kb.DefaultMinSimilarity)
+	handler := api.New(ctx, st, kbService, cfg)
 	indexerDone := make(chan struct{})
 	go func() { kbService.Run(ctx); close(indexerDone) }()
-	// Stop the indexer before the pool closes under it.
-	t.Cleanup(func() { cancel(); <-indexerDone })
-	srv := httptest.NewServer(api.New(ctx, st, kbService, cfg))
+	// Stop the indexer and the log before the pool closes under them.
+	t.Cleanup(func() { cancel(); <-indexerDone; handler.(*api.Handler).Wait() })
+	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	return srv, st
 }

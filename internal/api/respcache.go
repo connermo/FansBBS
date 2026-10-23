@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"io"
 	"log/slog"
 	"net/http"
@@ -155,6 +156,9 @@ func (s *Server) serveCached(ctx huma.Context, next func(huma.Context)) bool {
 	u := ctx.URL()
 	key := strconv.FormatInt(s.contentVersion(ctx.Context()), 10) + " " + u.RequestURI()
 	if e := s.responses.get(key); e != nil {
+		if req := logx.RequestFrom(ctx.Context()); req != nil {
+			req.SetCached()
+		}
 		for _, h := range e.headers {
 			ctx.SetHeader(h[0], h[1])
 		}

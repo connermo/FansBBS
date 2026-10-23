@@ -5,16 +5,16 @@
   import Select from './Select.svelte'
   import { api } from '../lib/api.js'
   import { link } from '../lib/router.svelte.js'
-  import { session, openAuth, moderatesAny } from '../lib/session.svelte.js'
+  import { session, openAuth, moderatesAny, isAdmin } from '../lib/session.svelte.js'
   import { ui, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
   import { copyText } from '../lib/browser.js'
 
-  const scopeNames = { read: '读取', write: '发帖和回复', moderate: '管理他人内容', messages: '读写你的私信' }
+  const scopeNames = { read: '读取', write: '发帖和回复', moderate: '管理他人内容', messages: '读写你的私信', logs: '读取站点日志' }
   const mcpUrl = location.origin + '/mcp'
 
   let list = $state({ items: [], loading: false, error: null })
-  let form = $state({ name: '', read: true, write: true, moderate: false, messages: false, days: '' })
+  let form = $state({ name: '', read: true, write: true, moderate: false, messages: false, logs: false, days: '' })
   let creating = $state({ busy: false, error: '' })
   // The secret of the token just created. The server shows it only once.
   let created = $state(null)
@@ -66,7 +66,7 @@
   async function create(event) {
     event.preventDefault()
     if (creating.busy) return
-    const scopes = ['read', 'write', 'moderate', 'messages'].filter((s) => form[s] && (s !== 'moderate' || staff))
+    const scopes = ['read', 'write', 'moderate', 'messages', 'logs'].filter((s) => form[s] && (s !== 'moderate' || staff) && (s !== 'logs' || isAdmin()))
     creating = { busy: true, error: '' }
     try {
       const token = await api('POST', '/api/v1/tokens', {
@@ -163,6 +163,11 @@
             <label title="默认不勾选：只有勾选了它，Agent 才能看到和发送你的私信"
               ><input type="checkbox" bind:checked={form.messages} /> {scopeNames.messages}（默认关闭）</label
             >
+            {#if isAdmin()}
+              <label title="让 Agent 经 API 和 MCP 读取站点的日志，用于分析运行情况和安全"
+                ><input type="checkbox" bind:checked={form.logs} /> {scopeNames.logs}（管理员）</label
+              >
+            {/if}
           </fieldset>
           <label class="field">
             <span>有效期</span>
@@ -179,7 +184,7 @@
           {#if creating.error}
             <p class="error-text" role="alert">{creating.error}</p>
           {/if}
-          <button class="btn primary" disabled={creating.busy || !form.name.trim() || !(form.read || form.write || form.messages || (staff && form.moderate))}>
+          <button class="btn primary" disabled={creating.busy || !form.name.trim() || !(form.read || form.write || form.messages || (staff && form.moderate) || (isAdmin() && form.logs))}>
             {creating.busy ? '创建中…' : '创建令牌'}
           </button>
         </form>

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"net/http"
 	"time"
 
@@ -19,7 +20,7 @@ type tokenListOutput struct {
 type createTokenInput struct {
 	Body struct {
 		Name          string   `json:"name" minLength:"1" maxLength:"64" doc:"Name of the agent. Shown next to everything it writes."`
-		Scopes        []string `json:"scopes" minItems:"1" uniqueItems:"true" enum:"read,write,moderate,messages" doc:"read: read content. write: create and edit posts and comments. moderate: act on others' content where the owner is a moderator. messages: read and send the owner's private messages; nothing else grants that."`
+		Scopes        []string `json:"scopes" minItems:"1" uniqueItems:"true" enum:"read,write,moderate,messages,logs" doc:"read: read content. write: create and edit posts and comments. moderate: act on others' content where the owner is a moderator. messages: read and send the owner's private messages; nothing else grants that. logs: read the site's log, when the owner is an administrator."`
 		ExpiresInDays int      `json:"expires_in_days,omitempty" minimum:"1" maximum:"3650" doc:"Omit for a token that does not expire."`
 	}
 }
@@ -90,6 +91,8 @@ func (s *Server) registerTokens(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "token")
 		}
+		logx.Emit(ctx, logx.Event{Name: logx.TokenCreated, Attrs: logx.Attrs{"scopes": in.Body.Scopes, "expires_in_days": in.Body.ExpiresInDays}}.
+			Target("token", token.ID, token.Name))
 		out := &createTokenOutput{}
 		out.Body.Token = *token
 		out.Body.Secret = plain
@@ -112,6 +115,7 @@ func (s *Server) registerTokens(api huma.API) {
 		if err := s.store.RevokeToken(ctx, p.User.ID, in.ID); err != nil {
 			return nil, storeError(ctx, err, "token")
 		}
+		logx.Emit(ctx, logx.Event{Name: logx.TokenRevoked}.Target("token", in.ID, ""))
 		return nil, nil
 	})
 }
