@@ -30,6 +30,7 @@
   import { Placeholder } from '@tiptap/extensions'
   import VideoDialog from './VideoDialog.svelte'
   import LinkDialog from './LinkDialog.svelte'
+  import { LinkPreviews } from '../lib/editorpreviews.js'
 
   // onfiles receives images that were pasted or dropped in; onpick opens the
   // file chooser. uploading is how many images are still on their way.
@@ -77,6 +78,7 @@
         TaskList,
         TaskItem.configure({ nested: true }),
         Placeholder.configure({ placeholder }),
+        LinkPreviews,
         // The same dialect the site renders posts with.
         Markdown.configure({ markedOptions: { gfm: true, breaks: true } }),
       ],
@@ -401,6 +403,36 @@
 
   .page :global(.tiptap .selectedCell) {
     background: var(--accent-soft);
+  }
+
+  /* A link on a line of its own shows the card a post will show, with the
+     line itself under it, small, to be edited. */
+  .page :global(.tiptap [data-editor-preview]) {
+    max-width: 640px;
+    margin: 1em 0 4px;
+    user-select: none;
+  }
+
+  .page :global(.tiptap [data-editor-preview] figure[data-video]) {
+    margin: 0;
+  }
+
+  .page :global(.tiptap [data-editor-preview] [data-video-play]),
+  .page :global(.tiptap [data-editor-preview] a[data-card]) {
+    cursor: default;
+  }
+
+  .page :global(.tiptap p[data-embed-line]) {
+    max-width: 640px;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .page :global(.tiptap p[data-embed-line] a) {
+    color: var(--muted);
   }
 
   .page :global(.tiptap img.ProseMirror-selectednode) {

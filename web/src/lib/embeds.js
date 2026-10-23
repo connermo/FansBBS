@@ -64,11 +64,14 @@ export function playerURL(video) {
   return `https://www.youtube-nocookie.com/embed/${video.id}?${q}`
 }
 
-// A bare link: written as the address itself, not given words of its own.
-function bare(a) {
+// isBare tells whether a link's words are its address itself.
+export function isBare(text, href) {
   const strip = (s) => s.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '')
-  return strip(a.textContent) === strip(a.getAttribute('href') ?? '')
+  return strip(text) === strip(href ?? '')
 }
+
+// A bare link: written as the address itself, not given words of its own.
+const bare = (a) => isBare(a.textContent, a.getAttribute('href'))
 
 const blank = (node) => node.nodeType === Node.TEXT_NODE && !node.nodeValue.trim()
 
@@ -84,13 +87,11 @@ function alone(a) {
 const playIcon =
   '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>'
 
-function card(video, href) {
+export function videoCard(video) {
   const site = videoSites[video.site]
   const figure = document.createElement('figure')
   figure.dataset.video = video.site
   figure.dataset.videoId = video.id
-  // Where the card's title and cover are asked for; the link itself is not shown.
-  figure.dataset.videoHref = href
   if (video.page && video.page !== 1) figure.dataset.videoPage = String(video.page)
   if (video.start) figure.dataset.videoStart = String(video.start)
 
@@ -139,7 +140,10 @@ export function embedLinks(root) {
     const parts = []
     if (before.childNodes.length) parts.push(before)
     if (video) {
-      parts.push(card(video, href))
+      const figure = videoCard(video)
+      // Where the card's title and cover are asked for; the link itself is not shown.
+      figure.dataset.videoHref = href
+      parts.push(figure)
     } else {
       const place = document.createElement('div')
       place.dataset.linkCard = ''
