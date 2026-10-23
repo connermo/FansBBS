@@ -301,12 +301,17 @@
     description="子版块的帖子也会出现在上级版块的列表里。版块版主只管理这个版块及其子版块；管理员和全站版主管理所有版块。"
     create="新建版块"
     oncreate={() => list?.add()}
-  />
+  >
+    {#snippet actions()}
+      <button class="btn" onclick={() => editGroup()}><Plus size={16} />新建分组</button>
+    {/snippet}
+  </AdminToolbar>
 
-  <div class="hint">
-    <p class="muted">拖动 <GripVertical size={14} /> 调整顺序：版块拖到别的分组下即可换组，子版块在上级版块内调整，分组标题也可以拖动。左侧栏按这里的顺序显示。</p>
-    <button class="btn" onclick={() => editGroup()}><Plus size={16} />新建分组</button>
-  </div>
+  <p class="hint muted">
+    拖动 <GripVertical size={14} /> 调整顺序，左侧栏按这里的顺序显示：版块拖进别的分组即换组，子版块在上级版块内调整，分组也可以整组拖动。{forums.groups.length
+      ? '「新建版块」先建在未分组里，要直接建在某个分组，点分组右侧的 +。'
+      : ''}
+  </p>
 
   {#if forums.loading && forums.items.length === 0}
     <p class="muted">加载中…</p>
@@ -536,24 +541,13 @@
 
 <style>
   .hint {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 14px;
+    max-width: 760px;
+    margin: -4px 0 14px;
+    font-size: 12px;
   }
 
-  .hint p {
-    font-size: 13px;
-  }
-
-  .hint p :global(svg) {
+  .hint :global(svg) {
     vertical-align: -2px;
-  }
-
-  .hint .btn {
-    flex: none;
-    gap: 4px;
   }
 
   /* Each of a forum's columns: the row, the heading over it and the form a

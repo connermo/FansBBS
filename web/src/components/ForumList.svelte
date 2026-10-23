@@ -203,6 +203,15 @@
     target?.before === before &&
     (kind === 'forum' ? target.section === where : kind === 'sub' ? dragging.parent === where : true)
 
+  // Forums not in a group are listed first. With groups and none of them,
+  // that place shows only while it is wanted: a forum is being added there,
+  // or one dragged there to take it out of its group.
+  const shown = (section) =>
+    !!section.group ||
+    section.blocks.length > 0 ||
+    groups.length === 0 ||
+    (adding && !adding.parentId && adding.groupId === null) ||
+    dragging?.kind === 'forum'
   const label = (what) =>
     what.kind === 'group' ? groups.find((g) => g.id === what.id)?.name : items.find((f) => f.id === what.id)?.name
 </script>
@@ -239,7 +248,7 @@
       {@render head()}
     </div>
   {/if}
-  {#each sections as section (section.group?.id ?? 0)}
+  {#each sections.filter(shown) as section (section.group?.id ?? 0)}
     {@const where = section.group?.id ?? null}
     {#if section.group}{@render line(lineAt('group', null, where))}{/if}
     <section
@@ -254,9 +263,15 @@
         <header class="group">
           {#if section.group}{@render handle({ kind: 'group', id: where }, section.group.name)}{/if}
           <h3>{section.group ? section.group.name : '未分组'}</h3>
-          <span class="muted count">{section.blocks.length} 个版块</span>
+          <span class="muted count">{section.blocks.length ? `${section.blocks.length} 个版块` : section.group || dragging?.kind !== 'forum' ? '' : '拖到这里即移出分组'}</span>
           <span class="tools">
-            <button class="btn plain small" type="button" onclick={() => add({ groupId: where })}><Plus size={14} />新建版块</button>
+            <button
+              class="icon-btn row"
+              type="button"
+              aria-label={section.group ? `在「${section.group.name}」里新建版块` : '新建不分组的版块'}
+              title={section.group ? '在这个分组里新建版块' : '新建版块'}
+              onclick={() => add({ groupId: where })}><Plus size={16} /></button
+            >
             {#if section.group}
               <button class="icon-btn row" type="button" aria-label="修改分组 {section.group.name}" title="改名" onclick={() => oneditgroup(section.group)}><Pencil size={15} /></button>
               <button class="icon-btn row danger" type="button" aria-label="删除分组 {section.group.name}" title="删除分组" onclick={() => onremovegroup(section.group)}
@@ -288,7 +303,13 @@
       {#if adding && !adding.parentId && adding.groupId === where}
         {@render filling(false)}
       {:else if section.blocks.length === 0}
-        <p class="empty" class:hot={dragging?.kind === 'forum' && target?.section === where}>{groups.length ? '把版块拖到这里，或' : '还没有版块，'}<button class="link" type="button" onclick={() => add({ groupId: where })}>新建一个</button></p>
+        <p class="empty" class:hot={dragging?.kind === 'forum' && target?.section === where}>
+          {#if dragging?.kind === 'forum'}放到这里{:else}{groups.length ? '这个分组还没有版块，可以把版块拖进来，或' : '还没有版块，'}<button
+              class="link"
+              type="button"
+              onclick={() => add({ groupId: where })}>新建一个</button
+            >{/if}
+        </p>
       {/if}
     </section>
   {/each}
@@ -302,10 +323,15 @@
 {/if}
 
 <style>
+  /* One table: the names of the columns, then each group as a band over
+     its forums. */
   .arrange {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
   }
 
   .arrange.dragging {
@@ -313,10 +339,8 @@
     user-select: none;
   }
 
-  .section {
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface);
+  .section ~ .section {
+    border-top: 1px solid var(--border);
   }
 
   .section.moving,
@@ -333,7 +357,6 @@
     padding: 0 10px 0 6px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-side);
-    border-radius: var(--radius) var(--radius) 0 0;
   }
 
   .group h3 {
@@ -355,10 +378,6 @@
     align-items: center;
     gap: 2px;
     margin-left: auto;
-  }
-
-  .tools .btn {
-    gap: 4px;
   }
 
   .forum-row {
@@ -410,16 +429,21 @@
 
   .empty {
     margin: 0;
-    padding: 18px;
-    border: 1px dashed var(--border);
-    border-radius: var(--radius);
-    margin: 10px;
+    padding: 12px 16px 12px 40px;
     color: var(--muted);
     font-size: 13px;
+  }
+
+  /* Where a dragged forum would land. */
+  .dragging .empty {
+    margin: 8px;
+    padding: 12px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
     text-align: center;
   }
 
-  .empty.hot {
+  .dragging .empty.hot {
     border-color: var(--accent);
     color: var(--text);
   }
@@ -444,10 +468,8 @@
 
   /* The names of the columns, in the same places as what is in them. */
   .head {
-    min-height: 0;
-    margin-bottom: -8px;
+    min-height: 34px;
     padding: 0 10px 0 6px;
-    border: 0;
     color: var(--muted);
     font-size: 12px;
   }

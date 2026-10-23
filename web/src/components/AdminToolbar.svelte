@@ -1,6 +1,7 @@
 <script>
   // The line above an admin table: what the page is, a search box when the
-  // records can be searched, filters, and the button that makes a new one.
+  // records can be searched, filters, and the button that makes a new one,
+  // with any lesser buttons (actions) before it.
   import Plus from '@lucide/svelte/icons/plus'
   import Search from '@lucide/svelte/icons/search'
 
@@ -13,6 +14,7 @@
     create = '',
     oncreate = null,
     busy = false,
+    actions = null,
     children = null,
   } = $props()
 </script>
@@ -22,8 +24,13 @@
     <h2>{title}</h2>
     {#if description}<p class="muted">{description}</p>{/if}
   </div>
-  {#if create && oncreate}
-    <button class="btn primary" disabled={busy} onclick={oncreate}><Plus size={16} />{create}</button>
+  {#if actions || (create && oncreate)}
+    <div class="acts">
+      {#if actions}{@render actions()}{/if}
+      {#if create && oncreate}
+        <button class="btn primary" disabled={busy} onclick={oncreate}><Plus size={16} />{create}</button>
+      {/if}
+    </div>
   {/if}
 </div>
 {#if search !== null || children}
@@ -65,8 +72,14 @@
     font-size: 12px;
   }
 
-  .head .btn {
+  .acts {
+    display: flex;
     flex: none;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .acts :global(.btn) {
     gap: 4px;
   }
 
