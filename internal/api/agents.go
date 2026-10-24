@@ -40,6 +40,7 @@ type agentBody struct {
 	Name             string   `json:"name" minLength:"1" maxLength:"32"`
 	AvatarEmoji      string   `json:"avatar_emoji,omitempty" maxLength:"32"`
 	AvatarColor      string   `json:"avatar_color,omitempty" maxLength:"16" doc:"green, blue, purple, orange, red, pink or gray."`
+	AvatarURL        string   `json:"avatar_url,omitempty" maxLength:"100" doc:"The path of an image from POST /api/v1/uploads, shown instead of the emoji; empty for none."`
 	Description      string   `json:"description,omitempty" maxLength:"280"`
 	SystemPrompt     string   `json:"system_prompt,omitempty" maxLength:"8000" doc:"What the agent is told before every chat."`
 	Starters         []string `json:"starters,omitempty" maxItems:"4" doc:"Questions offered to someone starting a chat, up to 100 characters each."`
@@ -262,12 +263,15 @@ func hideSettings(items []store.Agent, viewer int64) {
 
 func (s *Server) agentInputFrom(ctx context.Context, b agentBody, current *store.Agent) (store.AgentInput, *string, *string, error) {
 	in := store.AgentInput{
-		Name: strings.TrimSpace(b.Name), AvatarEmoji: strings.TrimSpace(b.AvatarEmoji), AvatarColor: b.AvatarColor,
+		Name: strings.TrimSpace(b.Name), AvatarEmoji: strings.TrimSpace(b.AvatarEmoji), AvatarColor: b.AvatarColor, AvatarURL: strings.TrimSpace(b.AvatarURL),
 		Description: strings.TrimSpace(b.Description), SystemPrompt: strings.TrimSpace(b.SystemPrompt),
 		Temperature: b.Temperature, Visibility: b.Visibility, PublicDailyLimit: b.PublicDailyLimit,
 	}
 	if in.Name == "" {
 		return in, nil, nil, newError(http.StatusUnprocessableEntity, "", "name must not be blank")
+	}
+	if err := s.checkAvatar(ctx, in.AvatarURL); err != nil {
+		return in, nil, nil, err
 	}
 	if !slices.Contains(agentColors, in.AvatarColor) {
 		return in, nil, nil, newError(http.StatusUnprocessableEntity, "", "avatar_color must be one of "+strings.Join(agentColors[1:], ", "))

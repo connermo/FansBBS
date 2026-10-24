@@ -4,9 +4,10 @@
   import Trash2 from '@lucide/svelte/icons/trash-2'
   import PlugZap from '@lucide/svelte/icons/plug-zap'
   import Sparkles from '@lucide/svelte/icons/sparkles'
+  import ImagePlus from '@lucide/svelte/icons/image-plus'
   import AgentAvatar from './AgentAvatar.svelte'
   import EmojiPicker from './EmojiPicker.svelte'
-  import { api } from '../lib/api.js'
+  import { api, uploadImage } from '../lib/api.js'
   import { agents, agentColors, agentsChanged, loadSiteModels, servicePresets } from '../lib/agents.svelte.js'
   import { link, navigate } from '../lib/router.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
@@ -33,6 +34,7 @@
     name: '',
     avatar_emoji: '',
     avatar_color: 'green',
+    avatar_url: '',
     description: '',
     system_prompt: '',
     starters: [],
@@ -71,6 +73,7 @@
           name: a.name,
           avatar_emoji: a.avatar_emoji,
           avatar_color: a.avatar_color,
+          avatar_url: a.avatar_url ?? '',
           description: a.description,
           system_prompt: set.system_prompt,
           starters: [...(a.starters ?? [])],
@@ -90,7 +93,25 @@
       .catch((err) => (loadError = err))
   }
 
-  const preview = $derived({ avatar_emoji: form.avatar_emoji, avatar_color: form.avatar_color })
+  const preview = $derived({ avatar_emoji: form.avatar_emoji, avatar_color: form.avatar_color, avatar_url: form.avatar_url })
+
+  // An image is uploaded when picked, and kept for the agent when it is saved.
+  let picker = $state()
+  let uploading = $state(false)
+  async function pickImage(event) {
+    const file = event.currentTarget.files[0]
+    event.currentTarget.value = ''
+    if (!file) return
+    uploading = true
+    errorText = ''
+    try {
+      form.avatar_url = (await uploadImage(file)).path
+    } catch (err) {
+      errorText = err.message
+    } finally {
+      uploading = false
+    }
+  }
   const siteModels = $derived(site?.items ?? [])
 
   function body() {
@@ -99,6 +120,7 @@
       name: form.name.trim(),
       avatar_emoji: form.avatar_emoji,
       avatar_color: form.avatar_color,
+      avatar_url: form.avatar_url,
       description: form.description.trim(),
       system_prompt: form.system_prompt.trim(),
       starters: form.starters.map((s) => s.trim()).filter(Boolean),
@@ -182,27 +204,40 @@
       <section>
         <h2>外观</h2>
         <div class="look">
-          <AgentAvatar agent={preview} size={64} />
+          <button type="button" class="pic" title="上传图片" aria-label="上传头像图片" disabled={uploading} onclick={() => picker.click()}>
+            <AgentAvatar agent={preview} size={64} />
+            <span class="cover" aria-hidden="true"><ImagePlus size={18} /></span>
+          </button>
+          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden aria-label="选择头像图片" bind:this={picker} onchange={pickImage} />
           <div class="look-side">
             <div class="emoji-row">
-              <EmojiPicker class="btn small" title="选择头像表情" onpick={(char) => (form.avatar_emoji = char)} />
-              <span class="muted">{form.avatar_emoji ? '点按钮换一个表情' : '选一个表情当头像'}</span>
-              {#if form.avatar_emoji}<button type="button" class="btn plain small" onclick={() => (form.avatar_emoji = '')}>用默认</button>{/if}
+              <button type="button" class="btn small" disabled={uploading} onclick={() => picker.click()}>{uploading ? '上传中…' : form.avatar_url ? '换一张图片' : '上传图片'}</button>
+              {#if form.avatar_url}
+                <button type="button" class="btn plain small" onclick={() => (form.avatar_url = '')}>不用图片</button>
+              {:else}
+                <span class="or muted">或</span>
+                <EmojiPicker class="btn small" title="选择头像表情" onpick={(char) => (form.avatar_emoji = char)} />
+                {#if form.avatar_emoji}<button type="button" class="btn plain small" onclick={() => (form.avatar_emoji = '')}>用默认</button>{/if}
+              {/if}
             </div>
-            <div class="swatches" role="radiogroup" aria-label="底色">
-              {#each Object.entries(agentColors).filter(([k]) => k) as [key, [bg, fg]]}
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={form.avatar_color === key}
-                  aria-label={key}
-                  class:on={form.avatar_color === key}
-                  style:background={bg}
-                  style:color={fg}
-                  onclick={() => (form.avatar_color = key)}
-                ></button>
-              {/each}
-            </div>
+            {#if form.avatar_url}
+              <span class="muted hint">图片会裁成圆角方形；去掉图片后用表情和底色</span>
+            {:else}
+              <div class="swatches" role="radiogroup" aria-label="底色">
+                {#each Object.entries(agentColors).filter(([k]) => k) as [key, [bg, fg]]}
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={form.avatar_color === key}
+                    aria-label={key}
+                    class:on={form.avatar_color === key}
+                    style:background={bg}
+                    style:color={fg}
+                    onclick={() => (form.avatar_color = key)}
+                  ></button>
+                {/each}
+              </div>
+            {/if}
           </div>
         </div>
         <label class="field">
@@ -396,6 +431,42 @@
     align-items: center;
     gap: 16px;
     margin-bottom: 16px;
+  }
+
+  .pic {
+    position: relative;
+    display: inline-flex;
+    padding: 0;
+    border: 0;
+    border-radius: 20px;
+    background: none;
+    cursor: pointer;
+  }
+
+  .pic .cover {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 20px;
+    background: rgb(0 0 0 / 38%);
+    color: #fff;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .pic:hover .cover,
+  .pic:focus-visible .cover {
+    opacity: 1;
+  }
+
+  .or {
+    font-size: 12px;
+  }
+
+  .hint {
+    font-size: 12px;
   }
 
   .look-side {

@@ -101,6 +101,7 @@ type Agent struct {
 	Name        string   `json:"name"`
 	AvatarEmoji string   `json:"avatar_emoji"`
 	AvatarColor string   `json:"avatar_color"`
+	AvatarURL   string   `json:"avatar_url,omitempty" doc:"An uploaded image; when set it is shown instead of the emoji."`
 	Description string   `json:"description"`
 	Starters    []string `json:"starters"`
 	// ModelName is the site model's name, or the model at the owner's service.
@@ -138,7 +139,7 @@ type AgentSettings struct {
 func (a *Agent) Custom() bool { return a.ModelID == nil }
 
 func agentSelect(viewer string) string {
-	return `SELECT a.id, o.id, o.username, o.display_name, o.avatar_url, a.name, a.avatar_emoji, a.avatar_color, a.description, a.starters,
+	return `SELECT a.id, o.id, o.username, o.display_name, o.avatar_url, a.name, a.avatar_emoji, a.avatar_color, a.avatar_url, a.description, a.starters,
 	        COALESCE(m.name, a.custom_model), a.visibility, a.disabled_at IS NOT NULL,
 	        (SELECT count(DISTINCT c.user_id) FROM agent_chats c WHERE c.agent_id = a.id),
 	        lm.body_md, lm.created_at, a.created_at, a.updated_at,
@@ -154,7 +155,7 @@ func scanAgent(row pgx.Row) (*Agent, error) {
 	var a Agent
 	var set AgentSettings
 	var excerpt *string
-	err := row.Scan(&a.ID, &a.Owner.ID, &a.Owner.Username, &a.Owner.DisplayName, &a.Owner.AvatarURL, &a.Name, &a.AvatarEmoji, &a.AvatarColor, &a.Description, &a.Starters,
+	err := row.Scan(&a.ID, &a.Owner.ID, &a.Owner.Username, &a.Owner.DisplayName, &a.Owner.AvatarURL, &a.Name, &a.AvatarEmoji, &a.AvatarColor, &a.AvatarURL, &a.Description, &a.Starters,
 		&a.ModelName, &a.Visibility, &a.Disabled, &a.ChatUsers, &excerpt, &a.LastAt, &a.CreatedAt, &a.UpdatedAt,
 		&set.SystemPrompt, &set.ModelID, &set.CustomBaseURL, &set.CustomModel, &set.CustomKeyHint, &set.Temperature, &set.Tools, &set.PublicDailyLimit,
 		&a.TokenID, &a.CustomKeyEnc)
@@ -230,14 +231,14 @@ func (s *Store) AdminAgents(ctx context.Context) ([]Agent, error) {
 
 // AgentInput is what makes an agent, apart from its key.
 type AgentInput struct {
-	Name, AvatarEmoji, AvatarColor, Description, SystemPrompt string
-	Starters                                                  []string
-	ModelID                                                   *int64
-	CustomBaseURL, CustomModel                                string
-	Temperature                                               *float32
-	Tools                                                     []string
-	Visibility                                                string
-	PublicDailyLimit                                          int
+	Name, AvatarEmoji, AvatarColor, AvatarURL, Description, SystemPrompt string
+	Starters                                                             []string
+	ModelID                                                              *int64
+	CustomBaseURL, CustomModel                                           string
+	Temperature                                                          *float32
+	Tools                                                                []string
+	Visibility                                                           string
+	PublicDailyLimit                                                     int
 }
 
 // agentScopes are the token scopes for what an agent may do.
@@ -267,10 +268,10 @@ func (s *Store) CreateAgent(ctx context.Context, ownerID int64, in AgentInput, t
 	}
 	if err := tx.QueryRow(ctx,
 		`INSERT INTO agents (owner_id, token_id, name, avatar_emoji, avatar_color, description, system_prompt, starters, model_id,
-		                     custom_base_url, custom_model, custom_key_enc, custom_key_hint, temperature, tools, visibility, public_daily_limit)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
+		                     custom_base_url, custom_model, custom_key_enc, custom_key_hint, temperature, tools, visibility, public_daily_limit, avatar_url)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
 		ownerID, tokenID, in.Name, in.AvatarEmoji, in.AvatarColor, in.Description, in.SystemPrompt, nonNil(in.Starters), in.ModelID,
-		in.CustomBaseURL, in.CustomModel, keyEnc, keyHint, in.Temperature, nonNil(in.Tools), in.Visibility, in.PublicDailyLimit).Scan(&id); err != nil {
+		in.CustomBaseURL, in.CustomModel, keyEnc, keyHint, in.Temperature, nonNil(in.Tools), in.Visibility, in.PublicDailyLimit, in.AvatarURL).Scan(&id); err != nil {
 		return 0, err
 	}
 	return id, tx.Commit(ctx)
@@ -297,10 +298,10 @@ func (s *Store) UpdateAgent(ctx context.Context, id int64, in AgentInput, keyEnc
 		        custom_base_url = $9, custom_model = $10,
 		        custom_key_enc = CASE WHEN $8::bigint IS NOT NULL THEN '' ELSE COALESCE($11, custom_key_enc) END,
 		        custom_key_hint = CASE WHEN $8::bigint IS NOT NULL THEN '' ELSE COALESCE($12, custom_key_hint) END,
-		        temperature = $13, tools = $14, visibility = $15, public_daily_limit = $16, updated_at = now()
+		        temperature = $13, tools = $14, visibility = $15, public_daily_limit = $16, avatar_url = $17, updated_at = now()
 		 WHERE id = $1 AND deleted_at IS NULL RETURNING token_id`,
 		id, in.Name, in.AvatarEmoji, in.AvatarColor, in.Description, in.SystemPrompt, nonNil(in.Starters), in.ModelID,
-		in.CustomBaseURL, in.CustomModel, keyEnc, keyHint, in.Temperature, nonNil(in.Tools), in.Visibility, in.PublicDailyLimit).Scan(&tokenID); err != nil {
+		in.CustomBaseURL, in.CustomModel, keyEnc, keyHint, in.Temperature, nonNil(in.Tools), in.Visibility, in.PublicDailyLimit, in.AvatarURL).Scan(&tokenID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}

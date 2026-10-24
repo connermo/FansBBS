@@ -375,3 +375,27 @@ func TestAgentServiceMustBePublic(t *testing.T) {
 	}
 	s.user.do("POST", "/api/v1/agents", map[string]any{"name": "x"}).want(t, 422, "")
 }
+
+func TestAgentAvatar(t *testing.T) {
+	s := newAgentSite(t)
+	resp, raw := s.user.send("POST", "/api/v1/uploads", testPNG(t, 90))
+	if resp.StatusCode != 201 {
+		t.Fatalf("upload: %d %s", resp.StatusCode, raw)
+	}
+	var up map[string]any
+	json.Unmarshal(raw, &up)
+	path := up["path"].(string)
+
+	id := s.agent(t, s.user, map[string]any{"name": "有头像", "avatar_url": path})
+	if got := s.user.do("GET", fmt.Sprintf("/api/v1/agents/%d", id), nil).want(t, 200, ""); got.body["avatar_url"] != path {
+		t.Fatalf("agent %v", got.body)
+	}
+	for _, bad := range []string{"https://example.com/a.png", "/media/" + strings.Repeat("0", 64) + ".png"} {
+		s.user.do("PUT", fmt.Sprintf("/api/v1/agents/%d", id), map[string]any{"name": "有头像", "model_id": s.model, "avatar_url": bad}).want(t, 422, "invalid_avatar")
+	}
+	// Changed without one, it goes back to its emoji.
+	s.user.do("PUT", fmt.Sprintf("/api/v1/agents/%d", id), map[string]any{"name": "有头像", "model_id": s.model}).want(t, 200, "")
+	if got := s.user.do("GET", fmt.Sprintf("/api/v1/agents/%d", id), nil).want(t, 200, ""); got.body["avatar_url"] != nil {
+		t.Fatalf("agent %v", got.body)
+	}
+}
