@@ -5,9 +5,8 @@
   import PlugZap from '@lucide/svelte/icons/plug-zap'
   import Sparkles from '@lucide/svelte/icons/sparkles'
   import AgentAvatar from './AgentAvatar.svelte'
-  import EmojiPicker from './EmojiPicker.svelte'
   import { api, uploadImage } from '../lib/api.js'
-  import { agents, agentColors, agentsChanged, loadSiteModels, servicePresets } from '../lib/agents.svelte.js'
+  import { agents, agentsChanged, loadSiteModels, servicePresets } from '../lib/agents.svelte.js'
   import { link, navigate } from '../lib/router.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
   import { untrack } from 'svelte'
@@ -215,29 +214,6 @@
           </div>
           <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden aria-label="选择头像图片" bind:this={picker} onchange={pickImage} />
         </div>
-        {#if !form.avatar_url}
-          <div class="field">
-            <span>默认头像 <em>没有上传图片时，用表情和底色</em></span>
-            <div class="emoji-row">
-              <EmojiPicker class="btn small" title="选择头像表情" onpick={(char) => (form.avatar_emoji = char)} />
-              {#if form.avatar_emoji}<button type="button" class="btn plain small" onclick={() => (form.avatar_emoji = '')}>不用表情</button>{/if}
-              <div class="swatches" role="radiogroup" aria-label="底色">
-                {#each Object.entries(agentColors).filter(([k]) => k) as [key, [bg, fg]]}
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={form.avatar_color === key}
-                    aria-label={key}
-                    class:on={form.avatar_color === key}
-                    style:background={bg}
-                    style:color={fg}
-                    onclick={() => (form.avatar_color = key)}
-                  ></button>
-                {/each}
-              </div>
-            </div>
-          </div>
-        {/if}
         <label class="field">
           <span>名称</span>
           <input class="input" maxlength="32" placeholder="例如：Linux 答疑助手" bind:value={form.name} />
@@ -445,32 +421,6 @@
   .buttons {
     display: flex;
     gap: 8px;
-  }
-
-  .emoji-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
-    font-size: 12px;
-  }
-
-  .swatches {
-    display: flex;
-    gap: 8px;
-  }
-
-  .swatches button {
-    width: 24px;
-    height: 24px;
-    border: 2px solid transparent;
-    border-radius: 8px;
-    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
-    cursor: pointer;
-  }
-
-  .swatches button.on {
-    border-color: currentColor;
   }
 
   .field {
