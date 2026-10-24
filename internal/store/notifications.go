@@ -24,7 +24,7 @@ var notificationLive = ` (n.comment_id IS NULL OR c.deleted_at IS NULL) AND ` + 
 func (s *Store) ListNotifications(ctx context.Context, userID int64, unreadOnly bool, before int64, limit int) ([]Notification, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT n.id, n.kind, n.post_id, p.forum_id, n.comment_id, p.title, left(COALESCE(c.body_md, p.body_md), 160),
-		        n.read_at IS NOT NULL, n.created_at, u.id, u.username, u.display_name, u.avatar_url, t.id, t.name`+
+		        n.read_at IS NOT NULL, n.created_at, u.id, u.username, u.display_name, u.avatar_url, t.id, `+agentName("t")+``+
 			notificationFrom+`
 		 JOIN users u ON u.id = COALESCE(n.actor_id, c.author_id)
 		 LEFT JOIN tokens t ON t.id = CASE WHEN n.kind = 'like' THEN NULL WHEN n.comment_id IS NOT NULL THEN c.agent_token_id ELSE p.agent_token_id END
@@ -110,7 +110,7 @@ func (s *Store) TakeMailable(ctx context.Context, delay time.Duration, limit int
 			             FOR UPDATE SKIP LOCKED)
 			RETURNING *)
 		 SELECT n.id, n.kind, n.post_id, p.forum_id, n.comment_id, p.title, left(COALESCE(c.body_md, p.body_md), 160),
-		        n.created_at, a.id, a.username, a.display_name, a.avatar_url, t.id, t.name, r.email, r.display_name
+		        n.created_at, a.id, a.username, a.display_name, a.avatar_url, t.id, `+agentName("t")+`, r.email, r.display_name
 		 FROM due n
 		 JOIN posts p ON p.id = n.post_id AND p.deleted_at IS NULL
 		 LEFT JOIN comments c ON c.id = n.comment_id

@@ -120,7 +120,7 @@ const reviewSelect = `SELECT * FROM (
 func (s *Store) ListPending(ctx context.Context, forums []int64, limit int) ([]ReviewItem, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT r.kind, r.id, r.post_id, r.forum_id, r.title, r.excerpt, r.created_at, r.reason,
-		        u.id, u.username, u.display_name, u.avatar_url, t.id, t.name
+		        u.id, u.username, u.display_name, u.avatar_url, t.id, `+agentName("t")+`
 		 FROM (`+reviewSelect+`) r JOIN users u ON u.id = r.author_id LEFT JOIN tokens t ON t.id = r.agent_token_id
 		 WHERE $1::bigint[] IS NULL OR r.forum_id = ANY($1)
 		 ORDER BY r.created_at, r.id LIMIT $2`, forums, limit)

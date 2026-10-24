@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -20,13 +21,13 @@ const markRead = `INSERT INTO post_reads (user_id, post_id) VALUES ($1, $2)
 
 // Posts and comments are selected with their author and, when present, the agent token so
 // that every post and comment carries who wrote it and on whose behalf.
-const postSelect = `SELECT p.id, p.forum_id, p.title, p.body_md, p.comment_count, p.like_count,
+var postSelect = `SELECT p.id, p.forum_id, p.title, p.body_md, p.comment_count, p.like_count,
 	` + forumPin + `::bool, ` + globalPin + `::bool, p.pinned_until, p.featured,
 	p.closed_at IS NOT NULL OR COALESCE(p.close_at <= now(), false), p.close_at, p.archived_at IS NOT NULL, p.hidden_at IS NOT NULL, p.locked_at IS NOT NULL,
 	p.pending_at IS NOT NULL,
 	` + postTags + `, COALESCE(p.external_id, ''),
 	p.created_at, p.updated_at, p.last_activity_at, p.kb_status, p.kb_excluded,
-	u.id, u.username, u.display_name, u.avatar_url, t.id, t.name
+	u.id, u.username, u.display_name, u.avatar_url, t.id, ` + agentName("t") + `
 	FROM posts p JOIN users u ON u.id = p.author_id LEFT JOIN tokens t ON t.id = p.agent_token_id`
 
 // A pin lasts until pinned_until. A post pinned globally is pinned in its
@@ -45,13 +46,30 @@ const Listed = `p.deleted_at IS NULL AND p.hidden_at IS NULL AND p.pending_at IS
 // deleted and not waiting for review.
 const liveComment = `c.deleted_at IS NULL AND c.pending_at IS NULL`
 
+// agentName is the SQL for what content shows of the agent token given by
+// alias: its name, and the picture of the agent the site runs with it, if
+// one does, as JSON that agentRef reads.
+func agentName(alias string) string {
+	return `CASE WHEN ` + alias + `.id IS NULL THEN NULL ELSE json_build_object('name', ` + alias + `.name, 'hosted',
+	  (SELECT json_build_object('id', ag.id, 'avatar_url', ag.avatar_url, 'avatar_emoji', ag.avatar_emoji, 'avatar_color', ag.avatar_color)
+	   FROM agents ag WHERE ag.token_id = ` + alias + `.id))::text END`
+}
+
 func agentRef(id *int64, name *string) (string, *AgentRef) {
 	if id == nil {
 		return AuthorHuman, nil
 	}
 	ref := &AgentRef{ID: *id}
 	if name != nil {
-		ref.Name = *name
+		var shown struct {
+			Name   string       `json:"name"`
+			Hosted *HostedAgent `json:"hosted"`
+		}
+		if strings.HasPrefix(*name, "{") && json.Unmarshal([]byte(*name), &shown) == nil {
+			ref.Name, ref.Hosted = shown.Name, shown.Hosted
+		} else {
+			ref.Name = *name
+		}
 	}
 	return AuthorAgent, ref
 }

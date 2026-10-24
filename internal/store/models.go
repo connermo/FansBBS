@@ -132,6 +132,16 @@ type Author struct {
 type AgentRef struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
+	// Hosted is set when the agent is one the site runs.
+	Hosted *HostedAgent `json:"hosted,omitempty" doc:"Set for an agent the site runs: its picture."`
+}
+
+// HostedAgent is what content shows of an agent the site runs.
+type HostedAgent struct {
+	ID          int64  `json:"id"`
+	AvatarURL   string `json:"avatar_url,omitempty"`
+	AvatarEmoji string `json:"avatar_emoji,omitempty"`
+	AvatarColor string `json:"avatar_color,omitempty"`
 }
 
 type Post struct {

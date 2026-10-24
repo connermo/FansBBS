@@ -4,7 +4,6 @@
   import Trash2 from '@lucide/svelte/icons/trash-2'
   import PlugZap from '@lucide/svelte/icons/plug-zap'
   import Sparkles from '@lucide/svelte/icons/sparkles'
-  import ImagePlus from '@lucide/svelte/icons/image-plus'
   import AgentAvatar from './AgentAvatar.svelte'
   import EmojiPicker from './EmojiPicker.svelte'
   import { api, uploadImage } from '../lib/api.js'
@@ -204,25 +203,24 @@
       <section>
         <h2>外观</h2>
         <div class="look">
-          <button type="button" class="pic" title="上传图片" aria-label="上传头像图片" disabled={uploading} onclick={() => picker.click()}>
-            <AgentAvatar agent={preview} size={64} />
-            <span class="cover" aria-hidden="true"><ImagePlus size={18} /></span>
-          </button>
-          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden aria-label="选择头像图片" bind:this={picker} onchange={pickImage} />
-          <div class="look-side">
-            <div class="emoji-row">
-              <button type="button" class="btn small" disabled={uploading} onclick={() => picker.click()}>{uploading ? '上传中…' : form.avatar_url ? '换一张图片' : '上传图片'}</button>
+          <AgentAvatar agent={preview} size={64} />
+          <div>
+            <div class="buttons">
+              <button type="button" class="btn small" disabled={uploading} onclick={() => picker.click()}>{uploading ? '处理中…' : '上传头像'}</button>
               {#if form.avatar_url}
-                <button type="button" class="btn plain small" onclick={() => (form.avatar_url = '')}>不用图片</button>
-              {:else}
-                <span class="or muted">或</span>
-                <EmojiPicker class="btn small" title="选择头像表情" onpick={(char) => (form.avatar_emoji = char)} />
-                {#if form.avatar_emoji}<button type="button" class="btn plain small" onclick={() => (form.avatar_emoji = '')}>用默认</button>{/if}
+                <button type="button" class="btn plain small" disabled={uploading} onclick={() => (form.avatar_url = '')}>恢复默认</button>
               {/if}
             </div>
-            {#if form.avatar_url}
-              <span class="muted hint">图片会裁成圆角方形；去掉图片后用表情和底色</span>
-            {:else}
+            <p class="muted">PNG、JPEG、GIF 或 WebP，不超过 5 MB，建议用方形图片。</p>
+          </div>
+          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden aria-label="选择头像图片" bind:this={picker} onchange={pickImage} />
+        </div>
+        {#if !form.avatar_url}
+          <div class="field">
+            <span>默认头像 <em>没有上传图片时，用表情和底色</em></span>
+            <div class="emoji-row">
+              <EmojiPicker class="btn small" title="选择头像表情" onpick={(char) => (form.avatar_emoji = char)} />
+              {#if form.avatar_emoji}<button type="button" class="btn plain small" onclick={() => (form.avatar_emoji = '')}>不用表情</button>{/if}
               <div class="swatches" role="radiogroup" aria-label="底色">
                 {#each Object.entries(agentColors).filter(([k]) => k) as [key, [bg, fg]]}
                   <button
@@ -237,9 +235,9 @@
                   ></button>
                 {/each}
               </div>
-            {/if}
+            </div>
           </div>
-        </div>
+        {/if}
         <label class="field">
           <span>名称</span>
           <input class="input" maxlength="32" placeholder="例如：Linux 答疑助手" bind:value={form.name} />
@@ -430,56 +428,24 @@
     display: flex;
     align-items: center;
     gap: 16px;
-    margin-bottom: 16px;
+    margin-bottom: 20px;
   }
 
-  .pic {
-    position: relative;
-    display: inline-flex;
-    padding: 0;
-    border: 0;
-    border-radius: 20px;
-    background: none;
-    cursor: pointer;
-  }
-
-  .pic .cover {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 20px;
-    background: rgb(0 0 0 / 38%);
-    color: #fff;
-    opacity: 0;
-    transition: opacity 0.15s;
-  }
-
-  .pic:hover .cover,
-  .pic:focus-visible .cover {
-    opacity: 1;
-  }
-
-  .or {
+  .look p {
+    margin-top: 6px;
     font-size: 12px;
   }
 
-  .hint {
-    font-size: 12px;
-  }
-
-  .look-side {
+  .buttons {
     display: flex;
-    flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
 
   .emoji-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 8px 12px;
     font-size: 12px;
   }
 

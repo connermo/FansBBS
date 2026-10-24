@@ -366,8 +366,8 @@ func (s *Store) AddMessage(ctx context.Context, convID, authorID int64, agentTok
 	return id, tx.Commit(ctx)
 }
 
-const messageSelect = `SELECT m.id, m.conversation_id, CASE WHEN m.deleted_at IS NULL THEN m.body_md ELSE '' END,
-	m.deleted_at IS NOT NULL, m.created_at, u.id, u.username, u.display_name, u.avatar_url, t.id, t.name
+var messageSelect = `SELECT m.id, m.conversation_id, CASE WHEN m.deleted_at IS NULL THEN m.body_md ELSE '' END,
+	m.deleted_at IS NOT NULL, m.created_at, u.id, u.username, u.display_name, u.avatar_url, t.id, ` + agentName("t") + `
 	FROM messages m JOIN users u ON u.id = m.author_id LEFT JOIN tokens t ON t.id = m.agent_token_id`
 
 func scanMessage(row pgx.Row) (*Message, error) {

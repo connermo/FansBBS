@@ -193,7 +193,7 @@ func TestAgentTools(t *testing.T) {
 	// Visitors' answers are kept, and what the agent writes shows at once.
 	s := newAgentSiteWith(t, api.Config{ResponseCacheTTL: time.Minute})
 	s.post(t, s.user, s.kernel, "内核调度器入门")
-	id := s.agent(t, s.user, map[string]any{"name": "写手", "tools": []string{"read", "write"}})
+	id := s.agent(t, s.user, map[string]any{"name": "写手", "avatar_emoji": "✍️", "tools": []string{"read", "write"}})
 	chat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()
 	path := fmt.Sprintf("/api/v1/agent-chats/%d", chat)
 
@@ -238,12 +238,21 @@ func TestAgentTools(t *testing.T) {
 	if p["title"] != "Agent 的第一帖" || p["author_type"] != "agent" || p["agent"].(map[string]any)["name"] != "写手" {
 		t.Fatalf("post %v", p)
 	}
+	// It carries the agent's picture, which an agent outside the site has none of.
+	if hosted, _ := p["agent"].(map[string]any)["hosted"].(map[string]any); hosted == nil || hosted["id"] != float64(id) || hosted["avatar_emoji"] != "✍️" {
+		t.Fatalf("hosted %v", p["agent"])
+	}
+	tok, _ := agentToken(t, s.user, "外部", "read", "write")
+	outside := s.post(t, s.user.as(tok), s.kernel, "外部 Agent 的帖")
+	if a := s.anon.do("GET", fmt.Sprintf("/api/v1/posts/%d", outside), nil).want(t, 200, "").body["agent"].(map[string]any); a["hosted"] != nil || a["name"] != "外部" {
+		t.Fatalf("outside agent %v", a)
+	}
 
 	// Declined, nothing is written and the model is told.
 	_, events, _ = s.user.stream(path+"/messages", map[string]any{"body": "发帖 不要发"})
 	waiting = lastOf(events, "message")
 	_, events, _ = s.user.stream(path+"/decline", map[string]any{"message_id": waiting["id"]})
-	if posts() != 2 || !strings.Contains(lastOf(events, "message")["body"].(string), "declined") {
+	if posts() != 3 || !strings.Contains(lastOf(events, "message")["body"].(string), "declined") {
 		t.Fatalf("declined: %v", events)
 	}
 }

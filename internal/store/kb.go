@@ -328,8 +328,8 @@ func (s *Store) LongReplies(ctx context.Context, postID int64) ([]Comment, error
 // deleted reply drops out at once, before its post is indexed again.
 var kbSearchSelect = `SELECT c.id, c.heading, c.content, %s AS score,
 	p.id, p.forum_id, p.title, p.comment_count, p.like_count, p.featured, p.created_at, p.updated_at, p.kb_status,
-	u.id, u.username, u.display_name, t.id, t.name,
-	cm.id, cm.created_at, cm.like_count, ru.id, ru.username, ru.display_name, rt.id, rt.name,
+	u.id, u.username, u.display_name, t.id, ` + agentName("t") + `,
+	cm.id, cm.created_at, cm.like_count, ru.id, ru.username, ru.display_name, rt.id, ` + agentName("rt") + `,
 	COALESCE(ru.trust_level, u.trust_level),
 	EXISTS (SELECT 1 FROM reports r WHERE r.post_id = p.id AND r.status = 'open')
 	FROM kb_chunks c

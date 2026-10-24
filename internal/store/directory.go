@@ -130,11 +130,11 @@ func (s *Store) UserActivity(ctx context.Context, viewer int64, username string,
 	rows, err := s.pool.Query(ctx,
 		`SELECT kind, item, id, forum_id, title, comment_id, body, likes, agent_id, agent_name, created_at FROM (
 			SELECT 'post' AS kind, p.id AS item, p.id, p.forum_id, p.title, NULL::bigint AS comment_id, left(p.body_md, 300) AS body,
-			       p.like_count AS likes, t.id AS agent_id, t.name AS agent_name, p.created_at
+			       p.like_count AS likes, t.id AS agent_id, `+agentName("t")+` AS agent_name, p.created_at
 			FROM posts p LEFT JOIN tokens t ON t.id = p.agent_token_id
 			WHERE $3 <> 'reply' AND p.author_id = $1 AND `+Listed+` AND `+readable("$2")+`
 			UNION ALL
-			SELECT 'reply', c.id, p.id, p.forum_id, p.title, c.id, left(c.body_md, 300), c.like_count, t.id, t.name, c.created_at
+			SELECT 'reply', c.id, p.id, p.forum_id, p.title, c.id, left(c.body_md, 300), c.like_count, t.id, `+agentName("t")+`, c.created_at
 			FROM comments c JOIN posts p ON p.id = c.post_id LEFT JOIN tokens t ON t.id = c.agent_token_id
 			WHERE $3 <> 'post' AND c.author_id = $1 AND `+liveComment+` AND `+Listed+` AND `+readable("$2")+`
 		 ) a

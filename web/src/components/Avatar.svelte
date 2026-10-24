@@ -1,5 +1,7 @@
 <script>
+  import AgentAvatar from './AgentAvatar.svelte'
   // item is a post or comment; user is a plain user. One of the two is given.
+  // What an agent the site runs wrote shows that agent's picture.
   let { item = null, user = null, size = 32 } = $props()
 
   const agent = $derived(item?.author_type === 'agent')
@@ -8,7 +10,9 @@
   const initial = $derived([...(who.display_name || who.username)][0].toUpperCase())
 </script>
 
-{#if agent}
+{#if agent && item.agent?.hosted}
+  <AgentAvatar agent={item.agent.hosted} {size} />
+{:else if agent}
   <span class="avatar agent" style:width="{size}px" style:height="{size}px" style:font-size="{size * 0.34}px" aria-hidden="true">AI</span>
 {:else if who.avatar_url}
   <img class="avatar" src={who.avatar_url} alt="" width={size} height={size} />
