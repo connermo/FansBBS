@@ -17,6 +17,8 @@
   import { forumTree, forumLabel } from '../lib/forums.js'
   import { forumAccess } from '../lib/session.svelte.js'
   import { randomId } from '../lib/browser.js'
+  import EmojiPicker from './EmojiPicker.svelte'
+  import { insertAtCaret } from '../lib/emoji.js'
 
   loadTags()
   const maxTags = 5
@@ -303,6 +305,9 @@
         <button type="button" role="tab" aria-selected={mode === 'rich'} class:on={mode === 'rich'} onclick={() => setMode('rich')}>所见即所得</button>
         <button type="button" role="tab" aria-selected={mode === 'markdown'} class:on={mode === 'markdown'} onclick={() => setMode('markdown')}>Markdown</button>
       </div>
+      {#if mode === 'markdown'}
+        <EmojiPicker class="icon-btn" size={19} onpick={(char) => insertAtCaret(bodyBox, char)} />
+      {/if}
       {#if mode === 'markdown' && canUpload}
         <button class="icon-btn" type="button" aria-label="插入图片" title={uploading ? '上传中…' : '插入图片，也可以直接粘贴或拖入'} aria-disabled={uploading > 0} onclick={() => uploading || picker.click()}>
           <ImagePlus size={19} />

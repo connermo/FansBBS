@@ -20,6 +20,8 @@
   import { openReport, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
   import { randomId } from '../lib/browser.js'
+  import EmojiPicker from './EmojiPicker.svelte'
+  import { insertAtCaret } from '../lib/emoji.js'
 
   // quoteText is the part of the quoted reply selected, if only a part was.
   const newReply = () => ({ body: '', quote: null, quoteText: '', key: randomId(), busy: false, error: '' })
@@ -290,13 +292,14 @@
           replying = true
           reply.since ??= Date.now()
         }}
-        onblur={() => (replying = false)}
+        onblur={(event) => (replying = !!event.relatedTarget && !!event.currentTarget.form?.contains(event.relatedTarget))}
         onkeydown={replyKey}
       ></textarea>
       {#if reply.error}
         <p class="error-text" role="alert">{reply.error}</p>
       {/if}
       <div class="send">
+        <EmojiPicker class="icon-btn emoji" size={18} onpick={(char) => insertAtCaret(replyBox, char)} />
         <span class="muted">Ctrl+Enter 发送</span>
         <button class="btn primary" disabled={reply.busy || !reply.body.trim()}><Send size={15} />{reply.busy ? '发送中…' : '发送'}</button>
       </div>
@@ -667,6 +670,11 @@
 
   .reply.open .send {
     display: flex;
+  }
+
+  /* The emoji button at the start of the row, the rest at its end. */
+  .send :global(.emoji) {
+    margin-right: auto;
   }
 
   .quoting {

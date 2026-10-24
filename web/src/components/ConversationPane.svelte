@@ -18,6 +18,8 @@
   import { toast, messagesChanged } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
   import { randomId } from '../lib/browser.js'
+  import EmojiPicker from './EmojiPicker.svelte'
+  import { insertAtCaret } from '../lib/emoji.js'
 
   // One private conversation, beside the inbox: its messages, oldest first,
   // and a box to reply in.
@@ -25,6 +27,7 @@
   let error = $state(null)
   let msgs = $state({ items: [], cursor: '', done: false, loading: false })
   let reply = $state({ body: '', key: randomId(), busy: false, error: '' })
+  let replyBox = $state()
   let adding = $state({ open: false, people: [], groupIds: [], groups: [], busy: false, error: '' })
   let leaving = $state({ open: false, busy: false })
   let scroller = $state()
@@ -243,6 +246,7 @@
             maxlength="20000"
             placeholder="回复这个对话，支持 Markdown"
             aria-label="私信内容"
+            bind:this={replyBox}
             bind:value={reply.body}
             onkeydown={replyKey}
           ></textarea>
@@ -250,6 +254,7 @@
             <p class="error-text" role="alert">{reply.error}</p>
           {/if}
           <div class="send">
+            <EmojiPicker class="icon-btn emoji" onpick={(char) => insertAtCaret(replyBox, char)} />
             <span class="muted">Ctrl+Enter 发送</span>
             <button class="btn primary small" disabled={reply.busy || !reply.body.trim()}><Send size={14} />{reply.busy ? '发送中…' : '发送'}</button>
           </div>
@@ -469,8 +474,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     margin-top: 8px;
     font-size: 11px;
+  }
+
+  /* The emoji button at the start of the row, the rest at its end. */
+  .send :global(.emoji) {
+    margin-right: auto;
   }
 
   .chips {

@@ -31,6 +31,8 @@
   import VideoDialog from './VideoDialog.svelte'
   import LinkDialog from './LinkDialog.svelte'
   import { LinkPreviews } from '../lib/editorpreviews.js'
+  import EmojiPicker from './EmojiPicker.svelte'
+  import { loadEmoji, rememberEmoji, search } from '../lib/emoji.js'
 
   // onfiles receives images that were pasted or dropped in; onpick opens the
   // file chooser. uploading is how many images are still on their way.
@@ -86,6 +88,7 @@
       contentType: 'markdown',
       editorProps: {
         attributes: { class: 'markdown', role: 'textbox', 'aria-multiline': 'true', 'aria-label': '正文' },
+        handleKeyDown: (_, event) => suggestKey(event),
         handlePaste: (_, event) => takeFiles(event, event.clipboardData),
         handleDrop: (_, event) => takeFiles(event, event.dataTransfer),
       },
@@ -94,7 +97,10 @@
         written = editor.isEmpty ? '' : editor.getMarkdown().trimEnd()
         value = written
       },
-      onTransaction: () => tick++,
+      onTransaction: () => {
+        tick++
+        findShortcode()
+      },
     })
     return () => editor.destroy()
   })
@@ -136,6 +142,69 @@
   }
 
   let choosingVideo = $state(false)
+
+  // :smile or :笑 just typed offers the emoji it names, to take with Enter or Tab.
+  let emoji = null
+  let suggest = $state(null)
+  // Where Escape put the offer away, so that it stays away for that word.
+  let dismissed = -1
+
+  function findShortcode() {
+    const { selection } = editor.state
+    const from = selection.$from
+    if (!selection.empty || from.parent.type.spec.code || editor.isActive('code')) return (suggest = null)
+    const before = from.parent.textBetween(Math.max(0, from.parentOffset - 40), from.parentOffset, undefined, '\ufffc')
+    const m = /(?:^|[\s(（，。！？、])(:([a-z0-9_+-]{2,30}|[\u4e00-\u9fff]{1,6}))$/i.exec(before)
+    if (!m) return (suggest = null)
+    const start = selection.from - m[1].length
+    if (start === dismissed) return (suggest = null)
+    if (!emoji) {
+      loadEmoji().then((data) => {
+        emoji = data
+        if (editor) findShortcode()
+      })
+      return (suggest = null)
+    }
+    const items = search(emoji.all, m[2], 8)
+    if (!items.length) return (suggest = null)
+    const at = editor.view.coordsAtPos(start)
+    const below = innerHeight - at.bottom > 300
+    suggest = {
+      from: start,
+      to: selection.from,
+      query: m[2].toLowerCase(),
+      items,
+      active: suggest?.from === start ? Math.min(suggest.active, items.length - 1) : 0,
+      left: Math.min(at.left, innerWidth - 268),
+      top: below ? at.bottom + 6 : null,
+      bottom: below ? null : innerHeight - at.top + 6,
+    }
+  }
+
+  function takeEmoji(item) {
+    rememberEmoji(item.char)
+    editor.chain().focus().insertContentAt({ from: suggest.from, to: suggest.to }, item.char).run()
+    suggest = null
+  }
+
+  function suggestKey(event) {
+    if (!suggest) return false
+    const n = suggest.items.length
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      suggest.active = (suggest.active + (event.key === 'ArrowDown' ? 1 : n - 1)) % n
+    } else if (event.key === 'Enter' || event.key === 'Tab') {
+      takeEmoji(suggest.items[suggest.active])
+    } else if (event.key === 'Escape') {
+      dismissed = suggest.from
+      suggest = null
+    } else return false
+    event.preventDefault()
+    return true
+  }
+
+  function putEmoji(char) {
+    editor.chain().focus().insertContent(char).run()
+  }
   // Where the cursor goes back to once a dialog has closed: the browser puts
   // focus back on the text, but not the cursor where it was.
   let resume = null
@@ -268,6 +337,7 @@
           <item.icon size={16} />
         </button>
       {/each}
+      {#if i === 3}<EmojiPicker class="tool" onpick={putEmoji} />{/if}
     {/each}
     {#if onImage}
       <span class="sep"></span>
@@ -282,6 +352,22 @@
   </div>
   <div class="page" bind:this={host}></div>
 </div>
+
+{#if suggest}
+  <ul class="suggest" role="listbox" aria-label="表情" style:left="{suggest.left}px" style:top={suggest.top === null ? null : `${suggest.top}px`} style:bottom={suggest.bottom === null ? null : `${suggest.bottom}px`}>
+    {#each suggest.items as item, i (item.char)}
+      {@const code = item.codes.find((c) => c.startsWith(suggest.query)) ?? item.codes[0]}
+      <li role="option" aria-selected={i === suggest.active}>
+        <button type="button" class:on={i === suggest.active} onmousedown={(event) => event.preventDefault()} onmouseenter={() => (suggest.active = i)} onclick={() => takeEmoji(item)}>
+          <span class="char">{item.char}</span>
+          {#if code}<span class="code">:{code}:</span>{/if}
+          <span class="name">{item.name}</span>
+        </button>
+      </li>
+    {/each}
+    <li class="keys" aria-hidden="true">↑↓ 选择 · Enter 插入 · Esc 关闭</li>
+  </ul>
+{/if}
 
 <VideoDialog bind:open={choosingVideo} oninsert={insertLine} onclosed={resumed} />
 <LinkDialog bind:open={linking} start={linkStart} oninsert={placeLink} onremove={removeLink} onclosed={resumed} />
@@ -302,7 +388,8 @@
     background: var(--bg);
   }
 
-  .tools button {
+  .tools button,
+  .tools :global(button.tool) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -316,7 +403,8 @@
     cursor: pointer;
   }
 
-  .tools button:hover:not(:disabled) {
+  .tools button:hover:not(:disabled),
+  .tools :global(button.tool:hover) {
     background: var(--tint);
     color: var(--text);
   }
@@ -403,6 +491,78 @@
 
   .page :global(.tiptap .selectedCell) {
     background: var(--accent-soft);
+  }
+
+  .suggest {
+    position: fixed;
+    z-index: 50;
+    width: 260px;
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 16%);
+    list-style: none;
+  }
+
+  .suggest button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 32px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--text);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .suggest button.on {
+    background: var(--accent-soft);
+  }
+
+  .suggest .char {
+    font-size: 18px;
+  }
+
+  .suggest .code {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-family: var(--mono);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .suggest .name {
+    flex: none;
+    max-width: 45%;
+    margin-left: auto;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .suggest .keys {
+    padding: 4px 8px 2px;
+    border-top: 1px solid var(--border);
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  /* The emoji button sits with the toolbar's own. */
+  .tools :global(button.tool.on) {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
   }
 
   /* A link on a line of its own shows the card a post will show, with the

@@ -4,10 +4,10 @@
   "packageManager": "pnpm@10.11.1",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/icons.mjs && vite",
-    "build": "node scripts/icons.mjs && vite build",
+    "dev": "node scripts/icons.mjs && node scripts/emoji.mjs && vite",
+    "build": "node scripts/icons.mjs && node scripts/emoji.mjs && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "node scripts/emoji.mjs && vitest run"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
@@ -28,6 +28,7 @@
     "@tiptap/pm": "^3.31.4",
     "@tiptap/starter-kit": "^3.31.4",
     "dompurify": "^3.4.16",
+    "emojibase-data": "^18.0.0",
     "highlight.js": "^11.12.0",
     "lucide-static": "^1.59.0",
     "marked": "^17.0.6",
