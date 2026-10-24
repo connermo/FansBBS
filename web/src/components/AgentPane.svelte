@@ -177,6 +177,7 @@
     chatId = null
     chatModel = 0
     msgs = []
+    dropPending()
     try {
       const [a, list] = await Promise.all([api('GET', `/api/v1/agents/${id}`), api('GET', `/api/v1/agents/${id}/chats`)])
       if (mineGen !== generation) return
@@ -200,6 +201,7 @@
     msgs = []
     more = false
     loading = true
+    dropPending()
     historyOpen = false
     thinking = {}
     restoreDraft()
@@ -258,6 +260,7 @@
     msgs = []
     more = false
     running = false
+    dropPending()
     historyOpen = false
     thinking = {}
     navigate(`/agents/${agent.id}`)
@@ -281,44 +284,85 @@
     atBottom = nearBottom()
   }
 
-  // Pieces of an answer are shown a frame at a time.
+  // Pieces of an answer are shown a few characters a frame, so that it
+  // reads as typed however large the pieces the model sends; the more is
+  // waiting, the faster it goes, so it never falls far behind. A turn that
+  // is finished takes its place once what came before it is shown.
   let pending = new Map()
+  let finals = new Map()
   let frame = 0
-  function flush() {
+
+  function take(text) {
+    const chars = Array.from(text)
+    const n = Math.max(1, Math.ceil(chars.length / 60))
+    return [chars.slice(0, n).join(''), chars.slice(n).join('')]
+  }
+
+  function step() {
     frame = 0
     const near = nearBottom()
     for (const [id, d] of pending) {
       const m = msgs.find((x) => x.id === id)
-      if (!m) continue
-      if (d.reasoning && !thinking[id]) thinking[id] = { start: Date.now(), end: 0 }
-      if (d.content && thinking[id] && !thinking[id].end) thinking[id].end = Date.now()
-      m.body += d.content
-      m.reasoning = (m.reasoning ?? '') + d.reasoning
+      if (!m) {
+        pending.delete(id)
+        continue
+      }
+      if (d.reasoning) {
+        const [shown, rest] = take(d.reasoning)
+        m.reasoning = (m.reasoning ?? '') + shown
+        d.reasoning = rest
+      } else if (d.content) {
+        const [shown, rest] = take(d.content)
+        m.body += shown
+        d.content = rest
+      }
+      if (!d.content && !d.reasoning) pending.delete(id)
     }
-    pending = new Map()
+    for (const [id, data] of finals) {
+      if (pending.has(id)) continue
+      finals.delete(id)
+      place(data)
+    }
     if (near) tick().then(() => toBottom(true))
+    if (pending.size || finals.size) frame = requestAnimationFrame(step)
+  }
+
+  // Drops what was still to be shown, as when another chat opens.
+  function dropPending() {
+    if (frame) cancelAnimationFrame(frame)
+    frame = 0
+    pending = new Map()
+    finals = new Map()
+  }
+
+  function place(data) {
+    const near = nearBottom()
+    const at = msgs.findIndex((x) => x.id === data.id)
+    if (data.status !== 'streaming' && thinking[data.id] && !thinking[data.id].end) thinking[data.id].end = Date.now()
+    if (at >= 0) msgs[at] = data
+    else msgs.push(data)
+    if (near) tick().then(() => toBottom())
   }
 
   function onEvent(type, data) {
     if (type === 'delta') {
+      if (data.reasoning && !thinking[data.id]) thinking[data.id] = { start: Date.now(), end: 0 }
+      if (data.content && thinking[data.id] && !thinking[data.id].end) thinking[data.id].end = Date.now()
       const d = pending.get(data.id) ?? { content: '', reasoning: '' }
       d.content += data.content ?? ''
       d.reasoning += data.reasoning ?? ''
       pending.set(data.id, d)
-      frame ||= requestAnimationFrame(flush)
+      frame ||= requestAnimationFrame(step)
     } else if (type === 'message') {
-      if (frame) {
-        cancelAnimationFrame(frame)
-        flush()
-      }
-      const near = nearBottom()
-      const at = msgs.findIndex((x) => x.id === data.id)
-      if (data.status !== 'streaming' && thinking[data.id] && !thinking[data.id].end) thinking[data.id].end = Date.now()
-      if (at >= 0) msgs[at] = data
-      else msgs.push(data)
-      if (near) tick().then(() => toBottom())
+      // What the person said is in, in place of what was shown at once.
+      if (data.role === 'user') msgs = msgs.filter((m) => !m.local)
+      if (pending.has(data.id)) {
+        finals.set(data.id, data)
+        frame ||= requestAnimationFrame(step)
+      } else place(data)
     } else if (type === 'reset') {
-      msgs = msgs.filter((m) => m.id <= data.after)
+      dropPending()
+      msgs = msgs.filter((m) => m.id <= data.after || m.local)
     }
   }
 
@@ -336,10 +380,7 @@
     } finally {
       streaming = false
       delete agents.answering[answering]
-      if (frame) {
-        cancelAnimationFrame(frame)
-        flush()
-      }
+      msgs = msgs.filter((m) => !m.local)
       loadUsage()
       agentsChanged()
     }
@@ -371,6 +412,8 @@
       toast(err.message)
       return
     }
+    // Shown at once, as it will be once the site has it.
+    msgs.push({ id: -Date.now(), local: true, role: 'user', body: words, attachments: attached, status: 'done', created_at: new Date().toISOString() })
     await tick()
     toBottom()
     const ok = await run(`/api/v1/agent-chats/${chatId}/messages`, { body: words, attachments: attached })
@@ -406,7 +449,9 @@
     if ((!words && !m.attachments?.length) || streaming) return
     editing = { id: 0, text: '' }
     if (words === m.body) return
-    run(`/api/v1/agent-chats/${chatId}/edit`, { message_id: m.id, body: words })
+    // What followed goes at once, and the words take their place.
+    msgs = [...msgs.filter((x) => x.id < m.id), { ...m, id: -Date.now(), local: true, body: words }]
+    run(`/api/v1/agent-chats/${chatId}/edit`, { message_id: m.id, body: words }).then((ok) => ok || openChat(chatId))
   }
 
   function editKeys(event, m) {
@@ -829,7 +874,7 @@
                     </div>
                   {:else}
                     {#if m.body}<div class="bubble" title={fullTime(m.created_at)}>{m.body}</div>{/if}
-                    <div class="tools-row hover">
+                    <div class="tools-row hover" class:gone={m.local}>
                       {#if m.body}
                         <button class="icon-btn row" title={copied === m.id ? '已复制' : '复制'} aria-label="复制" onclick={() => copy(m)}>
                           {#if copied === m.id}<Check size={14} />{:else}<Copy size={14} />{/if}
@@ -1332,6 +1377,10 @@
 
   li.user .tools-row {
     margin: 0 -6px 0 0;
+  }
+
+  .tools-row.gone {
+    visibility: hidden;
   }
 
   .tools-row.hover {
