@@ -158,7 +158,7 @@
                     {/if}
                   </span>
                   <span class="status {st.tone}">
-                    <span class="dot" aria-hidden="true"></span>{st.words}<span class="model"> · {agent.model_name}</span>
+                    <span class="dot" aria-hidden="true"></span>{st.words}
                   </span>
                   {#if tab === 'public'}
                     <span class="by">@{agent.owner.username} · {agent.chat_users} 人聊过</span>
@@ -395,11 +395,6 @@
     color: var(--muted);
     font-size: 12px;
     white-space: nowrap;
-  }
-
-  .status .model {
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .dot {
