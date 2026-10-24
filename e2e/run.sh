@@ -17,6 +17,8 @@ db_port=${E2E_DB_PORT:-55433}
 port=${E2E_PORT:-18080}
 # The walkthrough itself receives the site's mail on this port.
 smtp_port=${E2E_SMTP_PORT:-18025}
+# And stands in for the search service agents search the web through.
+search_port=${E2E_SEARCH_PORT:-18026}
 mkdir -p "$work"
 
 server=
@@ -48,6 +50,7 @@ FANSBBS_SIGNUP_MIN_SECONDS=1 FANSBBS_SIGNUP_PER_IP_HOUR=50 FANSBBS_SIGNUP_PER_IP
 FANSBBS_SECRET_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
 FANSBBS_RATE_LIMIT_ANON=600 FANSBBS_WEBHOOK_ALLOW_PRIVATE=true FANSBBS_ADDR="127.0.0.1:$port" FANSBBS_PUBLIC_URL="http://127.0.0.1:$port" \
   FANSBBS_MAIL_URL="smtp://127.0.0.1:$smtp_port" FANSBBS_MAIL_FROM="LinuxFans <noreply@example.com>" \
+  FANSBBS_SEARCH_URL="http://127.0.0.1:$search_port" \
   "$work/fansbbs" >"$work/server.log" 2>&1 &
 server=$!
 for _ in $(seq 30); do
@@ -56,4 +59,4 @@ for _ in $(seq 30); do
 done
 curl -sf "http://127.0.0.1:$port/healthz" >/dev/null || { cat "$work/server.log"; exit 1; }
 
-BASE="http://127.0.0.1:$port" SMTP_PORT=$smtp_port BIN="$work/fansbbs" SHOTS="$work/shots" node "$here/walkthrough.mjs"
+BASE="http://127.0.0.1:$port" SMTP_PORT=$smtp_port SEARCH_PORT=$search_port BIN="$work/fansbbs" SHOTS="$work/shots" node "$here/walkthrough.mjs"

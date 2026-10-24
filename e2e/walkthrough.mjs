@@ -138,6 +138,7 @@ const llm = createServer((req, res) => {
       send({ content: last.content.slice(0, 80) })
       end('stop')
     } else if (last.content.startsWith('搜索') && offered.has('search_knowledge')) call('search_knowledge', { query: last.content.slice(2).trim() })
+    else if (last.content.startsWith('上网') && offered.has('web_search')) call('web_search', { query: last.content.slice(2).trim(), topic: 'news' })
     else if (last.content.startsWith('发帖') && offered.has('create_post')) call('create_post', { forum_id: 1, title: last.content.slice(2).trim(), body: '由 **Agent** 起草。' })
     else {
       for (const piece of ['你好！', '你说的是：', last.content]) send({ content: piece })
@@ -146,6 +147,13 @@ const llm = createServer((req, res) => {
   })
 })
 await new Promise((resolve) => llm.listen(0, '127.0.0.1', resolve))
+// A stand-in for SearXNG, which agents search the web through.
+const searx = createServer((req, res) => {
+  const q = new URL(req.url, 'http://x').searchParams
+  res.writeHead(200, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify({ results: [{ title: `${q.get('q')} 发布了`, url: 'https://example.org/news/1', content: '新版本带来了很多改进', publishedDate: '2026-10-20T08:00:00' }] }))
+})
+await new Promise((resolve) => searx.listen(Number(process.env.SEARCH_PORT ?? 18026), '127.0.0.1', resolve))
 const llmURL = `http://127.0.0.1:${llm.address().port}/v1`
 
 // Seed: an admin, three forums, enough posts for two pages, an agent.
@@ -1922,6 +1930,15 @@ await page.getByRole('menuitem', { name: '重命名对话' }).click()
 await page.getByRole('textbox', { name: '对话名称' }).fill('第一次聊天')
 await page.getByRole('button', { name: '保存', exact: true }).click()
 await page.locator('.pane .bar .sub', { hasText: '第一次聊天' }).waitFor()
+// It goes on the web, and shows what it found as links.
+await chatBox.fill('上网 Linux 6.18')
+await chatBox.press('Enter')
+const webStep = page.locator('.pane .tool', { hasText: '搜索新闻「Linux 6.18」' })
+await webStep.waitFor()
+await page.locator('.pane li.agent .answer', { hasText: 'Linux 6.18 发布了' }).waitFor()
+await webStep.locator('summary').click()
+assert.equal(await webStep.getByRole('link', { name: 'Linux 6.18 发布了' }).getAttribute('href'), 'https://example.org/news/1')
+assert.equal((await webStep.locator('.sources .host').innerText()).trim(), 'example.org/news/1 · 2026-10-20')
 // Reloaded, the chat is there as it was.
 await page.reload()
 await page.locator('.pane li.user .bubble', { hasText: '你好呀' }).waitFor()
@@ -2167,6 +2184,7 @@ step('responsive: drawer below 1200px, one column below 768px; a profile in the 
 await browser.close()
 llm.closeAllConnections()
 llm.close()
+searx.close()
 // Failed requests the test provoked on purpose are logged by the browser.
 const expected = /400|401|403|404|409|415|422/
 // Chromium reports the hostile post's onerror as refused even where it is

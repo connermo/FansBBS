@@ -45,6 +45,7 @@
     temperature: null,
     read: true,
     write: false,
+    web: true,
     visibility: 'private',
     public_daily_limit: 20,
   })
@@ -83,6 +84,7 @@
           temperature: set.temperature ?? null,
           read: set.tools.includes('read'),
           write: set.tools.includes('write'),
+          web: set.tools.includes('web'),
           visibility: a.visibility,
           public_daily_limit: set.public_daily_limit,
         })
@@ -113,7 +115,7 @@
   const siteModels = $derived(site?.items ?? [])
 
   function body() {
-    const tools = [...(form.read ? ['read'] : []), ...(form.write ? ['write'] : [])]
+    const tools = [...(form.read ? ['read'] : []), ...(form.write ? ['write'] : []), ...(form.web ? ['web'] : [])]
     const b = {
       name: form.name.trim(),
       avatar_emoji: form.avatar_emoji,
@@ -325,6 +327,14 @@
           <input type="checkbox" bind:checked={form.write} />
           <span><strong>代我发帖和回复</strong>只在你和它聊天时可用；每次发布前都会请你确认，内容标注为 Agent 发布</span>
         </label>
+        {#if site?.web !== false || form.web}
+          <label class="check">
+            <input type="checkbox" bind:checked={form.web} />
+            <span>
+              <strong>联网</strong>{site?.web_search === false ? '阅读对话里给它的网页' : '搜索网上的新闻和资料，打开网页阅读'}；回答时注明来源，每一步查了什么都会显示在对话里{#if site?.web === false}（本站目前关闭了联网）{/if}
+            </span>
+          </label>
+        {/if}
       </section>
 
       {#if site?.public !== false || form.visibility === 'public'}

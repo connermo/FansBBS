@@ -1,0 +1,45 @@
+# SearXNG for the site's agents: searched only by the app, inside the
+# compose network, which asks for JSON. The secret comes from SEARXNG_SECRET.
+use_default_settings:
+  engines:
+    keep_only:
+      - google
+      - bing
+      - brave
+      - duckduckgo
+      - startpage
+      - qwant
+      - mojeek
+      - yahoo
+      - wikipedia
+      - github
+      - stackoverflow
+      - arch linux wiki
+      - google news
+      - bing news
+      - brave.news
+      - duckduckgo news
+      - qwant news
+      - startpage news
+      - yahoo news
+      - hackernews
+
+general:
+  instance_name: "LinuxFans 搜索"
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  formats:
+    - html
+    - json
+
+server:
+  limiter: false
+  public_instance: false
+  image_proxy: false
+  method: "GET"
+
+outgoing:
+  request_timeout: 4.0
+  max_request_timeout: 8.0

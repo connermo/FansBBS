@@ -49,7 +49,7 @@ type agentBody struct {
 	CustomModel      string   `json:"custom_model,omitempty" maxLength:"100"`
 	CustomKey        *string  `json:"custom_key,omitempty" maxLength:"300" doc:"Your service's API key. Leave it out to keep the one set before."`
 	Temperature      *float32 `json:"temperature,omitempty" minimum:"0" maximum:"2"`
-	Tools            []string `json:"tools,omitempty" doc:"What it may do when you talk to it: read (the forum), write (post and reply for you, each after you confirm)."`
+	Tools            []string `json:"tools,omitempty" doc:"What it may do: read (the forum), write (post and reply for you, each after you confirm; only for you), web (search the web and read pages, when the site allows it)."`
 	Visibility       string   `json:"visibility,omitempty" enum:"private,public" default:"private"`
 	PublicDailyLimit int      `json:"public_daily_limit,omitempty" minimum:"0" maximum:"10000" doc:"On your own service, messages a day each other person may send it."`
 }
@@ -113,6 +113,8 @@ type siteModelsOutput struct {
 		KeysAllowed bool `json:"keys_allowed" doc:"Whether the site can keep an API key of yours; it cannot without FANSBBS_SECRET_KEY."`
 		Enabled     bool `json:"enabled" doc:"Whether agents are on."`
 		Public      bool `json:"public" doc:"Whether agents may be made public."`
+		Web         bool `json:"web" doc:"Whether agents may go on the web, if theirs allow it."`
+		WebSearch   bool `json:"web_search" doc:"Whether they can search it, besides reading pages."`
 	}
 }
 
@@ -305,8 +307,8 @@ func (s *Server) agentInputFrom(ctx context.Context, b agentBody, current *store
 		}
 	}
 	for _, t := range b.Tools {
-		if t != "read" && t != "write" {
-			return in, nil, nil, newError(http.StatusUnprocessableEntity, "", "tools may be read and write")
+		if t != "read" && t != "write" && t != "web" {
+			return in, nil, nil, newError(http.StatusUnprocessableEntity, "", "tools may be read, write and web")
 		}
 		if !slices.Contains(in.Tools, t) {
 			in.Tools = append(in.Tools, t)
@@ -567,6 +569,8 @@ func (s *Server) registerAgents(api huma.API) {
 		out.Body.KeysAllowed = s.secrets != nil
 		out.Body.Enabled = s.settingBool(ctx, settingAgents)
 		out.Body.Public = s.settingBool(ctx, settingAgentsPublic)
+		out.Body.Web = s.settingBool(ctx, settingAgentWeb)
+		_, out.Body.WebSearch = s.agentTools["web_search"]
 		return out, nil
 	})
 

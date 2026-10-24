@@ -35,6 +35,8 @@ describe('toolLabel', () => {
     expect(toolLabel('search_knowledge', '{"query":"systemd"}')).toEqual({ words: '搜索知识库', detail: 'systemd' })
     expect(toolLabel('get_post', { id: 4 })).toEqual({ words: '阅读帖子', detail: '#4' })
     expect(toolLabel('nope', 'not json')).toEqual({ words: 'nope', detail: '' })
+    expect(toolLabel('web_search', { query: 'linux 6.18', topic: 'news' })).toEqual({ words: '搜索新闻', detail: 'linux 6.18' })
+    expect(toolLabel('fetch_url', { url: 'https://www.kernel.org/releases.html?x=1' })).toEqual({ words: '读取网页', detail: 'kernel.org/releases.html?x=1' })
   })
 })
 

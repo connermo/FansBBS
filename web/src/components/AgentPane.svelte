@@ -26,7 +26,7 @@
   import Markdown from './Markdown.svelte'
   import { api } from '../lib/api.js'
   import { streamAgent } from '../lib/agentstream.js'
-  import { agents, agentsChanged, loadSiteModels, loadUsage, toolLabel } from '../lib/agents.svelte.js'
+  import { agents, agentsChanged, loadSiteModels, loadUsage, shortLink, toolLabel } from '../lib/agents.svelte.js'
   import Select from './Select.svelte'
   import { copyText } from '../lib/browser.js'
   import { forums } from '../lib/feed.svelte.js'
@@ -688,6 +688,20 @@
     }
   }
 
+  // What a web search found, or the page read, as links to open; null for
+  // other tools and for failures, shown as they came.
+  function webSources(name, result) {
+    if (!result || (name !== 'web_search' && name !== 'fetch_url')) return null
+    try {
+      const out = JSON.parse(result.body)
+      if (out.error) return null
+      if (name === 'web_search') return out.results ?? []
+      return [{ url: out.url, title: out.title }]
+    } catch {
+      return null
+    }
+  }
+
   function forumName(id) {
     return forums.items.find((f) => f.id === id)?.name ?? `版块 #${id}`
   }
@@ -930,8 +944,21 @@
                           {#if result?.body.startsWith('{"declined"')}<span class="tag">未执行</span>{/if}
                           <ChevronDown size={13} />
                         </summary>
-                        <pre>{pretty(call.function.arguments)}</pre>
-                        {#if result}<pre class="result">{pretty(result.body)}</pre>{/if}
+                        {#if webSources(call.function.name, result)}
+                          <ul class="sources">
+                            {#each webSources(call.function.name, result) as src (src.url)}
+                              <li>
+                                <a href={src.url} target="_blank" rel="noopener noreferrer">{src.title || src.url}</a>
+                                <span class="host">{shortLink(src.url) + (src.published ? ` · ${src.published}` : '')}</span>
+                              </li>
+                            {:else}
+                              <li class="none">没有搜到结果</li>
+                            {/each}
+                          </ul>
+                        {:else}
+                          <pre>{pretty(call.function.arguments)}</pre>
+                          {#if result}<pre class="result">{pretty(result.body)}</pre>{/if}
+                        {/if}
                       </details>
                     {/if}
                   {/each}
@@ -1719,6 +1746,43 @@
     line-height: 1.55;
     white-space: pre-wrap;
     word-break: break-all;
+  }
+
+  .sources {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 260px;
+    margin: 6px 0 0;
+    padding: 8px 12px;
+    overflow: auto;
+    border-radius: 8px;
+    background: var(--surface);
+    list-style: none;
+    font-size: 12.5px;
+  }
+
+  .sources li {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .sources a {
+    overflow: hidden;
+    color: var(--text);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sources a:hover {
+    color: var(--accent);
+  }
+
+  .sources .host,
+  .sources .none {
+    color: var(--muted);
+    font-size: 11px;
   }
 
   pre.result {

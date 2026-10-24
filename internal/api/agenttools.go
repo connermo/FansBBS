@@ -30,7 +30,12 @@ type agentTool struct {
 	Description string
 	Schema      json.RawMessage
 	Write       bool
-	call        func(ctx context.Context, args json.RawMessage) (any, error)
+	// Web tools reach outside the site, when the agent may.
+	Web bool
+	// Limit is how much of what it gives the model is shown, in bytes; the
+	// usual amount when 0.
+	Limit int
+	call  func(ctx context.Context, args json.RawMessage) (any, error)
 }
 
 type agentToolSet map[string]*agentTool

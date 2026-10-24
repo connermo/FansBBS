@@ -108,6 +108,8 @@ func defineSettings(cfg Config) []settingDef {
 		{Key: settingAgents, Group: "agents", Kind: "bool", Default: "true"},
 		{Key: settingAgentsPublic, Group: "agents", Kind: "bool", Default: "true"},
 		n(settingAgentTokens, "agents", 200000, 1000000000),
+		{Key: settingAgentWeb, Group: "agents", Kind: "bool", Default: "true"},
+		n(settingAgentWebDaily, "agents", 100, 100000),
 
 		{Key: settingLogEventDays, Group: "logs", Kind: "int", Default: "180", Min: 1, Max: 3650},
 		{Key: settingLogRequestDays, Group: "logs", Kind: "int", Default: "14", Min: 1, Max: 365},

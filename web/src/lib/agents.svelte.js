@@ -78,17 +78,36 @@ const toolWords = {
   create_post: ['发布帖子', (a) => a.title],
   create_comment: ['回复帖子', (a) => (a.post_id ? `#${a.post_id}` : '')],
   watch: ['关注帖子', (a) => (a.post_id ? `#${a.post_id}` : '')],
+  web_search: [(a) => (a.topic === 'news' ? '搜索新闻' : '搜索网页'), (a) => a.query],
+  fetch_url: ['读取网页', (a) => shortLink(a.url)],
+}
+
+// A link as it is shown in a line: its host and path, without the scheme.
+export function shortLink(link) {
+  try {
+    const u = new URL(link)
+    const path = decodeURIComponent(u.pathname + u.search)
+    return u.hostname.replace(/^www\./, '') + (path === '/' ? '' : path.length > 40 ? path.slice(0, 39) + '…' : path)
+  } catch {
+    return link ?? ''
+  }
 }
 
 export function toolLabel(name, args) {
-  const [words, what] = toolWords[name] ?? [name, () => '']
-  let detail = ''
+  const [label, what] = toolWords[name] ?? [name, () => '']
+  let parsed = {}
   try {
-    detail = what(typeof args === 'string' ? JSON.parse(args || '{}') : args ?? {}) ?? ''
+    parsed = (typeof args === 'string' ? JSON.parse(args || '{}') : args) ?? {}
   } catch {
     // Arguments the model got wrong.
   }
-  return { words, detail: String(detail) }
+  let detail = ''
+  try {
+    detail = what(parsed) ?? ''
+  } catch {
+    detail = ''
+  }
+  return { words: typeof label === 'function' ? label(parsed) : label, detail: String(detail) }
 }
 
 // Presets for people's own services.

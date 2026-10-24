@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -541,4 +542,120 @@ func TestAgentEditAttachRename(t *testing.T) {
 	if got["title"] != "我的笔记" {
 		t.Fatalf("title %v", got["title"])
 	}
+}
+
+func TestAgentWeb(t *testing.T) {
+	var asked []url.Values
+	var mu sync.Mutex
+	search := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		asked = append(asked, r.URL.Query())
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		// As news engines do, nothing when kept to a time.
+		if r.URL.Query().Get("time_range") != "" {
+			fmt.Fprint(w, `{"results":[]}`)
+			return
+		}
+		fmt.Fprint(w, `{"results":[
+			{"title":"Linux 6.18 发布","url":"https://example.org/618","content":"内核 6.18 带来了很多新特性","publishedDate":"2026-10-20T08:00:00"},
+			{"title":"重复","url":"https://example.org/618","content":"同一个网址"},
+			{"title":"LWN","url":"https://lwn.net/","content":"每周新闻"}]}`)
+	}))
+	t.Cleanup(search.Close)
+	pages := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, `<html><head><title>发布说明</title><script>var x = "脚本";</script></head><body>
+			<header><nav><a href="/">首页</a> <a href="/about">关于</a></nav></header>
+			<article><h1>Linux 6.18</h1><p>这一版加入了新的调度器。详见<a href="/changes#top">完整的改动列表</a>。</p><ul><li>更快的文件系统</li><li>更多驱动</li></ul>
+			<pre>make -j8
+make install</pre></article>
+			<footer>版权所有</footer></body></html>`)
+	}))
+	t.Cleanup(pages.Close)
+
+	s := newAgentSiteWith(t, api.Config{SearchURL: search.URL, LinkPreviewAllowPrivate: true})
+	id := s.agent(t, s.user, map[string]any{"name": "网虫", "tools": []string{"read", "web"}})
+	chat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()
+	path := fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat)
+	toolResult := func(events []sseEvent) string {
+		t.Helper()
+		for _, e := range events {
+			if e.Type == "message" && e.Data["role"] == "tool" {
+				return e.Data["body"].(string)
+			}
+		}
+		t.Fatalf("no tool result in %v", events)
+		return ""
+	}
+
+	_, events, _ := s.user.stream(path, map[string]any{"body": "上网 linux 6.18"})
+	got := toolResult(events)
+	if !strings.Contains(got, `"title":"Linux 6.18 发布"`) || !strings.Contains(got, `"published":"2026-10-20"`) || strings.Contains(got, "重复") || !strings.Contains(got, "不能按时间筛选") {
+		t.Fatalf("search gave %s", got)
+	}
+	if q := asked[0]; q.Get("q") != "linux 6.18" || q.Get("format") != "json" || q.Get("categories") != "news" || q.Get("time_range") != "week" {
+		t.Fatalf("searched with %v", q)
+	}
+	if len(asked) != 2 || asked[1].Get("time_range") != "" {
+		t.Fatalf("not searched again without the time: %v", asked)
+	}
+	// It was told it may go online, and to say where things come from.
+	reqs := s.fake.Requests()
+	if !strings.Contains(reqs[0].Messages[0].Content, "web_search") || !strings.Contains(reqs[0].Messages[0].Content, "注明来源") {
+		t.Fatalf("not told of the web: %q", reqs[0].Messages[0].Content)
+	}
+
+	_, events, _ = s.user.stream(path, map[string]any{"body": "读网页 " + pages.URL + "/notes"})
+	var page struct {
+		Title, Text string
+		Links       []struct{ Text, URL string }
+	}
+	json.Unmarshal([]byte(toolResult(events)), &page)
+	if page.Title != "发布说明" || !strings.Contains(page.Text, "# Linux 6.18\n\n这一版加入了新的调度器。详见完整的改动列表。") || !strings.Contains(page.Text, "- 更快的文件系统\n- 更多驱动") ||
+		!strings.Contains(page.Text, "```\nmake -j8\nmake install\n```") {
+		t.Fatalf("page read as %+v", page)
+	}
+	if len(page.Links) != 1 || page.Links[0].URL != pages.URL+"/changes" || page.Links[0].Text != "完整的改动列表" {
+		t.Fatalf("links %+v", page.Links)
+	}
+	for _, not := range []string{"脚本", "关于", "版权所有"} {
+		if strings.Contains(page.Text, not) {
+			t.Fatalf("page has %q: %q", not, page.Text)
+		}
+	}
+	// Not into the site's own network, when that is not allowed.
+	_, events, _ = s.user.stream(path, map[string]any{"body": "读网页 ftp://example.org/x"})
+	if got := toolResult(events); !strings.Contains(got, "http 或 https") {
+		t.Fatalf("ftp read: %s", got)
+	}
+
+	// A few a day.
+	s.admin.do("PUT", "/api/v1/admin/settings/agent_web_daily", map[string]any{"value": "3"}).want(t, 200, "")
+	_, events, _ = s.user.stream(path, map[string]any{"body": "上网 再来"})
+	if got := toolResult(events); !strings.Contains(got, "今天的联网次数（3 次）用完了") {
+		t.Fatalf("over the limit: %s", got)
+	}
+
+	// Not offered to an agent without the web, nor when the site turns it off.
+	offered := func(agent int64) bool {
+		t.Helper()
+		c := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", agent), nil).want(t, 201, "").id()
+		s.user.stream(fmt.Sprintf("/api/v1/agent-chats/%d/messages", c), map[string]any{"body": "你好"})
+		reqs := s.fake.Requests()
+		for _, tool := range reqs[len(reqs)-1].Tools {
+			if tool.Function.Name == "web_search" || tool.Function.Name == "fetch_url" {
+				return true
+			}
+		}
+		return false
+	}
+	if offered(s.agent(t, s.user, map[string]any{"name": "宅"})) {
+		t.Fatal("offered to an agent without the web")
+	}
+	s.admin.do("PUT", "/api/v1/admin/settings/agent_web_enabled", map[string]any{"value": "false"}).want(t, 200, "")
+	if offered(id) {
+		t.Fatal("offered with the site's web off")
+	}
+	s.user.do("POST", "/api/v1/agents", map[string]any{"name": "x", "model_id": s.model, "tools": []string{"browse"}}).want(t, 422, "")
 }

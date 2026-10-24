@@ -4,6 +4,7 @@
 //
 //   - "搜索 <words>" calls search_knowledge with the words, if offered;
 //   - "发帖 <title>" calls create_post in the first forum, if offered;
+//   - "上网 <words>" calls web_search, and "读网页 <url>" fetch_url, if offered;
 //   - "慢慢说" streams slowly, for stopping;
 //   - anything else is echoed back.
 //
@@ -149,6 +150,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case last.Role == "user" && strings.HasPrefix(last.Content, "发帖") && offered["create_post"]:
 		title := strings.TrimSpace(strings.TrimPrefix(last.Content, "发帖"))
 		call("create_post", map[string]any{"forum_id": 1, "title": title, "body": "这是 Agent 代发的帖子：" + title})
+	case last.Role == "user" && strings.HasPrefix(last.Content, "上网") && offered["web_search"]:
+		call("web_search", map[string]any{"query": strings.TrimSpace(strings.TrimPrefix(last.Content, "上网")), "topic": "news", "time_range": "week"})
+	case last.Role == "user" && strings.HasPrefix(last.Content, "读网页") && offered["fetch_url"]:
+		call("fetch_url", map[string]any{"url": strings.TrimSpace(strings.TrimPrefix(last.Content, "读网页"))})
 	case last.Role == "user" && strings.HasPrefix(last.Content, "慢慢说"):
 		words(strings.Repeat("一二三四五六七八九十", 30), 50*time.Millisecond)
 		finish("stop")
