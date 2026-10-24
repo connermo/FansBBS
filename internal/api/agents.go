@@ -62,6 +62,13 @@ type agentOutput struct {
 	Body *store.Agent
 }
 
+type chatModelInput struct {
+	ID   int64 `path:"id"`
+	Body struct {
+		ModelID *int64 `json:"model_id,omitempty" doc:"A site model's id; leave it out for the agent's own."`
+	}
+}
+
 type agentIDInput struct {
 	ID int64 `path:"id"`
 }
@@ -527,7 +534,7 @@ func (s *Server) registerAgents(api huma.API) {
 		if _, _, ok := s.allow(ctx, "agent-test:"+strconv.FormatInt(p.User.ID, 10), 6); !ok {
 			return nil, newError(http.StatusTooManyRequests, "", "too many tests; wait a minute")
 		}
-		ep, client, _, err := s.agentEndpoint(ctx, a)
+		ep, client, _, err := s.agentEndpoint(ctx, a, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -645,6 +652,36 @@ func (s *Server) registerAgents(api huma.API) {
 			return nil, err
 		}
 		return nil, storeErrorOrNil(ctx, s.store.DeleteAgentChat(ctx, in.ID), "chat")
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "set-agent-chat-model", Method: http.MethodPut, Path: "/api/v1/agent-chats/{id}/model",
+		Summary:     "Choose the model a chat talks to",
+		Description: "One of the site's models, or none for the agent's own. Its use counts against the site's daily quota.",
+		Tags:        tags, Security: bearerAuth,
+	}, func(ctx context.Context, in *chatModelInput) (*agentChatOutput, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		chat, err := s.ownChat(ctx, p, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		if in.Body.ModelID != nil {
+			m, err := s.store.LLMModel(ctx, *in.Body.ModelID)
+			if errors.Is(err, store.ErrNotFound) || (err == nil && !m.Enabled) {
+				return nil, newError(http.StatusUnprocessableEntity, "", "the site offers no such model")
+			}
+			if err != nil {
+				return nil, storeError(ctx, err, "model")
+			}
+		}
+		if err := s.store.SetAgentChatModel(ctx, chat.ID, in.Body.ModelID); err != nil {
+			return nil, storeError(ctx, err, "chat")
+		}
+		chat.ModelID = in.Body.ModelID
+		return &agentChatOutput{Body: chat}, nil
 	})
 
 	huma.Register(api, huma.Operation{
@@ -884,11 +921,14 @@ func (s *Server) siteEndpoint(m *store.LLMModel) (llm.Endpoint, error) {
 	return ep, nil
 }
 
-// agentEndpoint is the model an agent talks to and how; model is nil for
-// someone's own service.
-func (s *Server) agentEndpoint(ctx context.Context, a *store.Agent) (llm.Endpoint, *llm.Client, *store.LLMModel, error) {
-	if a.ModelID != nil {
-		m, err := s.store.LLMModel(ctx, *a.ModelID)
+// agentEndpoint is the model an agent talks to and how, or with modelID the
+// site model a chat chose instead; model is nil for someone's own service.
+func (s *Server) agentEndpoint(ctx context.Context, a *store.Agent, modelID *int64) (llm.Endpoint, *llm.Client, *store.LLMModel, error) {
+	if modelID == nil {
+		modelID = a.ModelID
+	}
+	if modelID != nil {
+		m, err := s.store.LLMModel(ctx, *modelID)
 		if err != nil {
 			return llm.Endpoint{}, nil, nil, storeError(ctx, err, "model")
 		}

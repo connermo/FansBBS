@@ -22,7 +22,8 @@
   import Markdown from './Markdown.svelte'
   import { api } from '../lib/api.js'
   import { streamAgent } from '../lib/agentstream.js'
-  import { agents, agentsChanged, loadUsage, toolLabel } from '../lib/agents.svelte.js'
+  import { agents, agentsChanged, loadSiteModels, loadUsage, toolLabel } from '../lib/agents.svelte.js'
+  import Select from './Select.svelte'
   import { copyText } from '../lib/browser.js'
   import { insertAtCaret } from '../lib/emoji.js'
   import { forums } from '../lib/feed.svelte.js'
@@ -48,11 +49,37 @@
   let historyOpen = $state(false)
   let menuOpen = $state(false)
   let deleting = $state({ open: false, busy: false })
+  // The site model this chat talks to instead of the agent's own; 0 for its
+  // own. Chosen before the first message, it is kept for the chat made then.
+  let chatModel = $state(0)
   let generation = 0
   // A chat this page just made: opening it in the address keeps what is shown.
   let adopted = null
 
   const mine = $derived(agent && session.user && agent.owner.id === session.user.id)
+
+  $effect(() => {
+    if (session.user?.id && !agents.site) untrack(loadSiteModels)
+  })
+
+  const modelOptions = $derived([
+    { value: 0, label: `${agent?.model_name ?? ''}（默认）` },
+    ...(agents.site?.items ?? []).filter((m) => m.name !== agent?.model_name).map((m) => ({ value: m.id, label: m.name })),
+  ])
+
+  const modelName = $derived((chatModel && agents.site?.items?.find((m) => m.id === chatModel)?.name) || agent?.model_name)
+
+  async function pickModel(value) {
+    if (!chatId) return
+    try {
+      const chat = await api('PUT', `/api/v1/agent-chats/${chatId}/model`, { body: value ? { model_id: value } : {} })
+      const at = chats.findIndex((c) => c.id === chat.id)
+      if (at >= 0) chats[at] = chat
+    } catch (err) {
+      toast(err.message)
+      chatModel = chats.find((c) => c.id === chatId)?.model_id ?? 0
+    }
+  }
 
   $effect(() => {
     const id = route.agentId
@@ -83,6 +110,7 @@
     error = null
     chats = []
     chatId = null
+    chatModel = 0
     msgs = []
     try {
       const [a, list] = await Promise.all([api('GET', `/api/v1/agents/${id}`), api('GET', `/api/v1/agents/${id}/chats`)])
@@ -100,6 +128,7 @@
   async function openChat(id) {
     const mineGen = ++generation
     chatId = id
+    chatModel = chats.find((c) => c.id === id)?.model_id ?? 0
     msgs = []
     more = false
     loading = true
@@ -155,6 +184,7 @@
   function newChat() {
     generation++
     chatId = null
+    chatModel = 0
     msgs = []
     more = false
     running = false
@@ -215,6 +245,8 @@
 
   async function run(path, body) {
     streaming = true
+    const answering = agent.id
+    agents.answering[answering] = true
     const mineGen = generation
     try {
       await streamAgent(path, body, (type, data) => mineGen === generation && onEvent(type, data))
@@ -224,6 +256,7 @@
       return false
     } finally {
       streaming = false
+      delete agents.answering[answering]
       if (frame) {
         cancelAnimationFrame(frame)
         flush()
@@ -239,7 +272,8 @@
     text = ''
     try {
       if (!chatId) {
-        const chat = await api('POST', `/api/v1/agents/${agent.id}/chats`)
+        let chat = await api('POST', `/api/v1/agents/${agent.id}/chats`)
+        if (chatModel) chat = await api('PUT', `/api/v1/agent-chats/${chat.id}/model`, { body: { model_id: chatModel } })
         chats = [chat, ...chats]
         chatId = adopted = chat.id
         navigate(`/agents/${agent.id}/c/${chat.id}`, { replace: true })
@@ -400,7 +434,7 @@
         <AgentAvatar {agent} size={28} />
         <span class="names">
           <strong>{agent.name}</strong>
-          <span class="sub">{agent.model_name}{#if !mine} · @{agent.owner.username}{/if}</span>
+          <span class="sub">{modelName}{#if !mine} · @{agent.owner.username}{/if}</span>
         </span>
       </div>
       <span class="spacer"></span>
@@ -558,6 +592,9 @@
         ></textarea>
         <div class="row">
           <EmojiPicker class="icon-btn" onpick={(char) => insertAtCaret(box, char)} />
+          {#if modelOptions.length > 1}
+            <Select small label="模型" title="这个对话用的模型" bind:value={chatModel} options={modelOptions} disabled={streaming || running} onchange={pickModel} />
+          {/if}
           <span class="hint">Enter 发送，Shift+Enter 换行</span>
           {#if streaming || running}
             <button type="button" class="send stop" aria-label="停止" title="停止" onclick={stop}><Square size={13} fill="currentColor" /></button>

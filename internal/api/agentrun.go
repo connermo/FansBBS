@@ -136,7 +136,7 @@ func (s *Server) prepareTurn(ctx context.Context, p *principal, chatID int64) (*
 		}
 		a = full
 	}
-	ep, client, model, err := s.agentEndpoint(ctx, a)
+	ep, client, model, err := s.agentEndpoint(ctx, a, chat.ModelID)
 	if err != nil {
 		return nil, asAPIError(err)
 	}

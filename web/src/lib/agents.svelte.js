@@ -2,8 +2,26 @@
 import { api } from './api.js'
 
 // version goes up when an agent or a chat changes, so that the list
-// reloads; usage is what the visitor used of the site's models today.
-export const agents = $state({ version: 0, usage: null, site: null })
+// reloads; usage is what the visitor used of the site's models today;
+// answering holds the ids of agents answering in this page now.
+export const agents = $state({ version: 0, usage: null, site: null, answering: {} })
+
+// How an agent stands for the visitor, in words and a tone for its dot.
+const statusWords = {
+  idle: ['空闲', 'idle'],
+  running: ['回复中…', 'busy'],
+  awaiting: ['等你确认', 'wait'],
+  error: ['上次回复出错', 'bad'],
+  unavailable: ['模型不可用', 'bad'],
+  disabled: ['已停用', 'off'],
+}
+
+export function agentStatus(agent) {
+  let status = agent?.status ?? 'idle'
+  if (agents.answering[agent?.id] && (status === 'idle' || status === 'error' || status === 'awaiting')) status = 'running'
+  const [words, tone] = statusWords[status] ?? statusWords.idle
+  return { status, words, tone }
+}
 
 export function agentsChanged() {
   agents.version++

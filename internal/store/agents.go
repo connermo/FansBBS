@@ -109,6 +109,10 @@ type Agent struct {
 	Visibility string `json:"visibility" enum:"private,public"`
 	Disabled   bool   `json:"disabled" doc:"Stopped by an administrator."`
 	ChatUsers  int    `json:"chat_users" doc:"How many people have talked to it."`
+	// Status is how it stands for the viewer: idle, running (answering them
+	// now), awaiting (a write waits for them to confirm), error (its last
+	// answer failed), unavailable (its model is gone) or disabled.
+	Status string `json:"status" enum:"idle,running,awaiting,error,unavailable,disabled"`
 	// What the viewer said or was told last, if they talked to it.
 	LastExcerpt string     `json:"last_excerpt,omitempty"`
 	LastAt      *time.Time `json:"last_at,omitempty"`
@@ -143,12 +147,22 @@ func agentSelect(viewer string) string {
 	        COALESCE(m.name, a.custom_model), a.visibility, a.disabled_at IS NOT NULL,
 	        (SELECT count(DISTINCT c.user_id) FROM agent_chats c WHERE c.agent_id = a.id),
 	        lm.body_md, lm.created_at, a.created_at, a.updated_at,
+	        CASE WHEN a.disabled_at IS NOT NULL THEN 'disabled'
+	             WHEN a.model_id IS NOT NULL AND NOT COALESCE(m.enabled, false) THEN 'unavailable'
+	             WHEN ls.running THEN 'running'
+	             WHEN ls.status = 'awaiting' THEN 'awaiting'
+	             WHEN ls.status IN ('error', 'streaming') THEN 'error'
+	             ELSE 'idle' END,
 	        a.system_prompt, a.model_id, a.custom_base_url, a.custom_model, a.custom_key_hint, a.temperature, a.tools, a.public_daily_limit,
 	        a.token_id, a.custom_key_enc
 	 FROM agents a JOIN users o ON o.id = a.owner_id LEFT JOIN llm_models m ON m.id = a.model_id
 	 LEFT JOIN LATERAL (SELECT left(am.body_md, 160) AS body_md, am.created_at FROM agent_messages am JOIN agent_chats c ON c.id = am.chat_id
 	                    WHERE c.agent_id = a.id AND c.user_id = ` + viewer + ` AND c.deleted_at IS NULL AND am.role <> 'tool' AND am.body_md <> ''
-	                    ORDER BY am.id DESC LIMIT 1) lm ON true`
+	                    ORDER BY am.id DESC LIMIT 1) lm ON true
+	 LEFT JOIN LATERAL (SELECT am.status, COALESCE(c.running_since > now() - interval '` + agentRunLease + `', false) AS running
+	                    FROM agent_messages am JOIN agent_chats c ON c.id = am.chat_id
+	                    WHERE c.agent_id = a.id AND c.user_id = ` + viewer + ` AND c.deleted_at IS NULL AND am.role = 'assistant'
+	                    ORDER BY am.id DESC LIMIT 1) ls ON true`
 }
 
 func scanAgent(row pgx.Row) (*Agent, error) {
@@ -156,7 +170,7 @@ func scanAgent(row pgx.Row) (*Agent, error) {
 	var set AgentSettings
 	var excerpt *string
 	err := row.Scan(&a.ID, &a.Owner.ID, &a.Owner.Username, &a.Owner.DisplayName, &a.Owner.AvatarURL, &a.Name, &a.AvatarEmoji, &a.AvatarColor, &a.AvatarURL, &a.Description, &a.Starters,
-		&a.ModelName, &a.Visibility, &a.Disabled, &a.ChatUsers, &excerpt, &a.LastAt, &a.CreatedAt, &a.UpdatedAt,
+		&a.ModelName, &a.Visibility, &a.Disabled, &a.ChatUsers, &excerpt, &a.LastAt, &a.CreatedAt, &a.UpdatedAt, &a.Status,
 		&set.SystemPrompt, &set.ModelID, &set.CustomBaseURL, &set.CustomModel, &set.CustomKeyHint, &set.Temperature, &set.Tools, &set.PublicDailyLimit,
 		&a.TokenID, &a.CustomKeyEnc)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -354,15 +368,16 @@ type AgentChat struct {
 	MessageCount  int       `json:"message_count"`
 	CreatedAt     time.Time `json:"created_at"`
 	LastMessageAt time.Time `json:"last_message_at"`
+	ModelID       *int64    `json:"model_id,omitempty" doc:"The site model it talks to instead of its agent's own."`
 	UserID        int64     `json:"-"`
 }
 
 const agentChatColumns = `c.id, c.agent_id, c.title, (SELECT count(*) FROM agent_messages m WHERE m.chat_id = c.id AND m.role <> 'tool'),
-	c.created_at, c.last_message_at, c.user_id`
+	c.created_at, c.last_message_at, c.model_id, c.user_id`
 
 func scanAgentChat(row pgx.Row) (*AgentChat, error) {
 	var c AgentChat
-	err := row.Scan(&c.ID, &c.AgentID, &c.Title, &c.MessageCount, &c.CreatedAt, &c.LastMessageAt, &c.UserID)
+	err := row.Scan(&c.ID, &c.AgentID, &c.Title, &c.MessageCount, &c.CreatedAt, &c.LastMessageAt, &c.ModelID, &c.UserID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -396,6 +411,19 @@ func (s *Store) AgentChats(ctx context.Context, agentID, userID int64) ([]AgentC
 		out = append(out, *c)
 	}
 	return out, rows.Err()
+}
+
+// SetAgentChatModel has the chat talk to a site model, or with nil to its
+// agent's own again.
+func (s *Store) SetAgentChatModel(ctx context.Context, id int64, modelID *int64) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE agent_chats SET model_id = $2 WHERE id = $1 AND deleted_at IS NULL`, id, modelID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *Store) DeleteAgentChat(ctx context.Context, id int64) error {

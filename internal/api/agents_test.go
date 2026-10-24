@@ -221,6 +221,9 @@ func TestAgentTools(t *testing.T) {
 	if waiting["status"] != "awaiting" {
 		t.Fatalf("waiting %v", waiting)
 	}
+	if a := s.user.do("GET", "/api/v1/agents", nil).want(t, 200, "").items()[0].(map[string]any); a["status"] != "awaiting" {
+		t.Fatalf("listed as %v", a["status"])
+	}
 	posts := func() int { return len(s.anon.do("GET", "/api/v1/posts", nil).want(t, 200, "").items()) }
 	if posts() != 1 {
 		t.Fatal("posted before confirming")
@@ -406,5 +409,57 @@ func TestAgentAvatar(t *testing.T) {
 	s.user.do("PUT", fmt.Sprintf("/api/v1/agents/%d", id), map[string]any{"name": "有头像", "model_id": s.model}).want(t, 200, "")
 	if got := s.user.do("GET", fmt.Sprintf("/api/v1/agents/%d", id), nil).want(t, 200, ""); got.body["avatar_url"] != nil {
 		t.Fatalf("agent %v", got.body)
+	}
+}
+
+func TestAgentChatModelAndStatus(t *testing.T) {
+	s := newAgentSite(t)
+	id := s.agent(t, s.user, map[string]any{"name": "小助手"})
+	status := func() string {
+		t.Helper()
+		return s.user.do("GET", fmt.Sprintf("/api/v1/agents/%d", id), nil).want(t, 200, "").body["status"].(string)
+	}
+	if got := status(); got != "idle" {
+		t.Fatalf("status %q before any chat", got)
+	}
+	base := s.admin.do("GET", "/api/v1/admin/llm-models", nil).want(t, 200, "").items()[0].(map[string]any)["base_url"]
+	other := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{
+		"name": "另一个", "base_url": base, "model": "fake-2", "api_key": testModelKey,
+	}).want(t, 201, "").id()
+	off := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{
+		"name": "停用的", "base_url": base, "model": "fake-3", "enabled": false,
+	}).want(t, 201, "").id()
+
+	chat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()
+	path := fmt.Sprintf("/api/v1/agent-chats/%d/model", chat)
+	s.user.do("PUT", path, map[string]any{"model_id": off}).want(t, 422, "")
+	if got := s.user.do("PUT", path, map[string]any{"model_id": other}).want(t, 200, "").body["model_id"]; got != float64(other) {
+		t.Fatalf("model_id %v", got)
+	}
+	s.anon.as(register(t, s.anon, "other")).do("PUT", path, map[string]any{"model_id": other}).want(t, 404, "")
+
+	s.user.stream(fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat), map[string]any{"body": "你好"})
+	reqs := s.fake.Requests()
+	if reqs[len(reqs)-1].Model != "fake-2" {
+		t.Fatalf("asked %q", reqs[len(reqs)-1].Model)
+	}
+	if got := status(); got != "idle" {
+		t.Fatalf("status %q after an answer", got)
+	}
+
+	// Back to the agent's own.
+	s.user.do("PUT", path, map[string]any{}).want(t, 200, "")
+	s.user.stream(fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat), map[string]any{"body": "再来"})
+	reqs = s.fake.Requests()
+	if reqs[len(reqs)-1].Model != "fake-1" {
+		t.Fatalf("asked %q", reqs[len(reqs)-1].Model)
+	}
+
+	// Its model gone, it cannot answer.
+	s.admin.do("PUT", fmt.Sprintf("/api/v1/admin/llm-models/%d", s.model), map[string]any{
+		"name": "测试模型", "base_url": base, "model": "fake-1", "enabled": false,
+	}).want(t, 200, "")
+	if got := status(); got != "unavailable" {
+		t.Fatalf("status %q with its model off", got)
 	}
 }

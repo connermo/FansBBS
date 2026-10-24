@@ -6,7 +6,7 @@
   import { untrack } from 'svelte'
   import AgentAvatar from './AgentAvatar.svelte'
   import { api } from '../lib/api.js'
-  import { agents, loadUsage, loadSiteModels, plainText, tokenWords } from '../lib/agents.svelte.js'
+  import { agents, agentStatus, loadUsage, loadSiteModels, plainText, tokenWords } from '../lib/agents.svelte.js'
   import { route, link, navigate } from '../lib/router.svelte.js'
   import { session, openAuth } from '../lib/session.svelte.js'
   import { ui } from '../lib/ui.svelte.js'
@@ -73,6 +73,26 @@
     }
   }
 
+  // While an agent answers elsewhere, its line is looked at again until it
+  // is done; nothing else in the list moves.
+  $effect(() => {
+    if (!list.items.some((a) => a.status === 'running') || list.loading) return
+    const mine = generation
+    const timer = setTimeout(async () => {
+      try {
+        const page = await api('GET', '/api/v1/agents', { query: { scope: tab, q: tab === 'public' ? q.trim() : '', limit: 30 } })
+        if (mine !== generation) return
+        for (const fresh of page.items) {
+          const at = list.items.findIndex((a) => a.id === fresh.id)
+          if (at >= 0) list.items[at] = fresh
+        }
+      } catch {
+        // Tried again while it still answers.
+      }
+    }, 3000)
+    return () => clearTimeout(timer)
+  })
+
   function nearEnd(node) {
     const observer = new IntersectionObserver((entries) => entries[0].isIntersecting && loadMore(), { root: scroller, rootMargin: '300px' })
     observer.observe(node)
@@ -125,6 +145,7 @@
         <ul>
           {#each list.items as agent (agent.id)}
             {@const mine = agent.owner.id === session.user.id}
+            {@const st = agentStatus(agent)}
             <li>
               <a href="/agents/{agent.id}" class:current={route.agentId === agent.id} onclick={link}>
                 <AgentAvatar {agent} size={40} />
@@ -132,17 +153,19 @@
                   <span class="title">
                     <span class="name">{agent.name}</span>
                     {#if mine && agent.visibility === 'public'}<span class="tag" title="所有人都可以和它聊天"><Globe size={11} />公开</span>{/if}
-                    {#if agent.disabled}<span class="tag off">已停用</span>{/if}
                     {#if agent.last_at}
                       <time datetime={agent.last_at} title={fullTime(agent.last_at)}>{relativeTime(agent.last_at)}</time>
                     {/if}
                   </span>
+                  <span class="status {st.tone}">
+                    <span class="dot" aria-hidden="true"></span>{st.words}<span class="model"> · {agent.model_name}</span>
+                  </span>
                   {#if tab === 'public'}
                     <span class="by">@{agent.owner.username} · {agent.chat_users} 人聊过</span>
                     {#if agent.description}<span class="desc">{agent.description}</span>{/if}
-                  {:else}
+                  {:else if agent.last_excerpt || !mine || agent.description}
                     <span class="excerpt">
-                      {#if agent.last_excerpt}{plainText(agent.last_excerpt)}{:else if !mine}@{agent.owner.username} 的 Agent{:else}{agent.description || agent.model_name}{/if}
+                      {#if agent.last_excerpt}{plainText(agent.last_excerpt)}{:else if !mine}@{agent.owner.username} 的 Agent{:else}{agent.description}{/if}
                     </span>
                   {/if}
                 </span>
@@ -357,15 +380,75 @@
     line-height: 17px;
   }
 
-  .tag.off {
-    background: rgb(0 0 0 / 6%);
-    color: var(--muted);
-  }
-
   time {
     flex: none;
     margin-left: auto;
     font-size: 11px;
+  }
+
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .status .model {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #22a06b;
+  }
+
+  .busy {
+    color: var(--accent);
+  }
+
+  .busy .dot {
+    background: var(--accent);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+
+  .wait {
+    color: #b7791f;
+  }
+
+  .wait .dot {
+    background: #d69e2e;
+  }
+
+  .bad {
+    color: var(--danger);
+  }
+
+  .bad .dot {
+    background: var(--danger);
+  }
+
+  .off .dot {
+    background: var(--muted);
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.3;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .busy .dot {
+      animation: none;
+    }
   }
 
   .excerpt,

@@ -22,7 +22,7 @@ describe('sseParser', () => {
   })
 })
 
-import { plainText, toolLabel } from './agents.svelte.js'
+import { agents, agentStatus, plainText, toolLabel } from './agents.svelte.js'
 
 describe('plainText', () => {
   it('takes the marks out of Markdown', () => {
@@ -35,5 +35,16 @@ describe('toolLabel', () => {
     expect(toolLabel('search_knowledge', '{"query":"systemd"}')).toEqual({ words: '搜索知识库', detail: 'systemd' })
     expect(toolLabel('get_post', { id: 4 })).toEqual({ words: '阅读帖子', detail: '#4' })
     expect(toolLabel('nope', 'not json')).toEqual({ words: 'nope', detail: '' })
+  })
+})
+
+describe('agentStatus', () => {
+  it('says how an agent stands, answering in this page or not', () => {
+    expect(agentStatus({ id: 1, status: 'idle' })).toEqual({ status: 'idle', words: '空闲', tone: 'idle' })
+    expect(agentStatus({ id: 1, status: 'unavailable' }).words).toBe('模型不可用')
+    agents.answering[1] = true
+    expect(agentStatus({ id: 1, status: 'idle' }).status).toBe('running')
+    expect(agentStatus({ id: 1, status: 'disabled' }).status).toBe('disabled')
+    delete agents.answering[1]
   })
 })
