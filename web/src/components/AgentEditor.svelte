@@ -199,7 +199,7 @@
       {#each [120, 90, 200] as h}<span class="skeleton block" style:height="{h}px"></span>{/each}
     </div>
   {:else}
-    <form class="content" onsubmit={save} novalidate>
+    <form class="content" id="agent-form" onsubmit={save} novalidate>
       <section>
         <h2>外观</h2>
         <div class="look">
@@ -369,14 +369,20 @@
         </section>
       {/if}
 
-      <div class="foot">
-        {#if errorText}<p class="error-text">{errorText}</p>{/if}
-        <a class="btn" href={agentId ? `/agents/${agentId}` : '/agents'} onclick={link}>取消</a>
-        <button class="btn primary" disabled={saving}>{saving ? '保存中…' : agentId ? '保存' : '创建'}</button>
-      </div>
     </form>
   {/if}
 </div>
+
+<!-- The buttons stay under the form, which scrolls above them. -->
+{#if loaded && !loadError}
+  <div class="foot">
+    <div class="foot-inner">
+      {#if errorText}<p class="error-text" role="alert">{errorText}</p>{/if}
+      <a class="btn" href={agentId ? `/agents/${agentId}` : '/agents'} onclick={link}>取消</a>
+      <button class="btn primary" form="agent-form" disabled={saving}>{saving ? '保存中…' : agentId ? '保存' : '创建'}</button>
+    </div>
+  </div>
+{/if}
 
 <style>
   .bar {
@@ -547,6 +553,9 @@
   }
 
   .choice {
+    /* The radio inside stays in the card, so that focusing it does not
+       scroll the form to wherever it would otherwise be. */
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -558,6 +567,9 @@
 
   .choice input {
     position: absolute;
+    top: 0;
+    left: 0;
+    margin: 0;
     opacity: 0;
     pointer-events: none;
   }
@@ -665,15 +677,24 @@
     font-size: 12px;
   }
 
+  .content {
+    padding-bottom: 8px;
+  }
+
   .foot {
-    position: sticky;
-    bottom: 0;
+    flex: none;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+  }
+
+  .foot-inner {
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    padding: 12px 0 16px;
-    background: linear-gradient(to bottom, transparent, var(--bg) 30%);
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 10px 40px;
   }
 
   .foot .error-text {
@@ -683,7 +704,11 @@
 
   @media (max-width: 767px) {
     .content {
-      padding: 4px 12px 0;
+      padding: 4px 12px 8px;
+    }
+
+    .foot-inner {
+      padding: 10px 12px;
     }
 
     section {
