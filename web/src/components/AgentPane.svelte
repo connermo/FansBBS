@@ -23,14 +23,12 @@
   import AgentAvatar from './AgentAvatar.svelte'
   import AgentEditor from './AgentEditor.svelte'
   import Dialog from './Dialog.svelte'
-  import EmojiPicker from './EmojiPicker.svelte'
   import Markdown from './Markdown.svelte'
   import { api } from '../lib/api.js'
   import { streamAgent } from '../lib/agentstream.js'
   import { agents, agentsChanged, loadSiteModels, loadUsage, toolLabel } from '../lib/agents.svelte.js'
   import Select from './Select.svelte'
   import { copyText } from '../lib/browser.js'
-  import { insertAtCaret } from '../lib/emoji.js'
   import { forums } from '../lib/feed.svelte.js'
   import { route, link, navigate } from '../lib/router.svelte.js'
   import { session } from '../lib/session.svelte.js'
@@ -892,7 +890,7 @@
                     <div class="head"><AgentAvatar {agent} size={24} /><span>{agent.name}</span></div>
                   {/if}
                   {#if m.reasoning}
-                    <details class="thinking" open={m.status === 'streaming' && !m.body && !turn.calls.length}>
+                    <details class="thinking">
                       <summary><Brain size={13} /><span class:live={m.status === 'streaming' && !m.body}>{thoughtLabel(m, turn)}</span><ChevronDown size={13} /></summary>
                       <div class="thought">{m.reasoning}</div>
                     </details>
@@ -998,7 +996,6 @@
             bind:this={fileInput}
             onchange={(e) => (addFiles([...e.currentTarget.files]), (e.currentTarget.value = ''))}
           />
-          <EmojiPicker class="icon-btn" onpick={(char) => insertAtCaret(box, char)} />
           <span class="spacer"></span>
           {#if modelOptions.length > 1}
             <Select small label="模型" title="这个对话用的模型" bind:value={chatModel} options={modelOptions} disabled={streaming || running} onchange={pickModel} />
