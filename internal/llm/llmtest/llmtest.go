@@ -50,6 +50,9 @@ func (s *Server) Requests() []Request {
 	return append([]Request(nil), s.requests...)
 }
 
+// TitleMark is in what a chat is named with; it must match the site's.
+const TitleMark = "为一段对话起标题"
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasSuffix(r.URL.Path, "/chat/completions") || r.Method != http.MethodPost {
 		http.NotFound(w, r)
@@ -63,6 +66,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var req Request
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, `{"error":{"message":"bad json"}}`, http.StatusBadRequest)
+		return
+	}
+	// Naming a chat is answered at once, and not counted among the requests.
+	if len(req.Messages) > 0 && strings.Contains(req.Messages[0].Content, TitleMark) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, `data: {"choices":[{"index":0,"delta":{"content":"「测试标题」"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
 		return
 	}
 	s.mu.Lock()

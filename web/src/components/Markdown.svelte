@@ -4,6 +4,7 @@
   import { openViewer } from '../lib/ui.svelte.js'
   import { playVideo } from '../lib/embeds.js'
   import { loadLinkCards } from '../lib/linkcards.js'
+  import { copyText } from '../lib/browser.js'
 
   let { source } = $props()
 
@@ -14,7 +15,30 @@
     html
     highlightCode(root)
     loadLinkCards(root)
+    addCopyButtons(root)
   })
+
+  // Each block of code has a button to copy it.
+  function addCopyButtons(node) {
+    for (const pre of node.querySelectorAll('pre')) {
+      if (!pre.querySelector('code') || pre.querySelector(':scope > .code-copy')) continue
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'code-copy'
+      button.dataset.codeCopy = ''
+      button.textContent = '复制'
+      button.setAttribute('aria-label', '复制代码')
+      pre.append(button)
+    }
+  }
+
+  async function copyCode(button) {
+    const code = button.closest('pre')?.querySelector('code')
+    if (!code) return
+    await copyText(code.innerText.replace(/\n$/, ''))
+    button.textContent = '已复制'
+    setTimeout(() => (button.textContent = '复制'), 1500)
+  }
 </script>
 
 <!-- A mention opens the user's page in place, like the site's own links; an
@@ -26,6 +50,11 @@
   bind:this={root}
   onclick={(event) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const copy = event.target.closest?.('[data-code-copy]')
+    if (copy && root.contains(copy)) {
+      copyCode(copy)
+      return
+    }
     const play = event.target.closest?.('[data-video-play]')
     if (play && root.contains(play)) {
       playVideo(play.closest('figure[data-video]'))
@@ -50,6 +79,44 @@
 <style>
   .markdown :global(img:not(a img)) {
     cursor: zoom-in;
+  }
+
+  .markdown :global(pre:has(> .code-copy)) {
+    position: relative;
+  }
+
+  .markdown :global(.code-copy) {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--muted);
+    font: inherit;
+    font-family: var(--font, inherit);
+    font-size: 11px;
+    line-height: 18px;
+    opacity: 0;
+    cursor: pointer;
+    user-select: none;
+    transition: opacity 0.12s;
+  }
+
+  .markdown :global(pre:hover > .code-copy),
+  .markdown :global(.code-copy:focus-visible) {
+    opacity: 1;
+  }
+
+  .markdown :global(.code-copy:hover) {
+    color: var(--text);
+  }
+
+  @media (hover: none) {
+    .markdown :global(.code-copy) {
+      opacity: 1;
+    }
   }
 
   .markdown :global(a[data-mention]) {

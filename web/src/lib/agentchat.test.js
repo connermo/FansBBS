@@ -1,0 +1,49 @@
+import { describe, it, expect } from 'vitest'
+import { chatMarkdown, groupChats, readableFile, sizeWords, thoughtWords } from './agentchat.js'
+
+describe('groupChats', () => {
+  it('puts chats under the day they were last talked in', () => {
+    const now = new Date('2026-10-25T15:00:00')
+    const at = (s) => ({ last_message_at: new Date(s).toISOString() })
+    const groups = groupChats([at('2026-10-25T09:00:00'), at('2026-10-24T23:00:00'), at('2026-10-20T10:00:00'), at('2026-09-01T10:00:00'), at('2026-08-01T10:00:00')], now)
+    expect(groups.map((g) => [g.label, g.chats.length])).toEqual([
+      ['今天', 1],
+      ['昨天', 1],
+      ['最近 7 天', 1],
+      ['更早', 2],
+    ])
+  })
+})
+
+describe('readableFile', () => {
+  it('takes text and code, not images or archives', () => {
+    expect(readableFile({ name: 'a.txt', type: 'text/plain' })).toBe(true)
+    expect(readableFile({ name: 'main.go', type: '' })).toBe(true)
+    expect(readableFile({ name: 'Makefile', type: '' })).toBe(true)
+    expect(readableFile({ name: 'x.json', type: 'application/json' })).toBe(true)
+    expect(readableFile({ name: 'a.png', type: 'image/png' })).toBe(false)
+    expect(readableFile({ name: 'a.zip', type: 'application/zip' })).toBe(false)
+  })
+})
+
+describe('words', () => {
+  it('says sizes and times briefly', () => {
+    expect(sizeWords(900)).toBe('900 B')
+    expect(sizeWords(2560)).toBe('2.5 KB')
+    expect(sizeWords(200 * 1024)).toBe('200 KB')
+    expect(thoughtWords(400)).toBe('1 秒')
+    expect(thoughtWords(75000)).toBe('1 分 15 秒')
+  })
+})
+
+describe('chatMarkdown', () => {
+  it('writes the chat out, leaving out tools', () => {
+    const md = chatMarkdown({ name: '助手' }, { title: '标题' }, [
+      { role: 'user', body: '你好', attachments: [{ name: 'a.txt', text: 'x' }] },
+      { role: 'assistant', body: '', tool_calls: [{}] },
+      { role: 'tool', body: '{}' },
+      { role: 'assistant', body: '**好**' },
+    ])
+    expect(md).toBe('# 标题\n\n与 助手 的对话\n\n## 我\n\n> 附件：a.txt\n\n你好\n\n## 助手\n\n**好**\n')
+  })
+})

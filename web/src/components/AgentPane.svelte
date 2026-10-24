@@ -14,6 +14,11 @@
   import Check from '@lucide/svelte/icons/check'
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import Globe from '@lucide/svelte/icons/globe'
+  import Paperclip from '@lucide/svelte/icons/paperclip'
+  import FileText from '@lucide/svelte/icons/file-text'
+  import ArrowDown from '@lucide/svelte/icons/arrow-down'
+  import Download from '@lucide/svelte/icons/download'
+  import Search from '@lucide/svelte/icons/search'
   import { tick, untrack } from 'svelte'
   import AgentAvatar from './AgentAvatar.svelte'
   import AgentEditor from './AgentEditor.svelte'
@@ -31,6 +36,18 @@
   import { session } from '../lib/session.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
+  import {
+    attachmentName,
+    byteLength,
+    chatMarkdown,
+    groupChats,
+    maxAttachmentBytes,
+    maxAttachments,
+    pasteLimit,
+    readableFile,
+    sizeWords,
+    thoughtWords,
+  } from '../lib/agentchat.js'
 
   // Talking to an agent: its chat with the visitor, the latest one unless
   // the address names another, and a box to write in at the foot.
@@ -52,6 +69,22 @@
   // The site model this chat talks to instead of the agent's own; 0 for its
   // own. Chosen before the first message, it is kept for the chat made then.
   let chatModel = $state(0)
+  // Text attached to what is being written: files, or long text pasted.
+  let files = $state([])
+  let fileInput = $state()
+  let dragging = $state(false)
+  // The message just copied, for its button to say so a moment.
+  let copied = $state(0)
+  // A message of the person's being written again in place.
+  let editing = $state({ id: 0, text: '' })
+  let atBottom = $state(true)
+  let historyQuery = $state('')
+  let renaming = $state({ open: false, chat: null, title: '', busy: false })
+  let removing = $state({ open: false, chat: null, busy: false })
+  let preview = $state({ open: false, name: '', text: '' })
+  // When each answer began and stopped thinking, as seen here.
+  let thinking = $state({})
+  let now = $state(Date.now())
   let generation = 0
   // A chat this page just made: opening it in the address keeps what is shown.
   let adopted = null
@@ -68,6 +101,38 @@
   ])
 
   const modelName = $derived((chatModel && agents.site?.items?.find((m) => m.id === chatModel)?.name) || agent?.model_name)
+
+  const currentChat = $derived(chats.find((c) => c.id === chatId))
+
+  // What is written is kept for each chat until it is sent.
+  const draftKey = () => (agent ? `fansbbs.agent-draft:${agent.id}:${chatId ?? 'new'}` : '')
+  function restoreDraft() {
+    try {
+      text = localStorage.getItem(draftKey()) ?? ''
+    } catch {
+      text = ''
+    }
+    files = []
+    editing = { id: 0, text: '' }
+  }
+  $effect(() => {
+    const key = draftKey()
+    const words = text
+    if (!key) return
+    try {
+      if (words.trim()) localStorage.setItem(key, words)
+      else localStorage.removeItem(key)
+    } catch {
+      // Private windows may not keep it.
+    }
+  })
+
+  // The time an answer has been thinking, counted while it does.
+  $effect(() => {
+    if (!streaming && !running) return
+    const timer = setInterval(() => (now = Date.now()), 1000)
+    return () => clearInterval(timer)
+  })
 
   async function pickModel(value) {
     if (!chatId) return
@@ -119,7 +184,10 @@
       chats = list.items
       const want = route.chatId ?? chats[0]?.id ?? null
       if (want) await openChat(want)
-      else focusBox()
+      else {
+        restoreDraft()
+        focusBox()
+      }
     } catch (err) {
       if (mineGen === generation) error = err
     }
@@ -133,6 +201,8 @@
     more = false
     loading = true
     historyOpen = false
+    thinking = {}
+    restoreDraft()
     try {
       const page = await api('GET', `/api/v1/agent-chats/${id}/messages`, { query: { limit: 100 } })
       if (mineGen !== generation) return
@@ -189,7 +259,9 @@
     more = false
     running = false
     historyOpen = false
+    thinking = {}
     navigate(`/agents/${agent.id}`)
+    restoreDraft()
     focusBox()
   }
 
@@ -201,8 +273,12 @@
 
   const nearBottom = () => !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120
 
-  function toBottom(now = false) {
-    scroller?.scrollTo({ top: scroller.scrollHeight, behavior: now ? 'instant' : 'smooth' })
+  function toBottom(instant = false) {
+    scroller?.scrollTo({ top: scroller.scrollHeight, behavior: instant ? 'instant' : 'smooth' })
+  }
+
+  function scrolled() {
+    atBottom = nearBottom()
   }
 
   // Pieces of an answer are shown a frame at a time.
@@ -214,6 +290,8 @@
     for (const [id, d] of pending) {
       const m = msgs.find((x) => x.id === id)
       if (!m) continue
+      if (d.reasoning && !thinking[id]) thinking[id] = { start: Date.now(), end: 0 }
+      if (d.content && thinking[id] && !thinking[id].end) thinking[id].end = Date.now()
       m.body += d.content
       m.reasoning = (m.reasoning ?? '') + d.reasoning
     }
@@ -235,6 +313,7 @@
       }
       const near = nearBottom()
       const at = msgs.findIndex((x) => x.id === data.id)
+      if (data.status !== 'streaming' && thinking[data.id] && !thinking[data.id].end) thinking[data.id].end = Date.now()
       if (at >= 0) msgs[at] = data
       else msgs.push(data)
       if (near) tick().then(() => toBottom())
@@ -268,10 +347,18 @@
 
   async function send(words = text) {
     words = words.trim()
-    if (!words || streaming) return
+    const attached = files.map(({ name, text }) => ({ name, text }))
+    if ((!words && !attached.length) || streaming) return
+    const fresh = !msgs.some((m) => m.role === 'user')
     text = ''
+    files = []
     try {
       if (!chatId) {
+        try {
+          localStorage.removeItem(draftKey())
+        } catch {
+          // Nothing kept.
+        }
         let chat = await api('POST', `/api/v1/agents/${agent.id}/chats`)
         if (chatModel) chat = await api('PUT', `/api/v1/agent-chats/${chat.id}/model`, { body: { model_id: chatModel } })
         chats = [chat, ...chats]
@@ -280,15 +367,180 @@
       }
     } catch (err) {
       text = words
+      files = attached
       toast(err.message)
       return
     }
     await tick()
     toBottom()
-    const ok = await run(`/api/v1/agent-chats/${chatId}/messages`, { body: words })
-    if (!ok && !msgs.some((m) => m.role === 'user' && m.body === words)) text = words
+    const ok = await run(`/api/v1/agent-chats/${chatId}/messages`, { body: words, attachments: attached })
+    if (!ok && !msgs.some((m) => m.role === 'user' && m.body === words)) {
+      text = words
+      files = attached
+    }
     const chat = chats.find((c) => c.id === chatId)
-    if (chat && !chat.title) chat.title = words.slice(0, 40)
+    if (chat && !chat.title) chat.title = (words || attached[0]?.name || '').slice(0, 40)
+    // Its model names the chat once it first answered.
+    if (ok && fresh) for (const wait of [2500, 7000]) setTimeout(() => refreshChats(chat?.id), wait)
+  }
+
+  async function refreshChats(id) {
+    if (!agent || !id) return
+    try {
+      const list = await api('GET', `/api/v1/agents/${agent.id}/chats`)
+      const fresh = list.items.find((c) => c.id === id)
+      const at = chats.findIndex((c) => c.id === id)
+      if (fresh && at >= 0) chats[at] = fresh
+    } catch {
+      // Named next time the list is read.
+    }
+  }
+
+  function startEdit(m) {
+    if (streaming || running) return
+    editing = { id: m.id, text: m.body }
+  }
+
+  function saveEdit(m) {
+    const words = editing.text.trim()
+    if ((!words && !m.attachments?.length) || streaming) return
+    editing = { id: 0, text: '' }
+    if (words === m.body) return
+    run(`/api/v1/agent-chats/${chatId}/edit`, { message_id: m.id, body: words })
+  }
+
+  function editKeys(event, m) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault()
+      saveEdit(m)
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      editing = { id: 0, text: '' }
+    }
+  }
+
+  async function copy(m) {
+    await copyText(m.body)
+    copied = m.id
+    setTimeout(() => copied === m.id && (copied = 0), 1600)
+  }
+
+  // Files the person picks, drops or pastes: text only, a few at a time.
+  async function addFiles(list) {
+    for (const file of list) {
+      if (files.length >= maxAttachments) {
+        toast(`最多附上 ${maxAttachments} 个文件`)
+        return
+      }
+      if (!readableFile(file)) {
+        toast(`「${file.name}」不是文本文件。目前只能附上文本、Markdown、代码和日志等文件`)
+        continue
+      }
+      if (file.size > maxAttachmentBytes) {
+        toast(`「${file.name}」太大了，每个文件不超过 ${sizeWords(maxAttachmentBytes)}`)
+        continue
+      }
+      const words = await file.text()
+      if (words.includes('\0')) {
+        toast(`「${file.name}」不是文本文件`)
+        continue
+      }
+      files.push({ name: file.name, text: words })
+    }
+    box?.focus()
+  }
+
+  function paste(event) {
+    const data = event.clipboardData
+    if (data?.files?.length) {
+      event.preventDefault()
+      addFiles(data.files)
+      return
+    }
+    const words = data?.getData('text/plain') ?? ''
+    if (words.length > pasteLimit) {
+      event.preventDefault()
+      if (byteLength(words) > maxAttachmentBytes) {
+        toast(`粘贴的文本太长了，不超过 ${sizeWords(maxAttachmentBytes)}`)
+        return
+      }
+      if (files.length >= maxAttachments) {
+        toast(`最多附上 ${maxAttachments} 个文件`)
+        return
+      }
+      files.push({ name: '', text: words })
+    }
+  }
+
+  const withFiles = (event) => [...(event.dataTransfer?.types ?? [])].includes('Files')
+
+  function dragOver(event) {
+    if (!withFiles(event) || !agent || agent.disabled) return
+    event.preventDefault()
+    dragging = true
+  }
+
+  function dragLeave(event) {
+    if (!event.currentTarget.contains(event.relatedTarget)) dragging = false
+  }
+
+  function drop(event) {
+    if (!withFiles(event)) return
+    event.preventDefault()
+    dragging = false
+    if (agent && !agent.disabled) addFiles(event.dataTransfer.files)
+  }
+
+  function exportChat() {
+    menuOpen = false
+    const md = chatMarkdown(agent, currentChat, msgs)
+    const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${(currentChat?.title || agent.name).replace(/[\\/:*?"<>|]/g, ' ').trim() || 'chat'}.md`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  function openRename(chat) {
+    menuOpen = historyOpen = false
+    renaming = { open: true, chat, title: chat.title, busy: false }
+  }
+
+  async function rename() {
+    const title = renaming.title.trim()
+    if (!title) return
+    renaming.busy = true
+    try {
+      const chat = await api('PUT', `/api/v1/agent-chats/${renaming.chat.id}`, { body: { title } })
+      const at = chats.findIndex((c) => c.id === chat.id)
+      if (at >= 0) chats[at] = chat
+      renaming.open = false
+    } catch (err) {
+      toast(err.message)
+    } finally {
+      renaming.busy = false
+    }
+  }
+
+  function askRemove(chat) {
+    menuOpen = historyOpen = false
+    removing = { open: true, chat, busy: false }
+  }
+
+  // Typing anywhere writes in the box; Escape stops an answer.
+  function windowKeys(event) {
+    if (!agent || route.agentEdit || document.querySelector('dialog[open]')) return
+    if (event.key === 'Escape' && (streaming || running) && !editing.id) {
+      stop()
+      return
+    }
+    const t = event.target
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.key.length !== 1) return
+    if (t.closest?.('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"]')) return
+    if (agent.disabled || !box) return
+    box.focus()
   }
 
   async function stop() {
@@ -311,6 +563,13 @@
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !event.ctrlKey && !event.altKey) {
       event.preventDefault()
       send()
+    } else if (event.key === 'ArrowUp' && !text && !files.length && !event.isComposing) {
+      // Up in an empty box writes the last thing said again.
+      const last = msgs.findLast((m) => m.role === 'user')
+      if (last && last.body) {
+        event.preventDefault()
+        startEdit(last)
+      }
     }
   }
 
@@ -322,16 +581,26 @@
     box.style.height = Math.min(box.scrollHeight, 200) + 'px'
   })
 
-  async function removeChat(chat) {
+  async function removeChat() {
+    const chat = removing.chat
+    removing.busy = true
     try {
       await api('DELETE', `/api/v1/agent-chats/${chat.id}`)
       chats = chats.filter((c) => c.id !== chat.id)
+      removing.open = false
       if (chat.id === chatId) newChat()
       agentsChanged()
     } catch (err) {
       toast(err.message)
+    } finally {
+      removing.busy = false
     }
   }
+
+  const historyGroups = $derived.by(() => {
+    const q = historyQuery.trim().toLowerCase()
+    return groupChats(q ? chats.filter((c) => (c.title || '新对话').toLowerCase().includes(q)) : chats)
+  })
 
   async function removeAgent() {
     deleting.busy = true
@@ -395,10 +664,21 @@
     return { destroy: () => document.removeEventListener('pointerdown', down, true) }
   }
 
-  const placeholder = $derived(agent ? `给 ${agent.name} 发消息` : '')
+  const placeholder = $derived(agent ? (shown.length ? `回复 ${agent.name}…` : `给 ${agent.name} 发消息`) : '')
+  const blank = $derived(!!agent && !route.agentEdit && !loading && shown.length === 0)
+
+  function thoughtLabel(m, turn) {
+    const t = thinking[m.id]
+    if (m.status === 'streaming' && !m.body && !turn.calls.length) return t ? `思考中 · ${thoughtWords(now - t.start)}` : '思考中…'
+    if (t?.end) return `已思考 ${thoughtWords(t.end - t.start)}`
+    return '思考过程'
+  }
 </script>
 
-<section class="pane" aria-label="和 Agent 聊天">
+<svelte:window onkeydown={windowKeys} />
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<section class="pane" class:blank aria-label="和 Agent 聊天" ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}>
   {#if route.agentEdit}
     {#key route.agentId}
       <AgentEditor agentId={route.agentId} />
@@ -434,7 +714,7 @@
         <AgentAvatar {agent} size={28} />
         <span class="names">
           <strong>{agent.name}</strong>
-          <span class="sub">{modelName}{#if !mine} · @{agent.owner.username}{/if}</span>
+          <span class="sub">{currentChat?.title || modelName}{#if !mine && !currentChat?.title} · @{agent.owner.username}{/if}</span>
         </span>
       </div>
       <span class="spacer"></span>
@@ -443,35 +723,55 @@
         <button class="icon-btn" aria-label="历史对话" title="历史对话" aria-expanded={historyOpen} onclick={() => (historyOpen = !historyOpen)}><History size={18} /></button>
         {#if historyOpen}
           <div class="menu history" role="menu">
+            {#if chats.length > 6}
+              <label class="find">
+                <Search size={13} />
+                <input type="search" placeholder="搜索对话" aria-label="搜索对话" bind:value={historyQuery} />
+              </label>
+            {/if}
             {#if chats.length === 0}
               <p class="none">还没有对话。</p>
+            {:else if historyGroups.length === 0}
+              <p class="none">没有找到。</p>
             {/if}
-            {#each chats as chat (chat.id)}
-              <div class="row" class:current={chat.id === chatId}>
-                <a role="menuitem" href="/agents/{agent.id}/c/{chat.id}" onclick={link}>
-                  <span class="title">{chat.title || '新对话'}</span>
-                  <time datetime={chat.last_message_at} title={fullTime(chat.last_message_at)}>{relativeTime(chat.last_message_at)}</time>
-                </a>
-                <button class="icon-btn row danger" aria-label="删除这个对话" title="删除" onclick={() => removeChat(chat)}><Trash2 size={14} /></button>
-              </div>
+            {#each historyGroups as group (group.label)}
+              <p class="group">{group.label}</p>
+              {#each group.chats as chat (chat.id)}
+                <div class="row" class:current={chat.id === chatId}>
+                  <a role="menuitem" href="/agents/{agent.id}/c/{chat.id}" onclick={link}>
+                    <span class="title">{chat.title || '新对话'}</span>
+                    <time datetime={chat.last_message_at} title={fullTime(chat.last_message_at)}>{relativeTime(chat.last_message_at)}</time>
+                  </a>
+                  <button class="icon-btn row" aria-label="重命名这个对话" title="重命名" onclick={() => openRename(chat)}><Pencil size={13} /></button>
+                  <button class="icon-btn row danger" aria-label="删除这个对话" title="删除" onclick={() => askRemove(chat)}><Trash2 size={13} /></button>
+                </div>
+              {/each}
             {/each}
           </div>
         {/if}
       </div>
-      {#if mine}
+      {#if chatId || mine}
         <div class="menu-wrap" use:outside={() => (menuOpen = false)}>
           <button class="icon-btn" aria-label="更多" title="更多" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}><Ellipsis size={19} /></button>
           {#if menuOpen}
             <div class="menu" role="menu">
-              <a role="menuitem" href="/agents/{agent.id}/edit" onclick={(e) => ((menuOpen = false), link(e))}><Pencil size={15} />编辑设定</a>
-              <button role="menuitem" class="danger" onclick={() => ((menuOpen = false), (deleting = { open: true, busy: false }))}><Trash2 size={15} />删除 Agent</button>
+              {#if currentChat}
+                <button role="menuitem" onclick={() => openRename(currentChat)}><Pencil size={15} />重命名对话</button>
+                <button role="menuitem" onclick={exportChat} disabled={!msgs.length}><Download size={15} />导出为 Markdown</button>
+                <button role="menuitem" class="danger" onclick={() => askRemove(currentChat)}><Trash2 size={15} />删除对话</button>
+              {/if}
+              {#if currentChat && mine}<hr />{/if}
+              {#if mine}
+                <a role="menuitem" href="/agents/{agent.id}/edit" onclick={(e) => ((menuOpen = false), link(e))}><Pencil size={15} />编辑 Agent 设定</a>
+                <button role="menuitem" class="danger" onclick={() => ((menuOpen = false), (deleting = { open: true, busy: false }))}><Trash2 size={15} />删除 Agent</button>
+              {/if}
             </div>
           {/if}
         </div>
       {/if}
     </div>
 
-    <div class="scroll" bind:this={scroller}>
+    <div class="scroll" bind:this={scroller} onscroll={scrolled}>
       <div class="content">
         {#if agent.disabled}
           <p class="notice">这个 Agent 已被管理员停用，不能再聊天。</p>
@@ -507,7 +807,40 @@
             {#each shown as turn (turn.m.id)}
               {@const m = turn.m}
               {#if m.role === 'user'}
-                <li class="user"><div class="bubble">{m.body}</div></li>
+                <li class="user" class:editing={editing.id === m.id}>
+                  {#if m.attachments?.length}
+                    <div class="files sent">
+                      {#each m.attachments as f, i}
+                        <button class="file" onclick={() => (preview = { open: true, name: attachmentName(f, i), text: f.text })}>
+                          <FileText size={15} /><span class="fname">{attachmentName(f, i)}</span><span class="fsize">{sizeWords(byteLength(f.text))}</span>
+                        </button>
+                      {/each}
+                    </div>
+                  {/if}
+                  {#if editing.id === m.id}
+                    <div class="edit">
+                      <!-- svelte-ignore a11y_autofocus -->
+                      <textarea aria-label="修改这条消息" maxlength="8000" autofocus bind:value={editing.text} onkeydown={(e) => editKeys(e, m)}></textarea>
+                      <div class="edit-actions">
+                        <span class="note">修改后会从这里重新回答，之后的对话将被替换。</span>
+                        <button class="btn small" onclick={() => (editing = { id: 0, text: '' })}>取消</button>
+                        <button class="btn primary small" disabled={streaming || (!editing.text.trim() && !m.attachments?.length)} onclick={() => saveEdit(m)}>发送</button>
+                      </div>
+                    </div>
+                  {:else}
+                    {#if m.body}<div class="bubble" title={fullTime(m.created_at)}>{m.body}</div>{/if}
+                    <div class="tools-row hover">
+                      {#if m.body}
+                        <button class="icon-btn row" title={copied === m.id ? '已复制' : '复制'} aria-label="复制" onclick={() => copy(m)}>
+                          {#if copied === m.id}<Check size={14} />{:else}<Copy size={14} />{/if}
+                        </button>
+                      {/if}
+                      {#if !streaming && !running && !agent.disabled}
+                        <button class="icon-btn row" title="修改" aria-label="修改" onclick={() => startEdit(m)}><Pencil size={14} /></button>
+                      {/if}
+                    </div>
+                  {/if}
+                </li>
               {:else}
                 <li class="agent" class:follow={!turn.first}>
                   {#if turn.first}
@@ -515,12 +848,12 @@
                   {/if}
                   {#if m.reasoning}
                     <details class="thinking" open={m.status === 'streaming' && !m.body && !turn.calls.length}>
-                      <summary><Brain size={13} />{m.status === 'streaming' && !m.body ? '思考中…' : '思考过程'}<ChevronDown size={13} /></summary>
+                      <summary><Brain size={13} /><span class:live={m.status === 'streaming' && !m.body}>{thoughtLabel(m, turn)}</span><ChevronDown size={13} /></summary>
                       <div class="thought">{m.reasoning}</div>
                     </details>
                   {/if}
                   {#if m.body}
-                    <div class="answer" class:typing={m.status === 'streaming'}><Markdown source={m.body} /></div>
+                    <div class="answer" class:typing={m.status === 'streaming'} title={m.status === 'streaming' ? undefined : fullTime(m.updated_at)}><Markdown source={m.body} /></div>
                   {:else if m.status === 'streaming' && !m.reasoning}
                     <div class="dots" aria-label="正在回答"><span></span><span></span><span></span></div>
                   {/if}
@@ -564,10 +897,14 @@
                   {:else if m.status === 'stopped'}
                     <p class="note">已停止</p>
                   {/if}
-                  {#if m.id === lastAgentId && m.body && !streaming && (m.status === 'done' || m.status === 'stopped')}
-                    <div class="tools-row">
-                      <button class="icon-btn row" title="复制" aria-label="复制" onclick={() => copyText(m.body).then(() => toast('已复制'))}><Copy size={14} /></button>
-                      <button class="icon-btn row" title="重新回答" aria-label="重新回答" onclick={regenerate}><RefreshCw size={14} /></button>
+                  {#if m.body && (m.status === 'done' || m.status === 'stopped') && !(m.id === lastAgentId && streaming)}
+                    <div class="tools-row" class:hover={m.id !== lastAgentId}>
+                      <button class="icon-btn row" title={copied === m.id ? '已复制' : '复制'} aria-label="复制" onclick={() => copy(m)}>
+                        {#if copied === m.id}<Check size={14} />{:else}<Copy size={14} />{/if}
+                      </button>
+                      {#if m.id === lastAgentId && !running && !agent.disabled}
+                        <button class="icon-btn row" title="重新回答" aria-label="重新回答" onclick={regenerate}><RefreshCw size={14} /></button>
+                      {/if}
                     </div>
                   {/if}
                 </li>
@@ -579,7 +916,22 @@
     </div>
 
     <form class="compose" onsubmit={(e) => (e.preventDefault(), send())}>
+      {#if !atBottom && !blank}
+        <button type="button" class="to-bottom" aria-label="回到底部" title="回到底部" onclick={() => toBottom()}><ArrowDown size={16} /></button>
+      {/if}
       <div class="field">
+        {#if files.length}
+          <div class="files">
+            {#each files as f, i}
+              <span class="file">
+                <button type="button" class="open" onclick={() => (preview = { open: true, name: attachmentName(f, i), text: f.text })}>
+                  <FileText size={15} /><span class="fname">{attachmentName(f, i)}</span><span class="fsize">{sizeWords(byteLength(f.text))}</span>
+                </button>
+                <button type="button" class="remove" aria-label="移除 {attachmentName(f, i)}" title="移除" onclick={() => files.splice(i, 1)}><X size={12} /></button>
+              </span>
+            {/each}
+          </div>
+        {/if}
         <textarea
           rows="1"
           maxlength="8000"
@@ -589,22 +941,35 @@
           bind:this={box}
           bind:value={text}
           onkeydown={keydown}
+          onpaste={paste}
         ></textarea>
-        <div class="row">
+        <div class="controls">
+          <button type="button" class="icon-btn" aria-label="附上文本文件" title="附上文本文件（也可以拖进来或粘贴）" disabled={agent.disabled} onclick={() => fileInput.click()}><Paperclip size={17} /></button>
+          <input
+            type="file"
+            multiple
+            hidden
+            aria-label="选择文本文件"
+            bind:this={fileInput}
+            onchange={(e) => (addFiles([...e.currentTarget.files]), (e.currentTarget.value = ''))}
+          />
           <EmojiPicker class="icon-btn" onpick={(char) => insertAtCaret(box, char)} />
+          <span class="spacer"></span>
           {#if modelOptions.length > 1}
             <Select small label="模型" title="这个对话用的模型" bind:value={chatModel} options={modelOptions} disabled={streaming || running} onchange={pickModel} />
           {/if}
-          <span class="hint">Enter 发送，Shift+Enter 换行</span>
           {#if streaming || running}
-            <button type="button" class="send stop" aria-label="停止" title="停止" onclick={stop}><Square size={13} fill="currentColor" /></button>
+            <button type="button" class="send stop" aria-label="停止" title="停止（Esc）" onclick={stop}><Square size={13} fill="currentColor" /></button>
           {:else}
-            <button class="send" aria-label="发送" title="发送" disabled={!text.trim() || agent.disabled}><ArrowUp size={17} /></button>
+            <button class="send" aria-label="发送" title="发送（Enter）" disabled={(!text.trim() && !files.length) || agent.disabled}><ArrowUp size={17} /></button>
           {/if}
         </div>
       </div>
       <p class="fine">Agent 的回答由 AI 生成，可能有误。对话只有你能看到。</p>
     </form>
+    {#if dragging}
+      <div class="drop" aria-hidden="true"><Paperclip size={22} /><span>松开以附上文件</span></div>
+    {/if}
   {/if}
 </section>
 
@@ -616,8 +981,32 @@
   </div>
 </Dialog>
 
+<Dialog bind:open={renaming.open} title="重命名对话">
+  <form onsubmit={(e) => (e.preventDefault(), rename())}>
+    <!-- svelte-ignore a11y_autofocus -->
+    <input class="input" maxlength="80" aria-label="对话名称" autofocus bind:value={renaming.title} />
+    <div class="actions">
+      <button type="button" class="btn" onclick={() => (renaming.open = false)}>取消</button>
+      <button class="btn primary" disabled={renaming.busy || !renaming.title.trim()}>保存</button>
+    </div>
+  </form>
+</Dialog>
+
+<Dialog bind:open={removing.open} title="删除对话">
+  <p>删除「{removing.chat?.title || '新对话'}」后不能恢复。</p>
+  <div class="actions">
+    <button class="btn" onclick={() => (removing.open = false)}>取消</button>
+    <button class="btn danger" disabled={removing.busy} onclick={removeChat}>删除</button>
+  </div>
+</Dialog>
+
+<Dialog bind:open={preview.open} title={preview.name} wide>
+  <pre class="preview">{preview.text}</pre>
+</Dialog>
+
 <style>
   .pane {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -725,6 +1114,62 @@
     width: 290px;
     max-height: 60vh;
     overflow-y: auto;
+  }
+
+  .find {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 2px 6px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--muted);
+  }
+
+  .find input {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+  }
+
+  .group {
+    padding: 8px 8px 3px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .history .row .icon-btn {
+    opacity: 0;
+  }
+
+  .history .row:hover .icon-btn,
+  .history .row .icon-btn:focus-visible {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .history .row .icon-btn {
+      opacity: 1;
+    }
+  }
+
+  .menu hr {
+    margin: 4px 2px;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .menu > button:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 
   .history .none {
@@ -879,8 +1324,206 @@
 
   li.user {
     display: flex;
-    justify-content: flex-end;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
     margin: 18px 0 6px;
+  }
+
+  li.user .tools-row {
+    margin: 0 -6px 0 0;
+  }
+
+  .tools-row.hover {
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+
+  li:hover .tools-row.hover,
+  .tools-row.hover:focus-within {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .tools-row.hover {
+      opacity: 1;
+    }
+  }
+
+  .edit {
+    width: min(100%, 560px);
+    padding: 10px 12px 8px;
+    border: 1px solid var(--accent);
+    border-radius: 14px;
+    background: var(--surface);
+  }
+
+  .edit textarea {
+    min-height: 60px;
+    max-height: 260px;
+    field-sizing: content;
+  }
+
+  .edit-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  .edit-actions .note {
+    flex: 1;
+    margin: 0;
+    font-size: 11px;
+  }
+
+  .files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .files.sent {
+    justify-content: flex-end;
+    max-width: min(80%, 560px);
+    margin-bottom: 0;
+  }
+
+  .file {
+    display: inline-flex;
+    align-items: center;
+    max-width: 240px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+  }
+
+  button.file,
+  .file .open {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 6px 10px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  button.file {
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .file :global(svg) {
+    flex: none;
+    color: var(--muted);
+  }
+
+  .fname {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fsize {
+    flex: none;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .file .remove {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin-right: 4px;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .file .remove:hover {
+    background: var(--tint);
+    color: var(--text);
+  }
+
+  .to-bottom {
+    position: absolute;
+    z-index: 5;
+    top: -42px;
+    left: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 10%);
+    cursor: pointer;
+    transform: translateX(-50%);
+  }
+
+  .drop {
+    position: absolute;
+    z-index: 40;
+    inset: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 2px dashed var(--accent);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    color: var(--accent);
+    font-size: 14px;
+    font-weight: 600;
+    pointer-events: none;
+  }
+
+  .preview {
+    max-height: 62vh;
+    margin: 0;
+    color: var(--text);
+    font-size: 12.5px;
+  }
+
+  summary .live {
+    background: linear-gradient(90deg, var(--muted) 30%, var(--text) 50%, var(--muted) 70%);
+    background-size: 200% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: shimmer 1.6s linear infinite;
+  }
+
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    summary .live {
+      animation: none;
+    }
   }
 
   .bubble {
@@ -1118,7 +1761,22 @@
     margin: 2px 0 0 -6px;
   }
 
+  /* A chat not begun has its box under the agent's card, in the middle. */
+  .pane.blank .scroll {
+    flex: 0 1 auto;
+    margin-top: auto;
+  }
+
+  .pane.blank .compose {
+    margin-bottom: auto;
+  }
+
+  .pane.blank .intro {
+    padding: 24px 0 20px;
+  }
+
   .compose {
+    position: relative;
     flex: none;
     width: 100%;
     max-width: 760px;
@@ -1154,17 +1812,11 @@
     resize: none;
   }
 
-  .row {
+  .controls {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-top: 4px;
-  }
-
-  .hint {
-    flex: 1;
-    color: var(--muted);
-    font-size: 11px;
+    gap: 2px;
+    margin: 4px -4px 0 -6px;
   }
 
   .send {
@@ -1204,10 +1856,6 @@
 
     .compose {
       padding: 4px 12px 10px;
-    }
-
-    .hint {
-      visibility: hidden;
     }
 
     .history {

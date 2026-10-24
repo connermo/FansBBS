@@ -62,6 +62,13 @@ type agentOutput struct {
 	Body *store.Agent
 }
 
+type chatTitleInput struct {
+	ID   int64 `path:"id"`
+	Body struct {
+		Title string `json:"title" maxLength:"80"`
+	}
+}
+
 type chatModelInput struct {
 	ID   int64 `path:"id"`
 	Body struct {
@@ -637,6 +644,29 @@ func (s *Server) registerAgents(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
+		return &agentChatOutput{Body: chat}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "rename-agent-chat", Method: http.MethodPut, Path: "/api/v1/agent-chats/{id}",
+		Summary: "Rename one of your chats", Tags: tags, Security: bearerAuth,
+	}, func(ctx context.Context, in *chatTitleInput) (*agentChatOutput, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		chat, err := s.ownChat(ctx, p, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		title := strings.TrimSpace(in.Body.Title)
+		if title == "" {
+			return nil, newError(http.StatusUnprocessableEntity, "", "a title is needed")
+		}
+		if err := s.store.TitleAgentChat(ctx, chat.ID, title, false); err != nil {
+			return nil, storeError(ctx, err, "chat")
+		}
+		chat.Title = title
 		return &agentChatOutput{Body: chat}, nil
 	})
 

@@ -148,9 +148,18 @@ func TestAgentChatStreams(t *testing.T) {
 	if items := msgs.items(); len(items) != 2 || msgs.body["running"] != false {
 		t.Fatalf("messages %v", msgs.body)
 	}
-	chats := s.user.do("GET", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 200, "").items()
-	if len(chats) != 1 || chats[0].(map[string]any)["title"] != "你好呀" {
-		t.Fatalf("chats %v", chats)
+	// Named first after what was said, then as its model sums it up.
+	title := func() any {
+		return s.user.do("GET", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 200, "").items()[0].(map[string]any)["title"]
+	}
+	if got := title(); got != "你好呀" && got != "测试标题" {
+		t.Fatalf("title %v", got)
+	}
+	for i := 0; title() != "测试标题"; i++ {
+		if i > 100 {
+			t.Fatalf("not named: %v", title())
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	usage := s.user.do("GET", "/api/v1/me/agent-usage", nil).want(t, 200, "")
 	if usage.body["tokens_used"] != float64(120) {
@@ -461,5 +470,75 @@ func TestAgentChatModelAndStatus(t *testing.T) {
 	}).want(t, 200, "")
 	if got := status(); got != "unavailable" {
 		t.Fatalf("status %q with its model off", got)
+	}
+}
+
+func TestAgentEditAttachRename(t *testing.T) {
+	s := newAgentSite(t)
+	id := s.agent(t, s.user, map[string]any{"name": "小助手"})
+	chat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()
+	path := fmt.Sprintf("/api/v1/agent-chats/%d", chat)
+
+	// Text attached goes to the model before the words.
+	_, events, _ := s.user.stream(path+"/messages", map[string]any{"body": "总结一下", "attachments": []map[string]any{{"name": "notes.txt", "text": "第一行\n第二行"}}})
+	said := events[0].Data
+	if files, _ := said["attachments"].([]any); len(files) != 1 || files[0].(map[string]any)["name"] != "notes.txt" {
+		t.Fatalf("said %v", said)
+	}
+	reqs := s.fake.Requests()
+	if got := reqs[len(reqs)-1].Messages[1].Content; !strings.Contains(got, "<document name=\"notes.txt\">\n第一行\n第二行\n</document>") || !strings.HasSuffix(got, "总结一下") {
+		t.Fatalf("model was told %q", got)
+	}
+	// Only an attachment is enough; nothing at all, or a binary file, is not.
+	if st, _, _ := s.user.stream(path+"/messages", map[string]any{"body": "", "attachments": []map[string]any{{"text": "粘贴的长文本"}}}); st != 200 {
+		t.Fatalf("attachment alone: %d", st)
+	}
+	if st, _, _ := s.user.stream(path+"/messages", map[string]any{"body": " "}); st != 422 {
+		t.Fatalf("empty: %d", st)
+	}
+	if st, _, _ := s.user.stream(path+"/messages", map[string]any{"body": "x", "attachments": []map[string]any{{"name": "a.bin", "text": "a\x00b"}}}); st != 422 {
+		t.Fatalf("binary: %d", st)
+	}
+	big := strings.Repeat("长", 70000)
+	if st, _, _ := s.user.stream(path+"/messages", map[string]any{"body": "x", "attachments": []map[string]any{{"text": big}}}); st != 422 {
+		t.Fatalf("too big: %d", st)
+	}
+
+	// Editing the first message answers it anew and drops what followed.
+	items := s.user.do("GET", path+"/messages", nil).want(t, 200, "").items()
+	if len(items) != 4 {
+		t.Fatalf("%d messages", len(items))
+	}
+	first := int64(items[0].(map[string]any)["id"].(float64))
+	_, events, _ = s.user.stream(path+"/edit", map[string]any{"message_id": first, "body": "换个说法"})
+	if events[0].Type != "reset" || events[1].Data["body"] != "换个说法" || !strings.HasSuffix(lastOf(events, "message")["body"].(string), "换个说法") {
+		t.Fatalf("edit %v", events)
+	}
+	items = s.user.do("GET", path+"/messages", nil).want(t, 200, "").items()
+	if len(items) != 2 {
+		t.Fatalf("%d messages after editing", len(items))
+	}
+	// It keeps what was attached unless told otherwise.
+	if files, _ := items[0].(map[string]any)["attachments"].([]any); len(files) != 1 {
+		t.Fatalf("attachments after editing %v", items[0])
+	}
+	other := s.anon.as(register(t, s.anon, "other"))
+	if st, _, _ := other.stream(path+"/edit", map[string]any{"message_id": first, "body": "hi"}); st != 404 {
+		t.Fatalf("other edited: %d", st)
+	}
+	edited := int64(items[0].(map[string]any)["id"].(float64))
+	if st, _, _ := s.user.stream(path+"/edit", map[string]any{"message_id": int64(items[1].(map[string]any)["id"].(float64)), "body": "hi"}); st != 404 {
+		t.Fatalf("edited an answer: %d", st)
+	}
+
+	// A name the owner gives stays, past the one its model gives.
+	s.user.do("PUT", path, map[string]any{"title": "  我的笔记  "}).want(t, 200, "")
+	s.user.do("PUT", path, map[string]any{"title": ""}).want(t, 422, "")
+	other.do("PUT", path, map[string]any{"title": "x"}).want(t, 404, "")
+	s.user.stream(path+"/edit", map[string]any{"message_id": edited, "body": "再换一个", "attachments": []any{}})
+	time.Sleep(100 * time.Millisecond)
+	got := s.user.do("GET", path, nil).want(t, 200, "").body
+	if got["title"] != "我的笔记" {
+		t.Fatalf("title %v", got["title"])
 	}
 }

@@ -264,6 +264,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	// An agent's answer streams back to the request that asked for it.
 	mux.Handle("POST /api/v1/agent-chats/{id}/messages", s.serveAgent(s.sendAgentMessage))
 	mux.Handle("POST /api/v1/agent-chats/{id}/regenerate", s.serveAgent(s.regenerateAgent))
+	mux.Handle("POST /api/v1/agent-chats/{id}/edit", s.serveAgent(s.editAgentMessage))
 	mux.Handle("POST /api/v1/agent-chats/{id}/approve", s.serveAgent(s.confirmAgent(true)))
 	mux.Handle("POST /api/v1/agent-chats/{id}/decline", s.serveAgent(s.confirmAgent(false)))
 

@@ -99,7 +99,7 @@ docker compose exec app fansbbs verify-email <用户名>
 - 帖子工具栏和版块列表顶部的铃铛设置关注级别：「关注」每条新回复（版块还包括每篇新帖）都通知；「普通」只在与你有关时通知；「静音」不通知，也不计入未读。帖子自己的设置优先于所在版块。
 - 站点配置了发信时，设置页可以按类型选择哪些通知同时发邮件（默认：回复、引用、@ 提到）。通知到达约 10 分钟后才发，期间在站内看过的不再发，同一批合成一封。
 - 左栏「私信」是私下的对话：可以发给多个用户，也可以发给群组（群组成员都能看到和回复），在对方主页点「发私信」也能开始。对话里的人可以再拉人进来，也可以离开；自己的消息可以删除。私信不进入帖子列表、知识库、事件流和 Webhook。群组默认只接受成员的私信，管理员可以设为接受所有人的私信（比如版务组）。
-- 左栏「Agent」是站点托管运行的 AI 助手：第二栏是自己的 Agent 和聊过的公开 Agent（「发现」里搜索别人公开的），第三栏和它聊天。新建时起名字、上传头像、写提示词和开场问题，选站点模型或填自己的 OpenAI 兼容接口和 Key（DeepSeek、通义、Kimi 等）。回答流式显示，思考过程和每一步工具调用（搜索知识库、浏览和阅读帖子）都可以展开看；允许「代我发帖和回复」时，每次发布前都会在对话里请你确认，发出的内容标注为 Agent 发布。公开的 Agent 别人也能聊，但看不到提示词和接口设置，只能查阅、不能发帖，各自的对话只有自己能看到。一个对话可以随时新开，旧的在「历史」里；输入框旁可以给这个对话换用别的站点模型。列表里名称下面是 Agent 的状态：空闲、回复中、等你确认、上次回复出错、模型不可用或已停用。
+- 左栏「Agent」是站点托管运行的 AI 助手：第二栏是自己的 Agent 和聊过的公开 Agent（「发现」里搜索别人公开的），第三栏和它聊天。新建时起名字、上传头像、写提示词和开场问题，选站点模型或填自己的 OpenAI 兼容接口和 Key（DeepSeek、通义、Kimi 等）。回答流式显示，思考过程和每一步工具调用（搜索知识库、浏览和阅读帖子）都可以展开看；允许「代我发帖和回复」时，每次发布前都会在对话里请你确认，发出的内容标注为 Agent 发布。公开的 Agent 别人也能聊，但看不到提示词和接口设置，只能查阅、不能发帖，各自的对话只有自己能看到。一个对话可以随时新开，旧的在「历史」里（按日期分组，可以搜索、重命名、删除），第一轮回答后由模型自动起标题；输入框旁可以给这个对话换用别的站点模型。说过的话可以修改后重新回答（之后的对话会被替换），在空输入框里按 ↑ 修改上一条；回答可以复制、重新生成，代码块有复制按钮，按 Esc 停止回答。可以附上文本文件（点回形针、拖进来或粘贴文件），粘贴超过 3000 字的长文本会自动变成附件；对话可以导出为 Markdown，没发出的草稿会按对话保存。列表里名称下面是 Agent 的状态：空闲、回复中、等你确认、上次回复出错、模型不可用或已停用。
 - 帖子和回复里的图片点开进入全屏浏览：同一篇帖子或回复里的图片为一组，左右箭头、键盘 ← → 或左右滑动切换；点图片或滚轮放大，「1:1」（或按 1）看原始大小，放大后可以拖动；可以打开原图、下载；Esc、点背景或向下滑动关闭。
 - 各栏之间的分隔线可以拖动调整宽度，双击恢复默认。左栏底部的按钮可以把它折叠成只显示图标，鼠标停在图标上显示名称。
 - 用户主页显示其获得的勋章（金、银、铜），鼠标停在上面显示说明和授予理由。
@@ -402,8 +402,8 @@ claude mcp add --transport http fansbbs http://localhost:8080/mcp --header "Auth
 接口（都要登录会话，Agent 令牌不能用）：
 
 - `GET /api/v1/agents?scope=mine|public&q=`，`POST /api/v1/agents`，`GET`/`PUT`/`DELETE /api/v1/agents/{id}`，`POST /api/v1/agents/{id}/test` 测试连接；`GET /api/v1/llm-models` 可选的站点模型；`GET /api/v1/me/agent-usage` 今天的用量
-- `GET`/`POST /api/v1/agents/{id}/chats`，`GET`/`DELETE /api/v1/agent-chats/{id}`，`GET /api/v1/agent-chats/{id}/messages?before=`（`running` 表示正在回答），`PUT /api/v1/agent-chats/{id}/model` `{"model_id": …}` 给这个对话换用站点模型（不带 `model_id` 换回 Agent 自己的）。Agent 的 `status` 是它对你的状态：`idle`、`running`、`awaiting`、`error`、`unavailable`、`disabled`
-- `POST /api/v1/agent-chats/{id}/messages` `{"body": "…"}` 发消息，回答以 server-sent events 流回：`message`（一条完整的消息，用户的、Agent 的或工具结果）、`delta`（Agent 正在写的内容和思考）、`done`。`/regenerate` 重新回答最后一条，`/approve`、`/decline` `{"message_id": …}` 确认或拒绝等待中的发帖，`/stop` 停止
+- `GET`/`POST /api/v1/agents/{id}/chats`，`GET`/`DELETE /api/v1/agent-chats/{id}`，`GET /api/v1/agent-chats/{id}/messages?before=`（`running` 表示正在回答），`PUT /api/v1/agent-chats/{id}` `{"title": …}` 重命名，`PUT /api/v1/agent-chats/{id}/model` `{"model_id": …}` 给这个对话换用站点模型（不带 `model_id` 换回 Agent 自己的）。Agent 的 `status` 是它对你的状态：`idle`、`running`、`awaiting`、`error`、`unavailable`、`disabled`
+- `POST /api/v1/agent-chats/{id}/messages` `{"body": "…", "attachments": [{"name": "notes.txt", "text": "…"}]}` 发消息（附件是文本，最多 5 个，每个不超过 200 KB），回答以 server-sent events 流回：`message`（一条完整的消息，用户的、Agent 的或工具结果）、`delta`（Agent 正在写的内容和思考）、`done`。`/regenerate` 重新回答最后一条，`/edit` `{"message_id": …, "body": "…"}` 修改自己说过的一条并从那里重新回答，`/approve`、`/decline` `{"message_id": …}` 确认或拒绝等待中的发帖，`/stop` 停止
 - 管理员：`GET`/`POST /api/v1/admin/llm-models`，`PUT`/`DELETE /api/v1/admin/llm-models/{id}`，`POST /api/v1/admin/llm-models/{id}/test`，`GET /api/v1/admin/agents`，`PUT /api/v1/admin/agents/{id}/disabled`
 
 ## 接口约定

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -369,15 +370,16 @@ type AgentChat struct {
 	CreatedAt     time.Time `json:"created_at"`
 	LastMessageAt time.Time `json:"last_message_at"`
 	ModelID       *int64    `json:"model_id,omitempty" doc:"The site model it talks to instead of its agent's own."`
+	Titled        bool      `json:"-"`
 	UserID        int64     `json:"-"`
 }
 
 const agentChatColumns = `c.id, c.agent_id, c.title, (SELECT count(*) FROM agent_messages m WHERE m.chat_id = c.id AND m.role <> 'tool'),
-	c.created_at, c.last_message_at, c.model_id, c.user_id`
+	c.created_at, c.last_message_at, c.model_id, c.titled, c.user_id`
 
 func scanAgentChat(row pgx.Row) (*AgentChat, error) {
 	var c AgentChat
-	err := row.Scan(&c.ID, &c.AgentID, &c.Title, &c.MessageCount, &c.CreatedAt, &c.LastMessageAt, &c.ModelID, &c.UserID)
+	err := row.Scan(&c.ID, &c.AgentID, &c.Title, &c.MessageCount, &c.CreatedAt, &c.LastMessageAt, &c.ModelID, &c.Titled, &c.UserID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -426,6 +428,19 @@ func (s *Store) SetAgentChatModel(ctx context.Context, id int64, modelID *int64)
 	return nil
 }
 
+// TitleAgentChat names a chat. With auto, for its model naming it after its
+// first exchange, it leaves a chat its owner named alone.
+func (s *Store) TitleAgentChat(ctx context.Context, id int64, title string, auto bool) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE agent_chats SET title = $2, titled = true WHERE id = $1 AND deleted_at IS NULL AND NOT ($3 AND titled)`, id, title, auto)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 && !auto {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) DeleteAgentChat(ctx context.Context, id int64) error {
 	tag, err := s.pool.Exec(ctx, `UPDATE agent_chats SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL`, id)
 	if err != nil {
@@ -440,33 +455,43 @@ func (s *Store) DeleteAgentChat(ctx context.Context, id int64) error {
 // AgentMessage is one turn of a chat: what the person said, what the agent
 // answered, or what a tool it called gave back.
 type AgentMessage struct {
-	ID               int64           `json:"id"`
-	ChatID           int64           `json:"chat_id"`
-	Role             string          `json:"role" enum:"user,assistant,tool"`
-	Body             string          `json:"body" doc:"Markdown. For a tool, what it gave back, shortened."`
-	Reasoning        string          `json:"reasoning,omitempty" doc:"What a thinking model thought first."`
-	ToolCalls        json.RawMessage `json:"tool_calls,omitempty" doc:"For an assistant turn, the tools it called."`
-	ToolCallID       string          `json:"tool_call_id,omitempty"`
-	ToolName         string          `json:"tool_name,omitempty"`
-	Status           string          `json:"status" enum:"done,streaming,awaiting,error,stopped"`
-	Error            string          `json:"error,omitempty"`
-	Model            string          `json:"model,omitempty"`
-	PromptTokens     int             `json:"prompt_tokens,omitempty"`
-	CompletionTokens int             `json:"completion_tokens,omitempty"`
-	CreatedAt        time.Time       `json:"created_at"`
-	UpdatedAt        time.Time       `json:"updated_at"`
+	ID               int64             `json:"id"`
+	ChatID           int64             `json:"chat_id"`
+	Role             string            `json:"role" enum:"user,assistant,tool"`
+	Body             string            `json:"body" doc:"Markdown. For a tool, what it gave back, shortened."`
+	Reasoning        string            `json:"reasoning,omitempty" doc:"What a thinking model thought first."`
+	ToolCalls        json.RawMessage   `json:"tool_calls,omitempty" doc:"For an assistant turn, the tools it called."`
+	ToolCallID       string            `json:"tool_call_id,omitempty"`
+	ToolName         string            `json:"tool_name,omitempty"`
+	Status           string            `json:"status" enum:"done,streaming,awaiting,error,stopped"`
+	Error            string            `json:"error,omitempty"`
+	Model            string            `json:"model,omitempty"`
+	PromptTokens     int               `json:"prompt_tokens,omitempty"`
+	CompletionTokens int               `json:"completion_tokens,omitempty"`
+	Attachments      []AgentAttachment `json:"attachments,omitempty" doc:"Text the person attached to what they said."`
+	CreatedAt        time.Time         `json:"created_at"`
+	UpdatedAt        time.Time         `json:"updated_at"`
+}
+
+// AgentAttachment is a text file, or long text pasted, given with a message.
+type AgentAttachment struct {
+	Name string `json:"name" doc:"The file's name; empty for pasted text."`
+	Text string `json:"text"`
 }
 
 const agentMessageColumns = `id, chat_id, role, body_md, reasoning, tool_calls, tool_call_id, tool_name, status, error, model,
-	prompt_tokens, completion_tokens, created_at, updated_at`
+	prompt_tokens, completion_tokens, attachments, created_at, updated_at`
 
 func scanAgentMessage(row pgx.Row) (*AgentMessage, error) {
 	var m AgentMessage
-	var calls []byte
+	var calls, files []byte
 	err := row.Scan(&m.ID, &m.ChatID, &m.Role, &m.Body, &m.Reasoning, &calls, &m.ToolCallID, &m.ToolName, &m.Status, &m.Error, &m.Model,
-		&m.PromptTokens, &m.CompletionTokens, &m.CreatedAt, &m.UpdatedAt)
+		&m.PromptTokens, &m.CompletionTokens, &files, &m.CreatedAt, &m.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
+	}
+	if len(files) > 0 {
+		json.Unmarshal(files, &m.Attachments)
 	}
 	if len(calls) > 0 {
 		m.ToolCalls = calls
@@ -484,16 +509,24 @@ func (s *Store) AddAgentMessage(ctx context.Context, m AgentMessage) (*AgentMess
 	if m.Status == "" {
 		m.Status = "done"
 	}
+	var files any
+	if len(m.Attachments) > 0 {
+		files, _ = json.Marshal(m.Attachments)
+	}
 	out, err := scanAgentMessage(s.pool.QueryRow(ctx,
-		`INSERT INTO agent_messages (chat_id, role, body_md, reasoning, tool_calls, tool_call_id, tool_name, status, error, model)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING `+agentMessageColumns,
-		m.ChatID, m.Role, m.Body, m.Reasoning, calls, m.ToolCallID, m.ToolName, m.Status, m.Error, m.Model))
+		`INSERT INTO agent_messages (chat_id, role, body_md, reasoning, tool_calls, tool_call_id, tool_name, status, error, model, attachments)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING `+agentMessageColumns,
+		m.ChatID, m.Role, m.Body, m.Reasoning, calls, m.ToolCallID, m.ToolName, m.Status, m.Error, m.Model, files))
 	if err != nil {
 		return nil, err
 	}
 	title := ""
 	if m.Role == "user" {
 		title = m.Body
+		if title == "" && len(m.Attachments) > 0 {
+			title = m.Attachments[0].Name
+		}
+		title = strings.Join(strings.Fields(title), " ")
 		if r := []rune(title); len(r) > 40 {
 			title = string(r[:40]) + "…"
 		}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"git.cocotask.com/connermo/fansbbs/internal/llm"
 	"git.cocotask.com/connermo/fansbbs/internal/logx"
@@ -31,8 +32,13 @@ const (
 	agentStopCheck    = 400 * time.Millisecond
 	agentToolResult   = 8000 // bytes of a tool's result the model is given
 	agentMessageRunes = 8000
-	agentPerMinute    = 10
-	agentHistory      = 300
+	// Text attached to a message: files, or long text pasted.
+	agentAttachments      = 5
+	agentAttachmentBytes  = 200 << 10
+	agentAttachmentsBytes = 400 << 10
+	agentRequestBytes     = 1 << 20
+	agentPerMinute        = 10
+	agentHistory          = 300
 )
 
 var errAgentStopped = errors.New("stopped")
@@ -227,10 +233,15 @@ func (s *Server) serveAgent(fn func(w http.ResponseWriter, r *http.Request, p *p
 	}))
 }
 
-func readJSON(r *http.Request, v any) *APIError {
-	data, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+func readJSON(r *http.Request, v any) *APIError { return readJSONUpTo(r, v, 64<<10) }
+
+func readJSONUpTo(r *http.Request, v any, limit int64) *APIError {
+	data, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
 	if err != nil {
 		return newError(http.StatusBadRequest, "", "cannot read the request")
+	}
+	if int64(len(data)) > limit {
+		return newError(http.StatusRequestEntityTooLarge, "", "the request is too large")
 	}
 	if len(data) == 0 {
 		return nil
@@ -263,16 +274,14 @@ func (s *Server) startTurn(ctx context.Context, p *principal, chatID int64) (*ag
 
 // sendAgentMessage adds what the person says and streams the answer.
 func (s *Server) sendAgentMessage(w http.ResponseWriter, r *http.Request, p *principal, chatID int64) {
-	var body struct {
-		Body string `json:"body"`
-	}
-	if e := readJSON(r, &body); e != nil {
+	var body agentSaid
+	if e := readJSONUpTo(r, &body, agentRequestBytes); e != nil {
 		writeError(w, e)
 		return
 	}
-	text := strings.TrimSpace(body.Body)
-	if text == "" || len([]rune(text)) > agentMessageRunes {
-		writeError(w, newError(http.StatusUnprocessableEntity, "", fmt.Sprintf("a message is 1 to %d characters", agentMessageRunes)))
+	text, files, apiErr := body.check()
+	if apiErr != nil {
+		writeError(w, apiErr)
 		return
 	}
 	ctx := r.Context()
@@ -286,7 +295,7 @@ func (s *Server) sendAgentMessage(w http.ResponseWriter, r *http.Request, p *pri
 		writeError(w, asAPIError(storeError(ctx, err, "message")))
 		return
 	}
-	m, err := s.store.AddAgentMessage(ctx, store.AgentMessage{ChatID: chatID, Role: "user", Body: text})
+	m, err := s.store.AddAgentMessage(ctx, store.AgentMessage{ChatID: chatID, Role: "user", Body: text, Attachments: files})
 	if err != nil {
 		s.store.ReleaseAgentChat(ctx, chatID)
 		writeError(w, asAPIError(storeError(ctx, err, "message")))
@@ -296,6 +305,92 @@ func (s *Server) sendAgentMessage(w http.ResponseWriter, r *http.Request, p *pri
 		s.store.AddLLMUsage(ctx, t.user.ID, t.agent.ID, 1, 0, 0)
 	}
 	s.streamTurn(w, r, t, []agentEvent{{"message", m}}, nil)
+}
+
+// agentSaid is what a person sends: words, and text attached to them.
+type agentSaid struct {
+	Body        string                  `json:"body"`
+	Attachments []store.AgentAttachment `json:"attachments"`
+}
+
+func (b agentSaid) check() (string, []store.AgentAttachment, *APIError) {
+	text := strings.TrimSpace(b.Body)
+	if len([]rune(text)) > agentMessageRunes {
+		return "", nil, newError(http.StatusUnprocessableEntity, "", fmt.Sprintf("a message is at most %d characters", agentMessageRunes))
+	}
+	if len(b.Attachments) > agentAttachments {
+		return "", nil, newError(http.StatusUnprocessableEntity, "", fmt.Sprintf("最多附上 %d 个文件", agentAttachments))
+	}
+	files := []store.AgentAttachment{}
+	total := 0
+	for _, f := range b.Attachments {
+		f.Name = truncate(strings.TrimSpace(f.Name), 120)
+		if strings.TrimSpace(f.Text) == "" {
+			continue
+		}
+		if !utf8.ValidString(f.Text) || strings.ContainsRune(f.Text, 0) {
+			return "", nil, newError(http.StatusUnprocessableEntity, "", "只能附上文本文件")
+		}
+		total += len(f.Text)
+		if len(f.Text) > agentAttachmentBytes || total > agentAttachmentsBytes {
+			return "", nil, newError(http.StatusUnprocessableEntity, "", fmt.Sprintf("附件太大了：每个不超过 %d KB，合计不超过 %d KB", agentAttachmentBytes>>10, agentAttachmentsBytes>>10))
+		}
+		files = append(files, f)
+	}
+	if text == "" && len(files) == 0 {
+		return "", nil, newError(http.StatusUnprocessableEntity, "", "a message needs words or an attachment")
+	}
+	return text, files, nil
+}
+
+// editAgentMessage has the person say something else in place of one of
+// the things they said, and answers that, leaving out what followed.
+func (s *Server) editAgentMessage(w http.ResponseWriter, r *http.Request, p *principal, chatID int64) {
+	var body struct {
+		MessageID int64 `json:"message_id"`
+		agentSaid
+		Attachments *[]store.AgentAttachment `json:"attachments"`
+	}
+	if e := readJSONUpTo(r, &body, agentRequestBytes); e != nil {
+		writeError(w, e)
+		return
+	}
+	ctx := r.Context()
+	old, err := s.store.AgentMessage(ctx, body.MessageID)
+	if err != nil || old.ChatID != chatID || old.Role != "user" {
+		writeError(w, newError(http.StatusNotFound, "", "message not found"))
+		return
+	}
+	said := body.agentSaid
+	said.Attachments = old.Attachments
+	if body.Attachments != nil {
+		said.Attachments = *body.Attachments
+	}
+	text, files, apiErr := said.check()
+	if apiErr != nil {
+		writeError(w, apiErr)
+		return
+	}
+	t, apiErr := s.startTurn(ctx, p, chatID)
+	if apiErr != nil {
+		writeError(w, apiErr)
+		return
+	}
+	if err := s.store.DeleteAgentMessagesFrom(ctx, chatID, old.ID); err != nil {
+		s.store.ReleaseAgentChat(ctx, chatID)
+		writeError(w, asAPIError(storeError(ctx, err, "message")))
+		return
+	}
+	m, err := s.store.AddAgentMessage(ctx, store.AgentMessage{ChatID: chatID, Role: "user", Body: text, Attachments: files})
+	if err != nil {
+		s.store.ReleaseAgentChat(ctx, chatID)
+		writeError(w, asAPIError(storeError(ctx, err, "message")))
+		return
+	}
+	if t.model == nil && !t.owner() {
+		s.store.AddLLMUsage(ctx, t.user.ID, t.agent.ID, 1, 0, 0)
+	}
+	s.streamTurn(w, r, t, []agentEvent{{"reset", map[string]int64{"after": old.ID - 1}}, {"message", m}}, nil)
 }
 
 // regenerateAgent answers what the person said last again.
@@ -411,6 +506,11 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 	start := time.Now()
 	stats := struct{ rounds, tools, prompt, completion int }{}
 	code := "done"
+	defer func() {
+		if code == "done" && !t.chat.Titled {
+			go s.titleChat(context.WithoutCancel(ctx), t)
+		}
+	}()
 	defer func() {
 		attrs := logx.Attrs{"agent_id": t.agent.ID, "chat_id": t.chat.ID, "model": t.ep.Model, "rounds": stats.rounds, "tools": stats.tools,
 			"prompt_tokens": stats.prompt, "completion_tokens": stats.completion, "ms": time.Since(start).Milliseconds(), "site_model": t.model != nil}
@@ -689,7 +789,7 @@ func (s *Server) agentHistory(ctx context.Context, t *agentTurn) ([]llm.Message,
 		m := turns[i]
 		switch m.Role {
 		case "user":
-			groups = append(groups, []llm.Message{{Role: "user", Content: m.Body}})
+			groups = append(groups, []llm.Message{{Role: "user", Content: userContent(&m)}})
 		case "assistant":
 			if len(groups) == 0 {
 				continue
@@ -747,3 +847,68 @@ func (s *Server) agentHistory(ctx context.Context, t *agentTurn) ([]llm.Message,
 // estimateTokens guesses generously: about a token for every three bytes,
 // which a Chinese character is.
 func estimateTokens(s string) int { return len(s)/3 + 1 }
+
+// userContent is what the person said as the model is given it, with what
+// they attached before their words.
+func userContent(m *store.AgentMessage) string {
+	if len(m.Attachments) == 0 {
+		return m.Body
+	}
+	var b strings.Builder
+	for i, f := range m.Attachments {
+		name := f.Name
+		if name == "" {
+			name = fmt.Sprintf("粘贴的文本 %d", i+1)
+		}
+		fmt.Fprintf(&b, "<document name=%q>\n%s\n</document>\n\n", name, f.Text)
+	}
+	b.WriteString(m.Body)
+	return b.String()
+}
+
+// agentTitlePrompt names a chat; llmtest knows it by its first words.
+const agentTitlePrompt = "你为一段对话起标题。只输出标题本身：不超过 16 个字，概括对话的主题，不要标点、引号或解释。"
+
+// titleChat names a chat after its first exchange, as its model sums it up,
+// unless it was named already.
+func (s *Server) titleChat(ctx context.Context, t *agentTurn) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	turns, err := s.store.AgentMessages(ctx, t.chat.ID, 0, 40)
+	if err != nil {
+		return
+	}
+	var said, answer string
+	for i := range turns {
+		m := &turns[i]
+		if m.Role == "user" && said == "" {
+			said = userContent(m)
+		} else if m.Role == "assistant" && said != "" && m.Body != "" {
+			answer = m.Body
+		}
+	}
+	if said == "" || answer == "" {
+		return
+	}
+	req := llm.Request{MaxTokens: 1024, Messages: []llm.Message{
+		{Role: "system", Content: agentTitlePrompt},
+		{Role: "user", Content: "用户：" + truncate(said, 1000) + "\n\n助手：" + truncate(answer, 1000)},
+	}}
+	res, err := t.client.Stream(ctx, t.ep, req, nil)
+	if err != nil {
+		return
+	}
+	if t.model != nil {
+		s.store.AddLLMUsage(ctx, t.user.ID, 0, 0, res.Usage.PromptTokens, res.Usage.CompletionTokens)
+	}
+	title := strings.TrimSpace(strings.SplitN(strings.TrimSpace(res.Content), "\n", 2)[0])
+	title = strings.Trim(title, "「」『』\"'“”《》#*` 。.")
+	title = strings.TrimPrefix(title, "标题：")
+	if title == "" {
+		return
+	}
+	if r := []rune(title); len(r) > 24 {
+		title = string(r[:24])
+	}
+	s.store.TitleAgentChat(ctx, t.chat.ID, title, true)
+}
