@@ -7,20 +7,22 @@ import { api } from './api.js'
 export const agents = $state({ version: 0, usage: null, site: null, answering: {} })
 
 // How an agent stands for the visitor, in words and a tone for its dot.
+// words name it beside the dot; line takes the place of what was said last
+// while it is not idle.
 const statusWords = {
-  idle: ['空闲', 'idle'],
-  running: ['回复中…', 'busy'],
-  awaiting: ['等你确认', 'wait'],
-  error: ['上次回复出错', 'bad'],
-  unavailable: ['模型不可用', 'bad'],
-  disabled: ['已停用', 'off'],
+  idle: ['空闲', 'idle', ''],
+  running: ['回复中', 'busy', '正在回复…'],
+  awaiting: ['等你确认', 'wait', '等你确认发布'],
+  error: ['上次回复出错', 'bad', '上次回复出错，可以重试'],
+  unavailable: ['模型不可用', 'bad', '它用的模型已不可用'],
+  disabled: ['已停用', 'off', '已被管理员停用'],
 }
 
 export function agentStatus(agent) {
   let status = agent?.status ?? 'idle'
   if (agents.answering[agent?.id] && (status === 'idle' || status === 'error' || status === 'awaiting')) status = 'running'
-  const [words, tone] = statusWords[status] ?? statusWords.idle
-  return { status, words, tone }
+  const [words, tone, line] = statusWords[status] ?? statusWords.idle
+  return { status, words, tone, line }
 }
 
 export function agentsChanged() {

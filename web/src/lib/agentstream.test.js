@@ -40,7 +40,7 @@ describe('toolLabel', () => {
 
 describe('agentStatus', () => {
   it('says how an agent stands, answering in this page or not', () => {
-    expect(agentStatus({ id: 1, status: 'idle' })).toEqual({ status: 'idle', words: '空闲', tone: 'idle' })
+    expect(agentStatus({ id: 1, status: 'idle' })).toEqual({ status: 'idle', words: '空闲', tone: 'idle', line: '' })
     expect(agentStatus({ id: 1, status: 'unavailable' }).words).toBe('模型不可用')
     agents.answering[1] = true
     expect(agentStatus({ id: 1, status: 'idle' }).status).toBe('running')

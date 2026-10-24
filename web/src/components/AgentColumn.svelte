@@ -76,7 +76,7 @@
   // While an agent answers elsewhere, its line is looked at again until it
   // is done; nothing else in the list moves.
   $effect(() => {
-    if (!list.items.some((a) => a.status === 'running') || list.loading) return
+    if (!list.items.some((a) => agentStatus(a).status === 'running') || list.loading) return
     const mine = generation
     const timer = setTimeout(async () => {
       try {
@@ -152,17 +152,18 @@
                 <span class="text">
                   <span class="title">
                     <span class="name">{agent.name}</span>
+                    <span class="dot {st.tone}" role="img" aria-label={st.words} title={st.words}></span>
                     {#if mine && agent.visibility === 'public'}<span class="tag" title="所有人都可以和它聊天"><Globe size={11} />公开</span>{/if}
                     {#if agent.last_at}
                       <time datetime={agent.last_at} title={fullTime(agent.last_at)}>{relativeTime(agent.last_at)}</time>
                     {/if}
                   </span>
-                  <span class="status {st.tone}">
-                    <span class="dot" aria-hidden="true"></span>{st.words}
-                  </span>
                   {#if tab === 'public'}
                     <span class="by">@{agent.owner.username} · {agent.chat_users} 人聊过</span>
-                    {#if agent.description}<span class="desc">{agent.description}</span>{/if}
+                    {#if st.status !== 'idle'}<span class="excerpt {st.tone}">{st.line}</span>
+                    {:else if agent.description}<span class="desc">{agent.description}</span>{/if}
+                  {:else if st.status !== 'idle'}
+                    <span class="excerpt {st.tone}">{st.line}</span>
                   {:else if agent.last_excerpt || !mine || agent.description}
                     <span class="excerpt">
                       {#if agent.last_excerpt}{plainText(agent.last_excerpt)}{:else if !mine}@{agent.owner.username} 的 Agent{:else}{agent.description}{/if}
@@ -386,17 +387,6 @@
     font-size: 11px;
   }
 
-  .status {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    min-width: 0;
-    overflow: hidden;
-    color: var(--muted);
-    font-size: 12px;
-    white-space: nowrap;
-  }
-
   .dot {
     flex: none;
     width: 7px;
@@ -406,11 +396,11 @@
   }
 
   .busy {
-    color: var(--accent);
+    color: #2b6cb0;
   }
 
-  .busy .dot {
-    background: var(--accent);
+  .dot.busy {
+    background: #3b82f6;
     animation: pulse 1.2s ease-in-out infinite;
   }
 
@@ -418,7 +408,7 @@
     color: #b7791f;
   }
 
-  .wait .dot {
+  .dot.wait {
     background: #d69e2e;
   }
 
@@ -426,11 +416,11 @@
     color: var(--danger);
   }
 
-  .bad .dot {
+  .dot.bad {
     background: var(--danger);
   }
 
-  .off .dot {
+  .dot.off {
     background: var(--muted);
   }
 
@@ -441,7 +431,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .busy .dot {
+    .dot.busy {
       animation: none;
     }
   }
