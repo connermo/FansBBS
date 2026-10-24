@@ -21,6 +21,11 @@ describe('router', () => {
     ['/notifications/p/4', { kind: 'notifications', postId: 4 }],
     ['/messages', { page: 'forum', kind: 'messages', conversationId: null, postId: null }],
     ['/messages/12', { page: 'forum', kind: 'messages', conversationId: 12 }],
+    ['/agents', { page: 'forum', kind: 'agents', agentId: null, chatId: null, agentEdit: false }],
+    ['/agents/new', { kind: 'agents', agentId: null, agentEdit: true }],
+    ['/agents/5', { kind: 'agents', agentId: 5, chatId: null, agentEdit: false }],
+    ['/agents/5/edit', { kind: 'agents', agentId: 5, agentEdit: true }],
+    ['/agents/5/c/9', { kind: 'agents', agentId: 5, chatId: 9 }],
     ['/admin/groups', { page: 'admin', tab: 'groups' }],
     ['/search?q=%E5%86%85%E6%A0%B8%20', { kind: 'search', q: '内核' }],
     ['/search/p/2?q=rcu', { kind: 'search', q: 'rcu', postId: 2 }],
@@ -48,7 +53,7 @@ describe('router', () => {
     expect(at('/admin')).toMatchObject({ page: 'admin', tab: 'overview' })
   })
 
-  it.each(['/nowhere', '/f/0', '/f/abc', '/f/3/extra', '/u/ab', '/admin/secrets', '/tags', '/users', '/settings/tokens/p/3', '/p/0', '/messages/0', '/messages/3/p/4', '/messages/3/x'])(
+  it.each(['/nowhere', '/f/0', '/f/abc', '/f/3/extra', '/u/ab', '/admin/secrets', '/tags', '/users', '/settings/tokens/p/3', '/p/0', '/messages/0', '/messages/3/p/4', '/messages/3/x', '/agents/0', '/agents/5/c', '/agents/5/x', '/agents/5/p/3'])(
     '%s is not a page',
     (path) => {
       expect(at(path).page).toBe('notfound')

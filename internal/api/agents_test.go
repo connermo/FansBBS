@@ -1,0 +1,377 @@
+package api_test
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"git.cocotask.com/connermo/fansbbs/internal/api"
+	"git.cocotask.com/connermo/fansbbs/internal/llm/llmtest"
+	"git.cocotask.com/connermo/fansbbs/internal/secret"
+)
+
+const testModelKey = "sk-test-model-key-0123456789"
+
+type sseEvent struct {
+	Type string
+	Data map[string]any
+}
+
+// stream posts to an agent chat and reads the events the answer streams.
+func (c client) stream(path string, body any) (int, []sseEvent, map[string]any) {
+	c.t.Helper()
+	raw, _ := json.Marshal(body)
+	req, _ := http.NewRequest("POST", c.base+path, bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		var e map[string]any
+		json.NewDecoder(resp.Body).Decode(&e)
+		return resp.StatusCode, nil, e
+	}
+	var events []sseEvent
+	var typ string
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 1<<20), 1<<20)
+	for sc.Scan() {
+		line := sc.Text()
+		if v, ok := strings.CutPrefix(line, "event: "); ok {
+			typ = v
+		}
+		if v, ok := strings.CutPrefix(line, "data: "); ok {
+			var d map[string]any
+			json.Unmarshal([]byte(v), &d)
+			events = append(events, sseEvent{typ, d})
+		}
+	}
+	return 200, events, nil
+}
+
+// agentSite is a site with a model of its own at a stand-in service.
+type agentSite struct {
+	site
+	fake  *llmtest.Server
+	model int64
+}
+
+func newAgentSite(t *testing.T) agentSite {
+	t.Helper()
+	return newAgentSiteWith(t, api.Config{})
+}
+
+func newAgentSiteWith(t *testing.T, cfg api.Config) agentSite {
+	t.Helper()
+	box, err := secret.New("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &llmtest.Server{Key: testModelKey}
+	llmSrv := httptest.NewServer(fake)
+	t.Cleanup(llmSrv.Close)
+	cfg.Secrets, cfg.LLMAllowPrivate = box, true
+	s, _ := newSiteWith(t, cfg)
+	m := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{
+		"name": "测试模型", "base_url": llmSrv.URL + "/v1", "model": "fake-1", "api_key": testModelKey,
+	}).want(t, 201, "")
+	if m.body["key_hint"] != "••••6789" || strings.Contains(fmt.Sprint(m.body), testModelKey) {
+		t.Fatalf("model %v", m.body)
+	}
+	return agentSite{site: s, fake: fake, model: m.id()}
+}
+
+func (s agentSite) agent(t *testing.T, c client, body map[string]any) int64 {
+	t.Helper()
+	if body["model_id"] == nil && body["custom_base_url"] == nil {
+		body["model_id"] = s.model
+	}
+	return c.do("POST", "/api/v1/agents", body).want(t, 201, "").id()
+}
+
+func lastOf(events []sseEvent, typ string) map[string]any {
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Type == typ {
+			return events[i].Data
+		}
+	}
+	return nil
+}
+
+func TestAgentChatStreams(t *testing.T) {
+	s := newAgentSite(t)
+	id := s.agent(t, s.user, map[string]any{"name": "小助手", "description": "回答问题", "system_prompt": "你是小助手", "avatar_emoji": "🤖", "avatar_color": "blue"})
+	mine := s.user.do("GET", "/api/v1/agents", nil).want(t, 200, "").items()
+	if len(mine) != 1 || mine[0].(map[string]any)["model_name"] != "测试模型" || mine[0].(map[string]any)["settings"] == nil {
+		t.Fatalf("mine %v", mine)
+	}
+	// Its token marks what it writes, and is not one of the person's own.
+	if toks := s.user.do("GET", "/api/v1/tokens", nil).want(t, 200, "").items(); len(toks) != 0 {
+		t.Fatalf("tokens %v", toks)
+	}
+
+	chat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()
+	status, events, _ := s.user.stream(fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat), map[string]any{"body": "你好呀"})
+	if status != 200 {
+		t.Fatalf("status %d", status)
+	}
+	var text strings.Builder
+	for _, e := range events {
+		if c, ok := e.Data["content"].(string); ok && e.Type == "delta" {
+			text.WriteString(c)
+		}
+	}
+	final := lastOf(events, "message")
+	if text.String() != "你好！你说的是：你好呀" || final["status"] != "done" || final["body"] != text.String() || final["reasoning"] != "想一想。" {
+		t.Fatalf("streamed %q, final %v", text.String(), final)
+	}
+	if events[0].Type != "message" || events[0].Data["role"] != "user" || events[len(events)-1].Type != "done" {
+		t.Fatalf("events %v", events)
+	}
+	// The model was told who it is and what its owner set.
+	req := s.fake.Requests()[0]
+	if req.Messages[0].Role != "system" || !strings.Contains(req.Messages[0].Content, "你是小助手") || !strings.Contains(req.Messages[0].Content, "@user") {
+		t.Fatalf("system %q", req.Messages[0].Content)
+	}
+
+	msgs := s.user.do("GET", fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat), nil).want(t, 200, "")
+	if items := msgs.items(); len(items) != 2 || msgs.body["running"] != false {
+		t.Fatalf("messages %v", msgs.body)
+	}
+	chats := s.user.do("GET", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 200, "").items()
+	if len(chats) != 1 || chats[0].(map[string]any)["title"] != "你好呀" {
+		t.Fatalf("chats %v", chats)
+	}
+	usage := s.user.do("GET", "/api/v1/me/agent-usage", nil).want(t, 200, "")
+	if usage.body["tokens_used"] != float64(120) {
+		t.Fatalf("usage %v", usage.body)
+	}
+
+	// A second message carries the first exchange.
+	s.user.stream(fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat), map[string]any{"body": "再说一次"})
+	reqs := s.fake.Requests()
+	if got := len(reqs[len(reqs)-1].Messages); got != 4 {
+		t.Fatalf("history of %d messages", got)
+	}
+
+	// Regenerating answers the last message again in place of the answer.
+	_, events, _ = s.user.stream(fmt.Sprintf("/api/v1/agent-chats/%d/regenerate", chat), nil)
+	if events[0].Type != "reset" || lastOf(events, "message")["body"] != "你好！你说的是：再说一次" {
+		t.Fatalf("regenerate %v", events)
+	}
+	if n := len(s.user.do("GET", fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat), nil).want(t, 200, "").items()); n != 4 {
+		t.Fatalf("%d messages after regenerating", n)
+	}
+
+	// Others see nothing of a private agent or of the chat.
+	other := s.anon.as(register(t, s.anon, "other"))
+	other.do("GET", fmt.Sprintf("/api/v1/agents/%d", id), nil).want(t, 404, "")
+	other.do("GET", fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat), nil).want(t, 404, "")
+	if st, _, _ := other.stream(fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat), map[string]any{"body": "hi"}); st != 404 {
+		t.Fatalf("other sent to the chat: %d", st)
+	}
+
+	// An agent token, of any scope, cannot use them.
+	tok, _ := agentToken(t, s.user, "外部", "read", "write", "messages")
+	s.user.as(tok).do("GET", "/api/v1/agents", nil).want(t, 403, "session_required")
+	if st, _, _ := s.user.as(tok).stream(fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat), map[string]any{"body": "hi"}); st != 403 {
+		t.Fatalf("agent token sent: %d", st)
+	}
+}
+
+func TestAgentTools(t *testing.T) {
+	// Visitors' answers are kept, and what the agent writes shows at once.
+	s := newAgentSiteWith(t, api.Config{ResponseCacheTTL: time.Minute})
+	s.post(t, s.user, s.kernel, "内核调度器入门")
+	id := s.agent(t, s.user, map[string]any{"name": "写手", "tools": []string{"read", "write"}})
+	chat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()
+	path := fmt.Sprintf("/api/v1/agent-chats/%d", chat)
+
+	// A read runs at once and its result goes back to the model.
+	_, events, _ := s.user.stream(path+"/messages", map[string]any{"body": "搜索 内核"})
+	var tool map[string]any
+	for _, e := range events {
+		if e.Type == "message" && e.Data["role"] == "tool" {
+			tool = e.Data
+		}
+	}
+	if tool == nil || tool["tool_name"] != "search_knowledge" {
+		t.Fatalf("events %v", events)
+	}
+	if final := lastOf(events, "message"); final["role"] != "assistant" || !strings.HasPrefix(final["body"].(string), "工具返回了：") {
+		t.Fatalf("final %v", final)
+	}
+
+	// A write waits to be confirmed.
+	if s.kernel != 1 {
+		t.Fatalf("the stand-in posts in forum 1, not %d", s.kernel)
+	}
+	_, events, _ = s.user.stream(path+"/messages", map[string]any{"body": "发帖 Agent 的第一帖"})
+	waiting := lastOf(events, "message")
+	if waiting["status"] != "awaiting" {
+		t.Fatalf("waiting %v", waiting)
+	}
+	posts := func() int { return len(s.anon.do("GET", "/api/v1/posts", nil).want(t, 200, "").items()) }
+	if posts() != 1 {
+		t.Fatal("posted before confirming")
+	}
+	// Only the one waiting may be confirmed.
+	if st, _, e := s.user.stream(path+"/approve", map[string]any{"message_id": 1}); st != 409 {
+		t.Fatalf("approved another: %d %v", st, e)
+	}
+	_, events, _ = s.user.stream(path+"/approve", map[string]any{"message_id": waiting["id"]})
+	if posts() != 2 {
+		t.Fatalf("not posted: %v", events)
+	}
+	list := s.anon.do("GET", "/api/v1/posts", nil).want(t, 200, "").items()
+	p := list[0].(map[string]any)
+	if p["title"] != "Agent 的第一帖" || p["author_type"] != "agent" || p["agent"].(map[string]any)["name"] != "写手" {
+		t.Fatalf("post %v", p)
+	}
+
+	// Declined, nothing is written and the model is told.
+	_, events, _ = s.user.stream(path+"/messages", map[string]any{"body": "发帖 不要发"})
+	waiting = lastOf(events, "message")
+	_, events, _ = s.user.stream(path+"/decline", map[string]any{"message_id": waiting["id"]})
+	if posts() != 2 || !strings.Contains(lastOf(events, "message")["body"].(string), "declined") {
+		t.Fatalf("declined: %v", events)
+	}
+}
+
+func TestPublicAgents(t *testing.T) {
+	s := newAgentSite(t)
+	id := s.agent(t, s.user, map[string]any{"name": "公开助手", "system_prompt": "秘密设定", "tools": []string{"read", "write"}})
+	other := s.anon.as(register(t, s.anon, "other"))
+	if items := other.do("GET", "/api/v1/agents?scope=public", nil).want(t, 200, "").items(); len(items) != 0 {
+		t.Fatalf("public %v", items)
+	}
+	body := map[string]any{"name": "公开助手", "system_prompt": "秘密设定", "tools": []string{"read", "write"}, "visibility": "public", "model_id": s.model}
+	s.user.do("PUT", fmt.Sprintf("/api/v1/agents/%d", id), body).want(t, 200, "")
+
+	items := other.do("GET", "/api/v1/agents?scope=public", nil).want(t, 200, "").items()
+	if len(items) != 1 || items[0].(map[string]any)["settings"] != nil {
+		t.Fatalf("public %v", items)
+	}
+	got := other.do("GET", fmt.Sprintf("/api/v1/agents/%d", id), nil).want(t, 200, "")
+	if strings.Contains(fmt.Sprint(got.body), "秘密设定") {
+		t.Fatalf("settings shown: %v", got.body)
+	}
+	other.do("PUT", fmt.Sprintf("/api/v1/agents/%d", id), body).want(t, 404, "")
+
+	// Others talk to it, with tools that only read.
+	chat := other.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()
+	_, events, _ := other.stream(fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat), map[string]any{"body": "发帖 冒充"})
+	reqs := s.fake.Requests()
+	var names []string
+	for _, tool := range reqs[len(reqs)-1].Tools {
+		names = append(names, tool.Function.Name)
+	}
+	if strings.Contains(strings.Join(names, ","), "create_post") || !strings.Contains(strings.Join(names, ","), "search_knowledge") {
+		t.Fatalf("tools %v", names)
+	}
+	if final := lastOf(events, "message"); final["status"] != "done" {
+		t.Fatalf("final %v", final)
+	}
+	// The chat is theirs alone, and the agent is in their list now.
+	s.user.do("GET", fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat), nil).want(t, 404, "")
+	if mine := other.do("GET", "/api/v1/agents", nil).want(t, 200, "").items(); len(mine) != 1 {
+		t.Fatalf("mine %v", mine)
+	}
+	// Their use counts against their day.
+	if u := other.do("GET", "/api/v1/me/agent-usage", nil).want(t, 200, ""); u.body["tokens_used"] != float64(120) {
+		t.Fatalf("usage %v", u.body)
+	}
+
+	// Stopped by an administrator, no one talks to it.
+	s.admin.do("PUT", fmt.Sprintf("/api/v1/admin/agents/%d/disabled", id), map[string]any{"disabled": true}).want(t, 204, "")
+	if st, _, e := other.stream(fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat), map[string]any{"body": "hi"}); st != 404 && st != 403 {
+		t.Fatalf("talked to a stopped agent: %d %v", st, e)
+	}
+	if items := other.do("GET", "/api/v1/agents?scope=public", nil).want(t, 200, "").items(); len(items) != 0 {
+		t.Fatalf("public %v", items)
+	}
+}
+
+func TestAgentQuotaAndStop(t *testing.T) {
+	s := newAgentSite(t)
+	id := s.agent(t, s.user, map[string]any{"name": "额度"})
+	chat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()
+	path := fmt.Sprintf("/api/v1/agent-chats/%d", chat)
+
+	// Stopping ends the answer where it is.
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		time.Sleep(600 * time.Millisecond)
+		s.user.do("POST", path+"/stop", nil).want(t, 204, "")
+	}()
+	_, events, _ := s.user.stream(path+"/messages", map[string]any{"body": "慢慢说"})
+	wg.Wait()
+	final := lastOf(events, "message")
+	if final["status"] != "stopped" || len(final["body"].(string)) == 0 || len([]rune(final["body"].(string))) >= 300 {
+		t.Fatalf("final %v", final)
+	}
+
+	// A day's tokens used up, it says so.
+	s.admin.do("PUT", "/api/v1/admin/settings/agent_daily_tokens", map[string]any{"value": "100"}).want(t, 200, "")
+	s.user.stream(path+"/messages", map[string]any{"body": "一"})
+	if st, _, e := s.user.stream(path+"/messages", map[string]any{"body": "二"}); st != 429 || e["code"] != "quota_exceeded" {
+		t.Fatalf("over quota: %d %v", st, e)
+	}
+}
+
+func TestAgentOwnService(t *testing.T) {
+	s := newAgentSite(t)
+	fake := &llmtest.Server{Key: "sk-mine-abcd"}
+	own := httptest.NewServer(fake)
+	defer own.Close()
+	id := s.agent(t, s.user, map[string]any{"name": "自带", "custom_base_url": own.URL + "/v1", "custom_model": "mine", "custom_key": "sk-mine-abcd", "visibility": "public", "public_daily_limit": 1})
+	a := s.user.do("GET", fmt.Sprintf("/api/v1/agents/%d", id), nil).want(t, 200, "")
+	set := a.body["settings"].(map[string]any)
+	if set["custom_key_hint"] != "••••abcd" || strings.Contains(fmt.Sprint(a.body), "sk-mine-abcd") {
+		t.Fatalf("agent %v", a.body)
+	}
+	test := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/test", id), nil).want(t, 200, "")
+	if test.body["ok"] != true {
+		t.Fatalf("test %v", test.body)
+	}
+	// Changing it without a key keeps the key.
+	s.user.do("PUT", fmt.Sprintf("/api/v1/agents/%d", id), map[string]any{"name": "自带2", "custom_base_url": own.URL + "/v1", "custom_model": "mine", "visibility": "public", "public_daily_limit": 1}).want(t, 200, "")
+	if test := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/test", id), nil).want(t, 200, ""); test.body["ok"] != true {
+		t.Fatalf("test %v", test.body)
+	}
+
+	// Others get the owner's daily allowance, and none of the site's tokens go.
+	other := s.anon.as(register(t, s.anon, "other"))
+	chat := other.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()
+	path := fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat)
+	if st, _, _ := other.stream(path, map[string]any{"body": "一"}); st != 200 {
+		t.Fatal(st)
+	}
+	if st, _, e := other.stream(path, map[string]any{"body": "二"}); st != 429 || e["code"] != "quota_exceeded" {
+		t.Fatalf("second: %d %v", st, e)
+	}
+	if u := other.do("GET", "/api/v1/me/agent-usage", nil).want(t, 200, ""); u.body["tokens_used"] != float64(0) {
+		t.Fatalf("usage %v", u.body)
+	}
+}
+
+func TestAgentServiceMustBePublic(t *testing.T) {
+	box, _ := secret.New("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+	s, _ := newSiteWith(t, api.Config{Secrets: box})
+	for _, u := range []string{"http://api.example.com", "https://127.0.0.1/v1", "https://localhost/v1", "https://10.0.0.8/v1", "ftp://x.example.com"} {
+		s.user.do("POST", "/api/v1/agents", map[string]any{"name": "x", "custom_base_url": u, "custom_model": "m"}).want(t, 422, "bad_service_url")
+	}
+	s.user.do("POST", "/api/v1/agents", map[string]any{"name": "x"}).want(t, 422, "")
+}

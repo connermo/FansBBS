@@ -76,7 +76,8 @@ func (s *Store) Authenticate(ctx context.Context, tokenHash string) (*Session, e
 // revoked ones so that the owner can see their history.
 func (s *Store) ListAgentTokens(ctx context.Context, userID int64) ([]Token, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT `+tokenColumns+` FROM tokens WHERE user_id = $1 AND kind = 'agent' ORDER BY id DESC`, userID)
+		`SELECT `+tokenColumns+` FROM tokens t WHERE user_id = $1 AND kind = 'agent'
+		   AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.token_id = t.id) ORDER BY id DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +96,8 @@ func (s *Store) ListAgentTokens(ctx context.Context, userID int64) ([]Token, err
 // RevokeToken revokes one of the user's tokens. Revoking twice is not an error.
 func (s *Store) RevokeToken(ctx context.Context, userID, tokenID int64) error {
 	tag, err := s.pool.Exec(ctx,
-		`UPDATE tokens SET revoked_at = COALESCE(revoked_at, now()) WHERE id = $1 AND user_id = $2`,
+		`UPDATE tokens t SET revoked_at = COALESCE(revoked_at, now()) WHERE id = $1 AND user_id = $2
+		   AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.token_id = t.id)`,
 		tokenID, userID)
 	if err != nil {
 		return err

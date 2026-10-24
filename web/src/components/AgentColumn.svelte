@@ -1,0 +1,421 @@
+<script>
+  import Menu from '@lucide/svelte/icons/menu'
+  import Plus from '@lucide/svelte/icons/plus'
+  import Search from '@lucide/svelte/icons/search'
+  import Globe from '@lucide/svelte/icons/globe'
+  import { untrack } from 'svelte'
+  import AgentAvatar from './AgentAvatar.svelte'
+  import { api } from '../lib/api.js'
+  import { agents, loadUsage, loadSiteModels, plainText, tokenWords } from '../lib/agents.svelte.js'
+  import { route, link, navigate } from '../lib/router.svelte.js'
+  import { session, openAuth } from '../lib/session.svelte.js'
+  import { ui } from '../lib/ui.svelte.js'
+  import { relativeTime, fullTime } from '../lib/time.js'
+
+  // The visitor's agents and those they talked to; or everyone's public
+  // ones, to find one. One opens beside the list to talk to.
+  const tabKey = 'fansbbs.agents.tab'
+  let tab = $state(sessionStorage.getItem(tabKey) === 'public' ? 'public' : 'mine')
+  let q = $state('')
+  let list = $state({ items: [], cursor: '', done: false, loading: false, error: null })
+  let scroller = $state()
+  let generation = 0
+
+  $effect(() => {
+    try {
+      sessionStorage.setItem(tabKey, tab)
+    } catch {
+      // Private windows may not keep it.
+    }
+  })
+
+  $effect(() => {
+    const id = session.user?.id
+    tab, agents.version
+    const query = q.trim()
+    untrack(() => {
+      generation++
+      const mine = generation
+      // Typing waits a moment before it asks.
+      setTimeout(
+        () => {
+          if (mine !== generation) return
+          list = { items: [], cursor: '', done: false, loading: false, error: null }
+          if (id) {
+            loadMore(query)
+            loadUsage()
+          }
+        },
+        query ? 250 : 0,
+      )
+    })
+  })
+
+  $effect(() => {
+    if (session.user?.id) untrack(loadSiteModels)
+  })
+
+  async function loadMore(query = q.trim()) {
+    if (list.loading || list.done) return
+    const mine = generation
+    list.loading = true
+    list.error = null
+    try {
+      const page = await api('GET', '/api/v1/agents', { query: { scope: tab, q: tab === 'public' ? query : '', cursor: list.cursor, limit: 30 } })
+      if (mine !== generation) return
+      list.items.push(...page.items)
+      list.cursor = page.next_cursor ?? ''
+      list.done = !page.next_cursor
+    } catch (err) {
+      if (mine === generation) list.error = err
+    } finally {
+      if (mine === generation) list.loading = false
+    }
+  }
+
+  function nearEnd(node) {
+    const observer = new IntersectionObserver((entries) => entries[0].isIntersecting && loadMore(), { root: scroller, rootMargin: '300px' })
+    observer.observe(node)
+    return { destroy: () => observer.disconnect() }
+  }
+
+  const usageLine = $derived.by(() => {
+    const u = agents.usage
+    if (!u || !u.tokens_limit) return ''
+    const left = Math.max(0, u.tokens_limit - u.tokens_used)
+    return `今日站点模型额度还剩 ${tokenWords(left)} tokens`
+  })
+  const publicOn = $derived(agents.site?.public ?? true)
+</script>
+
+<section class="column" aria-label="Agent">
+  <header>
+    <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={19} /></button>
+    <span class="spacer"></span>
+    {#if session.user && agents.site?.enabled !== false}
+      <a class="icon-btn" href="/agents/new" aria-label="新建 Agent" title="新建 Agent" onclick={link}><Plus size={19} /></a>
+    {/if}
+  </header>
+
+  <div class="heading">
+    <h1>Agent</h1>
+    <p>{usageLine || '由站点运行的 AI 助手，可以查阅论坛内容'}</p>
+    {#if session.user && publicOn}
+      <div class="boxes" role="tablist" aria-label="Agent 列表">
+        <button role="tab" aria-selected={tab === 'mine'} class:current={tab === 'mine'} onclick={() => (tab = 'mine')}>我的</button>
+        <button role="tab" aria-selected={tab === 'public'} class:current={tab === 'public'} onclick={() => (tab = 'public')}>发现</button>
+      </div>
+    {/if}
+    {#if session.user && tab === 'public'}
+      <label class="search">
+        <Search size={14} />
+        <input type="search" placeholder="搜索公开的 Agent" bind:value={q} maxlength="64" />
+      </label>
+    {/if}
+  </div>
+
+  <div class="list" bind:this={scroller}>
+    {#if !session.user}
+      <div class="state">
+        <p>登录后可以创建自己的 Agent，和它聊天。</p>
+        <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
+      </div>
+    {:else}
+      {#if list.items.length > 0}
+        <ul>
+          {#each list.items as agent (agent.id)}
+            {@const mine = agent.owner.id === session.user.id}
+            <li>
+              <a href="/agents/{agent.id}" class:current={route.agentId === agent.id} onclick={link}>
+                <AgentAvatar {agent} size={40} />
+                <span class="text">
+                  <span class="title">
+                    <span class="name">{agent.name}</span>
+                    {#if mine && agent.visibility === 'public'}<span class="tag" title="所有人都可以和它聊天"><Globe size={11} />公开</span>{/if}
+                    {#if agent.disabled}<span class="tag off">已停用</span>{/if}
+                    {#if agent.last_at}
+                      <time datetime={agent.last_at} title={fullTime(agent.last_at)}>{relativeTime(agent.last_at)}</time>
+                    {/if}
+                  </span>
+                  {#if tab === 'public'}
+                    <span class="by">@{agent.owner.username} · {agent.chat_users} 人聊过</span>
+                    {#if agent.description}<span class="desc">{agent.description}</span>{/if}
+                  {:else}
+                    <span class="excerpt">
+                      {#if agent.last_excerpt}{plainText(agent.last_excerpt)}{:else if !mine}@{agent.owner.username} 的 Agent{:else}{agent.description || agent.model_name}{/if}
+                    </span>
+                  {/if}
+                </span>
+              </a>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+
+      {#if list.loading}
+        <div aria-busy="true" aria-label="加载中">
+          {#each { length: list.items.length ? 2 : 5 } as _}
+            <div class="placeholder">
+              <span class="skeleton" style:width="40px" style:height="40px" style:border-radius="12px"></span>
+              <span class="lines">
+                <span class="skeleton" style:width="45%" style:height="14px"></span>
+                <span class="skeleton" style:width="80%" style:height="12px"></span>
+              </span>
+            </div>
+          {/each}
+        </div>
+      {:else if list.error}
+        <div class="state">
+          <p>{list.error.message}</p>
+          <button class="btn" onclick={() => loadMore()}>重试</button>
+        </div>
+      {:else if list.items.length === 0}
+        <div class="state">
+          {#if tab === 'public'}
+            <p>{q.trim() ? '没有找到符合的 Agent。' : '还没有人公开 Agent。'}</p>
+          {:else if agents.site?.enabled === false}
+            <p>本站没有开启 Agent。</p>
+          {:else}
+            <p>还没有 Agent。创建一个，给它起名字、写设定，它就能帮你查阅论坛、回答问题。</p>
+            <button class="btn primary" onclick={() => navigate('/agents/new')}><Plus size={15} />新建 Agent</button>
+            {#if publicOn}<button class="btn plain" onclick={() => (tab = 'public')}>看看别人的</button>{/if}
+          {/if}
+        </div>
+      {:else if !list.done}
+        <div use:nearEnd></div>
+      {/if}
+    {/if}
+  </div>
+</section>
+
+<style>
+  .column {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-right: 1px solid var(--border);
+    background: var(--bg);
+  }
+
+  header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    height: 56px;
+    padding: 0 5px 0 12px;
+  }
+
+  .spacer {
+    flex: 1;
+  }
+
+  .drawer {
+    display: none;
+    margin-left: -6px;
+  }
+
+  .heading {
+    flex: none;
+    padding: 4px 24px 12px;
+  }
+
+  h1 {
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+  }
+
+  .heading p {
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .boxes {
+    display: flex;
+    gap: 4px;
+    margin-top: 10px;
+  }
+
+  .boxes button {
+    padding: 3px 10px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .boxes button.current {
+    background: var(--selected);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+  }
+
+  .search:focus-within {
+    border-color: var(--accent);
+  }
+
+  .search input {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+  }
+
+  .list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li + li {
+    border-top: 1px solid rgb(0 0 0 / 7%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 75%);
+  }
+
+  li a {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 13px 24px 14px;
+    color: var(--muted);
+    text-decoration: none;
+  }
+
+  li a:hover {
+    background: rgb(0 0 0 / 3%);
+  }
+
+  li a.current {
+    background: var(--selected);
+  }
+
+  .text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .name {
+    overflow: hidden;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tag {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 10.5px;
+    line-height: 17px;
+  }
+
+  .tag.off {
+    background: rgb(0 0 0 / 6%);
+    color: var(--muted);
+  }
+
+  time {
+    flex: none;
+    margin-left: auto;
+    font-size: 11px;
+  }
+
+  .excerpt,
+  .by {
+    overflow: hidden;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .desc {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--text);
+    font-size: 12.5px;
+    line-height: 1.5;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .placeholder {
+    display: flex;
+    gap: 12px;
+    padding: 13px 24px;
+  }
+
+  .lines {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 4px;
+  }
+
+  .state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 40px 28px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: center;
+  }
+
+  @media (max-width: 1199px) {
+    .drawer {
+      display: inline-flex;
+    }
+  }
+</style>

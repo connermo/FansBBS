@@ -7,6 +7,7 @@
   import Lock from '@lucide/svelte/icons/lock'
   import LogIn from '@lucide/svelte/icons/log-in'
   import Mail from '@lucide/svelte/icons/mail'
+  import Bot from '@lucide/svelte/icons/bot'
   import LogOut from '@lucide/svelte/icons/log-out'
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close'
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open'
@@ -58,7 +59,7 @@
   async function signOut() {
     menu.open = false
     await logout()
-    if (route.page !== 'forum' || ['bookmarks', 'notifications', 'messages'].includes(route.kind)) navigate('/')
+    if (route.page !== 'forum' || ['bookmarks', 'notifications', 'messages', 'agents'].includes(route.kind)) navigate('/')
   }
 </script>
 
@@ -106,6 +107,9 @@
       <a href="/messages" class="item" class:current={listing && route.kind === 'messages'} title={tip('私信')} onclick={go}>
         <Mail size={16} /><span class="label">私信</span>{@render count(unread.messages, '个对话', false)}
       </a>
+      <a href="/agents" class="item" class:current={listing && route.kind === 'agents'} title={tip('Agent')} onclick={go}
+        ><Bot size={16} /><span class="label">Agent</span></a
+      >
     {/if}
 
     <!-- Forums in a group go under its name; those in none, under 版块. -->

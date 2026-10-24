@@ -1,5 +1,6 @@
 <script>
   import Award from '@lucide/svelte/icons/award'
+  import BotMessageSquare from '@lucide/svelte/icons/bot-message-square'
   import Bot from '@lucide/svelte/icons/bot'
   import ClipboardCheck from '@lucide/svelte/icons/clipboard-check'
   import Flag from '@lucide/svelte/icons/flag'
@@ -14,6 +15,7 @@
   import UserRound from '@lucide/svelte/icons/user-round'
   import UsersRound from '@lucide/svelte/icons/users-round'
   import ActionAdmin from './ActionAdmin.svelte'
+  import AgentAdmin from './AgentAdmin.svelte'
   import BadgeAdmin from './BadgeAdmin.svelte'
   import ForumAdmin from './ForumAdmin.svelte'
   import MailAdmin from './MailAdmin.svelte'
@@ -61,6 +63,7 @@
     {
       title: '系统',
       tabs: [
+        { tab: 'agents', label: '托管 Agent', icon: BotMessageSquare, admin: true },
         { tab: 'tokens', label: 'Agent 令牌', icon: Bot, admin: true },
         { tab: 'site', label: '站点', icon: Settings, admin: true },
         { tab: 'mail', label: '邮件', icon: Mail, admin: true },
@@ -126,6 +129,8 @@
           <WordAdmin />
         {:else if route.tab === 'site'}
           <SiteAdmin />
+        {:else if route.tab === 'agents'}
+          <AgentAdmin />
         {:else if route.tab === 'mail'}
           <MailAdmin />
         {:else if route.tab === 'actions'}

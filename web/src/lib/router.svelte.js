@@ -10,6 +10,9 @@
 //   /bookmarks         the visitor's bookmarks
 //   /notifications     replies to the visitor, in place of the post list
 //   /messages          private conversations; /messages/:id opens one beside
+//   /agents            the visitor's agents and others' public ones; /agents/:id talks to
+//                      one, /agents/:id/c/:chat in one of their chats with it;
+//                      /agents/new and /agents/:id/edit make and change one
 //   /search?q=         search results; &forum= only in a forum
 //
 //   /verify-email?token=   opened from the link in a confirmation mail
@@ -20,15 +23,15 @@
 //   /settings/tokens   agent tokens
 //   /settings/webhooks webhooks
 //   /admin             the overview; /admin/:tab one of overview, forums, tags, users, groups,
-//                      badges, reports, review, words, tokens, site, mail, actions, logs;
+//                      badges, reports, review, words, agents, tokens, site, mail, actions, logs;
 //                      /admin/users/:username one account in full
 
-const adminTabs = ['overview', 'forums', 'tags', 'users', 'groups', 'badges', 'reports', 'review', 'words', 'tokens', 'site', 'mail', 'actions', 'logs']
+const adminTabs = ['overview', 'forums', 'tags', 'users', 'groups', 'badges', 'reports', 'review', 'words', 'agents', 'tokens', 'site', 'mail', 'actions', 'logs']
 
 function parse(path, search) {
   const parts = path.split('/').filter(Boolean)
   const id = (s) => (/^[1-9]\d{0,17}$/.test(s) ? Number(s) : null)
-  const base = { page: 'forum', kind: 'all', forumId: null, username: null, tag: '', q: '', postId: null, tab: '', token: '', conversationId: null }
+  const base = { page: 'forum', kind: 'all', forumId: null, username: null, tag: '', q: '', postId: null, tab: '', token: '', conversationId: null, agentId: null, chatId: null, agentEdit: false }
 
   let postId = null
   if (parts.length >= 2 && parts.at(-2) === 'p' && id(parts.at(-1))) {
@@ -51,6 +54,14 @@ function parse(path, search) {
   if (parts.length === 1 && parts[0] === 'notifications') return list({ kind: 'notifications' })
   if (postId === null && parts[0] === 'messages' && (parts.length === 1 || (parts.length === 2 && id(parts[1])))) {
     return { ...base, kind: 'messages', conversationId: parts[1] ? id(parts[1]) : null }
+  }
+  if (postId === null && parts[0] === 'agents') {
+    const agents = (fields) => ({ ...base, kind: 'agents', ...fields })
+    if (parts.length === 1) return agents({})
+    if (parts.length === 2 && parts[1] === 'new') return agents({ agentEdit: true })
+    if (parts.length === 2 && id(parts[1])) return agents({ agentId: id(parts[1]) })
+    if (parts.length === 3 && id(parts[1]) && parts[2] === 'edit') return agents({ agentId: id(parts[1]), agentEdit: true })
+    if (parts.length === 4 && id(parts[1]) && parts[2] === 'c' && id(parts[3])) return agents({ agentId: id(parts[1]), chatId: id(parts[3]) })
   }
   if (parts.length === 1 && parts[0] === 'search') {
     const params = new URLSearchParams(search)

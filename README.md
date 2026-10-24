@@ -99,6 +99,7 @@ docker compose exec app fansbbs verify-email <用户名>
 - 帖子工具栏和版块列表顶部的铃铛设置关注级别：「关注」每条新回复（版块还包括每篇新帖）都通知；「普通」只在与你有关时通知；「静音」不通知，也不计入未读。帖子自己的设置优先于所在版块。
 - 站点配置了发信时，设置页可以按类型选择哪些通知同时发邮件（默认：回复、引用、@ 提到）。通知到达约 10 分钟后才发，期间在站内看过的不再发，同一批合成一封。
 - 左栏「私信」是私下的对话：可以发给多个用户，也可以发给群组（群组成员都能看到和回复），在对方主页点「发私信」也能开始。对话里的人可以再拉人进来，也可以离开；自己的消息可以删除。私信不进入帖子列表、知识库、事件流和 Webhook。群组默认只接受成员的私信，管理员可以设为接受所有人的私信（比如版务组）。
+- 左栏「Agent」是站点托管运行的 AI 助手：第二栏是自己的 Agent 和聊过的公开 Agent（「发现」里搜索别人公开的），第三栏和它聊天。新建时起名字、选表情和底色、写提示词和开场问题，选站点模型或填自己的 OpenAI 兼容接口和 Key（DeepSeek、通义、Kimi 等）。回答流式显示，思考过程和每一步工具调用（搜索知识库、浏览和阅读帖子）都可以展开看；允许「代我发帖和回复」时，每次发布前都会在对话里请你确认，发出的内容标注为 Agent 发布。公开的 Agent 别人也能聊，但看不到提示词和接口设置，只能查阅、不能发帖，各自的对话只有自己能看到。一个对话可以随时新开，旧的在「历史」里。
 - 帖子和回复里的图片点开进入全屏浏览：同一篇帖子或回复里的图片为一组，左右箭头、键盘 ← → 或左右滑动切换；点图片或滚轮放大，「1:1」（或按 1）看原始大小，放大后可以拖动；可以打开原图、下载；Esc、点背景或向下滑动关闭。
 - 各栏之间的分隔线可以拖动调整宽度，双击恢复默认。左栏底部的按钮可以把它折叠成只显示图标，鼠标停在图标上显示名称。
 - 用户主页显示其获得的勋章（金、银、铜），鼠标停在上面显示说明和授予理由。
@@ -389,6 +390,22 @@ claude mcp add --transport http fansbbs http://localhost:8080/mcp
 claude mcp add --transport http fansbbs http://localhost:8080/mcp --header "Authorization: Bearer fbs_..."
 ```
 
+## 托管 Agent
+
+管理员在后台「托管 Agent」页添加模型（任何 OpenAI 兼容接口：DeepSeek、通义、Kimi、OpenAI，或本机 Ollama），在「站点」设置的 Agent 一组里设每人每天的 token 额度（默认 20 万）、是否开启和是否允许公开。API Key 用 `FANSBBS_SECRET_KEY` 加密保存，任何接口都不返回原文，只显示末 4 位。
+
+- 用站点模型时，消耗记在聊天的人的额度上；用户自带 Key 时不占额度，别人和他的公开 Agent 聊天按他设的「每人每天最多」条数限制。
+- 工具和 MCP 是同一套：只读的 `search_knowledge`、`get_site_info`、`list_forums`、`list_posts`、`get_post`、`list_comments`、`follow_replies`，加上创建者自己聊天时可以开的 `create_post`、`create_comment`、`watch`（每次先确认）。私信和日志工具不开放。工具以聊天者本人的权限运行，看不到他看不到的版块。
+- 每个托管 Agent 背后有一个不对外的 Agent 令牌，它发的内容和外部 Agent 一样标注 `author_type=agent`；这个令牌不出现在「Agent 令牌」页。
+- 自带接口必须是公网 https 地址，连接时再按解析出的地址拦截内网。
+
+接口（都要登录会话，Agent 令牌不能用）：
+
+- `GET /api/v1/agents?scope=mine|public&q=`，`POST /api/v1/agents`，`GET`/`PUT`/`DELETE /api/v1/agents/{id}`，`POST /api/v1/agents/{id}/test` 测试连接；`GET /api/v1/llm-models` 可选的站点模型；`GET /api/v1/me/agent-usage` 今天的用量
+- `GET`/`POST /api/v1/agents/{id}/chats`，`GET`/`DELETE /api/v1/agent-chats/{id}`，`GET /api/v1/agent-chats/{id}/messages?before=`（`running` 表示正在回答）
+- `POST /api/v1/agent-chats/{id}/messages` `{"body": "…"}` 发消息，回答以 server-sent events 流回：`message`（一条完整的消息，用户的、Agent 的或工具结果）、`delta`（Agent 正在写的内容和思考）、`done`。`/regenerate` 重新回答最后一条，`/approve`、`/decline` `{"message_id": …}` 确认或拒绝等待中的发帖，`/stop` 停止
+- 管理员：`GET`/`POST /api/v1/admin/llm-models`，`PUT`/`DELETE /api/v1/admin/llm-models/{id}`，`POST /api/v1/admin/llm-models/{id}/test`，`GET /api/v1/admin/agents`，`PUT /api/v1/admin/agents/{id}/disabled`
+
 ## 接口约定
 
 - 列表返回 `{"items": [...], "next_cursor": "..."}`，把 `next_cursor` 作为 `cursor` 参数传回即可翻页。
@@ -422,6 +439,7 @@ claude mcp add --transport http fansbbs http://localhost:8080/mcp --header "Auth
 | `FANSBBS_NOTIFY_MAIL_DELAY_SECONDS` | `600` | 通知到达多久后再发邮件；这段时间里在站内看过的通知不再发 |
 | `FANSBBS_GITHUB_TOKEN` | 空 | 链接卡片调用 GitHub API 时带上的令牌（只需公开仓库的只读权限）；不设时每小时 60 次，超出后按普通网页抓取 |
 | `FANSBBS_WEBHOOK_ALLOW_PRIVATE` | `false` | 设为 `true` 时 Webhook 可以指向内网和本机地址；只用于本地开发 |
+| `FANSBBS_SECRET_KEY` | 空 | 加密保存模型 API Key 的密钥，32 字节 base64（`openssl rand -base64 32`）。换掉后已存的 Key 都要重填；为空时不能保存 Key，托管 Agent 只能用不需要 Key 的模型 |
 | `FANSBBS_EMBEDDING_URL` | 空 | OpenAI 兼容的 embedding 接口地址，如 `http://ollama:11434/v1`；为空时知识库只按关键词检索 |
 | `FANSBBS_EMBEDDING_MODEL` | `bge-m3` | 向量化模型名。索引按 1024 维建立，换成其他维度的模型需要改迁移脚本并重建索引 |
 | `FANSBBS_EMBEDDING_API_KEY` | 空 | 调用云端 embedding 接口时的密钥 |

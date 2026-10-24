@@ -42,7 +42,21 @@ const messages = {
   review_words: '内容含有需要版主先看过的词语，编辑时不能加入，请修改后再提交',
   new_account_rate_limited: '新注册的账号发得太频繁了，请过一会儿再发',
   invalid_invite: '邀请链接无效、已撤销、已过期或已用完',
+  agent_busy: '上一条回复还没结束',
+  quota_exceeded: '今天的额度已经用完了，明天再来吧',
+  agents_off: '本站没有开启 Agent',
+  agent_disabled: '这个 Agent 已被管理员停用',
+  bad_service_url: '接口地址必须是公网上的 https 地址',
+  keys_unavailable: '站点没有配置 FANSBBS_SECRET_KEY，不能保存 API Key',
+  too_many_agents: 'Agent 数量已达上限',
+  public_agents_off: '本站不允许公开 Agent',
+  not_awaiting: '这个操作已经不在等待确认了',
+  model_unavailable: '这个 Agent 的模型暂时不可用',
+  session_required: '需要登录后使用',
 }
+
+// Codes whose message from the server says more than ours would.
+const ownWords = new Set(['quota_exceeded'])
 
 export class ApiError extends Error {
   constructor(status, code, message) {
@@ -100,7 +114,7 @@ async function send(method, url, headers, body, timeout = patience) {
   if (res.status === 401 && sent && code !== 'invalid_credentials' && sent === token) {
     onSessionLost()
   }
-  const message = messages[code] ?? (res.status >= 500 ? '服务器出错了，请稍后重试' : `请求失败（${res.status}）`)
+  const message = (ownWords.has(code) && problem.message) || messages[code] || (res.status >= 500 ? '服务器出错了，请稍后重试' : `请求失败（${res.status}）`)
   throw new ApiError(res.status, code, message)
 }
 
@@ -110,6 +124,12 @@ export async function api(method, path, { body, query, idempotencyKey } = {}) {
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
   const res = await send(method, target(path, query), headers, body === undefined ? undefined : JSON.stringify(body))
   return res.status === 204 || res.status === 202 ? null : res.json()
+}
+
+// An answer streamed as server-sent events: the response, to read on.
+// The stream may take minutes.
+export function openStream(path, body) {
+  return send('POST', path, { Accept: 'text/event-stream', 'Content-Type': 'application/json' }, JSON.stringify(body ?? {}), 300_000)
 }
 
 export const maxImageBytes = 5 * 1024 * 1024

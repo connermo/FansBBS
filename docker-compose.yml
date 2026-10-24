@@ -93,6 +93,10 @@ services:
       FANSBBS_PUBLIC_URL: ${FANSBBS_PUBLIC_URL:-}
       FANSBBS_MAIL_URL: ${FANSBBS_MAIL_URL:-}
       FANSBBS_MAIL_FROM: ${FANSBBS_MAIL_FROM:-}
+      # Encrypts the API keys of models for agents: 32 bytes in base64,
+      # from: openssl rand -base64 32. Keep it: keys saved under one are
+      # lost with it. Without it agents use only models that need no key.
+      FANSBBS_SECRET_KEY: ${FANSBBS_SECRET_KEY:-}
       FANSBBS_S3_BUCKET: fansbbs
       FANSBBS_S3_ENDPOINT: s3:8333
       # How browsers reach the storage, for the links they are given:

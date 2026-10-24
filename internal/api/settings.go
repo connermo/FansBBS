@@ -23,7 +23,7 @@ import (
 
 type settingDef struct {
 	Key   string `json:"key"`
-	Group string `json:"group" enum:"site,registration,new_accounts,spam,knowledge,links,logs" doc:"What the setting is about."`
+	Group string `json:"group" enum:"site,registration,new_accounts,spam,knowledge,links,agents,logs" doc:"What the setting is about."`
 	Kind  string `json:"kind" enum:"text,int,bool,choice"`
 	// Default is what applies when nothing was set, as a string like the value.
 	Default string   `json:"default"`
@@ -36,7 +36,7 @@ type settingDef struct {
 
 type settingItem struct {
 	Key     string   `json:"key"`
-	Group   string   `json:"group" enum:"site,registration,new_accounts,spam,knowledge,links,logs"`
+	Group   string   `json:"group" enum:"site,registration,new_accounts,spam,knowledge,links,agents,logs"`
 	Kind    string   `json:"kind" enum:"text,int,bool,choice"`
 	Default string   `json:"default"`
 	Min     int      `json:"min,omitempty"`
@@ -104,6 +104,10 @@ func defineSettings(cfg Config) []settingDef {
 		n(settingFastPost, "spam", 0, 600),
 
 		n(settingKBMinRunes, "knowledge", cfg.KBMinRunes, 10000),
+
+		{Key: settingAgents, Group: "agents", Kind: "bool", Default: "true"},
+		{Key: settingAgentsPublic, Group: "agents", Kind: "bool", Default: "true"},
+		n(settingAgentTokens, "agents", 200000, 1000000000),
 
 		{Key: settingLogEventDays, Group: "logs", Kind: "int", Default: "180", Min: 1, Max: 3650},
 		{Key: settingLogRequestDays, Group: "logs", Kind: "int", Default: "14", Min: 1, Max: 365},

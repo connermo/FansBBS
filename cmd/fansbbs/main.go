@@ -25,6 +25,7 @@ import (
 	"git.cocotask.com/connermo/fansbbs/internal/cache"
 	"git.cocotask.com/connermo/fansbbs/internal/kb"
 	"git.cocotask.com/connermo/fansbbs/internal/mail"
+	"git.cocotask.com/connermo/fansbbs/internal/secret"
 	"git.cocotask.com/connermo/fansbbs/internal/store"
 	"git.cocotask.com/connermo/fansbbs/web"
 )
@@ -192,12 +193,21 @@ func verifyEmail(ctx context.Context, st *store.Store, args []string) error {
 }
 
 func serve(ctx context.Context, st *store.Store) error {
+	secrets, err := secret.New(os.Getenv("FANSBBS_SECRET_KEY"))
+	if err != nil {
+		return err
+	}
+	if secrets == nil {
+		slog.Warn("FANSBBS_SECRET_KEY is not set: agents can use only models that need no API key")
+	}
 	cfg := api.Config{
-		AnonRateLimit: envInt("FANSBBS_RATE_LIMIT_ANON", 120),
-		AuthRateLimit: envInt("FANSBBS_RATE_LIMIT_AUTH", 600),
-		TrustProxy:    os.Getenv("FANSBBS_TRUST_PROXY") == "true",
-		SessionTTL:    time.Duration(envInt("FANSBBS_SESSION_DAYS", 30)) * 24 * time.Hour,
-		PublicURL:     os.Getenv("FANSBBS_PUBLIC_URL"),
+		Secrets:         secrets,
+		LLMAllowPrivate: os.Getenv("FANSBBS_LLM_ALLOW_PRIVATE") == "true",
+		AnonRateLimit:   envInt("FANSBBS_RATE_LIMIT_ANON", 120),
+		AuthRateLimit:   envInt("FANSBBS_RATE_LIMIT_AUTH", 600),
+		TrustProxy:      os.Getenv("FANSBBS_TRUST_PROXY") == "true",
+		SessionTTL:      time.Duration(envInt("FANSBBS_SESSION_DAYS", 30)) * 24 * time.Hour,
+		PublicURL:       os.Getenv("FANSBBS_PUBLIC_URL"),
 
 		WebhookAllowPrivate: os.Getenv("FANSBBS_WEBHOOK_ALLOW_PRIVATE") == "true",
 		GitHubToken:         os.Getenv("FANSBBS_GITHUB_TOKEN"),

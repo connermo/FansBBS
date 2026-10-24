@@ -101,6 +101,48 @@ const mailTo = async (address, count = 1) => {
 }
 const linkIn = (mail, path = 'verify-email') => mail.body.match(new RegExp(`http\\S+/${path}\\?token=\\S+`))?.[0]
 
+// A model service for the site's agents, as OpenAI-compatible services
+// stream: it thinks, then echoes what it is told; "搜索 …" calls the
+// knowledge base, "发帖 …" posts in the first forum, and after a tool it
+// says what came back.
+const llm = createServer((req, res) => {
+  let raw = ''
+  req.on('data', (chunk) => (raw += chunk))
+  req.on('end', () => {
+    if (req.headers.authorization !== 'Bearer sk-walkthrough') {
+      res.writeHead(401, { 'Content-Type': 'application/json' })
+      return res.end('{"error":{"message":"bad key"}}')
+    }
+    const { messages, tools = [] } = JSON.parse(raw)
+    const last = messages.at(-1)
+    const offered = new Set(tools.map((t) => t.function.name))
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    const send = (delta, finish = null) => res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`)
+    const end = (reason) => {
+      send({ content: '' }, reason)
+      res.write(`data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 50, completion_tokens: 10 } })}\n\ndata: [DONE]\n\n`)
+      res.end()
+    }
+    const call = (name, args) => {
+      send({ tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
+      end('tool_calls')
+    }
+    send({ role: 'assistant', reasoning_content: '让我想想。' })
+    if (last.role === 'tool') {
+      send({ content: '我查到了：' })
+      send({ content: last.content.slice(0, 80) })
+      end('stop')
+    } else if (last.content.startsWith('搜索') && offered.has('search_knowledge')) call('search_knowledge', { query: last.content.slice(2).trim() })
+    else if (last.content.startsWith('发帖') && offered.has('create_post')) call('create_post', { forum_id: 1, title: last.content.slice(2).trim(), body: '由 **Agent** 起草。' })
+    else {
+      for (const piece of ['你好！', '你说的是：', last.content]) send({ content: piece })
+      end('stop')
+    }
+  })
+})
+await new Promise((resolve) => llm.listen(0, '127.0.0.1', resolve))
+const llmURL = `http://127.0.0.1:${llm.address().port}/v1`
+
 // Seed: an admin, three forums, enough posts for two pages, an agent.
 const admin = await call('POST', '/api/v1/auth/register', { username: 'conner', email: 'c@example.com', password: 'correct horse', display_name: 'Conner Mo' })
 execFileSync(process.env.BIN, ['set-role', 'conner', 'admin'], { env: { ...process.env } })
@@ -1802,10 +1844,94 @@ await page.getByLabel('私信内容').fill('好的')
 await page.getByLabel('私信内容').press('Control+Enter')
 await page.locator('.pane li', { hasText: '好的' }).waitFor()
 await shot('21-messages')
+step('messages: sent from a profile, answered, read only by those in the conversation')
+
+// Agents the site runs: a model added by the administrator, an agent made
+// and talked to, its tools, a write it asks to confirm, and made public.
+await page.goto(B + '/admin/agents')
+await page.getByRole('button', { name: '添加模型' }).click()
+await page.getByRole('textbox', { name: '显示名称' }).fill('演示模型')
+await page.getByRole('textbox', { name: '模型名' }).fill('fake-1')
+await page.getByRole('textbox', { name: /^接口地址/ }).fill(llmURL)
+await page.getByLabel('API Key').fill('sk-walkthrough')
+await page.getByRole('button', { name: '保存', exact: true }).click()
+const modelRow = page.locator('.page tbody tr', { hasText: '演示模型' })
+await modelRow.waitFor()
+await modelRow.getByRole('button', { name: '测试' }).click()
+await modelRow.getByText(/✓/).waitFor()
+assert.ok(!(await page.content()).includes('sk-walkthrough'))
+await page.getByRole('link', { name: 'Agent', exact: true }).click()
+await page.waitForURL(B + '/agents')
+await page.locator('.column').getByText('还没有 Agent').waitFor()
+await page.locator('.column').getByRole('button', { name: '新建 Agent' }).click()
+await page.waitForURL(B + '/agents/new')
+await page.getByRole('textbox', { name: '名称' }).fill('论坛助手')
+await page.getByRole('textbox', { name: /^简介/ }).fill('帮你在论坛里找答案')
+await page.getByRole('button', { name: '填入示例' }).click()
+await page.getByRole('button', { name: '添加开场问题' }).click()
+await page.getByPlaceholder(/开机慢/).fill('搜索 内核笔记')
+await shot('23-agent-new')
+await page.getByRole('button', { name: '创建', exact: true }).click()
+await page.waitForURL(/\/agents\/\d+$/)
+const agentId = Number(page.url().split('/').pop())
+await page.locator('.column li', { hasText: '论坛助手' }).waitFor()
+await page.locator('.pane .intro h1', { hasText: '论坛助手' }).waitFor()
+// A starter is sent at a click; the agent searches and answers with what it found.
+await page.locator('.pane .starters button', { hasText: '搜索 内核笔记' }).click()
+await page.waitForURL(/\/agents\/\d+\/c\/\d+$/)
+await page.locator('.pane .tool summary', { hasText: '搜索知识库「内核笔记」' }).waitFor()
+await page.locator('.pane li.agent .answer', { hasText: '我查到了' }).waitFor()
+await page.getByRole('textbox', { name: '给 论坛助手 发消息' }).fill('你好呀')
+await page.getByRole('textbox', { name: '给 论坛助手 发消息' }).press('Enter')
+await page.locator('.pane li.agent .answer', { hasText: '你说的是：你好呀' }).waitFor()
+await page.locator('.pane .thinking summary', { hasText: '思考过程' }).first().waitFor()
+await shot('24-agent-chat')
+// Reloaded, the chat is there as it was.
+await page.reload()
+await page.locator('.pane li.user .bubble', { hasText: '你好呀' }).waitFor()
+await page.locator('.pane .tool summary', { hasText: '搜索知识库' }).waitFor()
+// A new chat, and the old one in the history.
+await page.getByRole('button', { name: '新对话' }).click()
+await page.locator('.pane .intro').waitFor()
+await page.getByRole('button', { name: '历史对话' }).click()
+await page.locator('.menu.history a', { hasText: '搜索 内核笔记' }).waitFor()
+await page.keyboard.press('Escape')
+await page.locator('.pane .intro h1').click()
+step('agents: a model added and tested, an agent made, it searches, answers as it streams, chats kept')
+
+// Allowed to post, it asks first.
+await page.getByRole('button', { name: '更多' }).click()
+await page.getByRole('menuitem', { name: '编辑设定' }).click()
+await page.waitForURL(B + `/agents/${agentId}/edit`)
+await page.getByRole('checkbox', { name: /代我发帖和回复/ }).check()
+await page.getByRole('checkbox', { name: /让所有人都可以和它聊天/ }).check()
+await page.getByRole('button', { name: '保存', exact: true }).click()
+await page.waitForURL(B + `/agents/${agentId}`)
+await page.getByRole('textbox', { name: '给 论坛助手 发消息' }).fill('发帖 Agent 写的周报')
+await page.getByRole('textbox', { name: '给 论坛助手 发消息' }).press('Enter')
+const confirmCard = page.locator('.pane .confirm')
+await confirmCard.getByRole('heading', { name: 'Agent 写的周报' }).waitFor()
+await shot('25-agent-confirm')
+assert.ok(!(await call('GET', `/api/v1/forums/${forums[0].id}/posts?limit=100`)).items.some((p) => p.title === 'Agent 写的周报'))
+await confirmCard.getByRole('button', { name: '发布' }).click()
+await page.locator('.pane .tool summary', { hasText: '发布帖子「Agent 写的周报」' }).waitFor()
+await page.locator('.pane li.agent .answer', { hasText: 'Agent 写的周报' }).waitFor()
+assert.equal(await confirmCard.count(), 0)
+const agentWrote = (await call('GET', `/api/v1/forums/${forums[0].id}/posts?limit=100`)).items.find((p) => p.title === 'Agent 写的周报')
+assert.equal(agentWrote.author_type, 'agent')
+assert.equal(agentWrote.agent.name, '论坛助手')
+// Made public, others find it and talk to it, but see none of its settings.
+const found = (await call('GET', '/api/v1/agents?scope=public', null, aliceNow.token)).items
+assert.equal(found.length, 1)
+assert.equal(found[0].settings, undefined)
+await page.locator('.column').getByRole('tab', { name: '发现' }).click()
+await page.locator('.column li', { hasText: '@conner' }).waitFor()
+await page.locator('.column').getByRole('tab', { name: '我的' }).click()
+step('agents: a post it drafts waits for the owner to confirm, then appears as written by the agent; made public')
+
 await page.locator('aside summary').click()
 await page.getByRole('menuitem', { name: '退出登录' }).click()
 await page.waitForURL(B + '/')
-step('messages: sent from a profile, answered, read only by those in the conversation')
 
 // Closing an account: one's own from the settings, another's from the admin pages.
 await call('POST', '/api/v1/auth/register', { username: 'leaver', email: 'leaver@example.com', password: 'correct horse' })
@@ -1995,6 +2121,8 @@ await page.locator('.column .forum-view.compact .stats').waitFor()
 step('responsive: drawer below 1200px, one column below 768px; a profile in the one column')
 
 await browser.close()
+llm.closeAllConnections()
+llm.close()
 // Failed requests the test provoked on purpose are logged by the browser.
 const expected = /400|401|403|404|409|415|422/
 // Chromium reports the hostile post's onerror as refused even where it is

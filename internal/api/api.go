@@ -7,7 +7,9 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"git.cocotask.com/connermo/fansbbs/internal/llm"
 	"git.cocotask.com/connermo/fansbbs/internal/logx"
+	"git.cocotask.com/connermo/fansbbs/internal/secret"
 	"io"
 	"log/slog"
 	"net/http"
@@ -49,6 +51,12 @@ type Config struct {
 	// LinkPreviewAllowPrivate lets link previews fetch from private and
 	// loopback addresses, and any port. For tests only, as above.
 	LinkPreviewAllowPrivate bool
+	// Secrets keeps API keys for models encrypted; without it none are
+	// kept, and agents can use only the site's models that need no key.
+	Secrets *secret.Box
+	// LLMAllowPrivate lets people's own model services be on private and
+	// loopback addresses, and plain http. For tests only.
+	LLMAllowPrivate bool
 	// GitHubToken, when set, is sent with the GitHub API calls link
 	// previews make, which without one are limited to 60 an hour.
 	GitHubToken string
@@ -134,6 +142,11 @@ type Server struct {
 	// settingDefs are the settings there are; settingValues their values here.
 	settingDefs   []settingDef
 	settingValues settingsCache
+	// The site's agents: the tools they may have, the keys of models, and
+	// the clients for the site's models and for people's own services.
+	agentTools      agentToolSet
+	secrets         *secret.Box
+	llmSite, llmOwn *llm.Client
 	// signupSecret signs registration challenges, read once.
 	signupMu     sync.Mutex
 	signupSecret []byte
@@ -155,6 +168,8 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 		store: st, kb: kbService, cfg: cfg, cache: cfg.Cache, blobs: cfg.Blobs,
 	}
 	s.settingDefs = defineSettings(cfg)
+	s.agentTools, s.secrets = agentToolSet{}, cfg.Secrets
+	s.llmSite, s.llmOwn = newLLMClients(cfg.LLMAllowPrivate)
 	s.links = newLinkFetcher(cfg.LinkPreviewAllowPrivate, cfg.GitHubToken)
 	if s.cache == nil {
 		s.cache = cache.NewMemory(ctx)
@@ -241,10 +256,16 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerWebhooks(api)
 	s.registerExport(api)
 	s.registerBackup(api)
+	s.registerAgents(api)
 
 	// MCP tool calls are audited one by one inside the handler.
 	mux.Handle("/mcp", s.admitHTTP("", s.mcpHandler()))
 	mux.Handle("GET /api/v1/events", s.admitHTTP("stream-events", http.HandlerFunc(s.serveEvents)))
+	// An agent's answer streams back to the request that asked for it.
+	mux.Handle("POST /api/v1/agent-chats/{id}/messages", s.serveAgent(s.sendAgentMessage))
+	mux.Handle("POST /api/v1/agent-chats/{id}/regenerate", s.serveAgent(s.regenerateAgent))
+	mux.Handle("POST /api/v1/agent-chats/{id}/approve", s.serveAgent(s.confirmAgent(true)))
+	mux.Handle("POST /api/v1/agent-chats/{id}/decline", s.serveAgent(s.confirmAgent(false)))
 
 	mux.HandleFunc("GET /media/{name}", s.serveMedia)
 	mux.HandleFunc("GET /media/links/{id}", s.serveLinkImage)

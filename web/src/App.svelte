@@ -9,6 +9,8 @@
   import MessageColumn from './components/MessageColumn.svelte'
   import ConversationPane from './components/ConversationPane.svelte'
   import MessageDialog from './components/MessageDialog.svelte'
+  import AgentColumn from './components/AgentColumn.svelte'
+  import AgentPane from './components/AgentPane.svelte'
   import PostColumn from './components/PostColumn.svelte'
   import PostPane from './components/PostPane.svelte'
   import ProfilePage from './components/ProfilePage.svelte'
@@ -26,7 +28,7 @@
 
   // Going anywhere else puts the editor away. A new post's draft is kept.
   $effect(() => {
-    route.page, route.kind, route.forumId, route.postId, route.username, route.tag, route.q, route.conversationId
+    route.page, route.kind, route.forumId, route.postId, route.username, route.tag, route.q, route.conversationId, route.agentId
     untrack(() => (composer.open = false))
   })
 
@@ -127,7 +129,7 @@
   // On a phone, a post or a conversation opened from its list slides in over
   // it, as in an app. Going back does not: the browser has its own animation
   // for that, and a back button just shows the list.
-  const opened = $derived(route.postId !== null || route.conversationId !== null)
+  const opened = $derived(route.postId !== null || route.conversationId !== null || route.agentId !== null || route.agentEdit)
   let app = $state()
   let sliding = $state(false)
   let wasOpen = untrack(() => opened)
@@ -176,7 +178,7 @@
      narrow screen only the deepest column the URL names is shown. -->
 <div
   class="app"
-  class:reading={route.postId !== null || route.conversationId !== null || composer.open}
+  class:reading={opened || composer.open}
   class:dragging
   class:sliding
   bind:this={app}
@@ -187,6 +189,9 @@
   {#if route.page === 'forum' && route.kind === 'messages'}
     <MessageColumn />
     <ConversationPane />
+  {:else if route.page === 'forum' && route.kind === 'agents'}
+    <AgentColumn />
+    <AgentPane />
   {:else if route.page === 'forum'}
     {#if route.kind === 'notifications'}
       <NotificationColumn />

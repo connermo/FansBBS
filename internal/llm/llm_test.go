@@ -1,0 +1,110 @@
+package llm_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"git.cocotask.com/connermo/fansbbs/internal/llm"
+	"git.cocotask.com/connermo/fansbbs/internal/llm/llmtest"
+)
+
+func TestStreamText(t *testing.T) {
+	fake := &llmtest.Server{Key: "k"}
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	c := &llm.Client{HTTP: srv.Client()}
+	var pieces []string
+	res, err := c.Stream(context.Background(), llm.Endpoint{BaseURL: srv.URL + "/v1", Model: "m", APIKey: "k"},
+		llm.Request{Messages: []llm.Message{{Role: "user", Content: "你好呀"}}},
+		func(d llm.Delta) error {
+			if d.Content != "" {
+				pieces = append(pieces, d.Content)
+			}
+			return nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Content != "你好！你说的是：你好呀" || strings.Join(pieces, "") != res.Content || len(pieces) < 2 {
+		t.Fatalf("content %q in %d pieces", res.Content, len(pieces))
+	}
+	if res.Reasoning != "想一想。" || res.FinishReason != "stop" || res.Usage.PromptTokens != 100 {
+		t.Fatalf("result %+v", res)
+	}
+}
+
+func TestStreamToolCall(t *testing.T) {
+	srv := httptest.NewServer(&llmtest.Server{})
+	defer srv.Close()
+	c := &llm.Client{HTTP: srv.Client()}
+	tools := []llm.Tool{{Name: "search_knowledge", Parameters: json.RawMessage(`{"type":"object"}`)}}
+	res, err := c.Stream(context.Background(), llm.Endpoint{BaseURL: srv.URL + "/v1", Model: "m"},
+		llm.Request{Messages: []llm.Message{{Role: "user", Content: "搜索 systemd 开机"}}, Tools: tools}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.ToolCalls) != 1 || res.ToolCalls[0].Function.Name != "search_knowledge" || res.FinishReason != "tool_calls" {
+		t.Fatalf("calls %+v", res)
+	}
+	var args struct{ Query string }
+	if err := json.Unmarshal([]byte(res.ToolCalls[0].Function.Arguments), &args); err != nil || args.Query != "systemd 开机" {
+		t.Fatalf("arguments %q: %v", res.ToolCalls[0].Function.Arguments, err)
+	}
+}
+
+func TestStreamErrors(t *testing.T) {
+	srv := httptest.NewServer(&llmtest.Server{Key: "right"})
+	defer srv.Close()
+	c := &llm.Client{HTTP: srv.Client()}
+	_, err := c.Stream(context.Background(), llm.Endpoint{BaseURL: srv.URL + "/v1", Model: "m", APIKey: "wrong"},
+		llm.Request{Messages: []llm.Message{{Role: "user", Content: "hi"}}}, nil)
+	var e *llm.Error
+	if !errors.As(err, &e) || e.Code != "auth" || e.Words() == "" {
+		t.Fatalf("err %v", err)
+	}
+
+	busy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		w.Write([]byte(`{"error":{"message":"slow down"}}`))
+	}))
+	defer busy.Close()
+	_, err = c.Stream(context.Background(), llm.Endpoint{BaseURL: busy.URL, Model: "m"}, llm.Request{}, nil)
+	if !errors.As(err, &e) || e.Code != "rate_limited" {
+		t.Fatalf("err %v", err)
+	}
+
+	long := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":{"message":"This model's maximum context length is 65536 tokens"}}`))
+	}))
+	defer long.Close()
+	_, err = c.Stream(context.Background(), llm.Endpoint{BaseURL: long.URL, Model: "m"}, llm.Request{}, nil)
+	if !errors.As(err, &e) || e.Code != "context_length" {
+		t.Fatalf("err %v", err)
+	}
+}
+
+// TestRealModel talks to a real service when TEST_LLM_URL, TEST_LLM_MODEL
+// and TEST_LLM_KEY say which.
+func TestRealModel(t *testing.T) {
+	url := os.Getenv("TEST_LLM_URL")
+	if url == "" {
+		t.Skip("TEST_LLM_URL not set")
+	}
+	c := &llm.Client{HTTP: http.DefaultClient}
+	res, err := c.Stream(context.Background(), llm.Endpoint{BaseURL: url, Model: os.Getenv("TEST_LLM_MODEL"), APIKey: os.Getenv("TEST_LLM_KEY")},
+		llm.Request{Messages: []llm.Message{{Role: "user", Content: "只回答一个字：好"}}, MaxTokens: 400}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("answer %q, reasoning %d bytes, usage %+v", res.Content, len(res.Reasoning), res.Usage)
+	if res.Content == "" {
+		t.Fatal("no answer")
+	}
+}

@@ -48,6 +48,9 @@ const (
 	SystemStarted      = "system.started"
 	LinkFetched        = "system.link_fetched"
 	LinkBlocked        = "security.link_blocked"
+	AgentRun           = "content.agent_run"
+	AgentTool          = "content.agent_tool"
+	LLMError           = "system.llm_error"
 )
 
 // Catalog lists every event the site emits, by name.
@@ -86,5 +89,8 @@ func init() {
 	kind(SystemLogDropped, CategorySystem, LevelWarn, "Log entries were dropped because they came faster than they could be stored. attrs.events and attrs.requests are how many.")
 	kind(SystemStarted, CategorySystem, LevelInfo, "An instance of the server started. attrs.version is its build.")
 	kind(LinkFetched, CategorySystem, LevelInfo, "The server fetched what a link in a post leads to, for the card shown in its place, when someone signed in first viewed it. code: ok, or why not: blocked (a private address), bad_link, timeout, status_<n> (the other site's answer), not_a_page, no_title, failed. attrs.url, attrs.ms; attrs.kind and attrs.image when ok.")
+	kind(AgentRun, CategoryContent, LevelInfo, "An agent the site runs answered someone. code: done, awaiting (a write waits for the person to confirm), error, stopped, limit (too many tool calls). attrs.agent_id, attrs.chat_id, attrs.model, attrs.rounds, attrs.tools, attrs.prompt_tokens, attrs.completion_tokens, attrs.ms; attrs.site_model when the site's model was used.")
+	kind(AgentTool, CategoryContent, LevelInfo, "An agent the site runs called a forum tool. code: ok, or the error code. attrs.agent_id, attrs.chat_id, attrs.tool, attrs.ms.")
+	kind(LLMError, CategorySystem, LevelWarn, "A model service failed an agent's request. code: auth, balance, rate_limited, context_length, bad_request, unavailable, timeout. attrs.agent_id, attrs.model, attrs.site_model.")
 	kind(LinkBlocked, CategorySecurity, LevelWarn, "A link asked to be previewed leads to an address on a private network, which the server does not fetch: someone may be probing the server's own network. attrs.url.")
 }

@@ -1,0 +1,937 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"git.cocotask.com/connermo/fansbbs/internal/llm"
+	"git.cocotask.com/connermo/fansbbs/internal/store"
+)
+
+// Agents the site runs. Someone makes one with a prompt and a model, the
+// site's or one at their own service, and talks to it; they may let
+// everyone talk to it too. Chats are private to whoever has them.
+
+const (
+	settingAgents       = "agents_enabled"
+	settingAgentsPublic = "agents_public_enabled"
+	settingAgentTokens  = "agent_daily_tokens"
+
+	maxAgentsPerUser = 20
+	// What an agent may be given when nothing says otherwise.
+	defaultContextWindow = 65536
+	defaultMaxOutput     = 4096
+)
+
+var agentColors = []string{"", "green", "blue", "purple", "orange", "red", "pink", "gray"}
+
+type agentBody struct {
+	Name             string   `json:"name" minLength:"1" maxLength:"32"`
+	AvatarEmoji      string   `json:"avatar_emoji,omitempty" maxLength:"32"`
+	AvatarColor      string   `json:"avatar_color,omitempty" maxLength:"16" doc:"green, blue, purple, orange, red, pink or gray."`
+	Description      string   `json:"description,omitempty" maxLength:"280"`
+	SystemPrompt     string   `json:"system_prompt,omitempty" maxLength:"8000" doc:"What the agent is told before every chat."`
+	Starters         []string `json:"starters,omitempty" maxItems:"4" doc:"Questions offered to someone starting a chat, up to 100 characters each."`
+	ModelID          *int64   `json:"model_id,omitempty" doc:"One of the site's models; leave it out to use your own service."`
+	CustomBaseURL    string   `json:"custom_base_url,omitempty" maxLength:"300" doc:"Your own OpenAI-compatible service, such as https://api.deepseek.com."`
+	CustomModel      string   `json:"custom_model,omitempty" maxLength:"100"`
+	CustomKey        *string  `json:"custom_key,omitempty" maxLength:"300" doc:"Your service's API key. Leave it out to keep the one set before."`
+	Temperature      *float32 `json:"temperature,omitempty" minimum:"0" maximum:"2"`
+	Tools            []string `json:"tools,omitempty" doc:"What it may do when you talk to it: read (the forum), write (post and reply for you, each after you confirm)."`
+	Visibility       string   `json:"visibility,omitempty" enum:"private,public" default:"private"`
+	PublicDailyLimit int      `json:"public_daily_limit,omitempty" minimum:"0" maximum:"10000" doc:"On your own service, messages a day each other person may send it."`
+}
+
+type agentInput struct {
+	Body agentBody
+}
+
+type agentOutput struct {
+	Body *store.Agent
+}
+
+type agentIDInput struct {
+	ID int64 `path:"id"`
+}
+
+type updateAgentInput struct {
+	ID   int64 `path:"id"`
+	Body agentBody
+}
+
+type agentListInput struct {
+	Scope  string `query:"scope" enum:"mine,public" default:"mine" doc:"mine: yours and those you talked to. public: everyone's that anyone may talk to."`
+	Q      string `query:"q" maxLength:"64"`
+	Cursor string `query:"cursor"`
+	Limit  int    `query:"limit" minimum:"1" maximum:"50" default:"30"`
+}
+
+type agentListOutput struct {
+	Body struct {
+		Items      []store.Agent `json:"items"`
+		NextCursor string        `json:"next_cursor,omitempty"`
+	}
+}
+
+type siteModel struct {
+	ID            int64  `json:"id"`
+	Name          string `json:"name"`
+	Model         string `json:"model"`
+	SupportsTools bool   `json:"supports_tools"`
+}
+
+type siteModelsOutput struct {
+	Body struct {
+		Items []siteModel `json:"items"`
+		// KeysAllowed tells whether you may give an agent your own key.
+		KeysAllowed bool `json:"keys_allowed" doc:"Whether the site can keep an API key of yours; it cannot without FANSBBS_SECRET_KEY."`
+		Enabled     bool `json:"enabled" doc:"Whether agents are on."`
+		Public      bool `json:"public" doc:"Whether agents may be made public."`
+	}
+}
+
+type agentUsageOutput struct {
+	Body struct {
+		TokensUsed  int64 `json:"tokens_used" doc:"Tokens of the site's models used today."`
+		TokensLimit int64 `json:"tokens_limit" doc:"Tokens a day of the site's models; 0 means no limit."`
+		Requests    int   `json:"requests"`
+	}
+}
+
+type agentChatsOutput struct {
+	Body struct {
+		Items []store.AgentChat `json:"items"`
+	}
+}
+
+type agentChatOutput struct {
+	Body *store.AgentChat
+}
+
+type agentMessagesInput struct {
+	ID     int64 `path:"id"`
+	Before int64 `query:"before" doc:"A turn's ID: list those before it."`
+	Limit  int   `query:"limit" minimum:"1" maximum:"200" default:"100"`
+}
+
+type agentMessagesOutput struct {
+	Body struct {
+		Items   []store.AgentMessage `json:"items"`
+		More    bool                 `json:"more" doc:"Whether there are earlier turns."`
+		Running bool                 `json:"running" doc:"Whether the agent is answering now; ask again to see more of it."`
+	}
+}
+
+type llmModelBody struct {
+	Name          string  `json:"name" minLength:"1" maxLength:"64"`
+	BaseURL       string  `json:"base_url" minLength:"1" maxLength:"300"`
+	Model         string  `json:"model" minLength:"1" maxLength:"100"`
+	APIKey        *string `json:"api_key,omitempty" maxLength:"300" doc:"Leave it out to keep the key set before; empty to remove it."`
+	ContextWindow int     `json:"context_window,omitempty" minimum:"0" maximum:"10000000"`
+	MaxOutput     int     `json:"max_output,omitempty" minimum:"0" maximum:"1000000"`
+	SupportsTools *bool   `json:"supports_tools,omitempty"`
+	Enabled       *bool   `json:"enabled,omitempty"`
+	Sort          int     `json:"sort,omitempty"`
+}
+
+type llmModelInput struct {
+	Body llmModelBody
+}
+
+type updateLLMModelInput struct {
+	ID   int64 `path:"id"`
+	Body llmModelBody
+}
+
+type llmModelOutput struct {
+	Body *store.LLMModel
+}
+
+type llmModelsOutput struct {
+	Body struct {
+		Items       []store.LLMModel `json:"items"`
+		KeysAllowed bool             `json:"keys_allowed"`
+	}
+}
+
+type testOutput struct {
+	Body struct {
+		OK      bool   `json:"ok"`
+		Message string `json:"message"`
+		Answer  string `json:"answer,omitempty"`
+		Ms      int64  `json:"ms"`
+	}
+}
+
+type adminAgentsOutput struct {
+	Body struct {
+		Items []store.Agent `json:"items"`
+	}
+}
+
+type disableAgentInput struct {
+	ID   int64 `path:"id"`
+	Body struct {
+		Disabled bool `json:"disabled"`
+	}
+}
+
+// newLLMClients makes the clients for the site's models, which may be on
+// its own network, and for people's own services, which may not.
+func newLLMClients(allowPrivate bool) (site, own *llm.Client) {
+	site = &llm.Client{HTTP: &http.Client{Transport: &http.Transport{
+		Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true,
+		TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 90 * time.Second, IdleConnTimeout: time.Minute,
+	}}}
+	check := func(_, address string, _ syscall.RawConn) error {
+		if allowPrivate {
+			return nil
+		}
+		ap, err := netip.ParseAddrPort(address)
+		if err != nil || !publicAddress(ap.Addr()) {
+			return errPrivateAddress
+		}
+		return nil
+	}
+	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: check}
+	own = &llm.Client{HTTP: &http.Client{Transport: &http.Transport{
+		// No proxy: the address check has to see the real target.
+		DialContext: dialer.DialContext, ForceAttemptHTTP2: true,
+		TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 90 * time.Second, IdleConnTimeout: time.Minute,
+	}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return site, own
+}
+
+// checkServiceURL vets the address of someone's own model service.
+func (s *Server) checkServiceURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
+		return newError(http.StatusUnprocessableEntity, "bad_service_url", "the service address must be an http(s) URL, such as https://api.deepseek.com")
+	}
+	if s.cfg.LLMAllowPrivate {
+		return nil
+	}
+	if u.Scheme != "https" {
+		return newError(http.StatusUnprocessableEntity, "bad_service_url", "the service address must use https")
+	}
+	host := u.Hostname()
+	if addr, err := netip.ParseAddr(host); err == nil && !publicAddress(addr) {
+		return newError(http.StatusUnprocessableEntity, "bad_service_url", "the service must be on the public internet")
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || !strings.Contains(host, ".") {
+		return newError(http.StatusUnprocessableEntity, "bad_service_url", "the service must be on the public internet")
+	}
+	return nil
+}
+
+// agentFor is an agent as the viewer may see it, or not found.
+func (s *Server) agentFor(ctx context.Context, p *principal, id int64) (*store.Agent, error) {
+	a, err := s.store.Agent(ctx, id, p.User.ID)
+	if err != nil {
+		return nil, storeError(ctx, err, "agent")
+	}
+	if a.Owner.ID == p.User.ID {
+		return a, nil
+	}
+	if a.Visibility != "public" || (a.Disabled && p.User.Role != store.RoleAdmin) {
+		return nil, newError(http.StatusNotFound, "", "agent not found")
+	}
+	a.Settings = nil
+	return a, nil
+}
+
+// hideSettings leaves out what only owners see.
+func hideSettings(items []store.Agent, viewer int64) {
+	for i := range items {
+		if items[i].Owner.ID != viewer {
+			items[i].Settings = nil
+		}
+	}
+}
+
+func (s *Server) agentInputFrom(ctx context.Context, b agentBody, current *store.Agent) (store.AgentInput, *string, *string, error) {
+	in := store.AgentInput{
+		Name: strings.TrimSpace(b.Name), AvatarEmoji: strings.TrimSpace(b.AvatarEmoji), AvatarColor: b.AvatarColor,
+		Description: strings.TrimSpace(b.Description), SystemPrompt: strings.TrimSpace(b.SystemPrompt),
+		Temperature: b.Temperature, Visibility: b.Visibility, PublicDailyLimit: b.PublicDailyLimit,
+	}
+	if in.Name == "" {
+		return in, nil, nil, newError(http.StatusUnprocessableEntity, "", "name must not be blank")
+	}
+	if !slices.Contains(agentColors, in.AvatarColor) {
+		return in, nil, nil, newError(http.StatusUnprocessableEntity, "", "avatar_color must be one of "+strings.Join(agentColors[1:], ", "))
+	}
+	if in.Visibility == "" {
+		in.Visibility = "private"
+	}
+	if in.Visibility == "public" && !s.settingBool(ctx, settingAgentsPublic) && (current == nil || current.Visibility != "public") {
+		return in, nil, nil, newError(http.StatusForbidden, "public_agents_off", "this site does not let agents be public")
+	}
+	for _, st := range b.Starters {
+		if st = strings.TrimSpace(st); st != "" {
+			if len([]rune(st)) > 100 {
+				return in, nil, nil, newError(http.StatusUnprocessableEntity, "", "a starter may be 100 characters at most")
+			}
+			in.Starters = append(in.Starters, st)
+		}
+	}
+	for _, t := range b.Tools {
+		if t != "read" && t != "write" {
+			return in, nil, nil, newError(http.StatusUnprocessableEntity, "", "tools may be read and write")
+		}
+		if !slices.Contains(in.Tools, t) {
+			in.Tools = append(in.Tools, t)
+		}
+	}
+	var keyEnc, keyHint *string
+	if b.ModelID != nil {
+		m, err := s.store.LLMModel(ctx, *b.ModelID)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && !m.Enabled && (current == nil || current.ModelID == nil || *current.ModelID != m.ID)) {
+			return in, nil, nil, newError(http.StatusUnprocessableEntity, "", "model_id is not one of the site's models")
+		}
+		if err != nil {
+			return in, nil, nil, storeError(ctx, err, "model")
+		}
+		in.ModelID = b.ModelID
+		return in, nil, nil, nil
+	}
+	in.CustomBaseURL, in.CustomModel = strings.TrimSpace(b.CustomBaseURL), strings.TrimSpace(b.CustomModel)
+	if in.CustomBaseURL == "" || in.CustomModel == "" {
+		return in, nil, nil, newError(http.StatusUnprocessableEntity, "", "choose one of the site's models, or give your service's address and model")
+	}
+	if err := s.checkServiceURL(in.CustomBaseURL); err != nil {
+		return in, nil, nil, err
+	}
+	if b.CustomKey != nil {
+		key := strings.TrimSpace(*b.CustomKey)
+		if key != "" {
+			if s.secrets == nil {
+				return in, nil, nil, newError(http.StatusConflict, "keys_unavailable", "this site cannot keep API keys: it was not given FANSBBS_SECRET_KEY")
+			}
+			enc, err := s.secrets.Seal(key)
+			if err != nil {
+				return in, nil, nil, newError(http.StatusInternalServerError, "", "internal error")
+			}
+			hint := keyHintOf(key)
+			keyEnc, keyHint = &enc, &hint
+		} else {
+			empty := ""
+			keyEnc, keyHint = &empty, &empty
+		}
+	}
+	return in, keyEnc, keyHint, nil
+}
+
+func keyHintOf(key string) string {
+	if len(key) <= 4 {
+		return "••••"
+	}
+	return "••••" + key[len(key)-4:]
+}
+
+// requireAgentMaker gates making and changing agents: a person with a
+// confirmed address, on a site with agents on.
+func (s *Server) requireAgentMaker(ctx context.Context) (*principal, error) {
+	p, err := requireHuman(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !p.User.EmailVerified {
+		return nil, errUnverified
+	}
+	if !s.settingBool(ctx, settingAgents) {
+		return nil, newError(http.StatusForbidden, "agents_off", "agents are turned off on this site")
+	}
+	return p, nil
+}
+
+func (s *Server) registerAgents(api huma.API) {
+	tags := []string{"agents"}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-agents", Method: http.MethodGet, Path: "/api/v1/agents",
+		Summary: "List agents: yours, or everyone's public ones", Tags: tags, Security: bearerAuth,
+	}, func(ctx context.Context, in *agentListInput) (*agentListOutput, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := &agentListOutput{}
+		if in.Scope == "public" {
+			if !s.settingBool(ctx, settingAgentsPublic) {
+				out.Body.Items = []store.Agent{}
+				return out, nil
+			}
+			offset := store.ParseOffset(in.Cursor)
+			items, err := s.store.PublicAgents(ctx, p.User.ID, strings.TrimSpace(in.Q), offset, in.Limit+1)
+			if err != nil {
+				return nil, storeError(ctx, err, "agent")
+			}
+			if len(items) > in.Limit {
+				items = items[:in.Limit]
+				out.Body.NextCursor = strconv.Itoa(offset + in.Limit)
+			}
+			hideSettings(items, p.User.ID)
+			out.Body.Items = items
+			return out, nil
+		}
+		items, err := s.store.MyAgents(ctx, p.User.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "agent")
+		}
+		// Others' agents they made private or that were stopped drop out.
+		kept := items[:0]
+		for _, a := range items {
+			if a.Owner.ID == p.User.ID || (a.Visibility == "public" && !a.Disabled) {
+				kept = append(kept, a)
+			}
+		}
+		hideSettings(kept, p.User.ID)
+		out.Body.Items = kept
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "create-agent", Method: http.MethodPost, Path: "/api/v1/agents",
+		Summary: "Make an agent", Tags: tags, Security: bearerAuth, DefaultStatus: http.StatusCreated,
+	}, func(ctx context.Context, in *agentInput) (*agentOutput, error) {
+		p, err := s.requireAgentMaker(ctx)
+		if err != nil {
+			return nil, err
+		}
+		n, err := s.store.CountAgents(ctx, p.User.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "agent")
+		}
+		if n >= maxAgentsPerUser {
+			return nil, newError(http.StatusConflict, "too_many_agents", "you have as many agents as one may: "+strconv.Itoa(maxAgentsPerUser))
+		}
+		ai, keyEnc, keyHint, err := s.agentInputFrom(ctx, in.Body, nil)
+		if err != nil {
+			return nil, err
+		}
+		if in.Body.Tools == nil {
+			ai.Tools = []string{"read"}
+		}
+		if in.Body.PublicDailyLimit == 0 {
+			ai.PublicDailyLimit = 20
+		}
+		_, hash, prefix, err := newToken()
+		if err != nil {
+			return nil, newError(http.StatusInternalServerError, "", "internal error")
+		}
+		enc, hint := "", ""
+		if keyEnc != nil {
+			enc, hint = *keyEnc, *keyHint
+		}
+		id, err := s.store.CreateAgent(ctx, p.User.ID, ai, hash, prefix, enc, hint)
+		if err != nil {
+			return nil, storeError(ctx, err, "agent")
+		}
+		a, err := s.store.Agent(ctx, id, p.User.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "agent")
+		}
+		return &agentOutput{Body: a}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-agent", Method: http.MethodGet, Path: "/api/v1/agents/{id}",
+		Summary: "Get an agent", Tags: tags, Security: bearerAuth,
+	}, func(ctx context.Context, in *agentIDInput) (*agentOutput, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		a, err := s.agentFor(ctx, p, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		return &agentOutput{Body: a}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "update-agent", Method: http.MethodPut, Path: "/api/v1/agents/{id}",
+		Summary: "Change your agent", Description: "Everything is set as given, but for the key, which stays unless custom_key is given.",
+		Tags: tags, Security: bearerAuth,
+	}, func(ctx context.Context, in *updateAgentInput) (*agentOutput, error) {
+		p, err := s.requireAgentMaker(ctx)
+		if err != nil {
+			return nil, err
+		}
+		a, err := s.store.Agent(ctx, in.ID, p.User.ID)
+		if err != nil || a.Owner.ID != p.User.ID {
+			return nil, newError(http.StatusNotFound, "", "agent not found")
+		}
+		ai, keyEnc, keyHint, err := s.agentInputFrom(ctx, in.Body, a)
+		if err != nil {
+			return nil, err
+		}
+		if ai.ModelID == nil && keyEnc == nil && a.ModelID != nil {
+			empty := ""
+			keyEnc, keyHint = &empty, &empty
+		}
+		if err := s.store.UpdateAgent(ctx, a.ID, ai, keyEnc, keyHint); err != nil {
+			return nil, storeError(ctx, err, "agent")
+		}
+		a, err = s.store.Agent(ctx, a.ID, p.User.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "agent")
+		}
+		return &agentOutput{Body: a}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "delete-agent", Method: http.MethodDelete, Path: "/api/v1/agents/{id}",
+		Summary: "Delete your agent", Description: "What it posted stays, marked as written by an agent.",
+		Tags: tags, Security: bearerAuth, DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *agentIDInput) (*struct{}, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		a, err := s.store.Agent(ctx, in.ID, p.User.ID)
+		if err != nil || a.Owner.ID != p.User.ID {
+			return nil, newError(http.StatusNotFound, "", "agent not found")
+		}
+		return nil, storeErrorOrNil(ctx, s.store.DeleteAgent(ctx, a.ID), "agent")
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "test-agent", Method: http.MethodPost, Path: "/api/v1/agents/{id}/test",
+		Summary: "Check that your agent's model answers", Tags: tags, Security: bearerAuth,
+	}, func(ctx context.Context, in *agentIDInput) (*testOutput, error) {
+		p, err := s.requireAgentMaker(ctx)
+		if err != nil {
+			return nil, err
+		}
+		a, err := s.store.Agent(ctx, in.ID, p.User.ID)
+		if err != nil || a.Owner.ID != p.User.ID {
+			return nil, newError(http.StatusNotFound, "", "agent not found")
+		}
+		if _, _, ok := s.allow(ctx, "agent-test:"+strconv.FormatInt(p.User.ID, 10), 6); !ok {
+			return nil, newError(http.StatusTooManyRequests, "", "too many tests; wait a minute")
+		}
+		ep, client, _, err := s.agentEndpoint(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		return s.testModel(ctx, client, ep), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-site-models", Method: http.MethodGet, Path: "/api/v1/llm-models",
+		Summary: "The site's models an agent may use", Tags: tags, Security: bearerAuth,
+	}, func(ctx context.Context, _ *struct{}) (*siteModelsOutput, error) {
+		if _, err := requireHuman(ctx); err != nil {
+			return nil, err
+		}
+		models, err := s.store.LLMModels(ctx, false)
+		if err != nil {
+			return nil, storeError(ctx, err, "model")
+		}
+		out := &siteModelsOutput{}
+		out.Body.Items = []siteModel{}
+		for _, m := range models {
+			out.Body.Items = append(out.Body.Items, siteModel{ID: m.ID, Name: m.Name, Model: m.Model, SupportsTools: m.SupportsTools})
+		}
+		out.Body.KeysAllowed = s.secrets != nil
+		out.Body.Enabled = s.settingBool(ctx, settingAgents)
+		out.Body.Public = s.settingBool(ctx, settingAgentsPublic)
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-agent-usage", Method: http.MethodGet, Path: "/api/v1/me/agent-usage",
+		Summary: "What you used of the site's models today", Tags: tags, Security: bearerAuth,
+	}, func(ctx context.Context, _ *struct{}) (*agentUsageOutput, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		requests, tokens, err := s.store.LLMUsageToday(ctx, p.User.ID, 0)
+		if err != nil {
+			return nil, storeError(ctx, err, "usage")
+		}
+		out := &agentUsageOutput{}
+		out.Body.TokensUsed, out.Body.Requests = tokens, requests
+		out.Body.TokensLimit = int64(s.settingInt(ctx, settingAgentTokens))
+		return out, nil
+	})
+
+	// Chats.
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-agent-chats", Method: http.MethodGet, Path: "/api/v1/agents/{id}/chats",
+		Summary: "Your chats with an agent, the latest first", Tags: tags, Security: bearerAuth,
+	}, func(ctx context.Context, in *agentIDInput) (*agentChatsOutput, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.agentFor(ctx, p, in.ID); err != nil {
+			return nil, err
+		}
+		chats, err := s.store.AgentChats(ctx, in.ID, p.User.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "chat")
+		}
+		out := &agentChatsOutput{}
+		out.Body.Items = chats
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "create-agent-chat", Method: http.MethodPost, Path: "/api/v1/agents/{id}/chats",
+		Summary: "Start a chat with an agent", Tags: tags, Security: bearerAuth, DefaultStatus: http.StatusCreated,
+	}, func(ctx context.Context, in *agentIDInput) (*agentChatOutput, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		a, err := s.agentFor(ctx, p, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.mayChat(ctx, p, a); err != nil {
+			return nil, err
+		}
+		chat, err := s.store.CreateAgentChat(ctx, a.ID, p.User.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "chat")
+		}
+		return &agentChatOutput{Body: chat}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-agent-chat", Method: http.MethodGet, Path: "/api/v1/agent-chats/{id}",
+		Summary: "Get one of your chats", Tags: tags, Security: bearerAuth,
+	}, func(ctx context.Context, in *agentIDInput) (*agentChatOutput, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		chat, err := s.ownChat(ctx, p, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		return &agentChatOutput{Body: chat}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "delete-agent-chat", Method: http.MethodDelete, Path: "/api/v1/agent-chats/{id}",
+		Summary: "Delete one of your chats", Tags: tags, Security: bearerAuth, DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *agentIDInput) (*struct{}, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.ownChat(ctx, p, in.ID); err != nil {
+			return nil, err
+		}
+		return nil, storeErrorOrNil(ctx, s.store.DeleteAgentChat(ctx, in.ID), "chat")
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-agent-messages", Method: http.MethodGet, Path: "/api/v1/agent-chats/{id}/messages",
+		Summary: "A chat's turns, oldest first",
+		Description: "Send a message with POST to the same path: the answer streams back as server-sent events " +
+			"(message, delta, done), and may also be read here while it is written.",
+		Tags: tags, Security: bearerAuth,
+	}, func(ctx context.Context, in *agentMessagesInput) (*agentMessagesOutput, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.ownChat(ctx, p, in.ID); err != nil {
+			return nil, err
+		}
+		items, err := s.store.AgentMessages(ctx, in.ID, in.Before, in.Limit+1)
+		if err != nil {
+			return nil, storeError(ctx, err, "message")
+		}
+		out := &agentMessagesOutput{}
+		if len(items) > in.Limit {
+			items = items[1:]
+			out.Body.More = true
+		}
+		running, err := s.store.AgentChatRunning(ctx, in.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "chat")
+		}
+		for i := range items {
+			// An answer no one is writing any more was cut off.
+			if items[i].Status == "streaming" && (!running || time.Since(items[i].UpdatedAt) > 2*time.Minute) {
+				items[i].Status, items[i].Error = "error", "回复中断了"
+			}
+		}
+		out.Body.Items, out.Body.Running = items, running
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "stop-agent", Method: http.MethodPost, Path: "/api/v1/agent-chats/{id}/stop",
+		Summary: "Stop the answer being written, or give up on a write waiting to be confirmed",
+		Tags:    tags, Security: bearerAuth, DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *agentIDInput) (*struct{}, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.ownChat(ctx, p, in.ID); err != nil {
+			return nil, err
+		}
+		m, err := s.store.LatestAgentMessage(ctx, in.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, storeError(ctx, err, "message")
+		}
+		if err := s.cache.Set(ctx, agentStopKey(m.ID), []byte("1"), 10*time.Minute); err != nil {
+			return nil, newError(http.StatusServiceUnavailable, "", "cannot stop it now; try again")
+		}
+		if err := s.store.SettleAwaiting(ctx, in.ID); err != nil {
+			return nil, storeError(ctx, err, "message")
+		}
+		return nil, nil
+	})
+
+	// Administration.
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-list-llm-models", Method: http.MethodGet, Path: "/api/v1/admin/llm-models",
+		Summary: "The site's models", Tags: []string{"admin"}, Security: bearerAuth,
+	}, func(ctx context.Context, _ *struct{}) (*llmModelsOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		models, err := s.store.LLMModels(ctx, true)
+		if err != nil {
+			return nil, storeError(ctx, err, "model")
+		}
+		out := &llmModelsOutput{}
+		out.Body.Items, out.Body.KeysAllowed = models, s.secrets != nil
+		return out, nil
+	})
+
+	saveModel := func(ctx context.Context, id int64, b llmModelBody) (*llmModelOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		m := store.LLMModel{ID: id, Name: strings.TrimSpace(b.Name), BaseURL: strings.TrimSpace(b.BaseURL), Model: strings.TrimSpace(b.Model),
+			ContextWindow: b.ContextWindow, MaxOutput: b.MaxOutput, SupportsTools: true, Enabled: true, Sort: b.Sort}
+		if u, err := url.Parse(m.BaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return nil, newError(http.StatusUnprocessableEntity, "bad_service_url", "base_url must be an http(s) URL, such as https://api.deepseek.com")
+		}
+		if m.ContextWindow == 0 {
+			m.ContextWindow = defaultContextWindow
+		}
+		if m.MaxOutput == 0 {
+			m.MaxOutput = defaultMaxOutput
+		}
+		if b.SupportsTools != nil {
+			m.SupportsTools = *b.SupportsTools
+		}
+		if b.Enabled != nil {
+			m.Enabled = *b.Enabled
+		}
+		var keyEnc, keyHint *string
+		if b.APIKey != nil {
+			key := strings.TrimSpace(*b.APIKey)
+			enc, hint := "", ""
+			if key != "" {
+				if s.secrets == nil {
+					return nil, newError(http.StatusConflict, "keys_unavailable", "the site cannot keep API keys: set FANSBBS_SECRET_KEY")
+				}
+				var err error
+				if enc, err = s.secrets.Seal(key); err != nil {
+					return nil, newError(http.StatusInternalServerError, "", "internal error")
+				}
+				hint = keyHintOf(key)
+			}
+			keyEnc, keyHint = &enc, &hint
+		}
+		saved, err := s.store.SaveLLMModel(ctx, m, keyEnc, keyHint)
+		if err != nil {
+			return nil, storeError(ctx, err, "model")
+		}
+		return &llmModelOutput{Body: saved}, nil
+	}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-create-llm-model", Method: http.MethodPost, Path: "/api/v1/admin/llm-models",
+		Summary: "Offer a model to the site's agents", Tags: []string{"admin"}, Security: bearerAuth, DefaultStatus: http.StatusCreated,
+	}, func(ctx context.Context, in *llmModelInput) (*llmModelOutput, error) {
+		return saveModel(ctx, 0, in.Body)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-update-llm-model", Method: http.MethodPut, Path: "/api/v1/admin/llm-models/{id}",
+		Summary: "Change a model", Tags: []string{"admin"}, Security: bearerAuth,
+	}, func(ctx context.Context, in *updateLLMModelInput) (*llmModelOutput, error) {
+		return saveModel(ctx, in.ID, in.Body)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-delete-llm-model", Method: http.MethodDelete, Path: "/api/v1/admin/llm-models/{id}",
+		Summary: "Remove a model", Description: "A model agents use is disabled instead.",
+		Tags: []string{"admin"}, Security: bearerAuth, DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *agentIDInput) (*struct{}, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		_, err := s.store.DeleteLLMModel(ctx, in.ID)
+		return nil, storeErrorOrNil(ctx, err, "model")
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-test-llm-model", Method: http.MethodPost, Path: "/api/v1/admin/llm-models/{id}/test",
+		Summary: "Check that a model answers", Tags: []string{"admin"}, Security: bearerAuth,
+	}, func(ctx context.Context, in *agentIDInput) (*testOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		m, err := s.store.LLMModel(ctx, in.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "model")
+		}
+		ep, err := s.siteEndpoint(m)
+		if err != nil {
+			return nil, err
+		}
+		return s.testModel(ctx, s.llmSite, ep), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-list-agents", Method: http.MethodGet, Path: "/api/v1/admin/agents",
+		Summary: "Public agents", Tags: []string{"admin"}, Security: bearerAuth,
+	}, func(ctx context.Context, _ *struct{}) (*adminAgentsOutput, error) {
+		if err := requireStaff(ctx); err != nil {
+			return nil, err
+		}
+		items, err := s.store.AdminAgents(ctx)
+		if err != nil {
+			return nil, storeError(ctx, err, "agent")
+		}
+		hideSettings(items, 0)
+		out := &adminAgentsOutput{}
+		out.Body.Items = items
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-disable-agent", Method: http.MethodPut, Path: "/api/v1/admin/agents/{id}/disabled",
+		Summary: "Stop a public agent, or let it run again", Tags: []string{"admin"}, Security: bearerAuth, DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *disableAgentInput) (*struct{}, error) {
+		if err := requireStaff(ctx); err != nil {
+			return nil, err
+		}
+		return nil, storeErrorOrNil(ctx, s.store.DisableAgent(ctx, in.ID, in.Body.Disabled), "agent")
+	})
+}
+
+// ownChat is one of the caller's chats.
+func (s *Server) ownChat(ctx context.Context, p *principal, id int64) (*store.AgentChat, error) {
+	chat, err := s.store.AgentChat(ctx, id)
+	if err != nil {
+		return nil, storeError(ctx, err, "chat")
+	}
+	if chat.UserID != p.User.ID {
+		return nil, newError(http.StatusNotFound, "", "chat not found")
+	}
+	return chat, nil
+}
+
+// mayChat tells whether the caller may talk to the agent now.
+func (s *Server) mayChat(ctx context.Context, p *principal, a *store.Agent) error {
+	if !s.settingBool(ctx, settingAgents) {
+		return newError(http.StatusForbidden, "agents_off", "agents are turned off on this site")
+	}
+	if a.Disabled {
+		return newError(http.StatusForbidden, "agent_disabled", "an administrator stopped this agent")
+	}
+	if a.Owner.ID != p.User.ID && (a.Visibility != "public" || !s.settingBool(ctx, settingAgentsPublic)) {
+		return newError(http.StatusNotFound, "", "agent not found")
+	}
+	return nil
+}
+
+func (s *Server) siteEndpoint(m *store.LLMModel) (llm.Endpoint, error) {
+	ep := llm.Endpoint{BaseURL: m.BaseURL, Model: m.Model}
+	if m.APIKeyEnc != "" {
+		key, err := s.secrets.Open(m.APIKeyEnc)
+		if err != nil {
+			return ep, newError(http.StatusServiceUnavailable, "model_unavailable", "the model's key cannot be read: was FANSBBS_SECRET_KEY changed?")
+		}
+		ep.APIKey = key
+	}
+	return ep, nil
+}
+
+// agentEndpoint is the model an agent talks to and how; model is nil for
+// someone's own service.
+func (s *Server) agentEndpoint(ctx context.Context, a *store.Agent) (llm.Endpoint, *llm.Client, *store.LLMModel, error) {
+	if a.ModelID != nil {
+		m, err := s.store.LLMModel(ctx, *a.ModelID)
+		if err != nil {
+			return llm.Endpoint{}, nil, nil, storeError(ctx, err, "model")
+		}
+		if !m.Enabled {
+			return llm.Endpoint{}, nil, nil, newError(http.StatusServiceUnavailable, "model_unavailable", "the site no longer offers this agent's model")
+		}
+		ep, err := s.siteEndpoint(m)
+		return ep, s.llmSite, m, err
+	}
+	set := a.Settings
+	ep := llm.Endpoint{BaseURL: set.CustomBaseURL, Model: set.CustomModel}
+	if a.CustomKeyEnc != "" {
+		key, err := s.secrets.Open(a.CustomKeyEnc)
+		if err != nil {
+			return ep, nil, nil, newError(http.StatusServiceUnavailable, "model_unavailable", "the agent's key cannot be read; its owner should set it again")
+		}
+		ep.APIKey = key
+	}
+	if err := s.checkServiceURL(ep.BaseURL); err != nil {
+		return ep, nil, nil, err
+	}
+	return ep, s.llmOwn, nil, nil
+}
+
+func (s *Server) testModel(ctx context.Context, client *llm.Client, ep llm.Endpoint) *testOutput {
+	out := &testOutput{}
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	res, err := client.Stream(ctx, ep, llm.Request{Messages: []llm.Message{{Role: "user", Content: "请只回复：连接成功"}}, MaxTokens: 1024}, nil)
+	out.Body.Ms = time.Since(start).Milliseconds()
+	if err != nil {
+		out.Body.Message = modelErrorWords(err)
+		return out
+	}
+	out.Body.OK, out.Body.Answer = true, truncate(res.Content, 200)
+	out.Body.Message = "模型可以正常回答"
+	return out
+}
+
+func modelErrorWords(err error) string {
+	var e *llm.Error
+	if errors.As(err, &e) {
+		return e.Words()
+	}
+	if errors.Is(err, errPrivateAddress) || strings.Contains(err.Error(), errPrivateAddress.Error()) {
+		return "模型服务必须在公网上"
+	}
+	return "暂时无法连接模型服务"
+}

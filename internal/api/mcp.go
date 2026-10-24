@@ -170,8 +170,15 @@ func mcpTool[In, Out any](s *Server, server *mcp.Server, tool *mcp.Tool, fn func
 			}
 		}
 		s.audit.record(currentPrincipal(ctx), "mcp:"+tool.Name, status)
+		// What a tool writes may change what visitors are shown.
+		if err == nil && (tool.Annotations == nil || !tool.Annotations.ReadOnlyHint) {
+			s.contentChanged(ctx)
+		}
 		return nil, out, err
 	})
+	if s.agentTools != nil {
+		addAgentTool(s, tool, fn)
+	}
 }
 
 // mcpHandler exposes reading, searching and publishing as MCP tools over
