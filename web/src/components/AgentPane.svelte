@@ -17,7 +17,7 @@
   import Globe from '@lucide/svelte/icons/globe'
   import Paperclip from '@lucide/svelte/icons/paperclip'
   import FileText from '@lucide/svelte/icons/file-text'
-  import ArrowDown from '@lucide/svelte/icons/arrow-down'
+  import ChevronsDown from '@lucide/svelte/icons/chevrons-down'
   import Download from '@lucide/svelte/icons/download'
   import Search from '@lucide/svelte/icons/search'
   import { tick, untrack } from 'svelte'
@@ -215,6 +215,7 @@
       // The messages are drawn first, and then gone to the last of them.
       loading = false
       atBottom = true
+      farUp = false
       await tick()
       toBottom(true)
       focusBox()
@@ -283,8 +284,11 @@
     scroller?.scrollTo({ top: scroller.scrollHeight, behavior: instant ? 'instant' : 'smooth' })
   }
 
+  // farUp is a screen or more above the latest, when going back is offered.
+  let farUp = $state(false)
   function scrolled() {
     atBottom = nearBottom()
+    farUp = !!scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > scroller.clientHeight
   }
 
   // What is drawn after the messages, such as highlighted code, link cards
@@ -920,7 +924,7 @@
               {/if}
               {#if m.role === 'user'}
                 <li class="user" class:editing={editing.id === m.id}>
-                  {#if session.user}<span class="face"><Avatar user={session.user} size={30} /></span>{/if}
+                  {#if session.user}<span class="face"><Avatar user={session.user} size={44} /></span>{/if}
                   {#if m.attachments?.length}
                     <div class="files sent">
                       {#each m.attachments as f, i}
@@ -957,7 +961,7 @@
               {:else}
                 <li class="agent" class:follow={!turn.first}>
                   {#if turn.first}
-                    <span class="face" title={agent.name}><AgentAvatar {agent} size={30} /></span>
+                    <span class="face" title={agent.name}><AgentAvatar {agent} size={44} /></span>
                   {/if}
                   {#if m.reasoning}
                     <details class="thinking">
@@ -1042,8 +1046,8 @@
     </div>
 
     <form class="compose" onsubmit={(e) => (e.preventDefault(), send())}>
-      {#if !atBottom && !blank}
-        <button type="button" class="to-bottom" aria-label="回到底部" title="回到底部" onclick={() => toBottom()}><ArrowDown size={16} /></button>
+      {#if farUp && !atBottom && !blank}
+        <button type="button" class="to-bottom" onclick={() => toBottom()}><ChevronsDown size={17} strokeWidth={2.4} />跳转到最新消息</button>
       {/if}
       {#if longShown && !streaming}
         <div class="long">
@@ -1463,7 +1467,7 @@
     align-items: flex-end;
     gap: 4px;
     margin: 18px 0 6px;
-    padding-right: 42px;
+    padding-right: 56px;
   }
 
   .face {
@@ -1474,7 +1478,6 @@
 
   li.user .face {
     right: 0;
-    top: 3px;
   }
 
   li.agent .face {
@@ -1617,20 +1620,42 @@
   .to-bottom {
     position: absolute;
     z-index: 5;
-    top: -42px;
+    top: -50px;
     left: 50%;
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
+    gap: 6px;
+    height: 38px;
+    padding: 0 18px 0 14px;
     border: 1px solid var(--border);
-    border-radius: 50%;
+    border-radius: 999px;
     background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 4px 14px rgb(0 0 0 / 10%);
+    color: var(--accent);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 650;
+    white-space: nowrap;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
     cursor: pointer;
     transform: translateX(-50%);
+    animation: rise 0.18s ease-out;
+  }
+
+  .to-bottom:hover {
+    background: var(--accent-soft);
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 6px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .to-bottom {
+      animation: none;
+    }
   }
 
   .drop {
@@ -1682,12 +1707,13 @@
   }
 
   .bubble {
+    /* One line is as tall as the pictures beside it. */
     max-width: min(80%, 600px);
-    padding: 10px 16px;
+    padding: 9px 16px;
     border-radius: 18px 18px 4px 18px;
     background: var(--accent-soft);
     font-size: 16px;
-    line-height: 1.7;
+    line-height: 26px;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
   }
@@ -1695,7 +1721,7 @@
   li.agent {
     position: relative;
     margin: 14px 0 4px;
-    padding-left: 42px;
+    padding-left: 56px;
   }
 
   li.agent.follow {
