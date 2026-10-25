@@ -2099,14 +2099,13 @@
     border: 1px solid var(--border);
     border-radius: 18px;
     background: var(--surface);
-    box-shadow: 0 4px 18px rgb(0 0 0 / 5%);
-    transition: border-color 0.15s;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 3%);
+    transition: box-shadow 0.2s;
   }
 
-  /* Focus is a light touch of the accent, not a hard line. */
+  /* Focus lifts the box with a shadow; its border stays as it is. */
   .field:focus-within {
-    border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
-    box-shadow: 0 4px 18px rgb(0 0 0 / 6%);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 10%);
   }
 
   textarea {
