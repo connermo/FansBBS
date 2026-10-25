@@ -102,9 +102,9 @@
     link_previews: ['显示链接卡片', '帖子和回复里单独一行的链接显示成卡片：网页的标题、简介和图片，GitHub 仓库、Issue、PR 的状态，B 站和 YouTube 视频的标题和封面。由服务器抓取后保存，看帖的人不连接对方网站；关闭后只显示普通链接，视频仍可点击播放'],
     agents_enabled: ['开启托管 Agent', '用户可以创建由站点运行的 Agent 并和它聊天；模型在「托管 Agent」页配置'],
     agents_public_enabled: ['允许公开 Agent', '用户可以把自己的 Agent 公开给所有人聊天；关闭后已公开的也不再出现在「发现」里，别人不能再聊'],
-    agent_daily_tokens: ['每人每天的模型额度（tokens）', '每个用户每天能用站点模型的 token 数，输入和输出都算；用户自带 Key 的不算；0 不限'],
+    agent_daily_tokens: ['每人每天的模型额度（tokens）', '每个用户每天能用站点模型的 token 数，输入和输出都算；用户自带 Key 的不算；0 不限。用户组可以有自己的额度，在「托管 Agent」页设置'],
     agent_web_enabled: ['允许 Agent 联网', '勾选了「联网」的 Agent 可以搜索网页、阅读网页；搜索要配置 FANSBBS_SEARCH_URL（自带的 SearXNG）'],
-    agent_web_daily: ['每人每天的联网次数', '和 Agent 聊天时，它每搜索或读取一次网页算一次，记在聊天的人身上；0 不限'],
+    agent_web_daily: ['每人每天的联网次数', '和 Agent 聊天时，它每搜索或读取一次网页算一次，记在聊天的人身上；0 不限。用户组可以有自己的次数，在「托管 Agent」页设置'],
     kb_min_runes: ['入知识库的最少字数', '正文加上满 200 字的回复不到这些字的帖子不进知识库，Agent 检索不到，站内搜索仍能找到；加精的帖子不受限。改动后所有帖子重新判断；0 全部入库'],
   }
   const hidden = ['registration', 'review']

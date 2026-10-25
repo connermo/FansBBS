@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -168,6 +169,27 @@ type llmModelBody struct {
 	SupportsTools *bool   `json:"supports_tools,omitempty"`
 	Enabled       *bool   `json:"enabled,omitempty"`
 	Sort          int     `json:"sort,omitempty"`
+	GroupIDs      []int64 `json:"group_ids,omitempty" maxItems:"100" doc:"Offer it to these groups only; none for everyone."`
+}
+
+type agentQuotasOutput struct {
+	Body struct {
+		DailyTokens int                `json:"daily_tokens" doc:"The site's tokens a day; 0 is no limit."`
+		WebDaily    int                `json:"web_daily" doc:"The site's uses of the web a day; 0 is no limit."`
+		Groups      []store.GroupQuota `json:"groups"`
+	}
+}
+
+type groupQuotaInput struct {
+	ID   int64 `path:"id"`
+	Body struct {
+		DailyTokens *int `json:"daily_tokens" required:"false" minimum:"0" maximum:"1000000000" nullable:"true"`
+		WebDaily    *int `json:"web_daily" required:"false" minimum:"0" maximum:"100000" nullable:"true"`
+	}
+}
+
+type groupQuotaOutput struct {
+	Body *store.GroupQuota
 }
 
 type llmModelInput struct {
@@ -330,6 +352,17 @@ func (s *Server) agentInputFrom(ctx context.Context, b agentBody, current *store
 		}
 		if err != nil {
 			return in, nil, nil, storeError(ctx, err, "model")
+		}
+		if current == nil || current.ModelID == nil || *current.ModelID != m.ID {
+			if p := currentPrincipal(ctx); p != nil {
+				open, err := s.store.LLMModelOpen(ctx, m.ID, p.User.ID)
+				if err != nil {
+					return in, nil, nil, storeError(ctx, err, "model")
+				}
+				if !open {
+					return in, nil, nil, newError(http.StatusUnprocessableEntity, "model_closed", "this model is not offered to your groups")
+				}
+			}
 		}
 		in.ModelID = b.ModelID
 		return in, nil, nil, nil
@@ -562,10 +595,11 @@ func (s *Server) registerAgents(api huma.API) {
 		OperationID: "list-site-models", Method: http.MethodGet, Path: "/api/v1/llm-models",
 		Summary: "The site's models an agent may use", Tags: tags, Security: bearerAuth,
 	}, func(ctx context.Context, _ *struct{}) (*siteModelsOutput, error) {
-		if _, err := requireHuman(ctx); err != nil {
+		p, err := requireHuman(ctx)
+		if err != nil {
 			return nil, err
 		}
-		models, err := s.store.LLMModels(ctx, false)
+		models, err := s.store.LLMModelsFor(ctx, p.User.ID)
 		if err != nil {
 			return nil, storeError(ctx, err, "model")
 		}
@@ -596,7 +630,7 @@ func (s *Server) registerAgents(api huma.API) {
 		}
 		out := &agentUsageOutput{}
 		out.Body.TokensUsed, out.Body.Requests = tokens, requests
-		out.Body.TokensLimit = int64(s.settingInt(ctx, settingAgentTokens))
+		out.Body.TokensLimit, _ = s.agentLimits(ctx, p.User.ID)
 		return out, nil
 	})
 
@@ -737,6 +771,11 @@ func (s *Server) registerAgents(api huma.API) {
 			if err != nil {
 				return nil, storeError(ctx, err, "model")
 			}
+			if open, err := s.store.LLMModelOpen(ctx, m.ID, p.User.ID); err != nil {
+				return nil, storeError(ctx, err, "model")
+			} else if !open {
+				return nil, newError(http.StatusUnprocessableEntity, "model_closed", "this model is not offered to your groups")
+			}
 		}
 		if err := s.store.SetAgentChatModel(ctx, chat.ID, in.Body.ModelID); err != nil {
 			return nil, storeError(ctx, err, "chat")
@@ -833,7 +872,12 @@ func (s *Server) registerAgents(api huma.API) {
 			return nil, err
 		}
 		m := store.LLMModel{ID: id, Name: strings.TrimSpace(b.Name), BaseURL: strings.TrimSpace(b.BaseURL), Model: strings.TrimSpace(b.Model),
-			ContextWindow: b.ContextWindow, MaxOutput: b.MaxOutput, SupportsTools: true, Enabled: true, Sort: b.Sort}
+			ContextWindow: b.ContextWindow, MaxOutput: b.MaxOutput, SupportsTools: true, Enabled: true, Sort: b.Sort, GroupIDs: []int64{}}
+		for _, g := range b.GroupIDs {
+			if !slices.Contains(m.GroupIDs, g) {
+				m.GroupIDs = append(m.GroupIDs, g)
+			}
+		}
 		if u, err := url.Parse(m.BaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return nil, newError(http.StatusUnprocessableEntity, "bad_service_url", "base_url must be an http(s) URL, such as https://api.deepseek.com")
 		}
@@ -866,8 +910,11 @@ func (s *Server) registerAgents(api huma.API) {
 			keyEnc, keyHint = &enc, &hint
 		}
 		saved, err := s.store.SaveLLMModel(ctx, m, keyEnc, keyHint)
+		if errors.Is(err, store.ErrNotFound) && id == 0 {
+			return nil, newError(http.StatusUnprocessableEntity, "", "group_ids names a group that does not exist")
+		}
 		if err != nil {
-			return nil, storeError(ctx, err, "model")
+			return nil, storeError(ctx, err, "model or group")
 		}
 		return &llmModelOutput{Body: saved}, nil
 	}
@@ -914,6 +961,39 @@ func (s *Server) registerAgents(api huma.API) {
 			return nil, err
 		}
 		return s.testModel(ctx, s.llmSite, ep), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-list-agent-quotas", Method: http.MethodGet, Path: "/api/v1/admin/agent-quotas",
+		Summary: "What each group's members may use a day", Tags: []string{"admin"}, Security: bearerAuth,
+		Description: "The site's daily quotas, and each group's own. Someone in several groups gets the most any of them gives; someone in none, or whose groups set none, the site's.",
+	}, func(ctx context.Context, _ *struct{}) (*agentQuotasOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		groups, err := s.store.GroupQuotas(ctx)
+		if err != nil {
+			return nil, storeError(ctx, err, "group")
+		}
+		out := &agentQuotasOutput{}
+		out.Body.DailyTokens, out.Body.WebDaily = s.settingInt(ctx, settingAgentTokens), s.settingInt(ctx, settingAgentWebDaily)
+		out.Body.Groups = groups
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-set-group-agent-quota", Method: http.MethodPut, Path: "/api/v1/admin/agent-quotas/{id}",
+		Summary: "Give a group its own daily quotas", Tags: []string{"admin"}, Security: bearerAuth,
+		Description: "Null follows the site's setting; 0 is no limit.",
+	}, func(ctx context.Context, in *groupQuotaInput) (*groupQuotaOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		q, err := s.store.SetGroupQuota(ctx, in.ID, in.Body.DailyTokens, in.Body.WebDaily)
+		if err != nil {
+			return nil, storeError(ctx, err, "group")
+		}
+		return &groupQuotaOutput{Body: q}, nil
 	})
 
 	huma.Register(api, huma.Operation{
@@ -968,6 +1048,25 @@ func (s *Server) mayChat(ctx context.Context, p *principal, a *store.Agent) erro
 		return newError(http.StatusNotFound, "", "agent not found")
 	}
 	return nil
+}
+
+// agentLimits is what the user may use a day, 0 for no limit: tokens of
+// the site's models, and uses of the web. Their groups' own come before
+// the site's.
+func (s *Server) agentLimits(ctx context.Context, userID int64) (tokens int64, web int) {
+	tokens, web = int64(s.settingInt(ctx, settingAgentTokens)), s.settingInt(ctx, settingAgentWebDaily)
+	t, w, err := s.store.AgentQuota(ctx, userID)
+	if err != nil {
+		slog.ErrorContext(ctx, "agent quota", "err", err)
+		return tokens, web
+	}
+	if t != nil {
+		tokens = int64(*t)
+	}
+	if w != nil {
+		web = *w
+	}
+	return tokens, web
 }
 
 func (s *Server) siteEndpoint(m *store.LLMModel) (llm.Endpoint, error) {

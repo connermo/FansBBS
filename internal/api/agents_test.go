@@ -821,3 +821,85 @@ func TestAgentOverview(t *testing.T) {
 	}
 	s.user.do("GET", "/api/v1/me/agent-overview?tz=Mars/Base", nil).want(t, 422, "unknown_time_zone")
 }
+
+func TestAgentGroups(t *testing.T) {
+	s := newAgentSite(t)
+	other := s.anon.as(register(t, s.anon, "other"))
+	vip := s.admin.do("POST", "/api/v1/groups", map[string]any{"name": "高级组"}).want(t, 201, "").id()
+	low := s.admin.do("POST", "/api/v1/groups", map[string]any{"name": "新手组"}).want(t, 201, "").id()
+	s.admin.do("PUT", fmt.Sprintf("/api/v1/groups/%d/members/other", vip), nil).want(t, 204, "")
+
+	// A model offered to one group only.
+	base := s.admin.do("GET", "/api/v1/admin/llm-models", nil).want(t, 200, "").items()[0].(map[string]any)["base_url"]
+	s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{
+		"name": "坏组", "base_url": base, "model": "fake-x", "group_ids": []int64{99999},
+	}).want(t, 422, "")
+	vipModel := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{
+		"name": "高级模型", "base_url": base, "model": "fake-vip", "api_key": testModelKey, "group_ids": []int64{vip, vip},
+	}).want(t, 201, "")
+	if ids := vipModel.body["group_ids"].([]any); len(ids) != 1 || ids[0] != float64(vip) {
+		t.Fatalf("group_ids %v", ids)
+	}
+	names := func(c client) []string {
+		var out []string
+		for _, m := range c.do("GET", "/api/v1/llm-models", nil).want(t, 200, "").items() {
+			out = append(out, m.(map[string]any)["name"].(string))
+		}
+		return out
+	}
+	if got := names(s.user); len(got) != 1 {
+		t.Fatalf("user sees %v", got)
+	}
+	if got := names(other); len(got) != 2 {
+		t.Fatalf("vip sees %v", got)
+	}
+	s.user.do("POST", "/api/v1/agents", map[string]any{"name": "越权", "model_id": vipModel.id()}).want(t, 422, "model_closed")
+	mine := s.agent(t, other, map[string]any{"name": "高级助手", "model_id": vipModel.id(), "visibility": "public"})
+
+	// Someone outside the group sees the agent can't answer them, and it doesn't.
+	if st := s.user.do("GET", fmt.Sprintf("/api/v1/agents/%d", mine), nil).want(t, 200, "").body["status"]; st != "unavailable" {
+		t.Fatalf("status %v", st)
+	}
+	chat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", mine), nil).want(t, 201, "").id()
+	if st, _, e := s.user.stream(fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat), map[string]any{"body": "你好"}); st != 403 || e["code"] != "model_closed" {
+		t.Fatalf("closed model: %d %v", st, e)
+	}
+	own := s.agent(t, s.user, map[string]any{"name": "普通"})
+	ownChat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", own), nil).want(t, 201, "").id()
+	s.user.do("PUT", fmt.Sprintf("/api/v1/agent-chats/%d/model", ownChat), map[string]any{"model_id": vipModel.id()}).want(t, 422, "model_closed")
+
+	// Quotas by group: the most of one's groups, else the site's.
+	q := s.admin.do("GET", "/api/v1/admin/agent-quotas", nil).want(t, 200, "")
+	if q.body["daily_tokens"] != float64(200000) || len(q.body["groups"].([]any)) != 2 {
+		t.Fatalf("quotas %v", q.body)
+	}
+	limit := func(c client) any {
+		return c.do("GET", "/api/v1/me/agent-usage", nil).want(t, 200, "").body["tokens_limit"]
+	}
+	s.admin.do("PUT", fmt.Sprintf("/api/v1/admin/agent-quotas/%d", vip), map[string]any{"daily_tokens": 1000000, "web_daily": 500}).want(t, 200, "")
+	s.admin.do("PUT", fmt.Sprintf("/api/v1/admin/agent-quotas/%d", low), map[string]any{"daily_tokens": 100}).want(t, 200, "")
+	if got := limit(other); got != float64(1000000) {
+		t.Fatalf("vip limit %v", got)
+	}
+	if got := limit(s.user); got != float64(200000) {
+		t.Fatalf("site limit %v", got)
+	}
+	s.admin.do("PUT", fmt.Sprintf("/api/v1/groups/%d/members/other", low), nil).want(t, 204, "")
+	if got := limit(other); got != float64(1000000) {
+		t.Fatalf("most of the groups %v", got)
+	}
+	s.admin.do("PUT", fmt.Sprintf("/api/v1/groups/%d/members/user", low), nil).want(t, 204, "")
+	if got := limit(s.user); got != float64(100) {
+		t.Fatalf("low limit %v", got)
+	}
+	s.user.stream(fmt.Sprintf("/api/v1/agent-chats/%d/messages", ownChat), map[string]any{"body": "一"})
+	if st, _, e := s.user.stream(fmt.Sprintf("/api/v1/agent-chats/%d/messages", ownChat), map[string]any{"body": "二"}); st != 429 || e["code"] != "quota_exceeded" {
+		t.Fatalf("group quota: %d %v", st, e)
+	}
+	// Back to the site's.
+	s.admin.do("PUT", fmt.Sprintf("/api/v1/admin/agent-quotas/%d", low), map[string]any{"daily_tokens": nil}).want(t, 200, "")
+	if got := limit(s.user); got != float64(200000) {
+		t.Fatalf("reset limit %v", got)
+	}
+	s.user.do("GET", "/api/v1/admin/agent-quotas", nil).want(t, 403, "")
+}

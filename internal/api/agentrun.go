@@ -147,6 +147,15 @@ func (s *Server) prepareTurn(ctx context.Context, p *principal, chatID int64) (*
 	if err != nil {
 		return nil, asAPIError(err)
 	}
+	if model != nil {
+		open, err := s.store.LLMModelOpen(ctx, model.ID, p.User.ID)
+		if err != nil {
+			return nil, asAPIError(storeError(ctx, err, "model"))
+		}
+		if !open {
+			return nil, newError(http.StatusForbidden, "model_closed", "你所在的用户组不能用「"+model.Name+"」，换一个模型再试")
+		}
+	}
 	t := &agentTurn{agent: a, chat: chat, user: p.User, ep: ep, client: client, model: model,
 		tools: map[string]*agentTool{}, scopes: []string{ScopeRead}, window: defaultContextWindow, maxOut: defaultMaxOutput}
 	if model != nil {
@@ -192,7 +201,7 @@ func asAPIError(err error) *APIError {
 // or the messages a day the owner of an agent on their own service allows.
 func (s *Server) checkQuota(ctx context.Context, t *agentTurn) *APIError {
 	if t.model != nil {
-		limit := int64(s.settingInt(ctx, settingAgentTokens))
+		limit, _ := s.agentLimits(ctx, t.user.ID)
 		if limit <= 0 {
 			return nil
 		}

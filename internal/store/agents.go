@@ -24,14 +24,24 @@ type LLMModel struct {
 	Enabled       bool      `json:"enabled"`
 	Sort          int       `json:"sort"`
 	CreatedAt     time.Time `json:"created_at"`
+	GroupIDs      []int64   `json:"group_ids" doc:"The groups it is offered to; empty for everyone."`
 	APIKeyEnc     string    `json:"-"`
 }
 
-const llmModelColumns = `id, name, base_url, model, key_hint, context_window, max_output, supports_tools, enabled, sort, created_at, api_key_enc`
+const llmModelColumns = `id, name, base_url, model, key_hint, context_window, max_output, supports_tools, enabled, sort, created_at, api_key_enc,
+	ARRAY(SELECT mg.group_id FROM llm_model_groups mg WHERE mg.model_id = llm_models.id ORDER BY mg.group_id)`
+
+// modelOpenTo is the condition that the model given by id is offered to
+// the user given by user.
+func modelOpenTo(id, user string) string {
+	return `(NOT EXISTS (SELECT 1 FROM llm_model_groups mg WHERE mg.model_id = ` + id + `)
+	  OR EXISTS (SELECT 1 FROM llm_model_groups mg JOIN group_members gm ON gm.group_id = mg.group_id
+	             WHERE mg.model_id = ` + id + ` AND gm.user_id = ` + user + `))`
+}
 
 func scanLLMModel(row pgx.Row) (*LLMModel, error) {
 	var m LLMModel
-	err := row.Scan(&m.ID, &m.Name, &m.BaseURL, &m.Model, &m.KeyHint, &m.ContextWindow, &m.MaxOutput, &m.SupportsTools, &m.Enabled, &m.Sort, &m.CreatedAt, &m.APIKeyEnc)
+	err := row.Scan(&m.ID, &m.Name, &m.BaseURL, &m.Model, &m.KeyHint, &m.ContextWindow, &m.MaxOutput, &m.SupportsTools, &m.Enabled, &m.Sort, &m.CreatedAt, &m.APIKeyEnc, &m.GroupIDs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -56,24 +66,79 @@ func (s *Store) LLMModels(ctx context.Context, all bool) ([]LLMModel, error) {
 	return out, rows.Err()
 }
 
+// LLMModelsFor lists the enabled models offered to the user.
+func (s *Store) LLMModelsFor(ctx context.Context, userID int64) ([]LLMModel, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+llmModelColumns+` FROM llm_models WHERE enabled AND `+modelOpenTo("llm_models.id", "$1")+` ORDER BY sort, id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []LLMModel{}
+	for rows.Next() {
+		m, err := scanLLMModel(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *m)
+	}
+	return out, rows.Err()
+}
+
+// LLMModelOpen tells whether the model is offered to the user, enabled or
+// not.
+func (s *Store) LLMModelOpen(ctx context.Context, id, userID int64) (bool, error) {
+	var open bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM llm_models WHERE id = $1 AND `+modelOpenTo("llm_models.id", "$2")+`)`, id, userID).Scan(&open)
+	return open, err
+}
+
 func (s *Store) LLMModel(ctx context.Context, id int64) (*LLMModel, error) {
 	return scanLLMModel(s.pool.QueryRow(ctx, `SELECT `+llmModelColumns+` FROM llm_models WHERE id = $1`, id))
 }
 
-// SaveLLMModel adds a model when m.ID is 0 and changes it otherwise. The
-// key is kept as it was when m.APIKeyEnc is nil.
+// SaveLLMModel adds a model when m.ID is 0 and changes it otherwise, and
+// offers it to m.GroupIDs. The key is kept as it was when keyEnc is nil.
 func (s *Store) SaveLLMModel(ctx context.Context, m LLMModel, keyEnc, keyHint *string) (*LLMModel, error) {
-	if m.ID == 0 {
-		return scanLLMModel(s.pool.QueryRow(ctx,
-			`INSERT INTO llm_models (name, base_url, model, api_key_enc, key_hint, context_window, max_output, supports_tools, enabled, sort)
-			 VALUES ($1, $2, $3, COALESCE($4, ''), COALESCE($5, ''), $6, $7, $8, $9, $10) RETURNING `+llmModelColumns,
-			m.Name, m.BaseURL, m.Model, keyEnc, keyHint, m.ContextWindow, m.MaxOutput, m.SupportsTools, m.Enabled, m.Sort))
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return scanLLMModel(s.pool.QueryRow(ctx,
-		`UPDATE llm_models SET name = $2, base_url = $3, model = $4, api_key_enc = COALESCE($5, api_key_enc), key_hint = COALESCE($6, key_hint),
-		        context_window = $7, max_output = $8, supports_tools = $9, enabled = $10, sort = $11
-		 WHERE id = $1 RETURNING `+llmModelColumns,
-		m.ID, m.Name, m.BaseURL, m.Model, keyEnc, keyHint, m.ContextWindow, m.MaxOutput, m.SupportsTools, m.Enabled, m.Sort))
+	defer tx.Rollback(ctx)
+	id := m.ID
+	if id == 0 {
+		err = tx.QueryRow(ctx,
+			`INSERT INTO llm_models (name, base_url, model, api_key_enc, key_hint, context_window, max_output, supports_tools, enabled, sort)
+			 VALUES ($1, $2, $3, COALESCE($4, ''), COALESCE($5, ''), $6, $7, $8, $9, $10) RETURNING id`,
+			m.Name, m.BaseURL, m.Model, keyEnc, keyHint, m.ContextWindow, m.MaxOutput, m.SupportsTools, m.Enabled, m.Sort).Scan(&id)
+	} else {
+		err = tx.QueryRow(ctx,
+			`UPDATE llm_models SET name = $2, base_url = $3, model = $4, api_key_enc = COALESCE($5, api_key_enc), key_hint = COALESCE($6, key_hint),
+			        context_window = $7, max_output = $8, supports_tools = $9, enabled = $10, sort = $11
+			 WHERE id = $1 RETURNING id`,
+			m.ID, m.Name, m.BaseURL, m.Model, keyEnc, keyHint, m.ContextWindow, m.MaxOutput, m.SupportsTools, m.Enabled, m.Sort).Scan(&id)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM llm_model_groups WHERE model_id = $1`, id); err != nil {
+		return nil, err
+	}
+	if len(m.GroupIDs) > 0 {
+		tag, err := tx.Exec(ctx, `INSERT INTO llm_model_groups (model_id, group_id) SELECT $1, g.id FROM groups g WHERE g.id = ANY($2)`, id, m.GroupIDs)
+		if err != nil {
+			return nil, err
+		}
+		if int(tag.RowsAffected()) != len(m.GroupIDs) {
+			return nil, ErrNotFound
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return s.LLMModel(ctx, id)
 }
 
 // DeleteLLMModel removes a model no agent uses, and disables one in use.
@@ -112,7 +177,8 @@ type Agent struct {
 	ChatUsers  int    `json:"chat_users" doc:"How many people have talked to it."`
 	// Status is how it stands for the viewer: idle, running (answering them
 	// now), awaiting (a write waits for them to confirm), error (its last
-	// answer failed), unavailable (its model is gone) or disabled.
+	// answer failed), unavailable (its model is gone, or not offered to the
+	// viewer's groups) or disabled.
 	Status string `json:"status" enum:"idle,running,awaiting,error,unavailable,disabled"`
 	// What the viewer said or was told last, if they talked to it.
 	LastExcerpt string     `json:"last_excerpt,omitempty"`
@@ -150,6 +216,7 @@ func agentSelect(viewer string) string {
 	        lm.body_md, lm.created_at, a.created_at, a.updated_at,
 	        CASE WHEN a.disabled_at IS NOT NULL THEN 'disabled'
 	             WHEN a.model_id IS NOT NULL AND NOT COALESCE(m.enabled, false) THEN 'unavailable'
+	             WHEN a.model_id IS NOT NULL AND NOT ` + modelOpenTo("a.model_id", viewer) + ` THEN 'unavailable'
 	             WHEN ls.running THEN 'running'
 	             WHEN ls.status = 'awaiting' THEN 'awaiting'
 	             WHEN ls.status IN ('error', 'streaming') THEN 'error'

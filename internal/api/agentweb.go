@@ -150,7 +150,7 @@ func (s *Server) countWeb(ctx context.Context) error {
 	if p == nil {
 		return newError(http.StatusUnauthorized, "", "no one to count it for")
 	}
-	limit := s.settingInt(ctx, settingAgentWebDaily)
+	_, limit := s.agentLimits(ctx, p.User.ID)
 	if limit <= 0 {
 		return nil
 	}

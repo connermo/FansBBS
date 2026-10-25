@@ -138,7 +138,7 @@
   </header>
 
   <div class="heading">
-    <h1>Agent</h1>
+    <h1><a href="/agents" title="Agent 概览" onclick={link}>Agent</a></h1>
     <p>{usageLine || '由站点运行的 AI 助手，可以查阅论坛内容'}</p>
     {#if session.user && publicOn}
       <div class="boxes" role="tablist" aria-label="Agent 列表">
@@ -270,6 +270,11 @@
     font-weight: 800;
     letter-spacing: -0.01em;
     line-height: 1.15;
+  }
+
+  h1 a {
+    color: inherit;
+    text-decoration: none;
   }
 
   .heading p {
