@@ -29,6 +29,9 @@
     }
   })
 
+  // The list shown is for this: when only an agent changed, it is read
+  // again in place, without placeholders.
+  let shownFor = ''
   $effect(() => {
     const id = session.user?.id
     tab, agents.version
@@ -36,10 +39,17 @@
     untrack(() => {
       generation++
       const mine = generation
+      const key = `${id}|${tab}|${query}`
+      if (key === shownFor && list.items.length && !list.loading) {
+        refresh(mine, query)
+        loadUsage()
+        return
+      }
       // Typing waits a moment before it asks.
       setTimeout(
         () => {
           if (mine !== generation) return
+          shownFor = key
           list = { items: [], cursor: '', done: false, loading: false, error: null }
           if (id) {
             loadMore(query)
@@ -50,6 +60,16 @@
       )
     })
   })
+
+  async function refresh(mine, query) {
+    try {
+      const page = await api('GET', '/api/v1/agents', { query: { scope: tab, q: tab === 'public' ? query : '', limit: 30 } })
+      if (mine !== generation) return
+      list = { items: page.items, cursor: page.next_cursor ?? '', done: !page.next_cursor, loading: false, error: null }
+    } catch {
+      // What was shown stays.
+    }
+  }
 
   $effect(() => {
     if (session.user?.id) untrack(loadSiteModels)
@@ -178,7 +198,7 @@
 
       {#if list.loading}
         <div aria-busy="true" aria-label="加载中">
-          {#each { length: list.items.length ? 2 : 5 } as _}
+          {#each { length: list.items.length ? 1 : 3 } as _}
             <div class="placeholder">
               <span class="skeleton" style:width="40px" style:height="40px" style:border-radius="12px"></span>
               <span class="lines">
