@@ -210,6 +210,9 @@
       more = page.more
       running = page.running
       if (running) watch(mineGen)
+      // The messages are drawn first, and then gone to the last of them.
+      loading = false
+      atBottom = true
       await tick()
       toBottom(true)
       focusBox()
@@ -281,6 +284,18 @@
   function scrolled() {
     atBottom = nearBottom()
   }
+
+  // What is drawn after the messages, such as highlighted code, link cards
+  // and pictures, makes them taller: kept at the last while one is there.
+  let content = $state()
+  $effect(() => {
+    if (!content) return
+    const seen = new ResizeObserver(() => {
+      if (atBottom && !loading) toBottom(true)
+    })
+    seen.observe(content)
+    return () => seen.disconnect()
+  })
 
   // Pieces of an answer are shown a few characters a frame, so that it
   // reads as typed however large the pieces the model sends; the more is
@@ -829,7 +844,7 @@
     </div>
 
     <div class="scroll" bind:this={scroller} onscroll={scrolled}>
-      <div class="content">
+      <div class="content" bind:this={content}>
         {#if agent.disabled}
           <p class="notice">这个 Agent 已被管理员停用，不能再聊天。</p>
         {/if}

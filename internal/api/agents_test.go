@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -650,7 +651,7 @@ make install</pre></article>
 		}
 		return false
 	}
-	if offered(s.agent(t, s.user, map[string]any{"name": "宅"})) {
+	if offered(s.agent(t, s.user, map[string]any{"name": "宅", "tools": []string{"read"}})) {
 		t.Fatal("offered to an agent without the web")
 	}
 	s.admin.do("PUT", "/api/v1/admin/settings/agent_web_enabled", map[string]any{"value": "false"}).want(t, 200, "")
@@ -658,4 +659,54 @@ make install</pre></article>
 		t.Fatal("offered with the site's web off")
 	}
 	s.user.do("POST", "/api/v1/agents", map[string]any{"name": "x", "model_id": s.model, "tools": []string{"browse"}}).want(t, 422, "")
+}
+
+// With a Tavily key, Tavily is asked first, and SearXNG when it fails.
+func TestAgentWebTavily(t *testing.T) {
+	var down atomic.Bool
+	var asked map[string]any
+	tavily := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/search" || r.Header.Get("Authorization") != "Bearer tvly-test" {
+			http.Error(w, "no", http.StatusUnauthorized)
+			return
+		}
+		if down.Load() {
+			http.Error(w, "quota", 432)
+			return
+		}
+		json.NewDecoder(r.Body).Decode(&asked)
+		fmt.Fprint(w, `{"results":[{"title":"Linux 7.3 发布","url":"https://example.org/73","content":"新版内核","published_date":"Mon, 19 Oct 2026 09:02:11 GMT"}]}`)
+	}))
+	t.Cleanup(tavily.Close)
+	search := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"results":[{"title":"来自 SearXNG","url":"https://example.org/searx","content":"备用"}]}`)
+	}))
+	t.Cleanup(search.Close)
+
+	s := newAgentSiteWith(t, api.Config{SearchURL: search.URL, TavilyKey: "tvly-test", TavilyURL: tavily.URL})
+	id := s.agent(t, s.user, map[string]any{"name": "网虫"})
+	chat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()
+	path := fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat)
+	result := func() string {
+		t.Helper()
+		_, events, _ := s.user.stream(path, map[string]any{"body": "上网 linux"})
+		for _, e := range events {
+			if e.Type == "message" && e.Data["role"] == "tool" {
+				return e.Data["body"].(string)
+			}
+		}
+		t.Fatalf("no tool result in %v", events)
+		return ""
+	}
+	// Agents made without saying what they may do go on the web.
+	if got := result(); !strings.Contains(got, "Linux 7.3 发布") || !strings.Contains(got, `"published":"2026-10-19"`) {
+		t.Fatalf("tavily gave %s", got)
+	}
+	if asked["query"] != "linux" || asked["topic"] != "news" || asked["time_range"] != "week" {
+		t.Fatalf("asked tavily %v", asked)
+	}
+	down.Store(true)
+	if got := result(); !strings.Contains(got, "来自 SearXNG") {
+		t.Fatalf("without tavily %s", got)
+	}
 }

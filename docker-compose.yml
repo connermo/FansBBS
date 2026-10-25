@@ -111,6 +111,7 @@ services:
       FANSBBS_SECRET_KEY: ${FANSBBS_SECRET_KEY:-}
       # Where agents search the web; empty to have them only read pages.
       FANSBBS_SEARCH_URL: ${FANSBBS_SEARCH_URL:-http://searxng:8080}
+      FANSBBS_TAVILY_KEY: ${FANSBBS_TAVILY_KEY:-}
       FANSBBS_S3_BUCKET: fansbbs
       FANSBBS_S3_ENDPOINT: s3:8333
       # How browsers reach the storage, for the links they are given:

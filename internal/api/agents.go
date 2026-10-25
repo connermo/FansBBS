@@ -442,7 +442,7 @@ func (s *Server) registerAgents(api huma.API) {
 			return nil, err
 		}
 		if in.Body.Tools == nil {
-			ai.Tools = []string{"read"}
+			ai.Tools = []string{"read", "web"}
 		}
 		if in.Body.PublicDailyLimit == 0 {
 			ai.PublicDailyLimit = 20

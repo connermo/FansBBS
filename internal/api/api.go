@@ -60,6 +60,9 @@ type Config struct {
 	// SearchURL is a SearXNG instance the site's agents search the web
 	// through, asked for JSON; without it they can read pages but not search.
 	SearchURL string
+	// TavilyKey, when set, has agents search through Tavily first, and
+	// through SearXNG only when Tavily fails. TavilyURL is for tests.
+	TavilyKey, TavilyURL string
 	// GitHubToken, when set, is sent with the GitHub API calls link
 	// previews make, which without one are limited to 60 an hour.
 	GitHubToken string
@@ -174,7 +177,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.agentTools, s.secrets = agentToolSet{}, cfg.Secrets
 	s.llmSite, s.llmOwn = newLLMClients(cfg.LLMAllowPrivate)
 	s.links = newLinkFetcher(cfg.LinkPreviewAllowPrivate, cfg.GitHubToken)
-	s.registerWebTools(cfg.SearchURL)
+	s.registerWebTools(cfg.SearchURL, cfg.TavilyKey, cfg.TavilyURL)
 	if s.cache == nil {
 		s.cache = cache.NewMemory(ctx)
 	}

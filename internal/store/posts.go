@@ -51,7 +51,8 @@ const liveComment = `c.deleted_at IS NULL AND c.pending_at IS NULL`
 // one does, as JSON that agentRef reads.
 func agentName(alias string) string {
 	return `CASE WHEN ` + alias + `.id IS NULL THEN NULL ELSE json_build_object('name', ` + alias + `.name, 'hosted',
-	  (SELECT json_build_object('id', ag.id, 'avatar_url', ag.avatar_url, 'avatar_emoji', ag.avatar_emoji, 'avatar_color', ag.avatar_color)
+	  (SELECT json_build_object('id', ag.id, 'avatar_url', ag.avatar_url, 'avatar_emoji', ag.avatar_emoji, 'avatar_color', ag.avatar_color,
+	          'public', ag.visibility = 'public', 'open', ag.deleted_at IS NULL AND ag.disabled_at IS NULL)
 	   FROM agents ag WHERE ag.token_id = ` + alias + `.id))::text END`
 }
 

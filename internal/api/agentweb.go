@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime"
 	"net"
 	"net/http"
@@ -83,15 +84,35 @@ type webLink struct {
 
 const webPageLinks = 30
 
+// A searcher asks one search service, in one category (general or news),
+// for what was published since a day, week, month or year, or any time.
+type searcher func(ctx context.Context, q, category, since string) (*webSearchOut, error)
+
 // registerWebTools offers the web to the site's agents: reading pages
-// always, searching when a search service is set.
-func (s *Server) registerWebTools(searchURL string) {
+// always, searching when a search service is set. With both, Tavily is
+// asked first and SearXNG when it fails.
+func (s *Server) registerWebTools(searchURL, tavilyKey, tavilyURL string) {
 	searchURL = strings.TrimRight(strings.TrimSpace(searchURL), "/")
 	client := &http.Client{Timeout: webSearchLimit}
+	var searchers []searcher
+	if key := strings.TrimSpace(tavilyKey); key != "" {
+		base := strings.TrimRight(strings.TrimSpace(tavilyURL), "/")
+		if base == "" {
+			base = "https://api.tavily.com"
+		}
+		searchers = append(searchers, func(ctx context.Context, q, category, since string) (*webSearchOut, error) {
+			return tavilySearch(ctx, client, base, key, q, category, since)
+		})
+	}
 	if searchURL != "" {
+		searchers = append(searchers, func(ctx context.Context, q, category, since string) (*webSearchOut, error) {
+			return searchOnce(ctx, client, searchURL, q, category, since)
+		})
+	}
+	if len(searchers) > 0 {
 		addWebTool(s, "web_search",
 			"Search the web, for what is new or not on the forum. Gives titles, links and snippets; read a page with fetch_url for more than a snippet says.",
-			func(ctx context.Context, in webSearchIn) (any, error) { return s.webSearch(ctx, client, searchURL, in) })
+			func(ctx context.Context, in webSearchIn) (any, error) { return s.webSearch(ctx, searchers, in) })
 	}
 	addWebTool(s, "fetch_url",
 		"Read a web page, or a text file on the web, as plain text: its title and main text, a part at a time for a long one.",
@@ -144,7 +165,7 @@ func (s *Server) countWeb(ctx context.Context) error {
 	return nil
 }
 
-func (s *Server) webSearch(ctx context.Context, client *http.Client, base string, in webSearchIn) (*webSearchOut, error) {
+func (s *Server) webSearch(ctx context.Context, searchers []searcher, in webSearchIn) (*webSearchOut, error) {
 	q := strings.TrimSpace(in.Query)
 	if q == "" || utf8.RuneCountInString(q) > 300 {
 		return nil, newError(http.StatusBadRequest, "", "a query of 1 to 300 characters is needed")
@@ -158,11 +179,22 @@ func (s *Server) webSearch(ctx context.Context, client *http.Client, base string
 	case "day", "week", "month", "year":
 		since = in.TimeRange
 	}
-	out, err := searchOnce(ctx, client, base, q, category, since)
+	search := func(since string) (out *webSearchOut, err error) {
+		for _, one := range searchers {
+			if out, err = one(ctx, q, category, since); err == nil && len(out.Results) > 0 {
+				return out, nil
+			}
+			if err != nil {
+				slog.Warn("web search failed", "err", err)
+			}
+		}
+		return out, err
+	}
+	out, err := search(since)
 	// Some engines, news ones among them, cannot keep to a time; without
 	// one they may still find what is recent.
 	if err == nil && len(out.Results) == 0 && since != "" {
-		out, err = searchOnce(ctx, client, base, q, category, "")
+		out, err = search("")
 		if err == nil && len(out.Results) > 0 {
 			out.Hint = "搜索服务不能按时间筛选，这些结果不限时间：留意发布日期"
 		}
@@ -214,12 +246,7 @@ func searchOnce(ctx context.Context, client *http.Client, base, q, category, sin
 			continue
 		}
 		seen[r.URL] = true
-		res := webResult{Title: clip(r.Title, 200), URL: r.URL, Snippet: clip(r.Content, 300)}
-		if t, err := time.Parse(time.RFC3339, r.PublishedDate); err == nil {
-			res.Published = t.Format("2006-01-02")
-		} else if len(r.PublishedDate) >= 10 {
-			res.Published = r.PublishedDate[:10]
-		}
+		res := webResult{Title: clip(r.Title, 200), URL: r.URL, Snippet: clip(r.Content, 300), Published: publishedDay(r.PublishedDate)}
 		out.Results = append(out.Results, res)
 		if len(out.Results) == webSearchResults {
 			break
@@ -594,4 +621,69 @@ func tidyText(s string) string {
 		out, blank = append(out, line), false
 	}
 	return strings.TrimSpace(strings.Join(out, "\n"))
+}
+
+// publishedDay is the day a search service says a page was published, as
+// 2006-01-02.
+func publishedDay(s string) string {
+	s = strings.TrimSpace(s)
+	for _, layout := range []string{time.RFC3339, time.RFC1123, time.RFC1123Z} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.Format("2006-01-02")
+		}
+	}
+	if len(s) >= 10 && s[4] == '-' {
+		return s[:10]
+	}
+	return ""
+}
+
+// tavilySearch asks Tavily's search API.
+func tavilySearch(ctx context.Context, client *http.Client, base, key, q, category, since string) (*webSearchOut, error) {
+	in := map[string]any{"query": q, "topic": category, "max_results": webSearchResults, "search_depth": "basic"}
+	if since != "" {
+		in["time_range"] = since
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/search", strings.NewReader(string(raw)))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索服务暂时连不上")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", fmt.Sprintf("搜索服务出错了（Tavily %d）", resp.StatusCode))
+	}
+	var body struct {
+		Results []struct {
+			Title         string `json:"title"`
+			URL           string `json:"url"`
+			Content       string `json:"content"`
+			PublishedDate string `json:"published_date"`
+		} `json:"results"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&body); err != nil {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索服务的回答看不懂")
+	}
+	out := &webSearchOut{Query: q, Results: []webResult{}}
+	seen := map[string]bool{}
+	for _, r := range body.Results {
+		if r.URL == "" || seen[r.URL] {
+			continue
+		}
+		seen[r.URL] = true
+		out.Results = append(out.Results, webResult{Title: clip(r.Title, 200), URL: r.URL, Snippet: clip(r.Content, 300), Published: publishedDay(r.PublishedDate)})
+		if len(out.Results) == webSearchResults {
+			break
+		}
+	}
+	return out, nil
 }

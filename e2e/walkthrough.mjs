@@ -1979,7 +1979,10 @@ await page.goto(B + `/f/${forums[0].id}/p/${agentWrote.id}`)
 await page.locator('.pane article h1', { hasText: 'Agent 写的周报' }).waitFor()
 await page.locator('.pane img.avatar[src^="/media/"]').first().waitFor()
 await shot('26-agent-post')
-await page.goto(B + `/agents/${agentId}`)
+assert.equal(agentWrote.agent.hosted.id, agentId)
+// Its name in the post opens a chat with it.
+await page.locator('.pane article a.agent', { hasText: '论坛助手' }).click()
+await page.waitForURL(B + `/agents/${agentId}`)
 await page.locator('.pane .bar strong', { hasText: '论坛助手' }).waitFor()
 // Made public, others find it and talk to it, but see none of its settings.
 const found = (await call('GET', '/api/v1/agents?scope=public', null, aliceNow.token)).items

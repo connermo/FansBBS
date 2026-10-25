@@ -212,6 +212,7 @@ func serve(ctx context.Context, st *store.Store) error {
 		WebhookAllowPrivate: os.Getenv("FANSBBS_WEBHOOK_ALLOW_PRIVATE") == "true",
 		GitHubToken:         os.Getenv("FANSBBS_GITHUB_TOKEN"),
 		SearchURL:           os.Getenv("FANSBBS_SEARCH_URL"),
+		TavilyKey:           os.Getenv("FANSBBS_TAVILY_KEY"),
 		NotifyMailDelay:     time.Duration(envInt("FANSBBS_NOTIFY_MAIL_DELAY_SECONDS", 600)) * time.Second,
 		ResponseCacheTTL:    time.Duration(envInt("FANSBBS_CACHE_SECONDS", 5)) * time.Second,
 		RankingTTL:          time.Duration(envInt("FANSBBS_RANKING_CACHE_SECONDS", 60)) * time.Second,

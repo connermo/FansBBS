@@ -142,6 +142,10 @@ type HostedAgent struct {
 	AvatarURL   string `json:"avatar_url,omitempty"`
 	AvatarEmoji string `json:"avatar_emoji,omitempty"`
 	AvatarColor string `json:"avatar_color,omitempty"`
+	// Public and Open say whether others may talk to it: it is shared, and
+	// not deleted or turned off.
+	Public bool `json:"public,omitempty" doc:"Others may talk to it."`
+	Open   bool `json:"open,omitempty" doc:"Not deleted, nor turned off by the admins."`
 }
 
 type Post struct {
