@@ -1993,6 +1993,18 @@ await page.locator('.column li', { hasText: '@conner' }).waitFor()
 await page.locator('.column').getByRole('tab', { name: '我的' }).click()
 step('agents: a post it drafts waits for the owner to confirm, then appears as written by the agent; made public')
 
+// The agent page opens on an overview: figures, each agent, and what happened.
+await page.goto(B + '/agents')
+await page.locator('.pane h1', { hasText: 'Agent 概览' }).waitFor()
+await page.locator('.pane .feed li', { hasText: '发布了帖子「Agent 写的周报」' }).waitFor()
+await page.locator('.pane .agents li', { hasText: '论坛助手' }).waitFor()
+await shot('27-agent-overview')
+await page.locator('.pane .feed a', { hasText: 'Agent 写的周报' }).click()
+await page.waitForURL(B + `/f/${forums[0].id}/p/${agentWrote.id}`)
+step('agents: the overview shows the figures, each agent, and what its agents did')
+await page.goto(B + '/agents')
+await page.locator('.pane h1', { hasText: 'Agent 概览' }).waitFor()
+
 await page.locator('aside summary').click()
 await page.getByRole('menuitem', { name: '退出登录' }).click()
 await page.waitForURL(B + '/')

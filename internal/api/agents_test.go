@@ -775,3 +775,49 @@ func TestAgentChatSummary(t *testing.T) {
 		t.Fatalf("kept %v", c)
 	}
 }
+
+// The overview counts what one's agents did, and what one did with agents.
+func TestAgentOverview(t *testing.T) {
+	s := newAgentSite(t)
+	id := s.agent(t, s.user, map[string]any{"name": "写手", "tools": []string{"read", "write"}, "visibility": "public"})
+	chat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()
+	path := fmt.Sprintf("/api/v1/agent-chats/%d", chat)
+	s.user.stream(path+"/messages", map[string]any{"body": "你好"})
+	_, events, _ := s.user.stream(path+"/messages", map[string]any{"body": "发帖 概览里的帖子"})
+	s.user.stream(path+"/approve", map[string]any{"message_id": lastOf(events, "message")["id"]})
+
+	other := s.anon.as(register(t, s.anon, "other"))
+	oc := other.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()
+	other.stream(fmt.Sprintf("/api/v1/agent-chats/%d/messages", oc), map[string]any{"body": "我也来问问"})
+
+	o := s.user.do("GET", "/api/v1/me/agent-overview?tz=Asia/Shanghai", nil).want(t, 200, "").body
+	n := func(k string) float64 { return o[k].(float64) }
+	if n("agents") != 1 || n("public") != 1 || n("chats_30d") != 1 || n("messages_30d") != 2 || n("tokens_30d") == 0 ||
+		n("others_people_30d") != 1 || n("others_messages_30d") != 1 || n("posts") != 1 {
+		t.Fatalf("overview %v", o)
+	}
+	days := o["days"].([]any)
+	today := days[len(days)-1].(map[string]any)
+	if len(days) != 30 || today["mine"] != 2.0 || today["others"] != 1.0 {
+		t.Fatalf("days %v", days[len(days)-1])
+	}
+	mine := o["mine"].([]any)[0].(map[string]any)
+	if mine["name"] != "写手" || mine["messages_30d"] != 2.0 || mine["others_people_30d"] != 1.0 || mine["posts"] != 1.0 {
+		t.Fatalf("agent %v", mine)
+	}
+	// The latest first: the chat went on after it posted.
+	act := o["activity"].([]any)
+	kinds := []string{}
+	for _, a := range act {
+		kinds = append(kinds, a.(map[string]any)["kind"].(string))
+	}
+	if strings.Join(kinds, ",") != "chat,post" || act[1].(map[string]any)["title"] != "概览里的帖子" ||
+		act[0].(map[string]any)["url"] != fmt.Sprintf("/agents/%d/c/%d", id, chat) {
+		t.Fatalf("activity %v", act)
+	}
+	// Others see only their own: no agents, one chat, and none of the owner's.
+	if b := other.do("GET", "/api/v1/me/agent-overview", nil).want(t, 200, "").body; b["agents"] != 0.0 || b["messages_30d"] != 1.0 || len(b["activity"].([]any)) != 1 {
+		t.Fatalf("other's %v", b)
+	}
+	s.user.do("GET", "/api/v1/me/agent-overview?tz=Mars/Base", nil).want(t, 422, "unknown_time_zone")
+}

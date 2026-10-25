@@ -118,6 +118,14 @@ type siteModelsOutput struct {
 	}
 }
 
+type agentOverviewInput struct {
+	Zone string `query:"tz" maxLength:"64" default:"UTC" doc:"The IANA time zone days are counted in, such as Asia/Shanghai."`
+}
+
+type agentOverviewOutput struct {
+	Body *store.AgentOverview
+}
+
 type agentUsageOutput struct {
 	Body struct {
 		TokensUsed  int64 `json:"tokens_used" doc:"Tokens of the site's models used today."`
@@ -590,6 +598,25 @@ func (s *Server) registerAgents(api huma.API) {
 		out.Body.TokensUsed, out.Body.Requests = tokens, requests
 		out.Body.TokensLimit = int64(s.settingInt(ctx, settingAgentTokens))
 		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-agent-overview", Method: http.MethodGet, Path: "/api/v1/me/agent-overview",
+		Summary: "What your agents did, and what you did with agents", Tags: tags, Security: bearerAuth,
+		Description: "Counts for the last 30 days, day by day, each of your agents, and the latest of what happened: posts and replies your agents wrote, and your chats.",
+	}, func(ctx context.Context, in *agentOverviewInput) (*agentOverviewOutput, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkZone(in.Zone); err != nil {
+			return nil, err
+		}
+		o, err := s.store.AgentOverview(ctx, p.User.ID, in.Zone)
+		if err != nil {
+			return nil, storeError(ctx, err, "agent overview")
+		}
+		return &agentOverviewOutput{Body: o}, nil
 	})
 
 	// Chats.

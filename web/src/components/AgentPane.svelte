@@ -22,6 +22,7 @@
   import Search from '@lucide/svelte/icons/search'
   import { tick, untrack } from 'svelte'
   import AgentAvatar from './AgentAvatar.svelte'
+  import AgentHome from './AgentHome.svelte'
   import Avatar from './Avatar.svelte'
   import AgentEditor from './AgentEditor.svelte'
   import Dialog from './Dialog.svelte'
@@ -843,6 +844,8 @@
     {#key route.agentId}
       <AgentEditor agentId={route.agentId} />
     {/key}
+  {:else if !route.agentId && session.user && agents.site?.enabled !== false}
+    <div class="scroll"><AgentHome /></div>
   {:else if !route.agentId}
     <div class="guide state">
       <p>从左侧选择一个 Agent 开始聊天。</p>
