@@ -151,8 +151,11 @@ func (s *Server) countWeb(ctx context.Context) error {
 		return newError(http.StatusUnauthorized, "", "no one to count it for")
 	}
 	_, limit := s.agentLimits(ctx, p.User.ID)
-	if limit <= 0 {
+	if limit < 0 {
 		return nil
+	}
+	if limit == 0 {
+		return newError(http.StatusTooManyRequests, "web_quota", "你没有联网的次数，这次不能联网")
 	}
 	day := time.Now().Format("2006-01-02")
 	n, _, err := s.cache.Incr(ctx, "agent-web:"+strconv.FormatInt(p.User.ID, 10)+":"+day, 25*time.Hour)

@@ -130,7 +130,8 @@ type agentOverviewOutput struct {
 type agentUsageOutput struct {
 	Body struct {
 		TokensUsed  int64 `json:"tokens_used" doc:"Tokens of the site's models used today."`
-		TokensLimit int64 `json:"tokens_limit" doc:"Tokens a day of the site's models; 0 means no limit."`
+		TokensLimit int64 `json:"tokens_limit" doc:"Tokens a day of the site's models; 0 with unlimited set means no limit, without it none."`
+		Unlimited   bool  `json:"unlimited" doc:"There is no limit to the tokens a day."`
 		Requests    int   `json:"requests"`
 	}
 }
@@ -160,16 +161,18 @@ type agentMessagesOutput struct {
 }
 
 type llmModelBody struct {
-	Name          string  `json:"name" minLength:"1" maxLength:"64"`
-	BaseURL       string  `json:"base_url" minLength:"1" maxLength:"300"`
-	Model         string  `json:"model" minLength:"1" maxLength:"100"`
-	APIKey        *string `json:"api_key,omitempty" maxLength:"300" doc:"Leave it out to keep the key set before; empty to remove it."`
-	ContextWindow int     `json:"context_window,omitempty" minimum:"0" maximum:"10000000"`
-	MaxOutput     int     `json:"max_output,omitempty" minimum:"0" maximum:"1000000"`
-	SupportsTools *bool   `json:"supports_tools,omitempty"`
-	Enabled       *bool   `json:"enabled,omitempty"`
-	Sort          int     `json:"sort,omitempty"`
-	GroupIDs      []int64 `json:"group_ids,omitempty" maxItems:"100" doc:"Offer it to these groups only; none for everyone."`
+	Name          string   `json:"name" minLength:"1" maxLength:"64"`
+	BaseURL       string   `json:"base_url" minLength:"1" maxLength:"300"`
+	Model         string   `json:"model" minLength:"1" maxLength:"100"`
+	APIKey        *string  `json:"api_key,omitempty" maxLength:"300" doc:"Leave it out to keep the key set before; empty to remove it."`
+	ContextWindow int      `json:"context_window,omitempty" minimum:"0" maximum:"10000000"`
+	MaxOutput     int      `json:"max_output,omitempty" minimum:"0" maximum:"1000000"`
+	SupportsTools *bool    `json:"supports_tools,omitempty"`
+	Enabled       *bool    `json:"enabled,omitempty"`
+	Sort          int      `json:"sort,omitempty"`
+	GroupIDs      []int64  `json:"group_ids,omitempty" maxItems:"100" doc:"Offer it to these groups."`
+	Roles         []string `json:"roles,omitempty" maxItems:"2" enum:"moderator,admin" doc:"Offer it to these roles."`
+	MinTrust      *int     `json:"min_trust,omitempty" minimum:"0" maximum:"4" doc:"Offer it from this trust level up. With no group, role or trust level it is for everyone; otherwise for whoever matches any."`
 }
 
 type agentQuotasOutput struct {
@@ -177,15 +180,28 @@ type agentQuotasOutput struct {
 		DailyTokens int                `json:"daily_tokens" doc:"The site's tokens a day; 0 is no limit."`
 		WebDaily    int                `json:"web_daily" doc:"The site's uses of the web a day; 0 is no limit."`
 		Groups      []store.GroupQuota `json:"groups"`
+		Rules       []store.QuotaRule  `json:"rules" doc:"By role (moderator, admin), and by trust level (0 to 4)."`
 	}
+}
+
+type quotaBody struct {
+	DailyTokens *int `json:"daily_tokens" required:"false" minimum:"-1" maximum:"1000000000" nullable:"true" doc:"Null follows the site's setting, -1 is no limit, 0 is none."`
+	WebDaily    *int `json:"web_daily" required:"false" minimum:"-1" maximum:"100000" nullable:"true" doc:"Null follows the site's setting, -1 is no limit, 0 is none."`
 }
 
 type groupQuotaInput struct {
 	ID   int64 `path:"id"`
-	Body struct {
-		DailyTokens *int `json:"daily_tokens" required:"false" minimum:"0" maximum:"1000000000" nullable:"true"`
-		WebDaily    *int `json:"web_daily" required:"false" minimum:"0" maximum:"100000" nullable:"true"`
-	}
+	Body quotaBody
+}
+
+type ruleQuotaInput struct {
+	Kind string `path:"kind" enum:"role,trust"`
+	Ref  string `path:"ref" doc:"moderator or admin; or a trust level, 0 to 4."`
+	Body quotaBody
+}
+
+type ruleQuotaOutput struct {
+	Body *store.QuotaRule
 }
 
 type groupQuotaOutput struct {
@@ -630,7 +646,9 @@ func (s *Server) registerAgents(api huma.API) {
 		}
 		out := &agentUsageOutput{}
 		out.Body.TokensUsed, out.Body.Requests = tokens, requests
-		out.Body.TokensLimit, _ = s.agentLimits(ctx, p.User.ID)
+		limit, _ := s.agentLimits(ctx, p.User.ID)
+		out.Body.Unlimited = limit < 0
+		out.Body.TokensLimit = max(limit, 0)
 		return out, nil
 	})
 
@@ -872,7 +890,12 @@ func (s *Server) registerAgents(api huma.API) {
 			return nil, err
 		}
 		m := store.LLMModel{ID: id, Name: strings.TrimSpace(b.Name), BaseURL: strings.TrimSpace(b.BaseURL), Model: strings.TrimSpace(b.Model),
-			ContextWindow: b.ContextWindow, MaxOutput: b.MaxOutput, SupportsTools: true, Enabled: true, Sort: b.Sort, GroupIDs: []int64{}}
+			ContextWindow: b.ContextWindow, MaxOutput: b.MaxOutput, SupportsTools: true, Enabled: true, Sort: b.Sort, GroupIDs: []int64{}, Roles: []string{}, MinTrust: b.MinTrust}
+		for _, role := range b.Roles {
+			if !slices.Contains(m.Roles, role) {
+				m.Roles = append(m.Roles, role)
+			}
+		}
 		for _, g := range b.GroupIDs {
 			if !slices.Contains(m.GroupIDs, g) {
 				m.GroupIDs = append(m.GroupIDs, g)
@@ -966,7 +989,7 @@ func (s *Server) registerAgents(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "admin-list-agent-quotas", Method: http.MethodGet, Path: "/api/v1/admin/agent-quotas",
 		Summary: "What each group's members may use a day", Tags: []string{"admin"}, Security: bearerAuth,
-		Description: "The site's daily quotas, and each group's own. Someone in several groups gets the most any of them gives; someone in none, or whose groups set none, the site's.",
+		Description: "The site's daily quotas, and the own of each group, role and trust level. Someone gets the most of what their groups, role and trust level give; the site's when none of them sets one.",
 	}, func(ctx context.Context, _ *struct{}) (*agentQuotasOutput, error) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
@@ -978,13 +1001,42 @@ func (s *Server) registerAgents(api huma.API) {
 		out := &agentQuotasOutput{}
 		out.Body.DailyTokens, out.Body.WebDaily = s.settingInt(ctx, settingAgentTokens), s.settingInt(ctx, settingAgentWebDaily)
 		out.Body.Groups = groups
+		if out.Body.Rules, err = s.store.QuotaRules(ctx); err != nil {
+			return nil, storeError(ctx, err, "quota")
+		}
 		return out, nil
 	})
 
 	huma.Register(api, huma.Operation{
-		OperationID: "admin-set-group-agent-quota", Method: http.MethodPut, Path: "/api/v1/admin/agent-quotas/{id}",
+		OperationID: "admin-set-rule-agent-quota", Method: http.MethodPut, Path: "/api/v1/admin/agent-quotas/{kind}/{ref}",
+		Summary: "Give a role or a trust level its own daily quotas", Tags: []string{"admin"}, Security: bearerAuth,
+		Description: "kind is role (moderator, admin) or trust (0 to 4). Null follows the site's setting; -1 is no limit, 0 is none.",
+	}, func(ctx context.Context, in *ruleQuotaInput) (*ruleQuotaOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		if !slices.Contains(store.QuotaRoles, in.Ref) && in.Kind == "role" || !slices.Contains(store.QuotaTrust, in.Ref) && in.Kind == "trust" {
+			return nil, newError(http.StatusNotFound, "", "no such role or trust level")
+		}
+		if err := s.store.SetQuotaRule(ctx, in.Kind, in.Ref, in.Body.DailyTokens, in.Body.WebDaily); err != nil {
+			return nil, storeError(ctx, err, "quota")
+		}
+		rules, err := s.store.QuotaRules(ctx)
+		if err != nil {
+			return nil, storeError(ctx, err, "quota")
+		}
+		for i := range rules {
+			if rules[i].Kind == in.Kind && rules[i].Ref == in.Ref {
+				return &ruleQuotaOutput{Body: &rules[i]}, nil
+			}
+		}
+		return nil, newError(http.StatusNotFound, "", "no such role or trust level")
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-set-group-agent-quota", Method: http.MethodPut, Path: "/api/v1/admin/agent-quotas/groups/{id}",
 		Summary: "Give a group its own daily quotas", Tags: []string{"admin"}, Security: bearerAuth,
-		Description: "Null follows the site's setting; 0 is no limit.",
+		Description: "Null follows the site's setting; -1 is no limit, 0 is none.",
 	}, func(ctx context.Context, in *groupQuotaInput) (*groupQuotaOutput, error) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
@@ -1050,11 +1102,17 @@ func (s *Server) mayChat(ctx context.Context, p *principal, a *store.Agent) erro
 	return nil
 }
 
-// agentLimits is what the user may use a day, 0 for no limit: tokens of
-// the site's models, and uses of the web. Their groups' own come before
-// the site's.
+// agentLimits is what the user may use a day, -1 for no limit: tokens of
+// the site's models, and uses of the web. Their groups', role's and trust
+// level's own come before the site's, where 0 is no limit.
 func (s *Server) agentLimits(ctx context.Context, userID int64) (tokens int64, web int) {
 	tokens, web = int64(s.settingInt(ctx, settingAgentTokens)), s.settingInt(ctx, settingAgentWebDaily)
+	if tokens <= 0 {
+		tokens = -1
+	}
+	if web <= 0 {
+		web = -1
+	}
 	t, w, err := s.store.AgentQuota(ctx, userID)
 	if err != nil {
 		slog.ErrorContext(ctx, "agent quota", "err", err)

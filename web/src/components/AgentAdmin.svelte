@@ -10,6 +10,7 @@
   import AdminToolbar from './AdminToolbar.svelte'
   import AgentAvatar from './AgentAvatar.svelte'
   import DataTable from './DataTable.svelte'
+  import Select from './Select.svelte'
   import Dialog from './Dialog.svelte'
   import { api } from '../lib/api.js'
   import { link } from '../lib/router.svelte.js'
@@ -20,13 +21,13 @@
   let testing = $state({})
   let editing = $state({ open: false, id: null, busy: false, error: '' })
   let form = $state({})
-  let quotas = $state({ groups: [], daily_tokens: 0, web_daily: 0, loading: true, error: null })
-  let quotaEdit = $state({ open: false, group: null, tokens: '', web: '', busy: false, error: '' })
+  let quotas = $state({ groups: [], rules: [], daily_tokens: 0, web_daily: 0, loading: true, error: null })
+  let quotaEdit = $state({ open: false, row: null, tokens: '', web: '', busy: false, error: '' })
 
   const columns = [
     { key: 'name', label: '模型' },
     { key: 'url', label: '接口' },
-    { key: 'groups', label: '可用的组' },
+    { key: 'groups', label: '谁能用' },
     { key: 'key', label: 'Key', width: '90px' },
     { key: 'window', label: '上下文', width: '90px', align: 'right' },
     { key: 'state', label: '状态', width: '72px' },
@@ -39,14 +40,35 @@
     { key: 'state', label: '状态', width: '72px' },
   ]
   const quotaColumns = [
-    { key: 'name', label: '用户组' },
+    { key: 'name', label: '角色、信任等级、用户组' },
     { key: 'members', label: '人数', width: '72px', align: 'right' },
     { key: 'tokens', label: '每人每天 tokens', align: 'right' },
     { key: 'web', label: '每人每天联网', align: 'right' },
   ]
   const groupName = (id) => quotas.groups.find((g) => g.id === id)?.name ?? `#${id}`
+  const roleNames = { moderator: '版主', admin: '管理员' }
+  const trustOptions = [{ value: '', label: '不按信任等级' }, ...[0, 1, 2, 3, 4].map((l) => ({ value: l, label: `${l} 级以上` }))]
+  // Roles, then trust levels, then groups, in one table.
+  const quotaRows = $derived([
+    ...quotas.rules.map((q) => ({
+      ...q,
+      key: `${q.kind}:${q.ref}`,
+      kindName: q.kind === 'role' ? '角色' : '信任等级',
+      name: q.kind === 'role' ? roleNames[q.ref] : `${q.ref} 级`,
+    })),
+    ...quotas.groups.map((g) => ({ ...g, key: `group:${g.id}`, kind: 'group', kindName: '用户组', members: g.member_count })),
+  ])
+  // A quota of its own: null follows the site's (where 0 is no limit), -1
+  // is no limit, 0 none at all.
+  const siteAmount = (site, unit) => (site ? site.toLocaleString() + unit : '不限')
   const amount = (v, site, unit = '') =>
-    v === null || v === undefined ? `跟随站点（${site ? site.toLocaleString() + unit : '不限'}）` : v === 0 ? '不限' : v.toLocaleString() + unit
+    v === null || v === undefined || v === ''
+      ? `跟随站点（${siteAmount(site, unit)}）`
+      : v < 0
+        ? '不限'
+        : v === 0
+          ? '不给额度'
+          : v.toLocaleString() + unit
 
   const presets = [
     { name: 'DeepSeek', base_url: 'https://api.deepseek.com', model: 'deepseek-chat', context_window: 131072 },
@@ -93,8 +115,8 @@
   loadQuotas()
   loadAgents()
 
-  function openQuota(group) {
-    quotaEdit = { open: true, group, tokens: group.daily_tokens ?? '', web: group.web_daily ?? '', busy: false, error: '' }
+  function openQuota(row) {
+    quotaEdit = { open: true, row, tokens: row.daily_tokens ?? '', web: row.web_daily ?? '', busy: false, error: '' }
   }
 
   // Empty follows the site's setting.
@@ -105,10 +127,15 @@
     quotaEdit.busy = true
     quotaEdit.error = ''
     try {
-      const saved = await api('PUT', `/api/v1/admin/agent-quotas/${quotaEdit.group.id}`, {
-        body: { daily_tokens: quotaValue(quotaEdit.tokens), web_daily: quotaValue(quotaEdit.web) },
-      })
-      Object.assign(quotas.groups.find((g) => g.id === saved.id), saved)
+      const row = quotaEdit.row
+      const body = { daily_tokens: quotaValue(quotaEdit.tokens), web_daily: quotaValue(quotaEdit.web) }
+      if (row.kind === 'group') {
+        const saved = await api('PUT', `/api/v1/admin/agent-quotas/groups/${row.id}`, { body })
+        Object.assign(quotas.groups.find((g) => g.id === saved.id), saved)
+      } else {
+        const saved = await api('PUT', `/api/v1/admin/agent-quotas/${row.kind}/${row.ref}`, { body })
+        Object.assign(quotas.rules.find((q) => q.kind === saved.kind && q.ref === saved.ref), saved)
+      }
       quotaEdit.open = false
       toast('已保存')
     } catch (err) {
@@ -120,8 +147,8 @@
 
   function open(model = null) {
     form = model
-      ? { ...model, api_key: '', group_ids: [...(model.group_ids ?? [])] }
-      : { name: '', base_url: '', model: '', api_key: '', context_window: 65536, max_output: 4096, supports_tools: true, enabled: true, sort: 0, key_hint: '', group_ids: [] }
+      ? { ...model, api_key: '', group_ids: [...(model.group_ids ?? [])], roles: [...(model.roles ?? [])], min_trust: model.min_trust ?? '' }
+      : { name: '', base_url: '', model: '', api_key: '', context_window: 65536, max_output: 4096, supports_tools: true, enabled: true, sort: 0, key_hint: '', group_ids: [], roles: [], min_trust: '' }
     editing = { open: true, id: model?.id ?? null, busy: false, error: '' }
   }
 
@@ -139,7 +166,9 @@
       enabled: form.enabled,
       sort: Number(form.sort) || 0,
       group_ids: form.group_ids,
+      roles: form.roles,
     }
+    if (form.min_trust !== '') body.min_trust = Number(form.min_trust)
     if (form.api_key.trim()) body.api_key = form.api_key.trim()
     try {
       if (editing.id) await api('PUT', `/api/v1/admin/llm-models/${editing.id}`, { body })
@@ -157,6 +186,12 @@
   function toggleGroup(id, on) {
     form.group_ids = on ? [...form.group_ids, id] : form.group_ids.filter((g) => g !== id)
   }
+
+  function toggleRole(role, on) {
+    form.roles = on ? [...form.roles, role] : form.roles.filter((r) => r !== role)
+  }
+
+  const everyone = (m) => !m.group_ids?.length && !m.roles?.length && (m.min_trust === null || m.min_trust === undefined || m.min_trust === '')
 
   async function test(model) {
     testing[model.id] = '测试中…'
@@ -192,7 +227,7 @@
 
 <AdminToolbar
   title="模型"
-  description="托管 Agent 可以选用的模型，任何 OpenAI 兼容接口都可以。可以只开放给某些用户组；不选组的所有人都能用。"
+  description="托管 Agent 可以选用的模型，任何 OpenAI 兼容接口都可以。可以只开放给某些角色、某个信任等级以上或某些用户组的人，符合其中一条就能用；都不选的所有人都能用。"
   create="添加模型"
   oncreate={() => open()}
 />
@@ -219,9 +254,13 @@
       <code class="url">{m.base_url}</code>
       {#if testing[m.id]}<div class="muted small">{testing[m.id]}</div>{/if}
     {:else if key === 'groups'}
-      {#if m.group_ids?.length}
+      {#if everyone(m)}
+        <span class="muted">所有人</span>
+      {:else}
+        {#each m.roles ?? [] as role}<span class="tag group">{roleNames[role]}</span>{/each}
+        {#if m.min_trust !== null && m.min_trust !== undefined}<span class="tag group">信任等级 {m.min_trust} 级以上</span>{/if}
         {#each m.group_ids as g}<span class="tag group">{groupName(g)}</span>{/each}
-      {:else}<span class="muted">所有人</span>{/if}
+      {/if}
     {:else if key === 'key'}
       {m.key_hint || '无'}
     {:else if key === 'window'}
@@ -239,23 +278,23 @@
 
 <div class="gap"></div>
 <AdminToolbar
-  title="按用户组的额度"
-  description="用户组可以有自己的每日额度，组里每个人各自计算。一个人在几个组里，按其中最多的算；不在任何组、或所在的组都没有设置的，按「站点」设置里 Agent 一组的额度。用户自带 Key 的 Agent 不占模型额度。"
+  title="按角色、信任等级和用户组的额度"
+  description="角色、信任等级和用户组都可以有自己的每日额度，每个人各自计算。一个人符合几条（比如是版主，又在某个组里），按其中最多的算；都没有设置的，按「站点」设置里 Agent 一组的额度。用户自带 Key 的 Agent 不占模型额度。"
 />
 <DataTable
-  label="按用户组的额度"
+  label="额度"
   columns={quotaColumns}
-  rows={quotas.groups}
+  rows={quotaRows}
+  key={(row) => row.key}
   loading={quotas.loading}
   error={quotas.error}
   onretry={loadQuotas}
-  empty="还没有用户组。在「群组」页建好组，就可以按组分配额度。"
 >
   {#snippet cell(g, key)}
     {#if key === 'name'}
-      <div class="name">{g.name}</div>
+      <span class="kind">{g.kindName}</span><span class="name">{g.name}</span>
     {:else if key === 'members'}
-      {g.member_count}
+      {g.members}
     {:else if key === 'tokens'}
       <span class:muted={g.daily_tokens === null}>{amount(g.daily_tokens, quotas.daily_tokens)}</span>
     {:else if key === 'web'}
@@ -322,17 +361,28 @@
     <label><span>单次最多输出（tokens）</span><input class="input" type="number" min="256" bind:value={form.max_output} /></label>
     <label><span>排序</span><input class="input" type="number" bind:value={form.sort} /></label>
     <fieldset class="wide groups">
-      <legend>可用的用户组</legend>
-      {#if quotas.groups.length}
+      <legend>谁能用</legend>
+      <div class="who">
+        <span class="label">角色</span>
         <div class="checks">
-          {#each quotas.groups as g (g.id)}
-            <label class="check"><input type="checkbox" checked={form.group_ids?.includes(g.id)} onchange={(e) => toggleGroup(g.id, e.currentTarget.checked)} />{g.name}</label>
+          {#each Object.entries(roleNames) as [role, name] (role)}
+            <label class="check"><input type="checkbox" checked={form.roles?.includes(role)} onchange={(e) => toggleRole(role, e.currentTarget.checked)} />{name}</label>
           {/each}
         </div>
-        <p class="muted small">{form.group_ids?.length ? '只有这些组的成员能选用这个模型。' : '不选组，所有人都能用。'}</p>
-      {:else}
-        <p class="muted small">还没有用户组，所有人都能用。</p>
-      {/if}
+        <span class="label">信任等级</span>
+        <div class="trust"><Select label="信任等级" bind:value={form.min_trust} options={trustOptions} /></div>
+        <span class="label">用户组</span>
+        {#if quotas.groups.length}
+          <div class="checks">
+            {#each quotas.groups as g (g.id)}
+              <label class="check"><input type="checkbox" checked={form.group_ids?.includes(g.id)} onchange={(e) => toggleGroup(g.id, e.currentTarget.checked)} />{g.name}</label>
+            {/each}
+          </div>
+        {:else}
+          <span class="muted small">还没有用户组</span>
+        {/if}
+      </div>
+      <p class="muted small">{everyone(form) ? '都不选，所有人都能用。' : '符合其中任何一条的人都能选用这个模型，其他人看不到它。'}</p>
     </fieldset>
     <div class="checks">
       <label class="check"><input type="checkbox" bind:checked={form.supports_tools} />支持工具调用</label>
@@ -346,17 +396,32 @@
   </form>
 </Dialog>
 
-<Dialog bind:open={quotaEdit.open} title={`「${quotaEdit.group?.name ?? ''}」的额度`}>
+<Dialog bind:open={quotaEdit.open} title={`${quotaEdit.row?.kindName ?? ''}「${quotaEdit.row?.name ?? ''}」的额度`}>
   <form class="model" onsubmit={saveQuota}>
-    <label class="wide">
-      <span>每人每天的模型额度（tokens）</span>
-      <input class="input" type="number" min="0" max="1000000000" placeholder={`留空跟随站点（${quotas.daily_tokens ? quotas.daily_tokens.toLocaleString() : '不限'}）`} bind:value={quotaEdit.tokens} />
-    </label>
-    <label class="wide">
-      <span>每人每天的联网次数</span>
-      <input class="input" type="number" min="0" max="100000" placeholder={`留空跟随站点（${quotas.web_daily ? quotas.web_daily + ' 次' : '不限'}）`} bind:value={quotaEdit.web} />
-    </label>
-    <p class="muted small wide">留空跟随站点设置，填 0 不限。</p>
+    {#snippet amountField(name, field, max, site, unit)}
+      {@const v = quotaValue(quotaEdit[field])}
+      <div class="wide amount">
+        <label for="quota-{field}">{name}</label>
+        <div class="amount-row">
+          <input
+            id="quota-{field}"
+            class="input"
+            type="number"
+            min="0"
+            {max}
+            placeholder={v === null ? `跟随站点（${siteAmount(site, unit)}）` : '不限'}
+            value={v !== null && v >= 0 ? v : ''}
+            oninput={(e) => (quotaEdit[field] = e.currentTarget.value === '' ? '' : Number(e.currentTarget.value))}
+          />
+          <button type="button" class="btn small" class:on={v === null} onclick={() => (quotaEdit[field] = '')}>跟随站点</button>
+          <button type="button" class="btn small" class:on={v !== null && v < 0} onclick={() => (quotaEdit[field] = -1)}>不限</button>
+          <button type="button" class="btn small" class:on={v === 0} onclick={() => (quotaEdit[field] = 0)}>不给</button>
+        </div>
+        <p class="muted small">{v === 0 ? '不给额度：只符合这一条的人不能用；还符合别的、给得更多的，按更多的算' : amount(v, site, unit)}</p>
+      </div>
+    {/snippet}
+    {@render amountField('每人每天的模型额度（tokens）', 'tokens', 1000000000, quotas.daily_tokens, '')}
+    {@render amountField('每人每天的联网次数', 'web', 100000, quotas.web_daily, ' 次')}
     {#if quotaEdit.error}<p class="error-text wide">{quotaEdit.error}</p>{/if}
     <div class="actions wide">
       <button type="button" class="btn" onclick={() => (quotaEdit.open = false)}>取消</button>
@@ -426,6 +491,55 @@
 
   .groups .small {
     margin-top: 6px;
+  }
+
+  .who {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 8px 16px;
+  }
+
+  .who .label {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .trust {
+    justify-self: start;
+    min-width: 180px;
+  }
+
+  .amount > label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .amount-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .amount-row .input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .amount-row .btn.on {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .amount .small {
+    margin-top: 4px;
+  }
+
+  .kind {
+    margin-right: 8px;
+    color: var(--muted);
+    font-size: 12px;
   }
 
   .agent {

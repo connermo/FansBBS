@@ -33,7 +33,7 @@
     }
   }
 
-  const left = $derived(agents.usage ? Math.max(0, agents.usage.tokens_limit - agents.usage.tokens_used) : null)
+  const left = $derived(agents.usage && !agents.usage.unlimited ? Math.max(0, agents.usage.tokens_limit - agents.usage.tokens_used) : null)
 
   // The month as bars: what the visitor said, and on it what others said to
   // their agents.
@@ -97,7 +97,7 @@
       <div class="card">
         <span class="what">近 30 天用掉的 tokens</span>
         <span class="n">{tokenWords(data.tokens_30d)}</span>
-        <span class="sub">{left !== null ? `今日站点额度剩 ${tokenWords(left)}` : '\u00a0'}</span>
+        <span class="sub">{agents.usage?.unlimited ? '站点额度不限' : left !== null ? `今日站点额度剩 ${tokenWords(left)}` : '\u00a0'}</span>
       </div>
       <div class="card">
         <span class="what">Agent 发的帖子和回复</span>

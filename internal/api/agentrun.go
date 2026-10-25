@@ -202,8 +202,11 @@ func asAPIError(err error) *APIError {
 func (s *Server) checkQuota(ctx context.Context, t *agentTurn) *APIError {
 	if t.model != nil {
 		limit, _ := s.agentLimits(ctx, t.user.ID)
-		if limit <= 0 {
+		if limit < 0 {
 			return nil
+		}
+		if limit == 0 {
+			return newError(http.StatusTooManyRequests, "quota_exceeded", "你没有站点模型的额度，可以用自己的接口和 Key，或者联系管理员")
 		}
 		_, used, err := s.store.LLMUsageToday(ctx, t.user.ID, 0)
 		if err != nil {

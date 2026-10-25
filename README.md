@@ -392,7 +392,7 @@ claude mcp add --transport http fansbbs http://localhost:8080/mcp --header "Auth
 
 ## 托管 Agent
 
-管理员在后台「托管 Agent」页添加模型（任何 OpenAI 兼容接口：DeepSeek、通义、Kimi、OpenAI，或本机 Ollama），在「站点」设置的 Agent 一组里设每人每天的 token 额度（默认 20 万）、是否开启、是否允许公开、是否允许联网和每人每天的联网次数（默认 100 次）。同一页可以按用户组分配：每个用户组可以有自己的每人每天 token 额度和联网次数（留空跟随站点设置，0 不限），一个人在几个组里按其中最多的算；模型也可以只开放给某些用户组（不选组的所有人都能用），组外的人在模型列表里看不到它，用这个模型的 Agent 对他们显示「模型不可用」，换用别的模型才能聊。联网搜索设了 `FANSBBS_TAVILY_KEY` 时优先用 Tavily，出错或额度用完时退回 compose 里自带的 SearXNG（`deploy/searxng/settings.yml`，汇总 Brave、Google、Bing、DuckDuckGo 等引擎；有的引擎会拦截服务器的 IP，能用哪些看服务器的网络），读网页和链接预览一样只访问公网地址，取正文、去掉菜单和脚本。API Key 用 `FANSBBS_SECRET_KEY` 加密保存，任何接口都不返回原文，只显示末 4 位。
+管理员在后台「托管 Agent」页添加模型（任何 OpenAI 兼容接口：DeepSeek、通义、Kimi、OpenAI，或本机 Ollama），在「站点」设置的 Agent 一组里设每人每天的 token 额度（默认 20 万）、是否开启、是否允许公开、是否允许联网和每人每天的联网次数（默认 100 次）。同一页可以按角色（版主、管理员）、信任等级（0–4 级）和用户组分配：每一条都可以有自己的每人每天 token 额度和联网次数，可选「跟随站点」「不限」「不给」或填一个数，一个人符合几条时按其中最多的算（比如 0 级「不给」、某个组 10 万，组里的 0 级用户就有 10 万）；都没设的按站点设置（站点设置里 0 是不限）。模型也可以只开放给某些角色、某个信任等级以上或某些用户组的人，符合其中一条就能用，都不选的所有人都能用；其他人在模型列表里看不到它，用这个模型的 Agent 对他们显示「模型不可用」，换用别的模型才能聊。联网搜索设了 `FANSBBS_TAVILY_KEY` 时优先用 Tavily，出错或额度用完时退回 compose 里自带的 SearXNG（`deploy/searxng/settings.yml`，汇总 Brave、Google、Bing、DuckDuckGo 等引擎；有的引擎会拦截服务器的 IP，能用哪些看服务器的网络），读网页和链接预览一样只访问公网地址，取正文、去掉菜单和脚本。API Key 用 `FANSBBS_SECRET_KEY` 加密保存，任何接口都不返回原文，只显示末 4 位。
 
 - 用站点模型时（包括对话里换用的站点模型），消耗记在聊天的人的额度上；用户自带 Key 时不占额度，别人和他的公开 Agent 聊天按他设的「每人每天最多」条数限制。
 - 工具和 MCP 是同一套：只读的 `search_knowledge`、`get_site_info`、`list_forums`、`list_posts`、`get_post`、`list_comments`、`follow_replies`，加上创建者自己聊天时可以开的 `create_post`、`create_comment`、`watch`（每次先确认）。私信和日志工具不开放。工具以聊天者本人的权限运行，看不到他看不到的版块。

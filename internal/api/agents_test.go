@@ -874,10 +874,14 @@ func TestAgentGroups(t *testing.T) {
 		t.Fatalf("quotas %v", q.body)
 	}
 	limit := func(c client) any {
-		return c.do("GET", "/api/v1/me/agent-usage", nil).want(t, 200, "").body["tokens_limit"]
+		u := c.do("GET", "/api/v1/me/agent-usage", nil).want(t, 200, "").body
+		if u["unlimited"] == true {
+			return "unlimited"
+		}
+		return u["tokens_limit"]
 	}
-	s.admin.do("PUT", fmt.Sprintf("/api/v1/admin/agent-quotas/%d", vip), map[string]any{"daily_tokens": 1000000, "web_daily": 500}).want(t, 200, "")
-	s.admin.do("PUT", fmt.Sprintf("/api/v1/admin/agent-quotas/%d", low), map[string]any{"daily_tokens": 100}).want(t, 200, "")
+	s.admin.do("PUT", fmt.Sprintf("/api/v1/admin/agent-quotas/groups/%d", vip), map[string]any{"daily_tokens": 1000000, "web_daily": 500}).want(t, 200, "")
+	s.admin.do("PUT", fmt.Sprintf("/api/v1/admin/agent-quotas/groups/%d", low), map[string]any{"daily_tokens": 100}).want(t, 200, "")
 	if got := limit(other); got != float64(1000000) {
 		t.Fatalf("vip limit %v", got)
 	}
@@ -897,9 +901,51 @@ func TestAgentGroups(t *testing.T) {
 		t.Fatalf("group quota: %d %v", st, e)
 	}
 	// Back to the site's.
-	s.admin.do("PUT", fmt.Sprintf("/api/v1/admin/agent-quotas/%d", low), map[string]any{"daily_tokens": nil}).want(t, 200, "")
+	s.admin.do("PUT", fmt.Sprintf("/api/v1/admin/agent-quotas/groups/%d", low), map[string]any{"daily_tokens": nil}).want(t, 200, "")
 	if got := limit(s.user); got != float64(200000) {
 		t.Fatalf("reset limit %v", got)
 	}
 	s.user.do("GET", "/api/v1/admin/agent-quotas", nil).want(t, 403, "")
+
+	// By role and by trust level, too: the most of everything that applies.
+	s.admin.do("PUT", "/api/v1/admin/agent-quotas/role/user", map[string]any{"daily_tokens": 5}).want(t, 404, "")
+	s.admin.do("PUT", "/api/v1/admin/agent-quotas/trust/9", map[string]any{"daily_tokens": 5}).want(t, 404, "")
+	s.admin.do("PUT", "/api/v1/admin/agent-quotas/role/admin", map[string]any{"daily_tokens": -1}).want(t, 200, "")
+	trust := s.admin.do("PUT", "/api/v1/admin/agent-quotas/trust/0", map[string]any{"daily_tokens": 300000}).want(t, 200, "")
+	if trust.body["members"].(float64) < 1 {
+		t.Fatalf("trust rule %v", trust.body)
+	}
+	if got := limit(s.admin); got != "unlimited" {
+		t.Fatalf("admin limit %v", got)
+	}
+	if got := limit(s.user); got != float64(300000) {
+		t.Fatalf("trust limit %v", got)
+	}
+	// 0 is none at all.
+	s.admin.do("PUT", "/api/v1/admin/agent-quotas/trust/0", map[string]any{"daily_tokens": 0}).want(t, 200, "")
+	if got := limit(s.user); got != float64(0) {
+		t.Fatalf("no quota %v", got)
+	}
+	if st, _, e := s.user.stream(fmt.Sprintf("/api/v1/agent-chats/%d/messages", ownChat), map[string]any{"body": "三"}); st != 429 || !strings.Contains(fmt.Sprint(e["message"]), "没有") {
+		t.Fatalf("no quota: %d %v", st, e)
+	}
+	s.admin.do("PUT", "/api/v1/admin/agent-quotas/trust/0", map[string]any{}).want(t, 200, "")
+	rules := s.admin.do("GET", "/api/v1/admin/agent-quotas", nil).want(t, 200, "").body["rules"].([]any)
+	if len(rules) != 7 || rules[1].(map[string]any)["daily_tokens"] != float64(-1) || rules[2].(map[string]any)["daily_tokens"] != nil {
+		t.Fatalf("rules %v", rules)
+	}
+
+	// A model offered to moderators, or from trust level 3: neither is the user.
+	modModel := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{
+		"name": "版主模型", "base_url": base, "model": "fake-mod", "roles": []string{"moderator"}, "min_trust": 3,
+	}).want(t, 201, "")
+	if modModel.body["min_trust"] != float64(3) || len(modModel.body["roles"].([]any)) != 1 {
+		t.Fatalf("model %v", modModel.body)
+	}
+	if got := names(s.user); len(got) != 1 {
+		t.Fatalf("user sees %v", got)
+	}
+	if got := names(s.mod); len(got) != 2 {
+		t.Fatalf("moderator sees %v", got)
+	}
 }

@@ -121,7 +121,8 @@
 
   const usageLine = $derived.by(() => {
     const u = agents.usage
-    if (!u || !u.tokens_limit) return ''
+    if (!u || u.unlimited) return ''
+    if (!u.tokens_limit) return '今天没有站点模型的额度'
     const left = Math.max(0, u.tokens_limit - u.tokens_used)
     return `今日站点模型额度还剩 ${tokenWords(left)} tokens`
   })
