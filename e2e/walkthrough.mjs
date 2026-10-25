@@ -1883,7 +1883,7 @@ await quotaRow.getByText('500,000').waitFor()
 // Moderators get no limit.
 const modRow = page.locator('.page tbody tr', { hasText: '版主' })
 await modRow.getByRole('button', { name: '设置额度' }).click()
-await page.locator('.amount', { hasText: '模型额度' }).getByRole('button', { name: '不限' }).click()
+await page.getByRole('spinbutton', { name: /模型额度/ }).fill('-1')
 await shot('27b-admin-quota-unlimited')
 await page.getByRole('button', { name: '保存', exact: true }).click()
 await modRow.getByText('不限', { exact: true }).waitFor()

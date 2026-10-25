@@ -177,8 +177,8 @@ type llmModelBody struct {
 
 type agentQuotasOutput struct {
 	Body struct {
-		DailyTokens int                `json:"daily_tokens" doc:"The site's tokens a day; 0 is no limit."`
-		WebDaily    int                `json:"web_daily" doc:"The site's uses of the web a day; 0 is no limit."`
+		DailyTokens int                `json:"daily_tokens" doc:"The site's tokens a day; -1 is no limit, 0 none."`
+		WebDaily    int                `json:"web_daily" doc:"The site's uses of the web a day; -1 is no limit, 0 none."`
 		Groups      []store.GroupQuota `json:"groups"`
 		Rules       []store.QuotaRule  `json:"rules" doc:"By role (moderator, admin), and by trust level (0 to 4)."`
 	}
@@ -1102,17 +1102,11 @@ func (s *Server) mayChat(ctx context.Context, p *principal, a *store.Agent) erro
 	return nil
 }
 
-// agentLimits is what the user may use a day, -1 for no limit: tokens of
-// the site's models, and uses of the web. Their groups', role's and trust
-// level's own come before the site's, where 0 is no limit.
+// agentLimits is what the user may use a day, -1 for no limit and 0 for
+// none: tokens of the site's models, and uses of the web. Their groups',
+// role's and trust level's own come before the site's.
 func (s *Server) agentLimits(ctx context.Context, userID int64) (tokens int64, web int) {
 	tokens, web = int64(s.settingInt(ctx, settingAgentTokens)), s.settingInt(ctx, settingAgentWebDaily)
-	if tokens <= 0 {
-		tokens = -1
-	}
-	if web <= 0 {
-		web = -1
-	}
 	t, w, err := s.store.AgentQuota(ctx, userID)
 	if err != nil {
 		slog.ErrorContext(ctx, "agent quota", "err", err)

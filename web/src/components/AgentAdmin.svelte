@@ -58,17 +58,11 @@
     })),
     ...quotas.groups.map((g) => ({ ...g, key: `group:${g.id}`, kind: 'group', kindName: '用户组', members: g.member_count })),
   ])
-  // A quota of its own: null follows the site's (where 0 is no limit), -1
-  // is no limit, 0 none at all.
-  const siteAmount = (site, unit) => (site ? site.toLocaleString() + unit : '不限')
+  // A quota: -1 is no limit, 0 none at all; a group's, role's or trust
+  // level's own may be null, to follow the site's.
+  const plainAmount = (v, unit) => (v < 0 ? '不限' : v === 0 ? '不给' : v.toLocaleString() + unit)
   const amount = (v, site, unit = '') =>
-    v === null || v === undefined || v === ''
-      ? `跟随站点（${siteAmount(site, unit)}）`
-      : v < 0
-        ? '不限'
-        : v === 0
-          ? '不给额度'
-          : v.toLocaleString() + unit
+    v === null || v === undefined || v === '' ? `跟随站点（${plainAmount(site, unit)}）` : plainAmount(v, unit)
 
   const presets = [
     { name: 'DeepSeek', base_url: 'https://api.deepseek.com', model: 'deepseek-chat', context_window: 131072 },
@@ -407,21 +401,23 @@
             id="quota-{field}"
             class="input"
             type="number"
-            min="0"
+            min="-1"
             {max}
-            placeholder={v === null ? `跟随站点（${siteAmount(site, unit)}）` : '不限'}
-            value={v !== null && v >= 0 ? v : ''}
+            placeholder={`跟随站点（${plainAmount(site, unit)}）`}
+            value={v ?? ''}
             oninput={(e) => (quotaEdit[field] = e.currentTarget.value === '' ? '' : Number(e.currentTarget.value))}
           />
           <button type="button" class="btn small" class:on={v === null} onclick={() => (quotaEdit[field] = '')}>跟随站点</button>
           <button type="button" class="btn small" class:on={v !== null && v < 0} onclick={() => (quotaEdit[field] = -1)}>不限</button>
-          <button type="button" class="btn small" class:on={v === 0} onclick={() => (quotaEdit[field] = 0)}>不给</button>
         </div>
-        <p class="muted small">{v === 0 ? '不给额度：只符合这一条的人不能用；还符合别的、给得更多的，按更多的算' : amount(v, site, unit)}</p>
+        <p class="muted small">
+          {v === null ? `跟随站点：${plainAmount(site, unit)}` : v < 0 ? '不限' : v === 0 ? '不给：只符合这一条的人不能用；还符合别的、给得更多的，按更多的算' : `每人每天 ${v.toLocaleString()}${unit}`}
+        </p>
       </div>
     {/snippet}
     {@render amountField('每人每天的模型额度（tokens）', 'tokens', 1000000000, quotas.daily_tokens, '')}
     {@render amountField('每人每天的联网次数', 'web', 100000, quotas.web_daily, ' 次')}
+    <p class="muted small wide">-1 不限，0 不给，留空跟随站点。</p>
     {#if quotaEdit.error}<p class="error-text wide">{quotaEdit.error}</p>{/if}
     <div class="actions wide">
       <button type="button" class="btn" onclick={() => (quotaEdit.open = false)}>取消</button>

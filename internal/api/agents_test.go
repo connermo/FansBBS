@@ -948,4 +948,15 @@ func TestAgentGroups(t *testing.T) {
 	if got := names(s.mod); len(got) != 2 {
 		t.Fatalf("moderator sees %v", got)
 	}
+
+	// The site's own: -1 no limit, 0 none.
+	s.admin.do("PUT", "/api/v1/admin/settings/agent_daily_tokens", map[string]any{"value": "-1"}).want(t, 200, "")
+	if got := limit(s.user); got != "unlimited" {
+		t.Fatalf("site unlimited %v", got)
+	}
+	s.admin.do("PUT", "/api/v1/admin/settings/agent_daily_tokens", map[string]any{"value": "0"}).want(t, 200, "")
+	if got := limit(s.user); got != float64(0) {
+		t.Fatalf("site none %v", got)
+	}
+	s.admin.do("PUT", "/api/v1/admin/settings/agent_daily_tokens", map[string]any{"value": "-2"}).want(t, 422, "")
 }
