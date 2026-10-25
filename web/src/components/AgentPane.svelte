@@ -344,6 +344,8 @@
   // What is drawn after the messages, such as highlighted code, link cards
   // and pictures, makes them taller: kept at the last while one is there.
   let content = $state()
+  // The box floats over the messages; they run on under it, and end above it.
+  let composeHeight = $state(0)
   $effect(() => {
     if (!content) return
     const seen = new ResizeObserver(() => {
@@ -930,7 +932,7 @@
     </div>
 
     <div class="scroll" bind:this={scroller} onscroll={scrolled}>
-      <div class="content" bind:this={content}>
+      <div class="content" bind:this={content} style:padding-bottom={blank ? undefined : `${composeHeight + 16}px`}>
         {#if agent.disabled}
           <p class="notice">这个 Agent 已被管理员停用，不能再聊天。</p>
         {/if}
@@ -1095,7 +1097,7 @@
       </div>
     </div>
 
-    <form class="compose" onsubmit={(e) => (e.preventDefault(), send())}>
+    <form class="compose" class:float={!blank} bind:offsetHeight={composeHeight} onsubmit={(e) => (e.preventDefault(), send())}>
       {#if jumpOffered && !atBottom && !blank}
         <button type="button" class="to-bottom" onclick={() => toBottom()}><ChevronsDown size={17} strokeWidth={2.4} />跳转到最新消息</button>
       {/if}
@@ -2092,6 +2094,20 @@
     max-width: 760px;
     margin: 0 auto;
     padding: 6px 40px 12px;
+  }
+
+  .compose.float {
+    position: absolute;
+    z-index: 4;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background: linear-gradient(transparent, var(--bg) 40px);
+    pointer-events: none;
+  }
+
+  .compose.float > * {
+    pointer-events: auto;
   }
 
   .field {
