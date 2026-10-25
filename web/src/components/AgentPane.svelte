@@ -212,12 +212,13 @@
       more = page.more
       running = page.running
       if (running) watch(mineGen)
-      // The messages are drawn first, and then gone to the last of them.
+      // The messages are drawn first, and then gone back to where they were
+      // left, or else to the last of them.
       loading = false
       atBottom = true
       farUp = false
       await tick()
-      toBottom(true)
+      if (!goBack(id)) toBottom(true)
       focusBox()
     } catch (err) {
       if (mineGen === generation) error = err
@@ -289,6 +290,48 @@
   function scrolled() {
     atBottom = nearBottom()
     farUp = !!scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > scroller.clientHeight
+    if (!loading && chatId) keepPlace(chatId)
+  }
+
+  // Where each chat was left is kept, as the message at the top and how far
+  // it is from the top, so that coming back goes there; nothing is kept for
+  // a chat left at its latest.
+  const placeKey = (id) => `fansbbs.agent-place:${id}`
+  let placeTimer
+  function keepPlace(id) {
+    clearTimeout(placeTimer)
+    placeTimer = setTimeout(() => {
+      if (id !== chatId || loading || !scroller) return
+      try {
+        if (atBottom) return localStorage.removeItem(placeKey(id))
+        const top = scroller.getBoundingClientRect().top
+        const at = [...scroller.querySelectorAll('li[data-mid]')].find((li) => li.getBoundingClientRect().bottom > top)
+        if (at) localStorage.setItem(placeKey(id), JSON.stringify({ id: Number(at.dataset.mid), offset: Math.round(at.getBoundingClientRect().top - top) }))
+      } catch {
+        // Not kept; the chat opens at its latest.
+      }
+    }, 250)
+  }
+
+  function goBack(id) {
+    let place
+    try {
+      place = JSON.parse(localStorage.getItem(placeKey(id)) ?? 'null')
+    } catch {
+      return false
+    }
+    const go = () => {
+      const li = place && scroller?.querySelector(`li[data-mid="${place.id}"]`)
+      if (!li) return false
+      scroller.scrollTop += li.getBoundingClientRect().top - scroller.getBoundingClientRect().top - place.offset
+      scrolled()
+      return true
+    }
+    if (!go()) return false
+    // What is drawn late above it moves it; put back once more.
+    const at = scroller.scrollTop
+    setTimeout(() => id === chatId && scroller?.scrollTop === at && go(), 400)
+    return true
   }
 
   // What is drawn after the messages, such as highlighted code, link cards
@@ -923,7 +966,7 @@
                 </li>
               {/if}
               {#if m.role === 'user'}
-                <li class="user" class:editing={editing.id === m.id}>
+                <li class="user" class:editing={editing.id === m.id} data-mid={m.id > 0 ? m.id : undefined}>
                   {#if session.user}<span class="face"><Avatar user={session.user} size={44} /></span>{/if}
                   {#if m.attachments?.length}
                     <div class="files sent">
@@ -959,7 +1002,7 @@
                   {/if}
                 </li>
               {:else}
-                <li class="agent" class:follow={!turn.first}>
+                <li class="agent" class:follow={!turn.first} data-mid={m.id > 0 ? m.id : undefined}>
                   {#if turn.first}
                     <span class="face" title={agent.name}><AgentAvatar {agent} size={44} /></span>
                   {/if}
