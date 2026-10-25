@@ -314,7 +314,7 @@
   }
 
   .search:focus-within {
-    border-color: var(--accent);
+    box-shadow: var(--focus-shadow);
   }
 
   .search input {
