@@ -782,7 +782,9 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 			b.WriteString("你可以代创建者发帖和回复，每次都会先请他确认；只在对方明确要求时才这样做。\n")
 		}
 	}
-	b.WriteString("用 Markdown 回答，和对方使用同一种语言。")
+	// The tools are described in English, which thinking models otherwise
+	// take to think in.
+	b.WriteString("用 Markdown 回答，和对方使用同一种语言；思考过程也用对方的语言：对方说中文，就用中文思考。")
 	if prompt := strings.TrimSpace(t.agent.Settings.SystemPrompt); prompt != "" {
 		b.WriteString("\n\n以下是创建者给你的设定：\n\n")
 		b.WriteString(prompt)
