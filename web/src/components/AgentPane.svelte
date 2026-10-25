@@ -2096,8 +2096,10 @@
     transition: border-color 0.15s;
   }
 
+  /* Focus is a light touch of the accent, not a hard line. */
   .field:focus-within {
-    border-color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+    box-shadow: 0 4px 18px rgb(0 0 0 / 6%);
   }
 
   textarea {
