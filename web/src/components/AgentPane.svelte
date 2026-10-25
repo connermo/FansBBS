@@ -217,6 +217,7 @@
       loading = false
       atBottom = true
       farUp = false
+      jumpOffered = false
       await tick()
       if (!goBack(id)) toBottom(true)
       focusBox()
@@ -260,6 +261,7 @@
 
   function newChat() {
     generation++
+    jumpOffered = false
     chatId = null
     chatModel = 0
     msgs = []
@@ -285,11 +287,15 @@
     scroller?.scrollTo({ top: scroller.scrollHeight, behavior: instant ? 'instant' : 'smooth' })
   }
 
-  // farUp is a screen or more above the latest, when going back is offered.
+  // farUp is a screen or more above the latest. Going to the latest is
+  // offered only when a chat opens that far back where it was left, until
+  // the latest is reached.
   let farUp = $state(false)
+  let jumpOffered = $state(false)
   function scrolled() {
     atBottom = nearBottom()
     farUp = !!scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > scroller.clientHeight
+    if (atBottom) jumpOffered = false
     if (!loading && chatId) keepPlace(chatId)
   }
 
@@ -328,6 +334,7 @@
       return true
     }
     if (!go()) return false
+    jumpOffered = farUp
     // What is drawn late above it moves it; put back once more.
     const at = scroller.scrollTop
     setTimeout(() => id === chatId && scroller?.scrollTop === at && go(), 400)
@@ -1089,7 +1096,7 @@
     </div>
 
     <form class="compose" onsubmit={(e) => (e.preventDefault(), send())}>
-      {#if farUp && !atBottom && !blank}
+      {#if jumpOffered && !atBottom && !blank}
         <button type="button" class="to-bottom" onclick={() => toBottom()}><ChevronsDown size={17} strokeWidth={2.4} />跳转到最新消息</button>
       {/if}
       {#if longShown && !streaming}
