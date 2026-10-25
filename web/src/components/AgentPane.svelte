@@ -1144,7 +1144,9 @@
           />
           <span class="spacer"></span>
           {#if modelOptions.length > 1}
-            <Select small label="模型" title="这个对话用的模型" bind:value={chatModel} options={modelOptions} disabled={streaming || running} onchange={pickModel} />
+            <span class="model">
+              <Select small label="模型" title="这个对话用的模型" bind:value={chatModel} options={modelOptions} disabled={streaming || running} onchange={pickModel} />
+            </span>
           {/if}
           {#if streaming || running}
             <button type="button" class="send stop" aria-label="停止" title="停止（Esc）" onclick={stop}><Square size={13} fill="currentColor" /></button>
@@ -2094,6 +2096,28 @@
     max-width: 760px;
     margin: 0 auto;
     padding: 6px 40px 12px;
+  }
+
+  /* The model is named plainly, as in Codex: a pill shows only when it is
+     pointed at or open. */
+  .model {
+    margin-right: 6px;
+  }
+
+  .compose .model :global(.select .trigger) {
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px 0 12px;
+    border-radius: 999px;
+    background: none;
+    color: var(--text);
+    font-size: 14px;
+    transition: background 0.12s;
+  }
+
+  .compose .model :global(.select .trigger:hover:not(:disabled)),
+  .compose .model :global(.select .trigger.open) {
+    background: var(--tint);
   }
 
   .compose.float {
