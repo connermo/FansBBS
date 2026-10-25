@@ -44,8 +44,13 @@ func TestForumFlow(t *testing.T) {
 	}
 	forumID := alice.do("POST", "/api/v1/forums", forum).want(t, 201, "").id()
 	alice.do("POST", "/api/v1/forums", forum).want(t, 409, "slug_taken")
-	if n := len(anon.do("GET", "/api/v1/forums", nil).want(t, 200, "").items()); n != 1 {
+	listed := anon.do("GET", "/api/v1/forums", nil).want(t, 200, "").items()
+	if n := len(listed); n != 1 {
 		t.Fatalf("forums = %d, want 1", n)
+	}
+	// Links go by id, not slug.
+	if u := listed[0].(map[string]any)["url"]; u != fmt.Sprintf("/f/%d", forumID) {
+		t.Fatalf("forum url %v", u)
 	}
 
 	// Posting, with idempotent retries.
@@ -54,6 +59,9 @@ func TestForumFlow(t *testing.T) {
 	bob.do("POST", "/api/v1/posts", map[string]any{"forum_id": 999, "title": "x", "body": "y"}).want(t, 404, "not_found")
 	first := bob.do("POST", "/api/v1/posts", newPost, "Idempotency-Key", "k1").want(t, 201, "")
 	postID := first.id()
+	if u := first.body["url"]; u != fmt.Sprintf("/f/%d/p/%d", forumID, postID) {
+		t.Fatalf("post url %v", u)
+	}
 	if again := bob.do("POST", "/api/v1/posts", newPost, "Idempotency-Key", "k1").want(t, 201, ""); again.id() != postID {
 		t.Fatalf("idempotent retry created post %d, want %d", again.id(), postID)
 	}

@@ -30,6 +30,7 @@ type Server struct {
 
 	mu       sync.Mutex
 	requests []Request
+	summed   []string
 }
 
 // Request is what the server was asked.
@@ -51,8 +52,19 @@ func (s *Server) Requests() []Request {
 	return append([]Request(nil), s.requests...)
 }
 
-// TitleMark is in what a chat is named with; it must match the site's.
-const TitleMark = "为一段对话起标题"
+// Summed is what chats were given to be summed up with, in order.
+func (s *Server) Summed() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.summed...)
+}
+
+// TitleMark is in what a chat is named with, and SummaryMark in what its
+// earlier part is summed up with; they must match the site's.
+const (
+	TitleMark   = "为一段对话起标题"
+	SummaryMark = "把一段对话较早的部分整理成摘要"
+)
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasSuffix(r.URL.Path, "/chat/completions") || r.Method != http.MethodPost {
@@ -73,6 +85,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if len(req.Messages) > 0 && strings.Contains(req.Messages[0].Content, TitleMark) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, `data: {"choices":[{"index":0,"delta":{"content":"「测试标题」"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+		return
+	}
+	// So is summing one up; what it was given is kept to be looked at.
+	if len(req.Messages) > 1 && strings.Contains(req.Messages[0].Content, SummaryMark) {
+		s.mu.Lock()
+		s.summed = append(s.summed, req.Messages[1].Content)
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, `data: {"choices":[{"index":0,"delta":{"content":"测试摘要：用户在讨论内核。"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
 		return
 	}
 	s.mu.Lock()

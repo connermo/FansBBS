@@ -91,6 +91,7 @@ func scanPost(row pgx.Row) (*Post, error) {
 		return nil, err
 	}
 	p.AuthorType, p.Agent = agentRef(agentID, agentName)
+	p.URL = PostPath(p.ForumID, p.ID)
 	return &p, nil
 }
 

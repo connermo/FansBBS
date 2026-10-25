@@ -370,16 +370,20 @@ type AgentChat struct {
 	CreatedAt     time.Time `json:"created_at"`
 	LastMessageAt time.Time `json:"last_message_at"`
 	ModelID       *int64    `json:"model_id,omitempty" doc:"The site model it talks to instead of its agent's own."`
-	Titled        bool      `json:"-"`
-	UserID        int64     `json:"-"`
+	// Summary stands for the messages up to SummaryUpto, which the model is
+	// no longer given.
+	Summary     string `json:"summary,omitempty" doc:"What the model remembers of the chat's earlier part, which it is no longer given."`
+	SummaryUpto *int64 `json:"summary_upto,omitempty" doc:"The last message the summary stands for."`
+	Titled      bool   `json:"-"`
+	UserID      int64  `json:"-"`
 }
 
 const agentChatColumns = `c.id, c.agent_id, c.title, (SELECT count(*) FROM agent_messages m WHERE m.chat_id = c.id AND m.role <> 'tool'),
-	c.created_at, c.last_message_at, c.model_id, c.titled, c.user_id`
+	c.created_at, c.last_message_at, c.model_id, c.summary, c.summary_upto, c.titled, c.user_id`
 
 func scanAgentChat(row pgx.Row) (*AgentChat, error) {
 	var c AgentChat
-	err := row.Scan(&c.ID, &c.AgentID, &c.Title, &c.MessageCount, &c.CreatedAt, &c.LastMessageAt, &c.ModelID, &c.Titled, &c.UserID)
+	err := row.Scan(&c.ID, &c.AgentID, &c.Title, &c.MessageCount, &c.CreatedAt, &c.LastMessageAt, &c.ModelID, &c.Summary, &c.SummaryUpto, &c.Titled, &c.UserID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -574,7 +578,19 @@ func (s *Store) AgentMessages(ctx context.Context, chatID, before int64, limit i
 
 // DeleteAgentMessagesFrom removes a chat's turns from the one given by id
 // on, to answer again.
+// SummarizeAgentChat keeps a summary of a chat up to a message, unless
+// another has been kept since the one it was written from (from).
+func (s *Store) SummarizeAgentChat(ctx context.Context, id int64, summary string, upto int64, from *int64) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE agent_chats SET summary = $2, summary_upto = $3
+	 WHERE id = $1 AND summary_upto IS NOT DISTINCT FROM $4`, id, summary, upto, from)
+	return tag.RowsAffected() == 1, err
+}
+
 func (s *Store) DeleteAgentMessagesFrom(ctx context.Context, chatID, id int64) error {
+	// A summary of what is taken away is let go too.
+	if _, err := s.pool.Exec(ctx, `UPDATE agent_chats SET summary = '', summary_upto = NULL WHERE id = $1 AND summary_upto >= $2`, chatID, id); err != nil {
+		return err
+	}
 	_, err := s.pool.Exec(ctx, `DELETE FROM agent_messages WHERE chat_id = $1 AND id >= $2`, chatID, id)
 	return err
 }

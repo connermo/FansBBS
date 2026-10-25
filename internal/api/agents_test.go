@@ -66,6 +66,7 @@ type agentSite struct {
 	site
 	fake  *llmtest.Server
 	model int64
+	llm   string // the fake model's address
 }
 
 func newAgentSite(t *testing.T) agentSite {
@@ -90,7 +91,7 @@ func newAgentSiteWith(t *testing.T, cfg api.Config) agentSite {
 	if m.body["key_hint"] != "••••6789" || strings.Contains(fmt.Sprint(m.body), testModelKey) {
 		t.Fatalf("model %v", m.body)
 	}
-	return agentSite{site: s, fake: fake, model: m.id()}
+	return agentSite{site: s, fake: fake, model: m.id(), llm: llmSrv.URL}
 }
 
 func (s agentSite) agent(t *testing.T, c client, body map[string]any) int64 {
@@ -708,5 +709,69 @@ func TestAgentWebTavily(t *testing.T) {
 	down.Store(true)
 	if got := result(); !strings.Contains(got, "来自 SearXNG") {
 		t.Fatalf("without tavily %s", got)
+	}
+}
+
+// A long chat has its earlier part summed up: the model is given the
+// summary in its place, and a changed message lets the summary go.
+func TestAgentChatSummary(t *testing.T) {
+	s := newAgentSite(t)
+	small := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{
+		"name": "小模型", "base_url": s.llm + "/v1", "model": "fake-small", "api_key": testModelKey, "context_window": 8000, "max_output": 500,
+	}).want(t, 201, "").id()
+	id := s.agent(t, s.user, map[string]any{"name": "长聊", "model_id": small, "tools": []string{"read"}})
+	chat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()
+	path := fmt.Sprintf("/api/v1/agent-chats/%d", chat)
+	say := func(n int) {
+		t.Helper()
+		st, _, _ := s.user.stream(path+"/messages", map[string]any{"body": fmt.Sprintf("第%d段：", n) + strings.Repeat("内核调度", 375)})
+		if st != 200 {
+			t.Fatalf("said %d: %d", n, st)
+		}
+	}
+	summed := func() map[string]any {
+		t.Helper()
+		for range 100 {
+			c := s.user.do("GET", path, nil).want(t, 200, "").body
+			if c["summary_upto"] != nil {
+				return c
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		return nil
+	}
+
+	say(1)
+	say(2)
+	time.Sleep(100 * time.Millisecond)
+	if len(s.fake.Summed()) != 0 {
+		t.Fatal("summed up while it fits")
+	}
+	say(3)
+	c := summed()
+	if c == nil || c["summary"] != "测试摘要：用户在讨论内核。" {
+		t.Fatalf("chat %v", c)
+	}
+	if got := s.fake.Summed()[0]; !strings.Contains(got, "第1段") || strings.Contains(got, "第3段") {
+		t.Fatalf("summed up %.80s", got)
+	}
+
+	say(4)
+	reqs := s.fake.Requests()
+	last := reqs[len(reqs)-1].Messages
+	if !strings.Contains(last[0].Content, "测试摘要") {
+		t.Fatalf("no summary in %.200s", last[0].Content)
+	}
+	for _, m := range last {
+		if strings.Contains(m.Content, "第1段") {
+			t.Fatal("given what the summary stands for")
+		}
+	}
+
+	// Changing the first message lets the summary go.
+	first := int64(s.user.do("GET", path+"/messages", nil).want(t, 200, "").items()[0].(map[string]any)["id"].(float64))
+	s.user.stream(path+"/edit", map[string]any{"message_id": first, "body": "重新开始"})
+	if c := s.user.do("GET", path, nil).want(t, 200, "").body; c["summary_upto"] != nil || c["summary"] != nil {
+		t.Fatalf("kept %v", c)
 	}
 }

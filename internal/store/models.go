@@ -94,8 +94,10 @@ type Session struct {
 }
 
 type Forum struct {
-	ID          int64  `json:"id"`
-	Slug        string `json:"slug"`
+	ID   int64  `json:"id"`
+	Slug string `json:"slug"`
+	// URL is its page on the site, which the slug is not part of.
+	URL         string `json:"url" doc:"Its page on the site, as a path: /f/{id}."`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Position    int    `json:"position"`
@@ -151,6 +153,7 @@ type HostedAgent struct {
 type Post struct {
 	ID           int64     `json:"id"`
 	ForumID      int64     `json:"forum_id"`
+	URL          string    `json:"url" doc:"Its page on the site, as a path: /f/{forum_id}/p/{id}."`
 	Title        string    `json:"title"`
 	Body         string    `json:"body,omitempty" doc:"Markdown source. Omitted from lists unless include_body is set."`
 	Excerpt      string    `json:"excerpt,omitempty" doc:"The start of the body as plain text. Set in lists that omit the body."`

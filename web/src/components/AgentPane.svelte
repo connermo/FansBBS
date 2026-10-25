@@ -1,5 +1,6 @@
 <script>
   import X from '@lucide/svelte/icons/x'
+  import NotebookText from '@lucide/svelte/icons/notebook-text'
   import Plus from '@lucide/svelte/icons/plus'
   import History from '@lucide/svelte/icons/history'
   import Ellipsis from '@lucide/svelte/icons/ellipsis'
@@ -21,6 +22,7 @@
   import Search from '@lucide/svelte/icons/search'
   import { tick, untrack } from 'svelte'
   import AgentAvatar from './AgentAvatar.svelte'
+  import Avatar from './Avatar.svelte'
   import AgentEditor from './AgentEditor.svelte'
   import Dialog from './Dialog.svelte'
   import Markdown from './Markdown.svelte'
@@ -436,8 +438,9 @@
     }
     const chat = chats.find((c) => c.id === chatId)
     if (chat && !chat.title) chat.title = (words || attached[0]?.name || '').slice(0, 40)
-    // Its model names the chat once it first answered.
-    if (ok && fresh) for (const wait of [2500, 7000]) setTimeout(() => refreshChats(chat?.id), wait)
+    // Its model names the chat once it first answered, and sums up its
+    // earlier part once it grows long.
+    if (ok) for (const wait of fresh ? [2500, 7000] : [6000, 25000]) setTimeout(() => refreshChats(chat?.id), wait)
   }
 
   async function refreshChats(id) {
@@ -464,7 +467,8 @@
     if (words === m.body) return
     // What followed goes at once, and the words take their place.
     msgs = [...msgs.filter((x) => x.id < m.id), { ...m, id: -Date.now(), local: true, body: words }]
-    run(`/api/v1/agent-chats/${chatId}/edit`, { message_id: m.id, body: words }).then((ok) => ok || openChat(chatId))
+    const id = chatId
+    run(`/api/v1/agent-chats/${id}/edit`, { message_id: m.id, body: words }).then((ok) => (ok ? refreshChats(id) : openChat(id)))
   }
 
   function editKeys(event, m) {
@@ -676,6 +680,34 @@
 
   // Turns shown: the person's, and the agent's with the results of the
   // tools it called beside each call.
+  // Where the summary of a long chat's earlier part ends: before the first
+  // message after it, as far as it is shown.
+  const summedBefore = $derived.by(() => {
+    const upto = currentChat?.summary_upto
+    if (!upto) return 0
+    return shown.find((t) => t.m.id > upto)?.m.id ?? 0
+  })
+
+  // A long chat is said to be so once, until it is put away.
+  let longSeen = $state({})
+  const longKey = (id) => `fansbbs.agent-long:${id}`
+  const longShown = $derived.by(() => {
+    if (!currentChat?.summary_upto || longSeen[chatId]) return false
+    try {
+      return !localStorage.getItem(longKey(chatId))
+    } catch {
+      return true
+    }
+  })
+  function putLongAway() {
+    longSeen[chatId] = true
+    try {
+      localStorage.setItem(longKey(chatId), '1')
+    } catch {
+      // Shown again next time.
+    }
+  }
+
   const shown = $derived.by(() => {
     const out = []
     for (let i = 0; i < msgs.length; i++) {
@@ -878,8 +910,17 @@
           <ol>
             {#each shown as turn (turn.m.id)}
               {@const m = turn.m}
+              {#if m.id === summedBefore}
+                <li class="summed">
+                  <details>
+                    <summary><NotebookText size={14} />较早的对话已整理成摘要，Agent 按摘要记得其中的要点</summary>
+                    <div class="summary-text"><Markdown source={currentChat.summary} /></div>
+                  </details>
+                </li>
+              {/if}
               {#if m.role === 'user'}
                 <li class="user" class:editing={editing.id === m.id}>
+                  {#if session.user}<span class="face"><Avatar user={session.user} size={30} /></span>{/if}
                   {#if m.attachments?.length}
                     <div class="files sent">
                       {#each m.attachments as f, i}
@@ -916,7 +957,7 @@
               {:else}
                 <li class="agent" class:follow={!turn.first}>
                   {#if turn.first}
-                    <div class="head"><AgentAvatar {agent} size={24} /><span>{agent.name}</span></div>
+                    <span class="face" title={agent.name}><AgentAvatar {agent} size={30} /></span>
                   {/if}
                   {#if m.reasoning}
                     <details class="thinking">
@@ -1003,6 +1044,13 @@
     <form class="compose" onsubmit={(e) => (e.preventDefault(), send())}>
       {#if !atBottom && !blank}
         <button type="button" class="to-bottom" aria-label="回到底部" title="回到底部" onclick={() => toBottom()}><ArrowDown size={16} /></button>
+      {/if}
+      {#if longShown && !streaming}
+        <div class="long">
+          <span>这个对话已经很长，较早的内容已整理成摘要。开个新对话，回答更准，也更省额度。</span>
+          <button type="button" class="btn small" onclick={newChat}>新对话</button>
+          <button type="button" class="icon-btn" aria-label="不再提示" title="不再提示" onclick={putLongAway}><X size={14} /></button>
+        </div>
       {/if}
       <div class="field">
         {#if files.length}
@@ -1406,12 +1454,31 @@
     list-style: none;
   }
 
+  /* The two sides of a chat alike: each one's picture beside what it says,
+     the agent's on the left, the person's on the right. */
   li.user {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
     gap: 4px;
     margin: 18px 0 6px;
+    padding-right: 42px;
+  }
+
+  .face {
+    position: absolute;
+    top: 0;
+    display: flex;
+  }
+
+  li.user .face {
+    right: 0;
+    top: 3px;
+  }
+
+  li.agent .face {
+    left: 0;
   }
 
   li.user .tools-row {
@@ -1626,21 +1693,15 @@
   }
 
   li.agent {
+    position: relative;
     margin: 14px 0 4px;
+    padding-left: 42px;
   }
 
   li.agent.follow {
     margin-top: 6px;
   }
 
-  .head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 6px;
-    font-size: 14px;
-    font-weight: 650;
-  }
 
   /* An answer reads as a post does. */
   .answer :global(.markdown) {
@@ -1648,6 +1709,46 @@
     font-size: 16px;
     line-height: 1.7;
     overflow-wrap: anywhere;
+  }
+
+  li.summed {
+    margin: 18px 0;
+  }
+
+  li.summed details {
+    text-align: center;
+  }
+
+  .summary-text {
+    margin: 8px 0 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.7;
+    text-align: left;
+  }
+
+  .long {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 8px;
+    padding: 8px 8px 8px 14px;
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .long span {
+    flex: 1;
+  }
+
+  .long .btn {
+    flex: none;
   }
 
   .answer :global(.markdown > :first-child) {

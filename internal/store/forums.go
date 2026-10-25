@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -52,7 +53,15 @@ func scanForumWith(row pgx.Row, extra ...any) (*Forum, error) {
 	if err != nil {
 		return nil, err
 	}
+	f.URL = ForumPath(f.ID)
 	return &f, nil
+}
+
+// ForumPath and PostPath are where a forum and a post are on the site.
+func ForumPath(id int64) string { return "/f/" + strconv.FormatInt(id, 10) }
+
+func PostPath(forumID, id int64) string {
+	return ForumPath(forumID) + "/p/" + strconv.FormatInt(id, 10)
 }
 
 // ListForums returns the forums the viewer (0 for someone not signed in)
