@@ -636,7 +636,7 @@
     text
     if (!box) return
     box.style.height = 'auto'
-    box.style.height = Math.min(box.scrollHeight, 200) + 'px'
+    box.style.height = Math.min(box.scrollHeight, 240) + 'px'
   })
 
   async function removeChat() {
@@ -1331,7 +1331,7 @@
     border-radius: var(--radius);
     background: var(--danger-soft);
     color: var(--danger);
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .intro {
@@ -1344,7 +1344,7 @@
 
   .intro h1 {
     margin-top: 14px;
-    font-size: 22px;
+    font-size: 24px;
     font-weight: 800;
   }
 
@@ -1354,14 +1354,14 @@
     gap: 3px;
     margin-top: 4px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .intro .desc {
     max-width: 460px;
     margin-top: 12px;
     color: var(--text);
-    font-size: 14px;
+    font-size: 15px;
     line-height: 1.7;
   }
 
@@ -1381,7 +1381,7 @@
     background: var(--surface);
     color: var(--text);
     font: inherit;
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.5;
     text-align: left;
     cursor: pointer;
@@ -1462,7 +1462,7 @@
   .edit-actions .note {
     flex: 1;
     margin: 0;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .files {
@@ -1500,7 +1500,7 @@
     background: none;
     color: inherit;
     font: inherit;
-    font-size: 12.5px;
+    font-size: 13px;
     text-align: left;
     cursor: pointer;
   }
@@ -1588,7 +1588,7 @@
     max-height: 62vh;
     margin: 0;
     color: var(--text);
-    font-size: 12.5px;
+    font-size: 13px;
   }
 
   summary .live {
@@ -1615,12 +1615,12 @@
   }
 
   .bubble {
-    max-width: min(80%, 560px);
-    padding: 9px 14px;
+    max-width: min(80%, 600px);
+    padding: 10px 16px;
     border-radius: 18px 18px 4px 18px;
     background: var(--accent-soft);
-    font-size: 14px;
-    line-height: 1.65;
+    font-size: 16px;
+    line-height: 1.7;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
   }
@@ -1638,8 +1638,16 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 6px;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 650;
+  }
+
+  /* An answer reads as a post does. */
+  .answer :global(.markdown) {
+    color: #46464a;
+    font-size: 16px;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
   }
 
   .answer :global(.markdown > :first-child) {
@@ -1707,7 +1715,7 @@
     border-radius: 999px;
     background: var(--tint);
     color: var(--muted);
-    font-size: 12px;
+    font-size: 13px;
     cursor: pointer;
     list-style: none;
     user-select: none;
@@ -1732,7 +1740,7 @@
     padding: 2px 0 2px 12px;
     border-left: 2px solid var(--border);
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: 14px;
     line-height: 1.7;
     white-space: pre-wrap;
   }
@@ -1745,7 +1753,7 @@
     padding: 0 5px;
     border-radius: 4px;
     background: rgb(0 0 0 / 7%);
-    font-size: 10.5px;
+    font-size: 11px;
   }
 
   pre {
@@ -1757,7 +1765,7 @@
     background: var(--surface);
     color: var(--muted);
     font-family: var(--mono);
-    font-size: 11.5px;
+    font-size: 12.5px;
     line-height: 1.55;
     white-space: pre-wrap;
     word-break: break-all;
@@ -1774,7 +1782,7 @@
     border-radius: 8px;
     background: var(--surface);
     list-style: none;
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
 
   .sources li {
@@ -1797,7 +1805,7 @@
   .sources .host,
   .sources .none {
     color: var(--muted);
-    font-size: 11px;
+    font-size: 12px;
   }
 
   pre.result {
@@ -1831,7 +1839,7 @@
 
   .ask {
     color: var(--agent);
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
   }
 
@@ -1846,12 +1854,12 @@
 
   .where {
     color: var(--muted);
-    font-size: 11.5px;
+    font-size: 12.5px;
   }
 
   .draft h3 {
     margin: 2px 0 6px;
-    font-size: 15px;
+    font-size: 18px;
   }
 
   .actions {
@@ -1871,13 +1879,13 @@
     gap: 8px;
     margin: 6px 0;
     color: var(--danger);
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .note {
     margin: 4px 0;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .tools-row {
@@ -1925,14 +1933,14 @@
   textarea {
     display: block;
     width: 100%;
-    max-height: 200px;
+    max-height: 240px;
     padding: 2px 0;
     border: 0;
     outline: 0;
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 14px;
+    font-size: 16px;
     line-height: 1.6;
     resize: none;
   }
