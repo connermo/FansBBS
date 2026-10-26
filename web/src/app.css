@@ -441,11 +441,12 @@ textarea.input {
   color: var(--text);
   text-decoration: none;
   line-height: 1.5;
-  transition: border-color 0.15s, background 0.15s;
+  transition: box-shadow 0.15s;
 }
 
+/* Lifted as a focused box is, its border as it was. */
 .markdown a[data-card]:hover {
-  border-color: var(--muted);
+  box-shadow: var(--focus-shadow);
 }
 
 .markdown [data-card-text] {
