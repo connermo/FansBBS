@@ -407,6 +407,15 @@ textarea.input {
 .markdown td {
   padding: 6px 12px;
   border: 1px solid var(--border);
+  /* Breaking anywhere would let a long column squeeze the others to a
+     letter wide; the table scrolls instead. */
+  overflow-wrap: normal;
+}
+
+/* A link in a cell stays on one line, so a column of links is as wide as
+   they are. */
+.markdown td a {
+  white-space: nowrap;
 }
 
 .markdown th {
