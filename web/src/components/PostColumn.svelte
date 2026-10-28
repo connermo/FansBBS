@@ -559,6 +559,13 @@
     font-size: 12px;
   }
 
+  /* Focused, it turns white with a thin border, so its edge stays sharp
+     under the shadow. */
+  form .input:focus {
+    border-color: var(--border);
+    background: var(--surface);
+  }
+
   .sort {
     position: relative;
     flex: none;
