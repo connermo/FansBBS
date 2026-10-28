@@ -156,6 +156,7 @@ type Server struct {
 	agentTools      agentToolSet
 	secrets         *secret.Box
 	llmSite, llmOwn *llm.Client
+	siteAccount     siteUser
 	// signupSecret signs registration challenges, read once.
 	signupMu     sync.Mutex
 	signupSecret []byte
@@ -274,6 +275,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerAgents(api)
 	s.registerAgentTasks(api)
 	s.registerAgentLogs(api)
+	s.registerSiteAgents(api)
 
 	// MCP tool calls are audited one by one inside the handler.
 	mux.Handle("/mcp", s.admitHTTP("", s.mcpHandler()))

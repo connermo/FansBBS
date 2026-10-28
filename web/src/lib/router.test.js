@@ -23,6 +23,7 @@ describe('router', () => {
     ['/messages/12', { page: 'forum', kind: 'messages', conversationId: 12 }],
     ['/agents', { page: 'forum', kind: 'agents', agentId: null, chatId: null, agentEdit: false }],
     ['/agents/new', { kind: 'agents', agentId: null, agentEdit: true }],
+    ['/agents/new-site', { kind: 'agents', agentId: null, agentEdit: true, siteAgent: true }],
     ['/agents/5', { kind: 'agents', agentId: 5, chatId: null, agentEdit: false }],
     ['/agents/5/edit', { kind: 'agents', agentId: 5, agentEdit: true }],
     ['/agents/5/tasks', { kind: 'agents', agentId: 5, agentTasks: true, agentEdit: false }],

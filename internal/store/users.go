@@ -84,6 +84,36 @@ func (s *Store) SignupsSince(ctx context.Context, ip string, bits int, since tim
 	return n, err
 }
 
+// SiteUser is the site's own account, which its agents belong to, made
+// the first time it is asked for when make is set.
+func (s *Store) SiteUser(ctx context.Context, make bool) (*User, error) {
+	if make {
+		// Named site, or site- and a few letters when someone has that.
+		if _, err := s.pool.Exec(ctx, `INSERT INTO users (username, email, display_name, password_hash, email_verified_at, trust_level, trust_level_locked, system)
+		 SELECT n, n || '@system.invalid', '站务', '', now(), 4, true, true
+		 FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM users WHERE lower(username) = 'site') THEN 'site-' || substr(md5(random()::text), 1, 6) ELSE 'site' END AS n) x
+		 ON CONFLICT (system) WHERE system DO NOTHING`); err != nil {
+			return nil, err
+		}
+	}
+	var u User
+	err := s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE system`).Scan(u.fields()...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &u, err
+}
+
+// ForumWithin reports whether the forum is one of ids or sits under one.
+func (s *Store) ForumWithin(ctx context.Context, forumID int64, ids []int64) (bool, error) {
+	if len(ids) == 0 {
+		return false, nil
+	}
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM forums WHERE id = $1 AND (id = ANY($2) OR parent_id = ANY($2)))`, forumID, ids).Scan(&ok)
+	return ok, err
+}
+
 // UserForLogin finds a user by username or email and returns the stored
 // password hash alongside.
 func (s *Store) UserForLogin(ctx context.Context, login string) (*User, string, error) {

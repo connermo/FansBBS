@@ -53,6 +53,8 @@ type agentBody struct {
 	Tools            []string `json:"tools,omitempty" doc:"What it may do: read (the forum); web (search the web and read pages, when the site allows it); and only in your own chats, each change after you confirm it: write (post, reply and follow for you), edit (edit and delete what you wrote), moderate (pin, move, close, lock, hide, and edit or delete others' content, where you moderate), messages (read and send your private messages), admin (make and change forums, while you are an administrator)."`
 	Visibility       string   `json:"visibility,omitempty" enum:"private,public" default:"private"`
 	PublicDailyLimit int      `json:"public_daily_limit,omitempty" minimum:"0" maximum:"10000" doc:"On your own service, messages a day each other person may send it."`
+	Site             bool     `json:"site,omitempty" doc:"On making it, administrators only: the site's own agent, not yours, on a site model. It is ignored on a change."`
+	ForumIDs         []int64  `json:"forum_ids,omitempty" maxItems:"100" doc:"For a site agent: the forums it moderates, with those under them, when it may moderate."`
 }
 
 type agentInput struct {
@@ -87,7 +89,7 @@ type updateAgentInput struct {
 }
 
 type agentListInput struct {
-	Scope  string `query:"scope" enum:"mine,public" default:"mine" doc:"mine: yours and those you talked to. public: everyone's that anyone may talk to."`
+	Scope  string `query:"scope" enum:"mine,public,site" default:"mine" doc:"mine: yours and those you talked to. public: everyone's that anyone may talk to. site: the site's own (administrators)."`
 	Q      string `query:"q" maxLength:"64"`
 	Cursor string `query:"cursor"`
 	Limit  int    `query:"limit" minimum:"1" maximum:"50" default:"30"`
@@ -304,7 +306,7 @@ func (s *Server) agentFor(ctx context.Context, p *principal, id int64) (*store.A
 	if err != nil {
 		return nil, storeError(ctx, err, "agent")
 	}
-	if a.Owner.ID == p.User.ID {
+	if manages(p, a) {
 		return a, nil
 	}
 	if a.Visibility != "public" || (a.Disabled && p.User.Role != store.RoleAdmin) {
@@ -314,10 +316,10 @@ func (s *Server) agentFor(ctx context.Context, p *principal, id int64) (*store.A
 	return a, nil
 }
 
-// hideSettings leaves out what only owners see.
-func hideSettings(items []store.Agent, viewer int64) {
+// hideSettings leaves out what only those who look after them see.
+func hideSettings(items []store.Agent, p *principal) {
 	for i := range items {
-		if items[i].Owner.ID != viewer {
+		if !manages(p, &items[i]) {
 			items[i].Settings = nil
 		}
 	}
@@ -459,8 +461,17 @@ func (s *Server) registerAgents(api huma.API) {
 				items = items[:in.Limit]
 				out.Body.NextCursor = strconv.Itoa(offset + in.Limit)
 			}
-			hideSettings(items, p.User.ID)
+			hideSettings(items, p)
 			out.Body.Items = items
+			return out, nil
+		}
+		if in.Scope == "site" {
+			if p.User.Role != store.RoleAdmin {
+				return nil, newError(http.StatusForbidden, "", "only administrators can do this")
+			}
+			if out.Body.Items, err = s.store.SiteAgents(ctx, p.User.ID); err != nil {
+				return nil, storeError(ctx, err, "agent")
+			}
 			return out, nil
 		}
 		items, err := s.store.MyAgents(ctx, p.User.ID)
@@ -474,7 +485,7 @@ func (s *Server) registerAgents(api huma.API) {
 				kept = append(kept, a)
 			}
 		}
-		hideSettings(kept, p.User.ID)
+		hideSettings(kept, p)
 		out.Body.Items = kept
 		return out, nil
 	})
@@ -487,11 +498,23 @@ func (s *Server) registerAgents(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		n, err := s.store.CountAgents(ctx, p.User.ID)
+		owner := p.User.ID
+		if in.Body.Site {
+			if p.User.Role != store.RoleAdmin {
+				return nil, newError(http.StatusForbidden, "", "only administrators can make the site's agents")
+			}
+			if in.Body.ModelID == nil {
+				return nil, newError(http.StatusUnprocessableEntity, "", "a site agent runs on one of the site's models")
+			}
+			if owner = s.siteUserID(ctx, true); owner == 0 {
+				return nil, newError(http.StatusInternalServerError, "", "the site has no account of its own")
+			}
+		}
+		n, err := s.store.CountAgents(ctx, owner)
 		if err != nil {
 			return nil, storeError(ctx, err, "agent")
 		}
-		if n >= maxAgentsPerUser {
+		if n >= maxAgentsPerUser && !in.Body.Site {
 			return nil, newError(http.StatusConflict, "too_many_agents", "you have as many agents as one may: "+strconv.Itoa(maxAgentsPerUser))
 		}
 		ai, keyEnc, keyHint, err := s.agentInputFrom(ctx, in.Body, nil)
@@ -512,7 +535,12 @@ func (s *Server) registerAgents(api huma.API) {
 		if keyEnc != nil {
 			enc, hint = *keyEnc, *keyHint
 		}
-		id, err := s.store.CreateAgent(ctx, p.User.ID, ai, hash, prefix, enc, hint)
+		if in.Body.Site {
+			if ai.ForumIDs, err = s.siteAgentForums(ctx, in.Body.ForumIDs); err != nil {
+				return nil, err
+			}
+		}
+		id, err := s.store.CreateAgent(ctx, owner, ai, hash, prefix, enc, hint)
 		if err != nil {
 			return nil, storeError(ctx, err, "agent")
 		}
@@ -548,12 +576,20 @@ func (s *Server) registerAgents(api huma.API) {
 			return nil, err
 		}
 		a, err := s.store.Agent(ctx, in.ID, p.User.ID)
-		if err != nil || a.Owner.ID != p.User.ID {
+		if err != nil || !manages(p, a) {
 			return nil, newError(http.StatusNotFound, "", "agent not found")
 		}
 		ai, keyEnc, keyHint, err := s.agentInputFrom(ctx, in.Body, a)
 		if err != nil {
 			return nil, err
+		}
+		if a.Site {
+			if ai.ModelID == nil {
+				return nil, newError(http.StatusUnprocessableEntity, "", "a site agent runs on one of the site's models")
+			}
+			if ai.ForumIDs, err = s.siteAgentForums(ctx, in.Body.ForumIDs); err != nil {
+				return nil, err
+			}
 		}
 		if ai.ModelID == nil && keyEnc == nil && a.ModelID != nil {
 			empty := ""
@@ -579,7 +615,7 @@ func (s *Server) registerAgents(api huma.API) {
 			return nil, err
 		}
 		a, err := s.store.Agent(ctx, in.ID, p.User.ID)
-		if err != nil || a.Owner.ID != p.User.ID {
+		if err != nil || !manages(p, a) {
 			return nil, newError(http.StatusNotFound, "", "agent not found")
 		}
 		return nil, storeErrorOrNil(ctx, s.store.DeleteAgent(ctx, a.ID), "agent")
@@ -594,7 +630,7 @@ func (s *Server) registerAgents(api huma.API) {
 			return nil, err
 		}
 		a, err := s.store.Agent(ctx, in.ID, p.User.ID)
-		if err != nil || a.Owner.ID != p.User.ID {
+		if err != nil || !manages(p, a) {
 			return nil, newError(http.StatusNotFound, "", "agent not found")
 		}
 		if _, _, ok := s.allow(ctx, "agent-test:"+strconv.FormatInt(p.User.ID, 10), 6); !ok {
@@ -681,10 +717,11 @@ func (s *Server) registerAgents(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		if _, err := s.agentFor(ctx, p, in.ID); err != nil {
+		a, err := s.agentFor(ctx, p, in.ID)
+		if err != nil {
 			return nil, err
 		}
-		chats, err := s.store.AgentChats(ctx, in.ID, p.User.ID)
+		chats, err := s.store.AgentChats(ctx, in.ID, s.chatOwners(ctx, p, a)...)
 		if err != nil {
 			return nil, storeError(ctx, err, "chat")
 		}
@@ -1059,7 +1096,7 @@ func (s *Server) registerAgents(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "agent")
 		}
-		hideSettings(items, 0)
+		hideSettings(items, &principal{})
 		out := &adminAgentsOutput{}
 		out.Body.Items = items
 		return out, nil
@@ -1082,7 +1119,7 @@ func (s *Server) ownChat(ctx context.Context, p *principal, id int64) (*store.Ag
 	if err != nil {
 		return nil, storeError(ctx, err, "chat")
 	}
-	if chat.UserID != p.User.ID {
+	if chat.UserID != p.User.ID && !(p.User.Role == store.RoleAdmin && chat.UserID == s.siteUserID(ctx)) {
 		return nil, newError(http.StatusNotFound, "", "chat not found")
 	}
 	return chat, nil
@@ -1096,7 +1133,7 @@ func (s *Server) mayChat(ctx context.Context, p *principal, a *store.Agent) erro
 	if a.Disabled {
 		return newError(http.StatusForbidden, "agent_disabled", "an administrator stopped this agent")
 	}
-	if a.Owner.ID != p.User.ID && (a.Visibility != "public" || !s.settingBool(ctx, settingAgentsPublic)) {
+	if !manages(p, a) && (a.Visibility != "public" || !s.settingBool(ctx, settingAgentsPublic)) {
 		return newError(http.StatusNotFound, "", "agent not found")
 	}
 	return nil

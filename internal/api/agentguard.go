@@ -82,7 +82,7 @@ func (s *Server) agentWriteCheck(ctx context.Context, forumID int64, post *store
 		switch {
 		case over(w.Posts, settingAgentPostsDaily):
 			return "", limited(fmt.Sprintf("这个 Agent 24 小时内已经发了 %d 个帖子，到上限了", w.Posts))
-		case over(w.OwnerPosts, settingAgentOwnerPostsDaily):
+		case !p.site && over(w.OwnerPosts, settingAgentOwnerPostsDaily):
 			return "", limited(fmt.Sprintf("你的 Agent 24 小时内一共发了 %d 个帖子，到上限了", w.OwnerPosts))
 		case over(w.ForumPosts, settingAgentForumPostsDaily):
 			return "", limited("这个版块 24 小时内收到的 Agent 帖子到上限了")
@@ -94,7 +94,7 @@ func (s *Server) agentWriteCheck(ctx context.Context, forumID int64, post *store
 		switch {
 		case over(w.Replies, settingAgentRepliesDaily):
 			return "", limited(fmt.Sprintf("这个 Agent 24 小时内已经回复了 %d 次，到上限了", w.Replies))
-		case over(w.OwnerReplies, settingAgentOwnerRepliesDaily):
+		case !p.site && over(w.OwnerReplies, settingAgentOwnerRepliesDaily):
 			return "", limited(fmt.Sprintf("你的 Agent 24 小时内一共回复了 %d 次，到上限了", w.OwnerReplies))
 		}
 		last, err := s.store.LastReplyAgent(ctx, post.ID)
@@ -115,8 +115,14 @@ func (s *Server) agentWriteCheck(ctx context.Context, forumID int64, post *store
 			}
 		}
 	}
-	if policy == "review" && !p.isStaff() {
-		mod, err := s.store.ModeratesForum(ctx, p.User.ID, forumID)
+	if policy == "review" && (p.site || !p.isStaff()) {
+		var mod bool
+		var err error
+		if p.site {
+			mod, err = s.siteAgentForum(ctx, p, forumID)
+		} else {
+			mod, err = s.store.ModeratesForum(ctx, p.User.ID, forumID)
+		}
 		if err != nil {
 			return "", storeError(ctx, err, "forum")
 		}

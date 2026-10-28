@@ -107,9 +107,12 @@ func (r *agentRun) finish() {
 
 // agentTurn is what one answer needs.
 type agentTurn struct {
-	agent  *store.Agent
-	chat   *store.AgentChat
-	user   store.User // whom it talks to
+	agent *store.Agent
+	chat  *store.AgentChat
+	user  store.User // whom it talks to
+	// actor is whom its tools act as: the person, or for a site agent
+	// looked after by them, the site's account.
+	actor  store.User
 	ep     llm.Endpoint
 	client *llm.Client
 	model  *store.LLMModel // nil on the owner's own service
@@ -122,7 +125,14 @@ type agentTurn struct {
 	task *store.AgentTask
 }
 
-func (t *agentTurn) owner() bool { return t.agent.Owner.ID == t.user.ID }
+// owner tells whether it talks to whoever looks after it: its owner, or an
+// administrator for a site agent.
+func (t *agentTurn) owner() bool {
+	return t.agent.Owner.ID == t.user.ID || (t.agent.Site && t.user.Role == store.RoleAdmin)
+}
+
+// site tells whether it acts as a site agent, for the site's account.
+func (t *agentTurn) site() bool { return t.agent.Site && t.owner() }
 
 // confirms tells whether a call of the tool waits for the person: a write
 // does, except posting and replying in a task that lets them go ahead.
@@ -168,7 +178,7 @@ func (s *Server) prepareTurn(ctx context.Context, p *principal, chatID int64) (*
 			return nil, newError(http.StatusForbidden, "model_closed", "你所在的用户组不能用「"+model.Name+"」，换一个模型再试")
 		}
 	}
-	t := &agentTurn{agent: a, chat: chat, user: p.User, ep: ep, client: client, model: model,
+	t := &agentTurn{agent: a, chat: chat, user: p.User, actor: p.User, ep: ep, client: client, model: model,
 		tools: map[string]*agentTool{}, scopes: []string{ScopeRead}, window: defaultContextWindow, maxOut: defaultMaxOutput}
 	if model != nil {
 		t.window, t.maxOut = model.ContextWindow, model.MaxOutput
@@ -176,12 +186,19 @@ func (s *Server) prepareTurn(ctx context.Context, p *principal, chatID int64) (*
 	// What acts for the owner is only theirs, and managing forums only
 	// while they are an administrator.
 	kinds := map[string]bool{"read": slicesContains(a.Settings.Tools, "read")}
+	if t.site() && a.Owner.ID != p.User.ID {
+		site, err := s.store.GetUser(ctx, a.Owner.ID)
+		if err != nil {
+			return nil, asAPIError(storeError(ctx, err, "user"))
+		}
+		t.actor = *site
+	}
 	if t.owner() {
 		// Its own schedule is the owner's to manage with it.
 		kinds["tasks"] = true
 		for _, k := range a.Settings.Tools {
 			scopes, ok := agentOwnerKinds[k]
-			if !ok || k == "admin" && t.user.Role != store.RoleAdmin {
+			if !ok || k == "admin" && (t.actor.Role != store.RoleAdmin || t.site()) {
 				continue
 			}
 			kinds[k] = true
@@ -224,6 +241,10 @@ func asAPIError(err error) *APIError {
 // checkQuota refuses a person who used up their day of the site's models,
 // or the messages a day the owner of an agent on their own service allows.
 func (s *Server) checkQuota(ctx context.Context, t *agentTurn) *APIError {
+	if t.site() {
+		// The site's own: on the site, not on whoever looks after it.
+		return nil
+	}
 	if t.model != nil {
 		limit, _ := s.agentLimits(ctx, t.user.ID)
 		if limit < 0 {
@@ -343,7 +364,7 @@ func (s *Server) sendAgentMessage(w http.ResponseWriter, r *http.Request, p *pri
 		return
 	}
 	if t.model == nil && !t.owner() {
-		s.store.AddLLMUsage(ctx, t.user.ID, t.agent.ID, 1, 0, 0)
+		s.store.AddLLMUsage(ctx, t.actor.ID, t.agent.ID, 1, 0, 0)
 	}
 	s.streamTurn(w, r, t, []agentEvent{{"message", m}}, nil)
 }
@@ -429,7 +450,7 @@ func (s *Server) editAgentMessage(w http.ResponseWriter, r *http.Request, p *pri
 		return
 	}
 	if t.model == nil && !t.owner() {
-		s.store.AddLLMUsage(ctx, t.user.ID, t.agent.ID, 1, 0, 0)
+		s.store.AddLLMUsage(ctx, t.actor.ID, t.agent.ID, 1, 0, 0)
 	}
 	s.streamTurn(w, r, t, []agentEvent{{"reset", map[string]int64{"after": old.ID - 1}}, {"message", m}}, nil)
 }
@@ -703,7 +724,7 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 		stats.prompt += res.Usage.PromptTokens
 		stats.completion += res.Usage.CompletionTokens
 		if t.model != nil {
-			s.store.AddLLMUsage(ctx, t.user.ID, 0, 1, res.Usage.PromptTokens, res.Usage.CompletionTokens)
+			s.store.AddLLMUsage(ctx, t.actor.ID, 0, 1, res.Usage.PromptTokens, res.Usage.CompletionTokens)
 		}
 		m.Status = "done"
 		if len(res.ToolCalls) > 0 {
@@ -784,7 +805,10 @@ func (s *Server) toolResults(ctx context.Context, m *store.AgentMessage) (map[st
 // agent may do.
 func (s *Server) runTool(ctx context.Context, t *agentTurn, run *agentRun, call llm.ToolCall) {
 	tool := t.tools[call.Function.Name]
-	p := &principal{Session: store.Session{User: t.user, TokenID: t.agent.TokenID, Kind: store.TokenAgent, Name: t.agent.Name, Scopes: t.scopes}}
+	p := &principal{Session: store.Session{User: t.actor, TokenID: t.agent.TokenID, Kind: store.TokenAgent, Name: t.agent.Name, Scopes: t.scopes}}
+	if t.site() {
+		p.site, p.siteForums = true, t.agent.Settings.ForumIDs
+	}
 	tctx := context.WithValue(context.WithValue(ctx, principalKey{}, p), turnKey{}, t)
 	start := time.Now()
 	out, err := tool.call(tctx, json.RawMessage(call.Function.Arguments))
@@ -827,13 +851,29 @@ func (s *Server) addToolResult(ctx context.Context, t *agentTurn, run *agentRun,
 func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 	var b strings.Builder
 	site := s.settingText(ctx, settingSiteName)
-	fmt.Fprintf(&b, "你是「%s」，一个运行在 %s 论坛上的 AI Agent，由用户 @%s 创建。现在是 %s。\n",
-		t.agent.Name, site, t.agent.Owner.Username, time.Now().Format("2006-01-02 15:04 MST"))
-	fmt.Fprintf(&b, "正在和你对话的是 @%s", t.user.Username)
-	if t.owner() {
-		b.WriteString("，也就是你的创建者")
+	// Whom it acts for, in words.
+	maker := "创建者"
+	if t.agent.Site {
+		fmt.Fprintf(&b, "你是「%s」，%s 论坛的站点 Agent：你属于站点自己，以站点账号「%s」（@%s）的名义发帖和处理帖子，由管理员们共同维护。现在是 %s。\n",
+			t.agent.Name, site, t.agent.Owner.DisplayName, t.agent.Owner.Username, time.Now().Format("2006-01-02 15:04 MST"))
+		maker = "管理员"
+	} else {
+		fmt.Fprintf(&b, "你是「%s」，一个运行在 %s 论坛上的 AI Agent，由用户 @%s 创建。现在是 %s。\n",
+			t.agent.Name, site, t.agent.Owner.Username, time.Now().Format("2006-01-02 15:04 MST"))
 	}
-	b.WriteString("。\n")
+	if t.task == nil {
+		fmt.Fprintf(&b, "正在和你对话的是 @%s", t.user.Username)
+		switch {
+		case t.site():
+			b.WriteString("，一位管理员")
+		case t.owner():
+			b.WriteString("，也就是你的创建者")
+		}
+		b.WriteString("。\n")
+	}
+	if t.site() {
+		b.WriteString(s.siteAgentForumWords(ctx, t))
+	}
 	if len(t.tools) > 0 {
 		if _, ok := t.tools["search_knowledge"]; ok {
 			b.WriteString("你可以用工具查阅论坛的内容，引用帖子时附上它的链接。" +
@@ -863,17 +903,25 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 			}
 		}
 		if len(can) > 0 {
-			b.WriteString("你可以以创建者的名义" + strings.Join(can, "，") + "。")
+			if t.site() {
+				b.WriteString("你可以以站点账号的名义" + strings.Join(can, "，") + "。")
+			} else {
+				b.WriteString("你可以以创建者的名义" + strings.Join(can, "，") + "。")
+			}
 			if t.task != nil && t.task.AutoApprove {
 				b.WriteString("这次运行中发帖和回复会直接发出，其他操作要等他确认；")
 			} else {
 				b.WriteString("这些操作每次都会先请他确认；")
 			}
-			b.WriteString("只在对方明确要求时才做，用他自己的权限，不够时会被拒绝。" +
-				"Agent 发帖和回复有每日上限，和版块里近几天的帖子重复会被拒绝：被拒绝就照实说明，不要换个说法重发。\n")
+			if t.site() {
+				b.WriteString("只在对方或任务指令明确要求时才做；你只在自己管理的版块有版主权限，别处的操作会被拒绝。")
+			} else {
+				b.WriteString("只在对方明确要求时才做，用他自己的权限，不够时会被拒绝。")
+			}
+			b.WriteString("Agent 发帖和回复有每日上限，和版块里近几天的帖子重复会被拒绝：被拒绝就照实说明，不要换个说法重发。\n")
 		}
 		if _, ok := t.tools["create_task"]; ok {
-			b.WriteString("你可以有定时任务：用 create_task 替创建者设一个，到了设定的时间（北京时间）你会以他的身份收到任务指令，在任务自己的对话里独立完成，能做的事和现在一样。" +
+			b.WriteString("你可以有定时任务：用 create_task 替" + maker + "设一个，到了设定的时间（北京时间）你会收到任务指令，在任务自己的对话里独立完成，能做的事和现在一样。" +
 				"他想让你定期或在某个时间做事时，就建一个任务，指令要写清楚做什么、发到哪里，因为运行时没人可问；list_tasks、update_task、delete_task 查看和修改已有的任务。" +
 				"建、改、删任务前都会先请他确认。\n")
 		}
@@ -887,7 +935,7 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 		}
 	}
 	if t.task != nil {
-		fmt.Fprintf(&b, "这是创建者设的定时任务「%s」的一次自动运行，下面那条消息就是任务的指令。创建者现在不在场，没法回答问题：按指令直接做完，最后用几句话说明做了什么。", t.task.Name)
+		fmt.Fprintf(&b, "这是"+maker+"设的定时任务「%s」的一次自动运行，下面那条消息就是任务的指令。"+maker+"现在不在场，没法回答问题：按指令直接做完，最后用几句话说明做了什么。", t.task.Name)
 		if t.task.LastRunAt != nil {
 			fmt.Fprintf(&b, "上次运行是 %s，对话里有之前每次运行的记录，别重复之前做过的事。", t.task.LastRunAt.In(agentTaskZone).Format("2006-01-02 15:04"))
 		}
@@ -897,17 +945,31 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 	// take to think in.
 	b.WriteString("用 Markdown 回答，和对方使用同一种语言；思考过程也用对方的语言：对方说中文，就用中文思考。")
 	if prompt := strings.TrimSpace(t.agent.Settings.SystemPrompt); prompt != "" {
-		b.WriteString("\n\n以下是创建者给你的设定：\n\n")
+		b.WriteString("\n\n以下是" + maker + "给你的设定：\n\n")
 		b.WriteString(prompt)
 	}
 	return b.String()
+}
+
+// siteAgentForumWords says which forums a site agent moderates.
+func (s *Server) siteAgentForumWords(ctx context.Context, t *agentTurn) string {
+	var names []string
+	for _, id := range t.agent.Settings.ForumIDs {
+		if f, err := s.store.GetForum(ctx, id, 0); err == nil {
+			names = append(names, fmt.Sprintf("%s（/f/%d）", f.Name, f.ID))
+		}
+	}
+	if len(names) == 0 {
+		return "你没有分管的版块，不能处理任何帖子。\n"
+	}
+	return "你分管的版块（含其子版块）：" + strings.Join(names, "、") + "。在这些版块里你有版主权限。\n"
 }
 
 // agentForums lists the forums as they are now, those the person may see,
 // so that the model goes by them and not by an older answer in the chat:
 // a forum may have been made since.
 func (s *Server) agentForums(ctx context.Context, t *agentTurn) string {
-	forums, err := s.store.ListForums(ctx, t.user.ID)
+	forums, err := s.store.ListForums(ctx, t.actor.ID)
 	if err != nil || len(forums) == 0 {
 		return ""
 	}
@@ -1186,7 +1248,7 @@ func (s *Server) titleChat(ctx context.Context, t *agentTurn) {
 		return
 	}
 	if t.model != nil {
-		s.store.AddLLMUsage(ctx, t.user.ID, 0, 0, res.Usage.PromptTokens, res.Usage.CompletionTokens)
+		s.store.AddLLMUsage(ctx, t.actor.ID, 0, 0, res.Usage.PromptTokens, res.Usage.CompletionTokens)
 	}
 	title := strings.TrimSpace(strings.SplitN(strings.TrimSpace(res.Content), "\n", 2)[0])
 	title = strings.Trim(title, "「」『』\"'“”《》#*` 。.")
@@ -1270,7 +1332,7 @@ func (s *Server) compactChat(ctx context.Context, t *agentTurn) {
 		return
 	}
 	if t.model != nil {
-		s.store.AddLLMUsage(ctx, t.user.ID, 0, 0, res.Usage.PromptTokens, res.Usage.CompletionTokens)
+		s.store.AddLLMUsage(ctx, t.actor.ID, 0, 0, res.Usage.PromptTokens, res.Usage.CompletionTokens)
 	}
 	summary := strings.TrimSpace(res.Content)
 	if summary == "" {

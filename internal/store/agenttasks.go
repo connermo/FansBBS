@@ -163,13 +163,14 @@ func (s *Store) FinishAgentTask(ctx context.Context, id int64, status, errText s
 }
 
 // AwaitingAgentChats counts the user's chats whose agent waits for them to
-// confirm an action.
-func (s *Store) AwaitingAgentChats(ctx context.Context, userID int64) (int, error) {
+// confirm an action; more users' may be counted too, such as the site
+// account's for an administrator.
+func (s *Store) AwaitingAgentChats(ctx context.Context, userIDs ...int64) (int, error) {
 	var n int
 	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM agent_chats c JOIN agents a ON a.id = c.agent_id
-	 WHERE c.user_id = $1 AND c.deleted_at IS NULL AND a.deleted_at IS NULL
+	 WHERE c.user_id = ANY($1) AND c.deleted_at IS NULL AND a.deleted_at IS NULL
 	   AND (SELECT m.status FROM agent_messages m WHERE m.chat_id = c.id AND m.role = 'assistant' ORDER BY m.id DESC LIMIT 1) = 'awaiting'`,
-		userID).Scan(&n)
+		userIDs).Scan(&n)
 	return n, err
 }
 

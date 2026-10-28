@@ -11,11 +11,14 @@
   import { toast } from '../lib/ui.svelte.js'
   import { untrack } from 'svelte'
   import { isAdmin, moderatesAny } from '../lib/session.svelte.js'
+  import { forums } from '../lib/feed.svelte.js'
 
   // Making an agent, or changing one of the visitor's. It is made again
-  // for another, so the one it starts with is the one it edits.
-  let { agentId = null } = $props()
+  // for another, so the one it starts with is the one it edits. siteAgent
+  // makes one of the site's own, which administrators look after.
+  let { agentId = null, siteAgent = false } = $props()
   const editing = untrack(() => agentId)
+  let isSite = $state(untrack(() => siteAgent && !agentId))
 
   const example = `你是 LinuxFans 论坛的 Linux 答疑助手。
 - 回答前先用工具搜索论坛里已有的讨论，引用时附上帖子链接；
@@ -53,6 +56,7 @@
     web: true,
     visibility: 'private',
     public_daily_limit: 20,
+    forum_ids: [],
   })
   let loaded = $state(!editing)
   let loadError = $state(null)
@@ -73,6 +77,7 @@
       .then((a) => {
         if (!a.settings) throw Object.assign(new Error('只能编辑自己的 Agent'), { status: 403 })
         const set = a.settings
+        isSite = a.site
         Object.assign(form, {
           name: a.name,
           avatar_emoji: a.avatar_emoji,
@@ -96,6 +101,7 @@
           web: set.tools.includes('web'),
           visibility: a.visibility,
           public_daily_limit: set.public_daily_limit,
+          forum_ids: [...(set.forum_ids ?? [])],
         })
         loaded = true
       })
@@ -138,6 +144,13 @@
       public_daily_limit: Number(form.public_daily_limit) || 0,
     }
     if (form.temperature !== null) b.temperature = form.temperature
+    if (isSite) {
+      b.site = true
+      b.forum_ids = form.forum_ids
+      b.tools = tools.filter((t) => t !== 'admin')
+      b.model_id = form.model_id
+      return b
+    }
     if (form.source === 'site') b.model_id = form.model_id
     else {
       b.custom_base_url = form.custom_base_url.trim()
@@ -154,11 +167,11 @@
       errorText = '请给 Agent 起个名字'
       return
     }
-    if (form.source === 'site' && !form.model_id) {
+    if ((form.source === 'site' || isSite) && !form.model_id) {
       errorText = '请选择一个模型'
       return
     }
-    if (form.source === 'own' && (!form.custom_base_url.trim() || !form.custom_model.trim())) {
+    if (!isSite && form.source === 'own' && (!form.custom_base_url.trim() || !form.custom_model.trim())) {
       errorText = '请填写接口地址和模型名'
       return
     }
@@ -187,6 +200,13 @@
     }
   }
 
+  // The forums a site agent may be given: those at the top, with those
+  // under each, which it moderates with them.
+  const forumChoices = $derived(forums.items.filter((f) => !f.parent_id).map((f) => ({ ...f, children: forums.items.filter((c) => c.parent_id === f.id) })))
+  function toggleForum(id, on) {
+    form.forum_ids = on ? [...form.forum_ids, id] : form.forum_ids.filter((x) => x !== id)
+  }
+
   function preset(p) {
     form.custom_base_url = p.url
     if (!form.custom_model) form.custom_model = p.model
@@ -195,7 +215,7 @@
 
 <div class="bar">
   <a class="icon-btn" href={agentId ? `/agents/${agentId}` : '/agents'} aria-label="关闭" title="关闭" onclick={link}><X size={20} /></a>
-  <strong>{agentId ? '编辑 Agent' : '新建 Agent'}</strong>
+  <strong>{agentId ? (isSite ? '编辑站点 Agent' : '编辑 Agent') : isSite ? '新建站点 Agent' : '新建 Agent'}</strong>
 </div>
 
 <div class="scroll">
@@ -210,6 +230,9 @@
     </div>
   {:else}
     <form class="content" id="agent-form" onsubmit={save} novalidate>
+      {#if isSite}
+        <p class="site-note">站点 Agent 属于站点自己，不属于任何个人：以「站务」账号的名义发帖和处理帖子，所有管理员都能修改它、和它对话、确认它要做的事，它的定时任务也由管理员们共同查看。只能用站点模型，用量不计入任何人的额度。</p>
+      {/if}
       <section>
         <h2>外观</h2>
         <div class="look">
@@ -268,6 +291,15 @@
 
       <section>
         <h2>模型</h2>
+        {#if isSite}
+          <label class="field">
+            <span>模型</span>
+            <select class="input" bind:value={form.model_id}>
+              {#each siteModels as m}<option value={m.id}>{m.name}{m.supports_tools ? '' : '（不能用工具）'}</option>{/each}
+            </select>
+            {#if !siteModels.length}<small class="error-text">站点还没有配置模型，先在后台「托管 Agent」页添加一个。</small>{/if}
+          </label>
+        {:else}
         <div class="choices">
           <label class="choice" class:on={form.source === 'site'} class:off={!siteModels.length}>
             <input type="radio" name="source" value="site" bind:group={form.source} disabled={!siteModels.length} />
@@ -324,7 +356,23 @@
             </div>
           {/if}
         {/if}
+        {/if}
       </section>
+
+      {#if isSite}
+        <section>
+          <h2>分管版块</h2>
+          <p class="hint">它在这些版块（连同其下的子版块）里有版主权限：开启「版务」后可以置顶、加精、移动、锁定、隐藏帖子。别的版块里它和普通会员一样。</p>
+          <div class="forum-picks">
+            {#each forumChoices as f (f.id)}
+              <label class="check">
+                <input type="checkbox" checked={form.forum_ids.includes(f.id)} onchange={(e) => toggleForum(f.id, e.currentTarget.checked)} />
+                <span><strong>{f.name}</strong>{#if f.children.length}<small class="muted">含 {f.children.map((c) => c.name).join('、')}</small>{/if}</span>
+              </label>
+            {/each}
+          </div>
+        </section>
+      {/if}
 
       <section>
         <h2>能力</h2>
@@ -340,26 +388,30 @@
             </span>
           </label>
         {/if}
-        <p class="hint">下面这些以你的名义去做，只在你自己和它聊天时可用，用的是你自己的权限；除了读私信，每次动手前都会请你确认。</p>
+        {#if isSite}
+          <p class="hint">下面这些以「站务」的名义去做，只在管理员和它聊天、或它跑定时任务时可用；除了读私信，每次动手前都会请管理员确认。</p>
+        {:else}
+          <p class="hint">下面这些以你的名义去做，只在你自己和它聊天时可用，用的是你自己的权限；除了读私信，每次动手前都会请你确认。</p>
+        {/if}
         <label class="check">
           <input type="checkbox" bind:checked={form.write} />
-          <span><strong>代我发帖和回复</strong>也可以替你关注帖子；内容标注为 Agent 发布</span>
+          <span><strong>{isSite ? '发帖和回复' : '代我发帖和回复'}</strong>{isSite ? '也可以关注帖子' : '也可以替你关注帖子'}；内容标注为 Agent 发布</span>
         </label>
         <label class="check">
           <input type="checkbox" bind:checked={form.edit} />
-          <span><strong>修改和删除我发的内容</strong>帖子的标题、正文、标签，以及回复</span>
+          <span><strong>{isSite ? '修改和删除站务发的内容' : '修改和删除我发的内容'}</strong>帖子的标题、正文、标签，以及回复</span>
         </label>
-        {#if moderatesAny() || form.moderate}
+        {#if isSite || moderatesAny() || form.moderate}
           <label class="check">
             <input type="checkbox" bind:checked={form.moderate} />
-            <span><strong>版务</strong>在你管理的版块里置顶、加精、移动、关闭、锁定、隐藏帖子，修改或删除别人的帖子和回复</span>
+            <span><strong>版务</strong>在{isSite ? '分管' : '你管理'}的版块里置顶、加精、移动、关闭、锁定、隐藏帖子，修改或删除别人的帖子和回复</span>
           </label>
         {/if}
         <label class="check">
           <input type="checkbox" bind:checked={form.messages} />
-          <span><strong>私信</strong>读你的私信，替你回复或发起私信；私信内容会出现在你和它的对话里</span>
+          <span><strong>私信</strong>{isSite ? '读站务收到的私信，以站务的名义回复或发起私信' : '读你的私信，替你回复或发起私信'}；私信内容会出现在{isSite ? '' : '你和'}它的对话里</span>
         </label>
-        {#if isAdmin() || form.admin}
+        {#if !isSite && (isAdmin() || form.admin)}
           <label class="check">
             <input type="checkbox" bind:checked={form.admin} />
             <span><strong>管理版块</strong>新建版块，修改版块的名称、简介、分组、图标和排序</span>
@@ -372,9 +424,9 @@
           <h2>公开</h2>
           <label class="check">
             <input type="checkbox" checked={form.visibility === 'public'} onchange={(e) => (form.visibility = e.currentTarget.checked ? 'public' : 'private')} />
-            <span><strong>让所有人都可以和它聊天</strong>它会出现在「发现」里。别人看不到你的提示词和接口设置，和它聊天时只能查阅、不能发帖，各自的对话只有自己能看到。</span>
+            <span><strong>让所有人都可以和它聊天</strong>它会出现在「发现」里。别人看不到{isSite ? '它' : '你'}的提示词和接口设置，和它聊天时只能查阅、不能发帖，各自的对话只有自己能看到。</span>
           </label>
-          {#if form.visibility === 'public' && form.source === 'own'}
+          {#if form.visibility === 'public' && form.source === 'own' && !isSite}
             <label class="field narrow">
               <span>每人每天最多 <em>用的是你的 Key，请设一个上限</em></span>
               <input class="input" type="number" min="0" max="10000" bind:value={form.public_daily_limit} />
@@ -430,6 +482,26 @@
     display: block;
     margin-bottom: 16px;
     border-radius: 12px;
+  }
+
+  .site-note {
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--accent-soft);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .forum-picks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 0 12px;
+  }
+
+  .forum-picks small {
+    display: block;
+    font-size: 12px;
   }
 
   section {

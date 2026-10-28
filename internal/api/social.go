@@ -232,7 +232,12 @@ func (s *Server) registerSocial(api huma.API) {
 			}
 		}
 		if !p.isAgent() {
-			if out.Body.Agents, err = s.store.AwaitingAgentChats(ctx, p.User.ID); err != nil {
+			whose := []int64{p.User.ID}
+			if p.User.Role == store.RoleAdmin {
+				// What the site's agents' tasks wait on is for administrators.
+				whose = append(whose, s.siteUserID(ctx))
+			}
+			if out.Body.Agents, err = s.store.AwaitingAgentChats(ctx, whose...); err != nil {
 				return nil, storeError(ctx, err, "chat")
 			}
 		}

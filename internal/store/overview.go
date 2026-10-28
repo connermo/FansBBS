@@ -48,7 +48,7 @@ type OverviewDay struct {
 
 // counts of what happened between from and to, to being now when zero.
 const overviewCounts = `
-	SELECT (SELECT count(*) FROM users WHERE created_at >= $1 AND created_at < $2),
+	SELECT (SELECT count(*) FROM users WHERE created_at >= $1 AND created_at < $2 AND NOT system),
 	       (SELECT count(*) FROM posts WHERE created_at >= $1 AND created_at < $2 AND deleted_at IS NULL),
 	       (SELECT count(*) FROM comments WHERE created_at >= $1 AND created_at < $2 AND deleted_at IS NULL),
 	       (SELECT count(*) FROM post_likes WHERE created_at >= $1 AND created_at < $2)
@@ -83,7 +83,7 @@ func (s *Store) Overview(ctx context.Context, loc *time.Location) (*Overview, er
 		return nil, err
 	}
 	if err := s.pool.QueryRow(ctx,
-		`SELECT (SELECT count(*) FROM users WHERE anonymized_at IS NULL),
+		`SELECT (SELECT count(*) FROM users WHERE anonymized_at IS NULL AND NOT system),
 		        (SELECT count(*) FROM posts WHERE deleted_at IS NULL AND pending_at IS NULL),
 		        (SELECT count(*) FROM comments WHERE deleted_at IS NULL AND pending_at IS NULL),
 		        (SELECT count(*) FROM reports WHERE status = 'open'),
@@ -96,7 +96,7 @@ func (s *Store) Overview(ctx context.Context, loc *time.Location) (*Overview, er
 	}
 
 	o.Roles = map[string]int{}
-	rows, err := s.pool.Query(ctx, `SELECT role, count(*) FROM users WHERE anonymized_at IS NULL GROUP BY role`)
+	rows, err := s.pool.Query(ctx, `SELECT role, count(*) FROM users WHERE anonymized_at IS NULL AND NOT system GROUP BY role`)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func (s *Store) Overview(ctx context.Context, loc *time.Location) (*Overview, er
 		return nil, err
 	}
 	o.TrustLevels = make([]int, 5)
-	rows, err = s.pool.Query(ctx, `SELECT trust_level, count(*) FROM users WHERE anonymized_at IS NULL GROUP BY trust_level`)
+	rows, err = s.pool.Query(ctx, `SELECT trust_level, count(*) FROM users WHERE anonymized_at IS NULL AND NOT system GROUP BY trust_level`)
 	if err != nil {
 		return nil, err
 	}

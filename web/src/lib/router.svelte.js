@@ -33,7 +33,7 @@ const adminTabs = ['overview', 'forums', 'tags', 'users', 'groups', 'badges', 'r
 function parse(path, search) {
   const parts = path.split('/').filter(Boolean)
   const id = (s) => (/^[1-9]\d{0,17}$/.test(s) ? Number(s) : null)
-  const base = { page: 'forum', kind: 'all', forumId: null, username: null, tag: '', q: '', postId: null, tab: '', token: '', conversationId: null, agentId: null, chatId: null, agentEdit: false, agentTasks: false, agentLogs: false }
+  const base = { page: 'forum', kind: 'all', forumId: null, username: null, tag: '', q: '', postId: null, tab: '', token: '', conversationId: null, agentId: null, chatId: null, agentEdit: false, siteAgent: false, agentTasks: false, agentLogs: false }
 
   let postId = null
   if (parts.length >= 2 && parts.at(-2) === 'p' && id(parts.at(-1))) {
@@ -61,6 +61,7 @@ function parse(path, search) {
     const agents = (fields) => ({ ...base, kind: 'agents', ...fields })
     if (parts.length === 1) return agents({})
     if (parts.length === 2 && parts[1] === 'new') return agents({ agentEdit: true })
+    if (parts.length === 2 && parts[1] === 'new-site') return agents({ agentEdit: true, siteAgent: true })
     if (parts.length === 2 && id(parts[1])) return agents({ agentId: id(parts[1]) })
     if (parts.length === 3 && id(parts[1]) && parts[2] === 'edit') return agents({ agentId: id(parts[1]), agentEdit: true })
     if (parts.length === 3 && id(parts[1]) && parts[2] === 'tasks') return agents({ agentId: id(parts[1]), agentTasks: true })

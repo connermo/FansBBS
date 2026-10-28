@@ -8,14 +8,18 @@
   import { api } from '../lib/api.js'
   import { agents, agentStatus, loadUsage, loadSiteModels, plainText, tokenWords } from '../lib/agents.svelte.js'
   import { route, link, navigate } from '../lib/router.svelte.js'
-  import { session, openAuth } from '../lib/session.svelte.js'
+  import { session, openAuth, isAdmin } from '../lib/session.svelte.js'
   import { ui } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
   // The visitor's agents and those they talked to; or everyone's public
-  // ones, to find one. One opens beside the list to talk to.
+  // ones, to find one; or, for administrators, the site's own. One opens
+  // beside the list to talk to.
   const tabKey = 'fansbbs.agents.tab'
-  let tab = $state(sessionStorage.getItem(tabKey) === 'public' ? 'public' : 'mine')
+  let tab = $state(['public', 'site'].includes(sessionStorage.getItem(tabKey)) ? sessionStorage.getItem(tabKey) : 'mine')
+  $effect(() => {
+    if (tab === 'site' && session.user && !isAdmin()) tab = 'mine'
+  })
   let q = $state('')
   let list = $state({ items: [], cursor: '', done: false, loading: false, error: null })
   let scroller = $state()
@@ -134,17 +138,26 @@
     <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={19} /></button>
     <span class="spacer"></span>
     {#if session.user && agents.site?.enabled !== false}
-      <a class="icon-btn" href="/agents/new" aria-label="新建 Agent" title="新建 Agent" onclick={link}><Plus size={19} /></a>
+      {#if tab === 'site'}
+        <a class="icon-btn" href="/agents/new-site" aria-label="新建站点 Agent" title="新建站点 Agent" onclick={link}><Plus size={19} /></a>
+      {:else}
+        <a class="icon-btn" href="/agents/new" aria-label="新建 Agent" title="新建 Agent" onclick={link}><Plus size={19} /></a>
+      {/if}
     {/if}
   </header>
 
   <div class="heading">
     <h1><a href="/agents" title="Agent 概览" onclick={link}>Agent</a></h1>
     <p>{usageLine || '由站点运行的 AI 助手，可以查阅论坛内容'}</p>
-    {#if session.user && publicOn}
+    {#if session.user && (publicOn || isAdmin())}
       <div class="boxes" role="tablist" aria-label="Agent 列表">
         <button role="tab" aria-selected={tab === 'mine'} class:current={tab === 'mine'} onclick={() => (tab = 'mine')}>我的</button>
-        <button role="tab" aria-selected={tab === 'public'} class:current={tab === 'public'} onclick={() => (tab = 'public')}>发现</button>
+        {#if isAdmin()}
+          <button role="tab" aria-selected={tab === 'site'} class:current={tab === 'site'} onclick={() => (tab = 'site')} title="站点自己的 Agent，管理员共同维护">站点</button>
+        {/if}
+        {#if publicOn}
+          <button role="tab" aria-selected={tab === 'public'} class:current={tab === 'public'} onclick={() => (tab = 'public')}>发现</button>
+        {/if}
       </div>
     {/if}
     {#if session.user && tab === 'public'}
@@ -165,7 +178,7 @@
       {#if list.items.length > 0}
         <ul>
           {#each list.items as agent (agent.id)}
-            {@const mine = agent.owner.id === session.user.id}
+            {@const mine = agent.owner.id === session.user.id || (agent.site && tab === 'site')}
             {@const st = agentStatus(agent)}
             <li>
               <a href="/agents/{agent.id}" class:current={route.agentId === agent.id} onclick={link}>
@@ -179,7 +192,9 @@
                       <time datetime={agent.last_at} title={fullTime(agent.last_at)}>{relativeTime(agent.last_at)}</time>
                     {/if}
                   </span>
-                  {#if tab === 'public'}
+                  {#if tab === 'site' && st.status === 'idle' && !agent.last_excerpt}
+                    <span class="excerpt">{agent.settings?.forum_ids?.length ? `分管 ${agent.settings.forum_ids.length} 个版块` : '没有分管版块'}{agent.description ? ' · ' + agent.description : ''}</span>
+                  {:else if tab === 'public'}
                     <span class="by">@{agent.owner.username} · {agent.chat_users} 人聊过</span>
                     {#if st.status !== 'idle'}<span class="excerpt {st.tone}">{st.line}</span>
                     {:else if agent.description}<span class="desc">{agent.description}</span>{/if}
@@ -218,6 +233,9 @@
         <div class="state">
           {#if tab === 'public'}
             <p>{q.trim() ? '没有找到符合的 Agent。' : '还没有人公开 Agent。'}</p>
+          {:else if tab === 'site'}
+            <p>站点 Agent 属于站点自己，以「站务」的名义发帖，在分管的版块里做版主的事，所有管理员都能维护它。</p>
+            <button class="btn primary" onclick={() => navigate('/agents/new-site')}><Plus size={15} />新建站点 Agent</button>
           {:else if agents.site?.enabled === false}
             <p>本站没有开启 Agent。</p>
           {:else}

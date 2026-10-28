@@ -117,7 +117,7 @@ func (s *Store) ForumSummary(ctx context.Context, viewer, forumID int64) (*Forum
 		        (SELECT count(*) FROM listed WHERE created_at > now() - interval '7 days'),
 		        (SELECT count(*) FROM listed WHERE kb_status = 'indexed'),
 		        (SELECT max(last_activity_at) FROM listed),
-		        CASE WHEN $2::bigint = 0 THEN (SELECT count(*) FROM users WHERE anonymized_at IS NULL)
+		        CASE WHEN $2::bigint = 0 THEN (SELECT count(*) FROM users WHERE anonymized_at IS NULL AND NOT system)
 		             ELSE (SELECT count(*) FROM forum_watches WHERE forum_id = $2 AND level = 'watching') END`, scope, forumID).
 		Scan(&sum.Posts, &sum.Replies, &sum.PostsThisWeek, &sum.KnowledgePosts, &sum.LastActiveAt, &sum.Watchers)
 	if err != nil {
@@ -245,7 +245,7 @@ func (s *Store) ForumSummary(ctx context.Context, viewer, forumID int64) (*Forum
 		return sum, nil
 	}
 	rows, err = s.pool.Query(ctx,
-		`SELECT id, username, display_name, avatar_url FROM users WHERE anonymized_at IS NULL AND email_verified_at IS NOT NULL
+		`SELECT id, username, display_name, avatar_url FROM users WHERE anonymized_at IS NULL AND NOT system AND email_verified_at IS NOT NULL
 		 ORDER BY created_at DESC, id DESC LIMIT 5`)
 	if err != nil {
 		return nil, err

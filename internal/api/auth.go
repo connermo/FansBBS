@@ -55,6 +55,10 @@ func hashToken(plain string) string {
 
 type principal struct {
 	store.Session
+	// site is set for a site agent acting in an administrator's chat or its
+	// task: it moderates siteForums, and those under them, and no others.
+	site       bool
+	siteForums []int64
 }
 
 func (p *principal) isAgent() bool { return p.Kind == store.TokenAgent }
@@ -90,6 +94,9 @@ func (s *Server) moderatesForum(ctx context.Context, forumID int64) (bool, error
 	p := currentPrincipal(ctx)
 	if p == nil || !p.can(ScopeModerate) {
 		return false, nil
+	}
+	if p.site {
+		return s.siteAgentForum(ctx, p, forumID)
 	}
 	if p.isStaff() {
 		return true, nil

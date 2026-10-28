@@ -72,7 +72,7 @@ func (s *Store) QuotaRules(ctx context.Context) ([]QuotaRule, error) {
 		WITH k (kind, ref, ord) AS (SELECT 'role', r, o FROM unnest($1::text[]) WITH ORDINALITY AS x (r, o)
 		                            UNION ALL SELECT 'trust', r, 10 + o FROM unnest($2::text[]) WITH ORDINALITY AS x (r, o))
 		SELECT k.kind, k.ref,
-		       (SELECT count(*) FROM users u WHERE u.anonymized_at IS NULL
+		       (SELECT count(*) FROM users u WHERE u.anonymized_at IS NULL AND NOT u.system
 		          AND CASE k.kind WHEN 'role' THEN u.role = k.ref ELSE u.trust_level::text = k.ref END),
 		       q.daily_tokens, q.web_daily
 		FROM k LEFT JOIN agent_quotas q ON q.kind = k.kind AND q.ref = k.ref

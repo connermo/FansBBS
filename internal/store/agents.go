@@ -179,6 +179,7 @@ type Agent struct {
 	ModelName  string `json:"model_name"`
 	Visibility string `json:"visibility" enum:"private,public"`
 	Disabled   bool   `json:"disabled" doc:"Stopped by an administrator."`
+	Site       bool   `json:"site" doc:"The site's own: it belongs to the site's account, posts in its name, and administrators look after it together."`
 	ChatUsers  int    `json:"chat_users" doc:"How many people have talked to it."`
 	// Status is how it stands for the viewer: idle, running (answering them
 	// now), awaiting (a write waits for them to confirm), error (its last
@@ -209,12 +210,16 @@ type AgentSettings struct {
 	Temperature      *float32 `json:"temperature,omitempty"`
 	Tools            []string `json:"tools" doc:"What it may do when its owner talks to it: read, write."`
 	PublicDailyLimit int      `json:"public_daily_limit" doc:"On the owner's own service, messages a day each other person may send it."`
+	ForumIDs         []int64  `json:"forum_ids" doc:"For a site agent: the forums it moderates, and those under them."`
 }
 
 // Custom tells whether the agent runs on its owner's own service.
 func (a *Agent) Custom() bool { return a.ModelID == nil }
 
 func agentSelect(viewer string) string {
+	// The viewer's chats with it; for a site agent and an administrator,
+	// the site account's too, which its tasks run in.
+	chatOf := `(c.user_id = ` + viewer + ` OR (o.system AND c.user_id = o.id AND EXISTS (SELECT 1 FROM users v WHERE v.id = ` + viewer + ` AND v.role = 'admin')))`
 	return `SELECT a.id, o.id, o.username, o.display_name, o.avatar_url, a.name, a.avatar_emoji, a.avatar_color, a.avatar_url, a.description, a.starters,
 	        COALESCE(m.name, a.custom_model), a.visibility, a.disabled_at IS NOT NULL,
 	        (SELECT count(DISTINCT c.user_id) FROM agent_chats c WHERE c.agent_id = a.id),
@@ -227,14 +232,14 @@ func agentSelect(viewer string) string {
 	             WHEN ls.status IN ('error', 'streaming') THEN 'error'
 	             ELSE 'idle' END,
 	        a.system_prompt, a.model_id, a.custom_base_url, a.custom_model, a.custom_key_hint, a.temperature, a.tools, a.public_daily_limit,
-	        a.token_id, a.custom_key_enc
+	        a.token_id, a.custom_key_enc, o.system, a.forum_ids
 	 FROM agents a JOIN users o ON o.id = a.owner_id LEFT JOIN llm_models m ON m.id = a.model_id
 	 LEFT JOIN LATERAL (SELECT left(am.body_md, 160) AS body_md, am.created_at FROM agent_messages am JOIN agent_chats c ON c.id = am.chat_id
-	                    WHERE c.agent_id = a.id AND c.user_id = ` + viewer + ` AND c.deleted_at IS NULL AND am.role <> 'tool' AND am.body_md <> ''
+	                    WHERE c.agent_id = a.id AND ` + chatOf + ` AND c.deleted_at IS NULL AND am.role <> 'tool' AND am.body_md <> ''
 	                    ORDER BY am.id DESC LIMIT 1) lm ON true
 	 LEFT JOIN LATERAL (SELECT am.status, COALESCE(c.running_since > now() - interval '` + agentRunLease + `', false) AS running
 	                    FROM agent_messages am JOIN agent_chats c ON c.id = am.chat_id
-	                    WHERE c.agent_id = a.id AND c.user_id = ` + viewer + ` AND c.deleted_at IS NULL AND am.role = 'assistant'
+	                    WHERE c.agent_id = a.id AND ` + chatOf + ` AND c.deleted_at IS NULL AND am.role = 'assistant'
 	                    ORDER BY am.id DESC LIMIT 1) ls ON true`
 }
 
@@ -245,7 +250,7 @@ func scanAgent(row pgx.Row) (*Agent, error) {
 	err := row.Scan(&a.ID, &a.Owner.ID, &a.Owner.Username, &a.Owner.DisplayName, &a.Owner.AvatarURL, &a.Name, &a.AvatarEmoji, &a.AvatarColor, &a.AvatarURL, &a.Description, &a.Starters,
 		&a.ModelName, &a.Visibility, &a.Disabled, &a.ChatUsers, &excerpt, &a.LastAt, &a.CreatedAt, &a.UpdatedAt, &a.Status,
 		&set.SystemPrompt, &set.ModelID, &set.CustomBaseURL, &set.CustomModel, &set.CustomKeyHint, &set.Temperature, &set.Tools, &set.PublicDailyLimit,
-		&a.TokenID, &a.CustomKeyEnc)
+		&a.TokenID, &a.CustomKeyEnc, &a.Site, &set.ForumIDs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -307,6 +312,45 @@ func (s *Store) PublicAgents(ctx context.Context, viewer int64, q string, offset
 	return scanAgents(rows)
 }
 
+// SiteAgents lists the site's own agents, those changed or talked to
+// most recently first, with what the viewer, an administrator, last said
+// to each or what its tasks did.
+func (s *Store) SiteAgents(ctx context.Context, viewer int64) ([]Agent, error) {
+	rows, err := s.pool.Query(ctx, agentSelect("$1")+`
+	 WHERE a.deleted_at IS NULL AND o.system
+	 ORDER BY GREATEST(lm.created_at, a.updated_at) DESC, a.id DESC LIMIT 200`, viewer)
+	if err != nil {
+		return nil, err
+	}
+	return scanAgents(rows)
+}
+
+// MoveAgentToSite gives the agent to the site's account: it writes in that
+// name from now on, and its tasks run in the site account's chats. What it
+// wrote before stays under its owner, as do their own chats with it.
+func (s *Store) MoveAgentToSite(ctx context.Context, id, siteUserID int64) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var tokenID int64
+	if err := tx.QueryRow(ctx, `UPDATE agents SET owner_id = $2, visibility = 'private', custom_key_enc = '', custom_key_hint = '', updated_at = now()
+	 WHERE id = $1 AND deleted_at IS NULL RETURNING token_id`, id, siteUserID).Scan(&tokenID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE tokens SET user_id = $2 WHERE id = $1`, tokenID, siteUserID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE agent_chats SET user_id = $2 WHERE id IN (SELECT chat_id FROM agent_tasks WHERE agent_id = $1 AND chat_id IS NOT NULL)`, id, siteUserID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 // AdminAgents lists every public agent for administrators.
 func (s *Store) AdminAgents(ctx context.Context) ([]Agent, error) {
 	rows, err := s.pool.Query(ctx, agentSelect("0")+` WHERE a.deleted_at IS NULL AND a.visibility = 'public' ORDER BY a.id DESC LIMIT 500`)
@@ -326,6 +370,7 @@ type AgentInput struct {
 	Tools                                                                []string
 	Visibility                                                           string
 	PublicDailyLimit                                                     int
+	ForumIDs                                                             []int64
 }
 
 // agentScopes are the token scopes for what an agent may do.
@@ -355,13 +400,20 @@ func (s *Store) CreateAgent(ctx context.Context, ownerID int64, in AgentInput, t
 	}
 	if err := tx.QueryRow(ctx,
 		`INSERT INTO agents (owner_id, token_id, name, avatar_emoji, avatar_color, description, system_prompt, starters, model_id,
-		                     custom_base_url, custom_model, custom_key_enc, custom_key_hint, temperature, tools, visibility, public_daily_limit, avatar_url)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
+		                     custom_base_url, custom_model, custom_key_enc, custom_key_hint, temperature, tools, visibility, public_daily_limit, avatar_url, forum_ids)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
 		ownerID, tokenID, in.Name, in.AvatarEmoji, in.AvatarColor, in.Description, in.SystemPrompt, nonNil(in.Starters), in.ModelID,
-		in.CustomBaseURL, in.CustomModel, keyEnc, keyHint, in.Temperature, nonNil(in.Tools), in.Visibility, in.PublicDailyLimit, in.AvatarURL).Scan(&id); err != nil {
+		in.CustomBaseURL, in.CustomModel, keyEnc, keyHint, in.Temperature, nonNil(in.Tools), in.Visibility, in.PublicDailyLimit, in.AvatarURL, nonNilIDs(in.ForumIDs)).Scan(&id); err != nil {
 		return 0, err
 	}
 	return id, tx.Commit(ctx)
+}
+
+func nonNilIDs(s []int64) []int64 {
+	if s == nil {
+		return []int64{}
+	}
+	return s
 }
 
 func nonNil(s []string) []string {
@@ -385,10 +437,10 @@ func (s *Store) UpdateAgent(ctx context.Context, id int64, in AgentInput, keyEnc
 		        custom_base_url = $9, custom_model = $10,
 		        custom_key_enc = CASE WHEN $8::bigint IS NOT NULL THEN '' ELSE COALESCE($11, custom_key_enc) END,
 		        custom_key_hint = CASE WHEN $8::bigint IS NOT NULL THEN '' ELSE COALESCE($12, custom_key_hint) END,
-		        temperature = $13, tools = $14, visibility = $15, public_daily_limit = $16, avatar_url = $17, updated_at = now()
+		        temperature = $13, tools = $14, visibility = $15, public_daily_limit = $16, avatar_url = $17, forum_ids = $18, updated_at = now()
 		 WHERE id = $1 AND deleted_at IS NULL RETURNING token_id`,
 		id, in.Name, in.AvatarEmoji, in.AvatarColor, in.Description, in.SystemPrompt, nonNil(in.Starters), in.ModelID,
-		in.CustomBaseURL, in.CustomModel, keyEnc, keyHint, in.Temperature, nonNil(in.Tools), in.Visibility, in.PublicDailyLimit, in.AvatarURL).Scan(&tokenID); err != nil {
+		in.CustomBaseURL, in.CustomModel, keyEnc, keyHint, in.Temperature, nonNil(in.Tools), in.Visibility, in.PublicDailyLimit, in.AvatarURL, nonNilIDs(in.ForumIDs)).Scan(&tokenID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -473,9 +525,10 @@ func (s *Store) AgentChat(ctx context.Context, id int64) (*AgentChat, error) {
 }
 
 // AgentChats lists the user's chats with an agent, the latest first.
-func (s *Store) AgentChats(ctx context.Context, agentID, userID int64) ([]AgentChat, error) {
+// More users' chats may be asked for: the site account's, for a site agent.
+func (s *Store) AgentChats(ctx context.Context, agentID int64, userIDs ...int64) ([]AgentChat, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+agentChatColumns+` FROM agent_chats c
-	 WHERE c.agent_id = $1 AND c.user_id = $2 AND c.deleted_at IS NULL ORDER BY c.last_message_at DESC, c.id DESC LIMIT 100`, agentID, userID)
+	 WHERE c.agent_id = $1 AND c.user_id = ANY($2) AND c.deleted_at IS NULL ORDER BY c.last_message_at DESC, c.id DESC LIMIT 100`, agentID, userIDs)
 	if err != nil {
 		return nil, err
 	}

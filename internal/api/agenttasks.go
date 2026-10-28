@@ -165,7 +165,7 @@ func (s *Server) ownTaskAgent(ctx context.Context, id int64) (*principal, *store
 		return nil, nil, err
 	}
 	a, err := s.store.Agent(ctx, id, p.User.ID)
-	if err != nil || a.Owner.ID != p.User.ID {
+	if err != nil || !manages(p, a) {
 		return nil, nil, newError(http.StatusNotFound, "", "agent not found")
 	}
 	return p, a, nil
@@ -226,7 +226,7 @@ func (s *Server) registerAgentTasks(api huma.API) {
 		OperationID: "list-agent-tasks", Method: http.MethodGet, Path: "/api/v1/agents/{id}/tasks",
 		Summary: "List your agent's scheduled tasks", Tags: tags, Security: bearerAuth,
 	}, func(ctx context.Context, in *agentIDInput) (*agentTasksOutput, error) {
-		p, a, err := s.ownTaskAgent(ctx, in.ID)
+		_, a, err := s.ownTaskAgent(ctx, in.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -234,7 +234,7 @@ func (s *Server) registerAgentTasks(api huma.API) {
 		if out.Body.Items, err = s.store.AgentTasks(ctx, a.ID); err != nil {
 			return nil, storeError(ctx, err, "task")
 		}
-		if out.Body.Limits, err = s.taskLimits(ctx, p.User.ID, 0); err != nil {
+		if out.Body.Limits, err = s.taskLimits(ctx, a.Owner.ID, 0); err != nil {
 			return nil, err
 		}
 		return out, nil
@@ -246,11 +246,11 @@ func (s *Server) registerAgentTasks(api huma.API) {
 		Description: "At each of its times the agent is told the prompt in the task's own chat, as you, with what you let it do. What it does waits for you to confirm it, as when you talk to it, except posting and replying when auto_approve is set.",
 		Tags:        tags, Security: bearerAuth, DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *agentTaskInput) (*agentTaskOutput, error) {
-		p, a, err := s.ownTaskAgent(ctx, in.ID)
+		_, a, err := s.ownTaskAgent(ctx, in.ID)
 		if err != nil {
 			return nil, err
 		}
-		saved, err := s.saveTask(ctx, p.User.ID, a.ID, nil, in.Body)
+		saved, err := s.saveTask(ctx, a.Owner.ID, a.ID, nil, in.Body)
 		if err != nil {
 			return nil, err
 		}
@@ -262,11 +262,11 @@ func (s *Server) registerAgentTasks(api huma.API) {
 		Summary: "Change a scheduled task", Description: "Everything is set as given. It runs next by its new schedule, and its failures are forgotten.",
 		Tags: tags, Security: bearerAuth,
 	}, func(ctx context.Context, in *agentTaskInput) (*agentTaskOutput, error) {
-		p, _, old, err := s.ownTask(ctx, in.ID)
+		_, a, old, err := s.ownTask(ctx, in.ID)
 		if err != nil {
 			return nil, err
 		}
-		saved, err := s.saveTask(ctx, p.User.ID, old.AgentID, old, in.Body)
+		saved, err := s.saveTask(ctx, a.Owner.ID, old.AgentID, old, in.Body)
 		if err != nil {
 			return nil, err
 		}
@@ -294,7 +294,7 @@ func (s *Server) registerAgentTasks(api huma.API) {
 		Description: "It runs in the background, as at its times, leaving when it runs next as it was; follow it in its chat.",
 		Tags:        tags, Security: bearerAuth, DefaultStatus: http.StatusAccepted,
 	}, func(ctx context.Context, in *agentIDInput) (*agentTaskRunOutput, error) {
-		p, _, task, err := s.ownTask(ctx, in.ID)
+		p, a, task, err := s.ownTask(ctx, in.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -308,7 +308,7 @@ func (s *Server) registerAgentTasks(api huma.API) {
 		if !claimed {
 			return nil, newError(http.StatusConflict, "task_running", "这个任务正在运行")
 		}
-		chatID, err := s.taskChat(ctx, task, p.User.ID)
+		chatID, err := s.taskChat(ctx, task, a.Owner.ID)
 		if err != nil {
 			s.store.FinishAgentTask(ctx, task.ID, "error", "", false, false, agentTaskOffAfter)
 			return nil, storeError(ctx, err, "chat")
@@ -604,7 +604,7 @@ func (s *Server) registerTaskTools() {
 			if err != nil {
 				return nil, storeError(ctx, err, "task")
 			}
-			limits, err := s.taskLimits(ctx, t.user.ID, 0)
+			limits, err := s.taskLimits(ctx, t.agent.Owner.ID, 0)
 			if err != nil {
 				return nil, err
 			}
@@ -616,7 +616,7 @@ func (s *Server) registerTaskTools() {
 		})
 	addTurnTool(s, "create_task", "Give yourself a scheduled task, for your owner: at each of its times, China Standard Time, you are told its prompt in a chat of its own and do it as them, with what you may do now. Use it when they ask for something done regularly or at a set time. Your owner confirms it first.", true,
 		func(ctx context.Context, t *agentTurn, in taskToolArgs) (any, error) {
-			saved, err := s.saveTask(ctx, t.user.ID, t.agent.ID, nil, in.body())
+			saved, err := s.saveTask(ctx, t.agent.Owner.ID, t.agent.ID, nil, in.body())
 			if err != nil {
 				return nil, err
 			}
@@ -628,7 +628,7 @@ func (s *Server) registerTaskTools() {
 			if err != nil {
 				return nil, err
 			}
-			saved, err := s.saveTask(ctx, t.user.ID, t.agent.ID, old, in.body())
+			saved, err := s.saveTask(ctx, t.agent.Owner.ID, t.agent.ID, old, in.body())
 			if err != nil {
 				return nil, err
 			}

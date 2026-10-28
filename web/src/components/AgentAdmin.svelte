@@ -13,11 +13,21 @@
   import Select from './Select.svelte'
   import Dialog from './Dialog.svelte'
   import { api } from '../lib/api.js'
-  import { link } from '../lib/router.svelte.js'
+  import { link, navigate } from '../lib/router.svelte.js'
+  import { forums } from '../lib/feed.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
 
   let models = $state({ items: [], keysAllowed: true, loading: true, error: null })
   let publicAgents = $state({ items: [], loading: true, error: null })
+  // The site's own agents, which administrators look after together.
+  let siteAgents = $state({ items: [], loading: true, error: null })
+  const siteColumns = [
+    { key: 'name', label: 'Agent' },
+    { key: 'forums', label: '分管版块' },
+    { key: 'model', label: '模型' },
+    { key: 'state', label: '状态', width: '72px' },
+  ]
+  const forumName = (id) => forums.items.find((f) => f.id === id)?.name ?? `#${id}`
   let testing = $state({})
   let editing = $state({ open: false, id: null, busy: false, error: '' })
   let form = $state({})
@@ -83,6 +93,18 @@
     }
   }
 
+  async function loadSiteAgents() {
+    siteAgents.loading = true
+    try {
+      siteAgents.items = (await api('GET', '/api/v1/agents', { query: { scope: 'site' } })).items
+      siteAgents.error = null
+    } catch (err) {
+      siteAgents.error = err
+    } finally {
+      siteAgents.loading = false
+    }
+  }
+
   async function loadAgents() {
     publicAgents.loading = true
     try {
@@ -108,6 +130,7 @@
   loadModels()
   loadQuotas()
   loadAgents()
+  loadSiteAgents()
 
   function openQuota(row) {
     quotaEdit = { open: true, row, tokens: row.daily_tokens ?? '', web: row.web_daily ?? '', busy: false, error: '' }
@@ -297,6 +320,40 @@
   {/snippet}
   {#snippet actions(g)}
     <button class="icon-btn row" aria-label="设置额度" title="设置额度" onclick={() => openQuota(g)}><Pencil size={16} /></button>
+  {/snippet}
+</DataTable>
+
+<div class="gap"></div>
+<AdminToolbar
+  title="站点 Agent"
+  description="属于站点自己的 Agent：以「站务」的名义发帖，在分管的版块里有版主权限，所有管理员都能修改它、和它对话、确认它要做的事。"
+  create="新建站点 Agent"
+  oncreate={() => navigate('/agents/new-site')}
+/>
+<DataTable
+  label="站点 Agent"
+  columns={siteColumns}
+  rows={siteAgents.items}
+  loading={siteAgents.loading}
+  error={siteAgents.error}
+  onretry={loadSiteAgents}
+  empty="还没有站点 Agent。管理员自己的 Agent 也可以在它的「⋯」菜单里转为站点 Agent。"
+  rowClass={(a) => (a.disabled ? 'inactive' : '')}
+>
+  {#snippet cell(a, key)}
+    {#if key === 'name'}
+      <a class="agent" href="/agents/{a.id}" onclick={link}><AgentAvatar agent={a} size={24} />{a.name}</a>
+      {#if a.description}<div class="muted small clip">{a.description}</div>{/if}
+    {:else if key === 'forums'}
+      {#if a.settings?.forum_ids?.length}{a.settings.forum_ids.map(forumName).join('、')}{:else}<span class="muted">没有</span>{/if}
+    {:else if key === 'model'}
+      {a.model_name}
+    {:else if key === 'state'}
+      {#if a.disabled}<span class="tag">已停用</span>{:else}正常{/if}
+    {/if}
+  {/snippet}
+  {#snippet actions(a)}
+    <a class="icon-btn row" href="/agents/{a.id}/edit" aria-label="编辑" title="编辑" onclick={link}><Pencil size={16} /></a>
   {/snippet}
 </DataTable>
 

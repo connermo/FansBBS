@@ -22,6 +22,7 @@
   import Search from '@lucide/svelte/icons/search'
   import AlarmClock from '@lucide/svelte/icons/alarm-clock'
   import ScrollText from '@lucide/svelte/icons/scroll-text'
+  import Landmark from '@lucide/svelte/icons/landmark'
   import { tick, untrack } from 'svelte'
   import { scheduleWords } from '../lib/agenttasks.js'
   import AgentAvatar from './AgentAvatar.svelte'
@@ -37,7 +38,7 @@
   import { copyText } from '../lib/browser.js'
   import { forums, loadUnread, unread } from '../lib/feed.svelte.js'
   import { route, link, navigate } from '../lib/router.svelte.js'
-  import { session } from '../lib/session.svelte.js'
+  import { session, isAdmin } from '../lib/session.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
   import {
@@ -93,7 +94,10 @@
   // A chat this page just made: opening it in the address keeps what is shown.
   let adopted = null
 
-  const mine = $derived(agent && session.user && agent.owner.id === session.user.id)
+  // Whether the visitor looks after it: their own, or one of the site's
+  // for an administrator.
+  const mine = $derived(agent && session.user && (agent.owner.id === session.user.id || (agent.site && isAdmin())))
+  const ownedByMe = $derived(agent && session.user && agent.owner.id === session.user.id)
 
   $effect(() => {
     if (session.user?.id && !agents.site) untrack(loadSiteModels)
@@ -726,6 +730,22 @@
     return groupChats(q ? chats.filter((c) => (c.title || '新对话').toLowerCase().includes(q)) : chats)
   })
 
+  // An administrator's own agent becomes one of the site's.
+  let moving = $state({ open: false, busy: false })
+  async function moveToSite() {
+    moving.busy = true
+    try {
+      agent = await api('POST', `/api/v1/agents/${agent.id}/to-site`)
+      moving.open = false
+      agentsChanged()
+      toast(`「${agent.name}」已转为站点 Agent，到「编辑 Agent 设定」里选它分管的版块`)
+    } catch (err) {
+      toast(err.message)
+    } finally {
+      moving.busy = false
+    }
+  }
+
   async function removeAgent() {
     deleting.busy = true
     try {
@@ -847,7 +867,7 @@
 <section class="pane" class:blank aria-label="和 Agent 聊天" ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}>
   {#if route.agentEdit}
     {#key route.agentId}
-      <AgentEditor agentId={route.agentId} />
+      <AgentEditor agentId={route.agentId} siteAgent={route.siteAgent} />
     {/key}
   {:else if route.agentTasks}
     {#key route.agentId}
@@ -946,6 +966,9 @@
                 <a role="menuitem" href="/agents/{agent.id}/edit" onclick={(e) => ((menuOpen = false), link(e))}><Pencil size={15} />编辑 Agent 设定</a>
                 <a role="menuitem" href="/agents/{agent.id}/tasks" onclick={(e) => ((menuOpen = false), link(e))}><AlarmClock size={15} />定时任务</a>
                 <a role="menuitem" href="/agents/{agent.id}/logs" onclick={(e) => ((menuOpen = false), link(e))}><ScrollText size={15} />运行日志</a>
+                {#if ownedByMe && !agent.site && isAdmin()}
+                  <button role="menuitem" onclick={() => ((menuOpen = false), (moving = { open: true, busy: false }))}><Landmark size={15} />转为站点 Agent</button>
+                {/if}
                 <button role="menuitem" class="danger" onclick={() => ((menuOpen = false), (deleting = { open: true, busy: false }))}><Trash2 size={15} />删除 Agent</button>
               {/if}
             </div>
@@ -970,7 +993,7 @@
             <AgentAvatar {agent} size={68} />
             <h1>{agent.name}</h1>
             <p class="by">
-              {#if mine}你的 Agent{:else}@{agent.owner.username} 创建{/if} · {agent.model_name}
+              {#if agent.site}站点 Agent · 管理员共同维护{:else if mine}你的 Agent{:else}@{agent.owner.username} 创建{/if} · {agent.model_name}
               {#if agent.visibility === 'public'} · <Globe size={11} /> 公开{/if}
             </p>
             {#if agent.description}<p class="desc">{agent.description}</p>{/if}
@@ -1212,13 +1235,22 @@
           {/if}
         </div>
       </div>
-      <p class="fine">Agent 的回答由 AI 生成，可能有误。对话只有你能看到。</p>
+      <p class="fine">Agent 的回答由 AI 生成，可能有误。{agent?.site && mine ? '你和它的对话只有你能看到；它的定时任务对话所有管理员都能看到。' : '对话只有你能看到。'}</p>
     </form>
     {#if dragging}
       <div class="drop" aria-hidden="true"><Paperclip size={22} /><span>松开以附上文件</span></div>
     {/if}
   {/if}
 </section>
+
+<Dialog bind:open={moving.open} title="转为站点 Agent">
+  <p>「{agent?.name}」将属于站点自己，不再属于你：之后以「站务」的名义发帖，所有管理员都能修改它、和它对话，它的定时任务也会交给管理员们共同查看。</p>
+  <p>它以前发的内容仍然署你的名字，你和它的对话也仍然只有你能看到。转过去以后，它只在分管的版块里有版主权限，记得去设定里选版块。</p>
+  <div class="actions">
+    <button class="btn" onclick={() => (moving.open = false)}>取消</button>
+    <button class="btn primary" disabled={moving.busy} onclick={moveToSite}>转为站点 Agent</button>
+  </div>
+</Dialog>
 
 <Dialog bind:open={deleting.open} title="删除 Agent">
   <p>删除「{agent?.name}」后，你和别人与它的对话都会消失；它发过的帖子和回复会保留。</p>
