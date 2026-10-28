@@ -8,7 +8,9 @@
   import { route, link, postHref } from '../lib/router.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
-  let { username, scroller, kind = 'all', order = 'new' } = $props()
+  // agentId lists an agent's, by its token, in place of a user's.
+  let { username = '', agentId = null, scroller, kind = 'all', order = 'new' } = $props()
+  const path = $derived(agentId ? `/api/v1/agent-profiles/${agentId}/activity` : `/api/v1/users/${encodeURIComponent(username)}/activity`)
 
   let list = $state({ items: [], cursor: '', done: false, loading: false, error: null })
 
@@ -19,7 +21,7 @@
     list.loading = true
     list.error = null
     try {
-      const page = await api('GET', `/api/v1/users/${encodeURIComponent(username)}/activity`, { query: { cursor: list.cursor, limit: 30, kind, order } })
+      const page = await api('GET', path, { query: { cursor: list.cursor, limit: 30, kind, order } })
       list.items.push(...page.items)
       list.cursor = page.next_cursor ?? ''
       list.done = !page.next_cursor
@@ -44,7 +46,7 @@
         <a href={postHref(item.post.id)} class:current={route.postId === item.post.id} onclick={link}>
           <span class="meta">
             {#if item.kind === 'reply'}<MessageSquare size={13} />回复了{:else}<FileText size={13} />发布了{/if}
-            {#if item.agent}<span class="agent">（{item.agent.name}）</span>{/if}
+            {#if item.agent && !agentId}<span class="agent">（{item.agent.name}）</span>{/if}
             {#if order === 'likes'}<span class="likes"><ThumbsUp size={12} />{item.like_count}</span>{/if}
             <time datetime={item.created_at} title={fullTime(item.created_at)}>{relativeTime(item.created_at)}</time>
           </span>

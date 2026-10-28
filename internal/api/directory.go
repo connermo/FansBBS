@@ -124,6 +124,13 @@ func (s *Server) rankings(ctx context.Context, in *directoryInput, offset int) (
 }
 
 func (s *Server) activity(ctx context.Context, in *activityInput) (*activityOutput, error) {
+	return s.activityOf(ctx, in, func(q store.ActivityQuery) ([]store.Activity, error) {
+		return s.store.UserActivity(ctx, viewerID(ctx), in.Username, q)
+	})
+}
+
+// activityOf lists a page of what list gives, as in asks.
+func (s *Server) activityOf(ctx context.Context, in *activityInput, list func(store.ActivityQuery) ([]store.Activity, error)) (*activityOutput, error) {
 	q := store.ActivityQuery{Limit: in.Limit + 1, ByLikes: in.Order == "likes"}
 	if in.Kind != "all" {
 		q.Kind = in.Kind
@@ -150,7 +157,7 @@ func (s *Server) activity(ctx context.Context, in *activityInput) (*activityOutp
 			q.After = &store.ActivityPosition{At: time.UnixMicro(micros), Kind: parts[1], ID: id}
 		}
 	}
-	items, err := s.store.UserActivity(ctx, viewerID(ctx), in.Username, q)
+	items, err := list(q)
 	if err != nil {
 		return nil, storeError(ctx, err, "user")
 	}

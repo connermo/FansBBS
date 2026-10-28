@@ -6,6 +6,7 @@
   import NoticeBanner from './components/NoticeBanner.svelte'
   import ForumColumn from './components/ForumColumn.svelte'
   import NotificationColumn from './components/NotificationColumn.svelte'
+  import AgentPageColumn from './components/AgentPageColumn.svelte'
   import MessageColumn from './components/MessageColumn.svelte'
   import ConversationPane from './components/ConversationPane.svelte'
   import MessageDialog from './components/MessageDialog.svelte'
@@ -195,6 +196,8 @@
   {:else if route.page === 'forum'}
     {#if route.kind === 'notifications'}
       <NotificationColumn />
+    {:else if route.kind === 'agent'}
+      <AgentPageColumn />
     {:else}
       <PostColumn />
     {/if}

@@ -31,6 +31,7 @@
   import Dialog from './Dialog.svelte'
   import Markdown from './Markdown.svelte'
   import ProfileView from './ProfileView.svelte'
+  import AgentPageView from './AgentPageView.svelte'
   import ForumView from './ForumView.svelte'
   import { pins, loadPins, togglePin, maxPins } from '../lib/profile.svelte.js'
   import { api } from '../lib/api.js'
@@ -328,6 +329,8 @@
 <section class="pane" aria-label="帖子" {hidden}>
   {#if route.postId === null && route.kind === 'user'}
     <div class="scroll"><ProfileView /></div>
+  {:else if route.postId === null && route.kind === 'agent'}
+    <div class="scroll"><AgentPageView /></div>
   {:else if route.postId === null && (route.kind === 'forum' || route.kind === 'all')}
     <div class="scroll"><ForumView /></div>
   {:else if route.postId === null}

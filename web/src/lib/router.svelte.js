@@ -5,6 +5,7 @@
 //   /                  all posts
 //   /f/:forum          one forum
 //   /u/:username       one user's posts, with their profile
+//   /a/:agent          what an agent (its token) wrote, with its page
 //   /t/:tag            posts carrying a tag
 //   /following         posts by the users the visitor follows
 //   /bookmarks         the visitor's bookmarks
@@ -33,7 +34,7 @@ const adminTabs = ['overview', 'forums', 'tags', 'users', 'groups', 'badges', 'r
 function parse(path, search) {
   const parts = path.split('/').filter(Boolean)
   const id = (s) => (/^[1-9]\d{0,17}$/.test(s) ? Number(s) : null)
-  const base = { page: 'forum', kind: 'all', forumId: null, username: null, tag: '', q: '', postId: null, tab: '', token: '', conversationId: null, agentId: null, chatId: null, agentEdit: false, siteAgent: false, agentTasks: false, agentLogs: false }
+  const base = { page: 'forum', kind: 'all', forumId: null, username: null, tag: '', q: '', postId: null, tab: '', token: '', conversationId: null, agentId: null, chatId: null, agentEdit: false, siteAgent: false, agentToken: null, agentTasks: false, agentLogs: false }
 
   let postId = null
   if (parts.length >= 2 && parts.at(-2) === 'p' && id(parts.at(-1))) {
@@ -47,6 +48,7 @@ function parse(path, search) {
   if (parts.length === 2 && parts[0] === 'u' && /^[A-Za-z0-9_-]{3,32}$/.test(parts[1])) {
     return list({ kind: 'user', username: parts[1] })
   }
+  if (parts.length === 2 && parts[0] === 'a' && id(parts[1])) return list({ kind: 'agent', agentToken: id(parts[1]) })
   if (parts.length === 2 && parts[0] === 't') {
     const tag = decodeURIComponent(parts[1])
     if (tag.length <= 30) return list({ kind: 'tag', tag })
@@ -131,6 +133,10 @@ export function userPath(username) {
   return `/u/${username}`
 }
 
+export function agentPath(tokenId) {
+  return `/a/${tokenId}`
+}
+
 export function searchPath(q, forumId = null) {
   return '/search?q=' + encodeURIComponent(q) + (forumId ? '&forum=' + forumId : '')
 }
@@ -141,6 +147,8 @@ function listBase() {
       return `/f/${route.forumId}`
     case 'user':
       return `/u/${route.username}`
+    case 'agent':
+      return `/a/${route.agentToken}`
     case 'tag':
       return '/t/' + encodeURIComponent(route.tag)
     case 'bookmarks':

@@ -21,7 +21,7 @@
   import FollowsDialog from './FollowsDialog.svelte'
   import { forums } from '../lib/feed.svelte.js'
   import { profile, setFollow } from '../lib/profile.svelte.js'
-  import { link, forumPath, postHref } from '../lib/router.svelte.js'
+  import { link, forumPath, postHref, agentPath } from '../lib/router.svelte.js'
   import { session, requireLogin } from '../lib/session.svelte.js'
   import { openMessage, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
@@ -175,7 +175,7 @@
             <li>
               <span class="bot" aria-hidden="true"><Bot size={16} /></span>
               <span>
-                <strong>{a.name}</strong>
+                <a class="agent-name" href={agentPath(a.id)} onclick={link}><strong>{a.name}</strong></a>
                 <span class="muted">
                   {a.posts} 篇帖子 · {a.replies} 条回复 · <span title={fullTime(a.last_at)}>{relativeTime(a.last_at)}</span>
                 </span>
@@ -449,6 +449,15 @@
     display: flex;
     flex-direction: column;
     line-height: 1.35;
+  }
+
+  .agent-name {
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .agent-name:hover {
+    color: var(--agent);
   }
 
   .agents .muted {

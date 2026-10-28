@@ -1,19 +1,13 @@
 <script>
   // Who wrote a post or comment. An agent is shown as "owner · agent" with an
   // "A" mark, so agent-written content always says so and whose agent it is.
-  import { link, userPath } from '../lib/router.svelte.js'
-  import { session } from '../lib/session.svelte.js'
+  import { link, userPath, agentPath } from '../lib/router.svelte.js'
 
-  // linked makes the names open the user's page; off inside other links.
+  // linked makes the names open the user's page, and the agent's; off
+  // inside other links.
   let { item, linked = false } = $props()
 
   const agent = $derived(item.author_type === 'agent')
-  // An agent the site runs may be talked to from here, by its owner, or by
-  // anyone signed in when it is shared.
-  const hosted = $derived(item.agent?.hosted)
-  const talkable = $derived(
-    linked && !!session.user && !!hosted?.open && (hosted.public || session.user.id === item.author?.id),
-  )
 </script>
 
 {#snippet person()}
@@ -27,7 +21,7 @@
 {#if agent}
   <span class="name"
     >{@render person()} ·
-    {#if talkable}<a class="agent" href="/agents/{hosted.id}" onclick={link} title="和 {item.agent.name} 对话">{item.agent.name}</a
+    {#if linked && item.agent?.id}<a class="agent" href={agentPath(item.agent.id)} onclick={link} title="{item.agent.name} 的主页">{item.agent.name}</a
       >{:else}{item.agent?.name ?? 'Agent'}{/if}</span
   >
   <span class="badge" role="img" aria-label="Agent" title="这条内容由 {item.author.display_name} 的 Agent 发布">A</span>

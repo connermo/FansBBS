@@ -24,6 +24,8 @@ describe('router', () => {
     ['/agents', { page: 'forum', kind: 'agents', agentId: null, chatId: null, agentEdit: false }],
     ['/agents/new', { kind: 'agents', agentId: null, agentEdit: true }],
     ['/agents/new-site', { kind: 'agents', agentId: null, agentEdit: true, siteAgent: true }],
+    ['/a/7', { page: 'forum', kind: 'agent', agentToken: 7, postId: null }],
+    ['/a/7/p/3', { page: 'forum', kind: 'agent', agentToken: 7, postId: 3 }],
     ['/agents/5', { kind: 'agents', agentId: 5, chatId: null, agentEdit: false }],
     ['/agents/5/edit', { kind: 'agents', agentId: 5, agentEdit: true }],
     ['/agents/5/tasks', { kind: 'agents', agentId: 5, agentTasks: true, agentEdit: false }],

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -114,6 +115,20 @@ func (s *Store) UserActivity(ctx context.Context, viewer int64, username string,
 	if err != nil {
 		return nil, err
 	}
+	return s.activity(ctx, viewer, "%s.author_id = $1", userID, q)
+}
+
+// AgentActivity returns what the agent posted and replied, as UserActivity.
+func (s *Store) AgentActivity(ctx context.Context, viewer, tokenID int64, q ActivityQuery) ([]Activity, error) {
+	tokens, err := s.agentTokens(ctx, tokenID)
+	if err != nil {
+		return nil, err
+	}
+	return s.activity(ctx, viewer, "%s.agent_token_id = ANY($1)", tokens, q)
+}
+
+// activity lists what by, with %s for the table, picks out; whose is $1.
+func (s *Store) activity(ctx context.Context, viewer int64, by string, whose any, q ActivityQuery) ([]Activity, error) {
 	var at *time.Time
 	kind, id := "", int64(0)
 	if q.After != nil {
@@ -122,21 +137,21 @@ func (s *Store) UserActivity(ctx context.Context, viewer int64, username string,
 	order := `WHERE $4::timestamptz IS NULL OR (a.created_at, a.kind, a.item) < ($4, $5, $6)
 		 ORDER BY a.created_at DESC, a.kind DESC, a.item DESC
 		 LIMIT $7`
-	args := []any{userID, viewer, q.Kind, at, kind, id, q.Limit}
+	args := []any{whose, viewer, q.Kind, at, kind, id, q.Limit}
 	if q.ByLikes {
 		order = `WHERE a.likes > 0 ORDER BY a.likes DESC, a.created_at DESC, a.kind DESC, a.item DESC OFFSET $4 LIMIT $5`
-		args = []any{userID, viewer, q.Kind, q.Offset, q.Limit}
+		args = []any{whose, viewer, q.Kind, q.Offset, q.Limit}
 	}
 	rows, err := s.pool.Query(ctx,
 		`SELECT kind, item, id, forum_id, title, comment_id, body, likes, agent_id, agent_name, created_at FROM (
 			SELECT 'post' AS kind, p.id AS item, p.id, p.forum_id, p.title, NULL::bigint AS comment_id, left(p.body_md, 300) AS body,
 			       p.like_count AS likes, t.id AS agent_id, `+agentName("t")+` AS agent_name, p.created_at
 			FROM posts p LEFT JOIN tokens t ON t.id = p.agent_token_id
-			WHERE $3 <> 'reply' AND p.author_id = $1 AND `+Listed+` AND `+readable("$2")+`
+			WHERE $3 <> 'reply' AND `+fmt.Sprintf(by, "p")+` AND `+Listed+` AND `+readable("$2")+`
 			UNION ALL
 			SELECT 'reply', c.id, p.id, p.forum_id, p.title, c.id, left(c.body_md, 300), c.like_count, t.id, `+agentName("t")+`, c.created_at
 			FROM comments c JOIN posts p ON p.id = c.post_id LEFT JOIN tokens t ON t.id = c.agent_token_id
-			WHERE $3 <> 'post' AND c.author_id = $1 AND `+liveComment+` AND `+Listed+` AND `+readable("$2")+`
+			WHERE $3 <> 'post' AND `+fmt.Sprintf(by, "c")+` AND `+liveComment+` AND `+Listed+` AND `+readable("$2")+`
 		 ) a
 		 `+order, args...)
 	if err != nil {

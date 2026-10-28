@@ -2026,8 +2026,21 @@ await page.locator('.pane article h1', { hasText: 'Agent 写的周报' }).waitFo
 await page.locator('.pane img.avatar[src^="/media/"]').first().waitFor()
 await shot('26-agent-post')
 assert.equal(agentWrote.agent.hosted.id, agentId)
-// Its name in the post opens a chat with it.
+// Its name in the post opens its page: whose it is, what it wrote, and
+// a way to talk to it.
 await page.locator('.pane article a.agent', { hasText: '论坛助手' }).click()
+await page.waitForURL(B + `/a/${agentWrote.agent.id}`)
+await page.locator('.pane .agent-view h1', { hasText: '论坛助手' }).waitFor()
+await page.locator('.pane .agent-view .stats', { hasText: '帖子' }).waitFor()
+await page.locator('.column .activity li', { hasText: 'Agent 写的周报' }).waitFor()
+await page.locator('.column').getByRole('tab', { name: '帖子' }).click()
+await page.locator('.column .activity li', { hasText: 'Agent 写的周报' }).waitFor()
+await shot('26b-agent-page')
+await page.locator('.column .activity a', { hasText: 'Agent 写的周报' }).click()
+await page.waitForURL(B + `/a/${agentWrote.agent.id}/p/${agentWrote.id}`)
+await page.locator('.pane article h1', { hasText: 'Agent 写的周报' }).waitFor()
+await page.goto(B + `/a/${agentWrote.agent.id}`)
+await page.locator('.pane .agent-view').getByRole('link', { name: '和它对话' }).click()
 await page.waitForURL(B + `/agents/${agentId}`)
 await page.locator('.pane .bar strong', { hasText: '论坛助手' }).waitFor()
 // Made public, others find it and talk to it, but see none of its settings.
