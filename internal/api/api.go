@@ -273,6 +273,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerBackup(api)
 	s.registerAgents(api)
 	s.registerAgentTasks(api)
+	s.registerAgentLogs(api)
 
 	// MCP tool calls are audited one by one inside the handler.
 	mux.Handle("/mcp", s.admitHTTP("", s.mcpHandler()))

@@ -563,6 +563,8 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 			attrs["task_id"] = t.task.ID
 		}
 		logx.Emit(ctx, logx.Event{Name: logx.AgentRun, Code: code, Attrs: attrs})
+		s.logAnswer(ctx, t, code, map[string]any{"model": t.ep.Model, "rounds": stats.rounds, "tools": stats.tools,
+			"prompt_tokens": stats.prompt, "completion_tokens": stats.completion, "ms": time.Since(start).Milliseconds()})
 	}()
 
 	if confirm != nil {
@@ -582,6 +584,7 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 				stats.tools++
 			} else {
 				s.addToolResult(ctx, t, run, call, `{"declined":"用户没有同意这个操作，没有执行。"}`)
+				s.logTool(ctx, t, call.Function.Name, call.Function.Arguments, `{"declined":true}`, 0)
 			}
 		}
 		m.Status = "done"
@@ -779,6 +782,7 @@ func (s *Server) runTool(ctx context.Context, t *agentTurn, run *agentRun, call 
 	}
 	logx.Emit(ctx, logx.Event{Name: logx.AgentTool, Code: code,
 		Attrs: logx.Attrs{"agent_id": t.agent.ID, "chat_id": t.chat.ID, "tool": tool.Name, "ms": time.Since(start).Milliseconds()}})
+	s.logTool(ctx, t, tool.Name, call.Function.Arguments, result, time.Since(start).Milliseconds())
 	s.addToolResult(ctx, t, run, call, result)
 }
 

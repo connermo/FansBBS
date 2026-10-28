@@ -26,6 +26,7 @@ describe('router', () => {
     ['/agents/5', { kind: 'agents', agentId: 5, chatId: null, agentEdit: false }],
     ['/agents/5/edit', { kind: 'agents', agentId: 5, agentEdit: true }],
     ['/agents/5/tasks', { kind: 'agents', agentId: 5, agentTasks: true, agentEdit: false }],
+    ['/agents/5/logs', { kind: 'agents', agentId: 5, agentLogs: true, agentTasks: false }],
     ['/agents/5/c/9', { kind: 'agents', agentId: 5, chatId: 9 }],
     ['/admin/groups', { page: 'admin', tab: 'groups' }],
     ['/search?q=%E5%86%85%E6%A0%B8%20', { kind: 'search', q: '内核' }],

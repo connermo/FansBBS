@@ -105,6 +105,11 @@ func TestAgentTasks(t *testing.T) {
 	}
 	// Someone else's task is not theirs to run.
 	s.mod.do("POST", taskPath+"/run", nil).want(t, 404, "")
+	// Its runs are in the agent's log.
+	logged := fmt.Sprint(s.user.do("GET", fmt.Sprintf("/api/v1/agents/%d/logs?kind=task", id), nil).want(t, 200, "").items())
+	if !strings.Contains(logged, "定时任务「每日发帖」手动运行：等你确认") || !strings.Contains(logged, "手动运行：完成") {
+		t.Fatalf("task log %v", logged)
+	}
 
 	s.user.do("DELETE", taskPath, nil).want(t, 204, "")
 	if items := s.user.do("GET", tasks, nil).want(t, 200, "").items(); len(items) != 0 {

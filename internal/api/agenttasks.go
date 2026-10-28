@@ -384,10 +384,15 @@ func (s *Server) runAgentTasks(ctx context.Context) {
 	slots := make(chan struct{}, agentTaskSlots)
 	tick := time.NewTicker(s.cfg.AgentTaskEvery)
 	defer tick.Stop()
+	prune := time.NewTicker(time.Hour)
+	defer prune.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-prune.C:
+			s.pruneAgentLogs(ctx)
+			continue
 		case <-tick.C:
 		}
 		if !s.settingBool(ctx, settingAgents) {
@@ -451,6 +456,7 @@ func (s *Server) finishTask(ctx context.Context, task *store.AgentTask, chatID i
 	}
 	logx.Emit(ctx, logx.Event{Name: logx.AgentTask, Code: status, Message: errText,
 		Attrs: logx.Attrs{"task_id": task.ID, "agent_id": task.AgentID, "chat_id": chatID, "manual": manual}})
+	s.logTask(ctx, task, chatID, manual, status, errText)
 }
 
 // agentTaskTurn is one run: how it ended, what went wrong if anything,

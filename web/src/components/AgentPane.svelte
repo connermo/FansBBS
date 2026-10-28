@@ -21,6 +21,7 @@
   import Download from '@lucide/svelte/icons/download'
   import Search from '@lucide/svelte/icons/search'
   import AlarmClock from '@lucide/svelte/icons/alarm-clock'
+  import ScrollText from '@lucide/svelte/icons/scroll-text'
   import { tick, untrack } from 'svelte'
   import { scheduleWords } from '../lib/agenttasks.js'
   import AgentAvatar from './AgentAvatar.svelte'
@@ -151,7 +152,7 @@
 
   $effect(() => {
     const id = route.agentId
-    const edit = route.agentEdit || route.agentTasks
+    const edit = route.agentEdit || (route.agentTasks || route.agentLogs)
     session.user?.id
     untrack(() => {
       if (!id || edit) {
@@ -166,7 +167,7 @@
   $effect(() => {
     const id = route.chatId
     untrack(() => {
-      if (!agent || route.agentEdit || route.agentTasks) return
+      if (!agent || route.agentEdit || (route.agentTasks || route.agentLogs)) return
       if (id && id === adopted) return
       if (id && id !== chatId) openChat(id)
     })
@@ -654,7 +655,7 @@
 
   // Typing anywhere writes in the box; Escape stops an answer.
   function windowKeys(event) {
-    if (!agent || route.agentEdit || route.agentTasks || document.querySelector('dialog[open]')) return
+    if (!agent || route.agentEdit || (route.agentTasks || route.agentLogs) || document.querySelector('dialog[open]')) return
     if (event.key === 'Escape' && (streaming || running) && !editing.id) {
       stop()
       return
@@ -830,7 +831,7 @@
   }
 
   const placeholder = $derived(agent ? (shown.length ? `回复 ${agent.name}…` : `给 ${agent.name} 发消息`) : '')
-  const blank = $derived(!!agent && !route.agentEdit && !route.agentTasks && !loading && shown.length === 0)
+  const blank = $derived(!!agent && !route.agentEdit && !(route.agentTasks || route.agentLogs) && !loading && shown.length === 0)
 
   function thoughtLabel(m, turn) {
     const t = thinking[m.id]
@@ -853,6 +854,12 @@
       <!-- Few open it, so it is loaded when they do. -->
       {#await import('./AgentTasks.svelte') then { default: AgentTasks }}
         <AgentTasks agentId={route.agentId} />
+      {/await}
+    {/key}
+  {:else if route.agentLogs}
+    {#key route.agentId}
+      {#await import('./AgentLogs.svelte') then { default: AgentLogs }}
+        <AgentLogs agentId={route.agentId} />
       {/await}
     {/key}
   {:else if !route.agentId && session.user && agents.site?.enabled !== false}
@@ -938,6 +945,7 @@
               {#if mine}
                 <a role="menuitem" href="/agents/{agent.id}/edit" onclick={(e) => ((menuOpen = false), link(e))}><Pencil size={15} />编辑 Agent 设定</a>
                 <a role="menuitem" href="/agents/{agent.id}/tasks" onclick={(e) => ((menuOpen = false), link(e))}><AlarmClock size={15} />定时任务</a>
+                <a role="menuitem" href="/agents/{agent.id}/logs" onclick={(e) => ((menuOpen = false), link(e))}><ScrollText size={15} />运行日志</a>
                 <button role="menuitem" class="danger" onclick={() => ((menuOpen = false), (deleting = { open: true, busy: false }))}><Trash2 size={15} />删除 Agent</button>
               {/if}
             </div>
