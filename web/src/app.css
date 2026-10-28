@@ -412,6 +412,11 @@ textarea.input {
   overflow-wrap: normal;
 }
 
+/* A short cell stays on one line (see markdown.js). */
+.markdown [data-short] {
+  white-space: nowrap;
+}
+
 /* A link in a cell stays on one line, so a column of links is as wide as
    they are. */
 .markdown td a {

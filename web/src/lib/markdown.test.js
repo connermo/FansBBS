@@ -93,4 +93,11 @@ describe('renderMarkdown', () => {
     const code = dom('```"><b>x\ncode\n```').querySelector('pre > code')
     expect(code.hasAttribute('data-lang')).toBe(false)
   })
+
+  it('keeps short table cells on one line', () => {
+    const cells = [...dom('| 版块 | 内容 |\n|---|---|\n| 内核技术 | Linux 内核、驱动、调度、内存、文件系统 |').querySelectorAll('th, td')]
+    expect(cells.map((c) => c.hasAttribute('data-short'))).toEqual([true, true, true, false])
+    // A post cannot ask for it.
+    expect(dom('<p data-short>x</p>').querySelector('p').hasAttribute('data-short')).toBe(false)
+  })
 })

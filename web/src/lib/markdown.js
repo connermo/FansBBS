@@ -26,11 +26,19 @@ const purify = DOMPurify(window)
 const uploadedImage = /^\/media\/[0-9a-f]{64}\.(jpg|jpeg|png|webp)$/
 export const previewSide = 1600
 
+// How wide a text is, a wide character (Chinese, say) counting as two.
+const shortCell = 16
+function textWidth(text) {
+  let w = 0
+  for (const c of text.trim()) w += /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/.test(c) ? 2 : 1
+  return w
+}
+
 purify.addHook('afterSanitizeAttributes', (node) => {
   // Video and link cards are the page's own, made after this: a post
   // cannot fake one.
   for (const { name } of [...(node.attributes ?? [])]) {
-    if (name.startsWith('data-video') || name.startsWith('data-link') || name.startsWith('data-card') || name === 'data-href') {
+    if (name.startsWith('data-video') || name.startsWith('data-link') || name.startsWith('data-card') || name === 'data-href' || name === 'data-short') {
       node.removeAttribute(name)
     }
   }
@@ -49,6 +57,12 @@ purify.addHook('afterSanitizeAttributes', (node) => {
       node.setAttribute('data-original', src)
       node.setAttribute('src', src + '?w=' + previewSide)
     }
+  }
+  // Chinese may break between any two characters, so a table would squeeze
+  // its short columns to a character or two to give a long one room. A
+  // cell short enough stays on one line.
+  if ((node.tagName === 'TD' || node.tagName === 'TH') && textWidth(node.textContent) <= shortCell) {
+    node.setAttribute('data-short', '')
   }
   // Task list items are the only inputs Markdown produces.
   if (node.tagName === 'INPUT') {
