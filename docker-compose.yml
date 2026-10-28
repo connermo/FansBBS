@@ -95,7 +95,10 @@ services:
   # is claimed through the database so that each job runs once.
   app:
     logging: *logging
-    build: .
+    build:
+      context: .
+      args:
+        GOPROXY: ${FANSBBS_GOPROXY:-https://proxy.golang.org,direct}
     environment:
       DATABASE_URL: postgres://fansbbs:${POSTGRES_PASSWORD:-fansbbs}@db:5432/fansbbs
       FANSBBS_REDIS_URL: redis://redis:6379/0

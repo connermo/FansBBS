@@ -7,6 +7,9 @@ COPY web/ ./
 RUN pnpm build
 
 FROM golang:1.26 AS build
+# Where modules are fetched from; FANSBBS_GOPROXY in .env sets it, as to
+# https://goproxy.cn,direct where proxy.golang.org is out of reach.
+ARG GOPROXY=https://proxy.golang.org,direct
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
