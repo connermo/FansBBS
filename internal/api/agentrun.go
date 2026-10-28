@@ -177,6 +177,8 @@ func (s *Server) prepareTurn(ctx context.Context, p *principal, chatID int64) (*
 	// while they are an administrator.
 	kinds := map[string]bool{"read": slicesContains(a.Settings.Tools, "read")}
 	if t.owner() {
+		// Its own schedule is the owner's to manage with it.
+		kinds["tasks"] = true
 		for _, k := range a.Settings.Tools {
 			scopes, ok := agentOwnerKinds[k]
 			if !ok || k == "admin" && t.user.Role != store.RoleAdmin {
@@ -289,10 +291,13 @@ func readJSONUpTo(r *http.Request, v any, limit int64) *APIError {
 }
 
 // startTurn claims the chat and readies a run; release must follow unless
-// the run is started.
-func (s *Server) startTurn(ctx context.Context, p *principal, chatID int64) (*agentTurn, *APIError) {
-	if _, _, ok := s.allow(ctx, "agent-msg:"+strconv.FormatInt(p.User.ID, 10), agentPerMinute); !ok {
-		return nil, newError(http.StatusTooManyRequests, "", "消息发得太快了，请稍等一下")
+// the run is started. What the person says counts towards how many
+// messages a minute they may send; confirming an action does not.
+func (s *Server) startTurn(ctx context.Context, p *principal, chatID int64, said bool) (*agentTurn, *APIError) {
+	if said {
+		if _, _, ok := s.allow(ctx, "agent-msg:"+strconv.FormatInt(p.User.ID, 10), agentPerMinute); !ok {
+			return nil, newError(http.StatusTooManyRequests, "", "消息发得太快了，请稍等一下")
+		}
 	}
 	t, apiErr := s.prepareTurn(ctx, p, chatID)
 	if apiErr != nil {
@@ -321,7 +326,7 @@ func (s *Server) sendAgentMessage(w http.ResponseWriter, r *http.Request, p *pri
 		return
 	}
 	ctx := r.Context()
-	t, apiErr := s.startTurn(ctx, p, chatID)
+	t, apiErr := s.startTurn(ctx, p, chatID, true)
 	if apiErr != nil {
 		writeError(w, apiErr)
 		return
@@ -407,7 +412,7 @@ func (s *Server) editAgentMessage(w http.ResponseWriter, r *http.Request, p *pri
 		writeError(w, apiErr)
 		return
 	}
-	t, apiErr := s.startTurn(ctx, p, chatID)
+	t, apiErr := s.startTurn(ctx, p, chatID, true)
 	if apiErr != nil {
 		writeError(w, apiErr)
 		return
@@ -432,7 +437,7 @@ func (s *Server) editAgentMessage(w http.ResponseWriter, r *http.Request, p *pri
 // regenerateAgent answers what the person said last again.
 func (s *Server) regenerateAgent(w http.ResponseWriter, r *http.Request, p *principal, chatID int64) {
 	ctx := r.Context()
-	t, apiErr := s.startTurn(ctx, p, chatID)
+	t, apiErr := s.startTurn(ctx, p, chatID, true)
 	if apiErr != nil {
 		writeError(w, apiErr)
 		return
@@ -460,7 +465,7 @@ func (s *Server) confirmAgent(approve bool) func(w http.ResponseWriter, r *http.
 			return
 		}
 		ctx := r.Context()
-		t, apiErr := s.startTurn(ctx, p, chatID)
+		t, apiErr := s.startTurn(ctx, p, chatID, false)
 		if apiErr != nil {
 			writeError(w, apiErr)
 			return
@@ -755,7 +760,7 @@ func (s *Server) toolResults(ctx context.Context, m *store.AgentMessage) (map[st
 func (s *Server) runTool(ctx context.Context, t *agentTurn, run *agentRun, call llm.ToolCall) {
 	tool := t.tools[call.Function.Name]
 	p := &principal{Session: store.Session{User: t.user, TokenID: t.agent.TokenID, Kind: store.TokenAgent, Name: t.agent.Name, Scopes: t.scopes}}
-	tctx := context.WithValue(ctx, principalKey{}, p)
+	tctx := context.WithValue(context.WithValue(ctx, principalKey{}, p), turnKey{}, t)
 	start := time.Now()
 	out, err := tool.call(tctx, json.RawMessage(call.Function.Arguments))
 	code := "ok"
@@ -841,8 +846,18 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 			b.WriteString("只在对方明确要求时才做，用他自己的权限，不够时会被拒绝。" +
 				"Agent 发帖和回复有每日上限，和版块里近几天的帖子重复会被拒绝：被拒绝就照实说明，不要换个说法重发。\n")
 		}
+		if _, ok := t.tools["create_task"]; ok {
+			b.WriteString("你可以有定时任务：用 create_task 替创建者设一个，到了设定的时间（北京时间）你会以他的身份收到任务指令，在任务自己的对话里独立完成，能做的事和现在一样。" +
+				"他想让你定期或在某个时间做事时，就建一个任务，指令要写清楚做什么、发到哪里，因为运行时没人可问；list_tasks、update_task、delete_task 查看和修改已有的任务。" +
+				"建、改、删任务前都会先请他确认。\n")
+		}
 		if _, ok := t.tools["read_messages"]; ok {
 			b.WriteString("私信是私密的：除非对方明确要求，不要把私信内容写进帖子或回复。\n")
+		}
+	}
+	if t.owner() && t.task == nil {
+		if _, ok := t.tools["create_task"]; !ok {
+			b.WriteString("创建者可以在这个 Agent 的「⋯」菜单 →「定时任务」里给你设定时任务，到点后你会自动运行；他想让你定期做事时，告诉他去那里设。\n")
 		}
 	}
 	if t.task != nil {

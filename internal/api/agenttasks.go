@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/jsonschema-go/jsonschema"
 
 	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"git.cocotask.com/connermo/fansbbs/internal/store"
@@ -248,24 +250,10 @@ func (s *Server) registerAgentTasks(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		t, err := in.Body.task()
+		saved, err := s.saveTask(ctx, p.User.ID, a.ID, nil, in.Body)
 		if err != nil {
 			return nil, err
 		}
-		t.AgentID = a.ID
-		if err := s.checkTaskLimits(ctx, p.User.ID, &t); err != nil {
-			return nil, err
-		}
-		saved, err := s.store.SaveAgentTask(ctx, t)
-		if err != nil {
-			return nil, storeError(ctx, err, "task")
-		}
-		// The spread of its first run needs its id.
-		next := nextTaskRun(saved, time.Now())
-		if err := s.store.ScheduleAgentTask(ctx, saved.ID, next); err != nil {
-			return nil, storeError(ctx, err, "task")
-		}
-		saved.NextRunAt = &next
 		return &agentTaskOutput{Body: saved}, nil
 	})
 
@@ -278,22 +266,9 @@ func (s *Server) registerAgentTasks(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		t, err := in.Body.task()
+		saved, err := s.saveTask(ctx, p.User.ID, old.AgentID, old, in.Body)
 		if err != nil {
 			return nil, err
-		}
-		t.ID, t.AgentID = old.ID, old.AgentID
-		if err := s.checkTaskLimits(ctx, p.User.ID, &t); err != nil {
-			return nil, err
-		}
-		next := nextTaskRun(&t, time.Now())
-		t.NextRunAt = &next
-		saved, err := s.store.SaveAgentTask(ctx, t)
-		if err != nil {
-			return nil, storeError(ctx, err, "task")
-		}
-		if saved.ChatID != nil && saved.Name != old.Name {
-			s.store.TitleAgentChat(ctx, *saved.ChatID, taskChatTitle(saved), false)
 		}
 		return &agentTaskOutput{Body: saved}, nil
 	})
@@ -343,6 +318,41 @@ func (s *Server) registerAgentTasks(api huma.API) {
 		out.Body.ChatID = chatID
 		return out, nil
 	})
+}
+
+// saveTask makes the agent a task as given, or with old changes that one,
+// within what its owner may have, and sets when it runs next.
+func (s *Server) saveTask(ctx context.Context, ownerID, agentID int64, old *store.AgentTask, b agentTaskBody) (*store.AgentTask, error) {
+	t, err := b.task()
+	if err != nil {
+		return nil, err
+	}
+	t.AgentID = agentID
+	if old != nil {
+		t.ID = old.ID
+	}
+	if err := s.checkTaskLimits(ctx, ownerID, &t); err != nil {
+		return nil, err
+	}
+	if old != nil {
+		next := nextTaskRun(&t, time.Now())
+		t.NextRunAt = &next
+	}
+	saved, err := s.store.SaveAgentTask(ctx, t)
+	if err != nil {
+		return nil, storeError(ctx, err, "task")
+	}
+	if old == nil {
+		// The spread of its first run needs its id.
+		next := nextTaskRun(saved, time.Now())
+		if err := s.store.ScheduleAgentTask(ctx, saved.ID, next); err != nil {
+			return nil, storeError(ctx, err, "task")
+		}
+		saved.NextRunAt = &next
+	} else if saved.ChatID != nil && saved.Name != old.Name {
+		s.store.TitleAgentChat(ctx, *saved.ChatID, taskChatTitle(saved), false)
+	}
+	return saved, nil
 }
 
 func taskChatTitle(t *store.AgentTask) string { return "⏰ " + t.Name }
@@ -472,6 +482,9 @@ func (s *Server) agentTaskTurn(ctx context.Context, task *store.AgentTask, chatI
 		return "error", "任务的对话不属于这个 Agent", true, true
 	}
 	t.task = task
+	for _, name := range agentTaskTools {
+		delete(t.tools, name)
+	}
 	claimed, err := s.store.ClaimAgentChat(ctx, chatID)
 	if err != nil {
 		return "error", "internal error", true, true
@@ -500,4 +513,147 @@ func (s *Server) agentTaskTurn(ctx context.Context, task *store.AgentTask, chatI
 		}
 		return "error", msg, code != "stopped", true
 	}
+}
+
+// The agent's own tasks are its tools too, in its owner's chats: it lists
+// them, and makes, changes and removes them once the owner confirms. A run
+// of a task has none of them, so that a task does not make others.
+
+type taskToolArgs struct {
+	Name          string `json:"name" jsonschema:"A short name for the task, at most 40 characters."`
+	Prompt        string `json:"prompt" jsonschema:"What you will be told at each run, as an instruction to yourself: what to do, where to post, what to leave out. You will have no one to ask then."`
+	Schedule      string `json:"schedule" jsonschema:"daily, weekly or interval."`
+	Hour          int    `json:"hour,omitempty" jsonschema:"For daily and weekly: the hour, 0 to 23, China Standard Time."`
+	Minute        int    `json:"minute,omitempty" jsonschema:"For daily and weekly: the minute, 0 to 59."`
+	Weekdays      []int  `json:"weekdays,omitempty" jsonschema:"For weekly: the days, 0 for Sunday, 1 for Monday, to 6 for Saturday."`
+	IntervalHours int    `json:"interval_hours,omitempty" jsonschema:"For interval: hours between runs, 1 to 168."`
+	AutoApprove   bool   `json:"auto_approve,omitempty" jsonschema:"Posting and replying at runs go ahead without the owner confirming them. Only when the owner asked for that."`
+	Enabled       *bool  `json:"enabled,omitempty" jsonschema:"False keeps the task without running it."`
+}
+
+func (a taskToolArgs) body() agentTaskBody {
+	return agentTaskBody{Name: a.Name, Prompt: a.Prompt, Schedule: a.Schedule, Hour: a.Hour, Minute: a.Minute,
+		Weekdays: a.Weekdays, IntervalHours: a.IntervalHours, AutoApprove: a.AutoApprove, Enabled: a.Enabled}
+}
+
+type taskToolUpdate struct {
+	ID int64 `json:"id" jsonschema:"The task, as list_tasks gives it."`
+	taskToolArgs
+}
+
+type taskToolID struct {
+	ID int64 `json:"id" jsonschema:"The task, as list_tasks gives it."`
+}
+
+// agentTaskTools are the tools a task's run does without.
+var agentTaskTools = []string{"list_tasks", "create_task", "update_task", "delete_task"}
+
+// turnKey carries the turn a tool is called in.
+type turnKey struct{}
+
+func addTurnTool[In any](s *Server, name, description string, confirm bool, fn func(ctx context.Context, t *agentTurn, in In) (any, error)) {
+	schema, err := jsonschema.For[In](nil)
+	if err != nil {
+		panic("agent tool " + name + ": " + err.Error())
+	}
+	raw, err := json.Marshal(schema)
+	if err != nil {
+		panic(err)
+	}
+	s.agentTools[name] = &agentTool{Name: name, Description: description, Schema: raw, Kinds: []string{"tasks"}, Write: confirm,
+		call: func(ctx context.Context, args json.RawMessage) (any, error) {
+			t, _ := ctx.Value(turnKey{}).(*agentTurn)
+			if t == nil || !t.owner() || t.task != nil {
+				return nil, newError(http.StatusForbidden, "", "only in the owner's own chats")
+			}
+			var in In
+			if len(args) > 0 && string(args) != "null" {
+				if err := json.Unmarshal(args, &in); err != nil {
+					return nil, newError(http.StatusBadRequest, "", "the arguments do not fit the tool: "+err.Error())
+				}
+			}
+			return fn(ctx, t, in)
+		}}
+}
+
+// taskView is a task as the agent is told it.
+type taskView struct {
+	*store.AgentTask
+	When string `json:"when"`
+}
+
+func (s *Server) registerTaskTools() {
+	view := func(t *store.AgentTask) taskView { return taskView{t, taskWords(t)} }
+	// The task, if it is one of this agent's.
+	own := func(ctx context.Context, t *agentTurn, id int64) (*store.AgentTask, error) {
+		task, err := s.store.AgentTask(ctx, id)
+		if err != nil || task.AgentID != t.agent.ID {
+			return nil, newError(http.StatusNotFound, "", "no such task of yours; list_tasks lists them")
+		}
+		return task, nil
+	}
+	addTurnTool(s, "list_tasks", "List your scheduled tasks: what each tells you, when it runs, and how its last run went; with how many your owner may have.", false,
+		func(ctx context.Context, t *agentTurn, _ struct{}) (any, error) {
+			tasks, err := s.store.AgentTasks(ctx, t.agent.ID)
+			if err != nil {
+				return nil, storeError(ctx, err, "task")
+			}
+			limits, err := s.taskLimits(ctx, t.user.ID, 0)
+			if err != nil {
+				return nil, err
+			}
+			items := make([]taskView, len(tasks))
+			for i := range tasks {
+				items[i] = view(&tasks[i])
+			}
+			return map[string]any{"items": items, "limits": limits}, nil
+		})
+	addTurnTool(s, "create_task", "Give yourself a scheduled task, for your owner: at each of its times, China Standard Time, you are told its prompt in a chat of its own and do it as them, with what you may do now. Use it when they ask for something done regularly or at a set time. Your owner confirms it first.", true,
+		func(ctx context.Context, t *agentTurn, in taskToolArgs) (any, error) {
+			saved, err := s.saveTask(ctx, t.user.ID, t.agent.ID, nil, in.body())
+			if err != nil {
+				return nil, err
+			}
+			return view(saved), nil
+		})
+	addTurnTool(s, "update_task", "Change one of your scheduled tasks; every field is set as given, so give them all. Your owner confirms it first.", true,
+		func(ctx context.Context, t *agentTurn, in taskToolUpdate) (any, error) {
+			old, err := own(ctx, t, in.ID)
+			if err != nil {
+				return nil, err
+			}
+			saved, err := s.saveTask(ctx, t.user.ID, t.agent.ID, old, in.body())
+			if err != nil {
+				return nil, err
+			}
+			return view(saved), nil
+		})
+	addTurnTool(s, "delete_task", "Remove one of your scheduled tasks; its chat stays. Your owner confirms it first.", true,
+		func(ctx context.Context, t *agentTurn, in taskToolID) (any, error) {
+			task, err := own(ctx, t, in.ID)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.store.DeleteAgentTask(ctx, task.ID); err != nil {
+				return nil, storeError(ctx, err, "task")
+			}
+			return map[string]any{"deleted": task.ID, "name": task.Name}, nil
+		})
+}
+
+// taskWords is when a task runs, in words.
+func taskWords(t *store.AgentTask) string {
+	at := fmt.Sprintf("%02d:%02d", t.Hour, t.Minute)
+	switch t.Schedule {
+	case "interval":
+		return fmt.Sprintf("每 %d 小时", t.IntervalHours)
+	case "weekly":
+		names := []string{"日", "一", "二", "三", "四", "五", "六"}
+		var days []string
+		for _, d := range t.Weekdays {
+			days = append(days, names[d])
+		}
+		return "每周" + strings.Join(days, "、") + " " + at
+	}
+	return "每天 " + at
 }

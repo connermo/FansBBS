@@ -22,6 +22,7 @@
   import Search from '@lucide/svelte/icons/search'
   import AlarmClock from '@lucide/svelte/icons/alarm-clock'
   import { tick, untrack } from 'svelte'
+  import { scheduleWords } from '../lib/agenttasks.js'
   import AgentAvatar from './AgentAvatar.svelte'
   import AgentHome from './AgentHome.svelte'
   import Avatar from './Avatar.svelte'
@@ -1075,6 +1076,12 @@
                             <p class="where">{a.conversation_id ? `回复私信 #${a.conversation_id}` : `发给 ${[...(a.usernames ?? []).map((u) => '@' + u), ...(a.group_ids ?? []).map((g) => `用户组 #${g}`)].join('、')}`}</p>
                             {#if a.title}<h3>{a.title}</h3>{/if}
                             <Markdown source={a.body ?? ''} />
+                          {:else if name === 'create_task' || name === 'update_task'}
+                            <h3>{a.name}</h3>
+                            <p class="where">{scheduleWords({ hour: 0, minute: 0, interval_hours: 24, ...a })}（北京时间）{a.auto_approve ? ' · 发帖和回复不用等你确认' : ''}{a.enabled === false ? ' · 先不启用' : ''}</p>
+                            <p>{a.prompt}</p>
+                          {:else if name === 'delete_task'}
+                            <p class="where">定时任务 #{a.id}，它的对话会保留</p>
                           {:else if name === 'create_forum'}
                             <h3>{a.name}</h3>
                             <p class="where">/{a.slug}{a.group_id ? ` · 分组 #${a.group_id}` : ''}{a.parent_id ? ` · 放在「${forumName(a.parent_id)}」下` : ''}</p>

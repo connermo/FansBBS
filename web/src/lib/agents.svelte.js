@@ -88,6 +88,10 @@ const toolWords = {
   send_message: ['发私信', (a) => a.title || (a.conversation_id ? `#${a.conversation_id}` : '')],
   create_forum: ['新建版块', (a) => a.name],
   update_forum: ['修改版块', (a) => (a.id ? `#${a.id}` : '')],
+  list_tasks: ['查看定时任务', () => ''],
+  create_task: ['新建定时任务', (a) => a.name],
+  update_task: ['修改定时任务', (a) => a.name || (a.id ? `#${a.id}` : '')],
+  delete_task: ['删除定时任务', (a) => (a.id ? `#${a.id}` : '')],
   web_search: [(a) => (a.topic === 'news' ? '搜索新闻' : '搜索网页'), (a) => a.query],
   fetch_url: ['读取网页', (a) => shortLink(a.url)],
 }
@@ -106,6 +110,9 @@ const asks = {
   send_message: ['发私信', '发送'],
   create_forum: ['新建版块', '新建'],
   update_forum: ['修改版块', '修改'],
+  create_task: ['给自己设一个定时任务', '新建'],
+  update_task: ['修改它的定时任务', '修改'],
+  delete_task: ['删除它的定时任务', '删除', true],
 }
 
 // Whether a call is one that waits for the person.

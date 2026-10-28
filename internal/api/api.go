@@ -181,6 +181,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.llmSite, s.llmOwn = newLLMClients(cfg.LLMAllowPrivate)
 	s.links = newLinkFetcher(cfg.LinkPreviewAllowPrivate, cfg.GitHubToken)
 	s.registerWebTools(cfg.SearchURL, cfg.TavilyKey, cfg.TavilyURL)
+	s.registerTaskTools()
 	if s.cache == nil {
 		s.cache = cache.NewMemory(ctx)
 	}

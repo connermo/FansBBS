@@ -147,3 +147,70 @@ func TestAgentTaskSchedule(t *testing.T) {
 	}
 	until("missed")
 }
+
+// An agent manages its own tasks in its owner's chats, each change once
+// they confirm it; others talking to it, and its tasks' runs, have none of
+// it.
+func TestAgentTaskTools(t *testing.T) {
+	s := newAgentSite(t)
+	chat := s.chatWith(t, s.user, s.user, "read", "write")
+	waiting, _ := chat.call("create_task", map[string]any{"name": "周一新闻", "prompt": "发帖 本周新闻", "schedule": "weekly", "weekdays": []int{1}, "hour": 8})
+	reqs := s.fake.Requests()
+	if sys := reqs[len(reqs)-1].Messages[0].Content; !strings.Contains(sys, "create_task") {
+		t.Fatalf("not told it may have tasks: %q", sys)
+	}
+	id := s.user.do("GET", "/api/v1/agents", nil).want(t, 200, "").items()[0].(map[string]any)["id"].(float64)
+	tasks := fmt.Sprintf("/api/v1/agents/%d/tasks", int64(id))
+	if n := len(s.user.do("GET", tasks, nil).want(t, 200, "").items()); n != 0 {
+		t.Fatal("made before confirming")
+	}
+	if res := chat.confirm(waiting); !strings.Contains(res, "每周一 08:00") {
+		t.Fatalf("create gave %s", res)
+	}
+	items := s.user.do("GET", tasks, nil).want(t, 200, "").items()
+	if len(items) != 1 || items[0].(map[string]any)["name"] != "周一新闻" {
+		t.Fatalf("tasks %v", items)
+	}
+	task := int64(items[0].(map[string]any)["id"].(float64))
+	// Listing needs no confirming; a change takes every field.
+	if _, res := chat.call("list_tasks", nil); !strings.Contains(res, "周一新闻") || !strings.Contains(res, "limits") {
+		t.Fatalf("list gave %s", res)
+	}
+	waiting, _ = chat.call("update_task", map[string]any{"id": task, "name": "周五新闻", "prompt": "发帖 本周新闻", "schedule": "weekly", "weekdays": []int{5}, "hour": 18})
+	if res := chat.confirm(waiting); !strings.Contains(res, "每周五 18:00") {
+		t.Fatalf("update gave %s", res)
+	}
+	// Another agent's task is not its.
+	other := s.chatWith(t, s.user, s.user, "read")
+	waiting, _ = other.call("delete_task", map[string]any{"id": task})
+	if res := other.confirm(waiting); !strings.Contains(res, "no such task") {
+		t.Fatalf("deleted another's: %s", res)
+	}
+
+	// A run of the task cannot make more.
+	s.user.do("POST", fmt.Sprintf("/api/v1/agent-tasks/%d/run", task), nil).want(t, 202, "")
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		it := s.user.do("GET", tasks, nil).want(t, 200, "").items()[0].(map[string]any)
+		if it["last_status"] != "" && it["running"] == false {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if chat.offered(s, "create_task") {
+		t.Fatal("a task's run may make tasks")
+	}
+
+	// Someone else talking to it has none of them.
+	public := s.chatWith(t, s.mod, s.user, "read")
+	public.call("list_tasks", nil)
+	if public.offered(s, "list_tasks") {
+		t.Fatal("offered to someone else")
+	}
+
+	waiting, _ = chat.call("delete_task", map[string]any{"id": task})
+	chat.confirm(waiting)
+	if n := len(s.user.do("GET", tasks, nil).want(t, 200, "").items()); n != 0 {
+		t.Fatal("not deleted")
+	}
+}
