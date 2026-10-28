@@ -537,6 +537,25 @@ func (s *Server) streamTurn(w http.ResponseWriter, r *http.Request, t *agentTurn
 	}
 }
 
+// settleTask has a task whose run waited on its owner end as the turn
+// they answered it with did, in the task's chat.
+func (s *Server) settleTask(ctx context.Context, t *agentTurn, code string) {
+	status, errText := code, ""
+	switch code {
+	case "done", "awaiting":
+	case "stopped":
+		status = "done"
+	default:
+		status, errText = "error", "确认之后的运行没有完成"
+		if m, err := s.store.LatestAgentMessage(ctx, t.chat.ID); err == nil && m.Error != "" {
+			errText = m.Error
+		}
+	}
+	if err := s.store.SettleAgentTask(context.WithoutCancel(ctx), t.chat.ID, status, errText); err != nil {
+		slog.ErrorContext(ctx, "agent tasks: settle", "err", err, "chat_id", t.chat.ID)
+	}
+}
+
 // runTurn writes the answer, and tells how it ended: done, awaiting (a
 // write waits for the person), limit, stopped or error.
 func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confirm *agentConfirm) (code string) {
@@ -563,6 +582,9 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 			attrs["task_id"] = t.task.ID
 		}
 		logx.Emit(ctx, logx.Event{Name: logx.AgentRun, Code: code, Attrs: attrs})
+		if t.task == nil {
+			s.settleTask(ctx, t, code)
+		}
 		s.logAnswer(ctx, t, code, map[string]any{"model": t.ep.Model, "rounds": stats.rounds, "tools": stats.tools,
 			"prompt_tokens": stats.prompt, "completion_tokens": stats.completion, "ms": time.Since(start).Milliseconds()})
 	}()

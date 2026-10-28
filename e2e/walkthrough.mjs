@@ -2089,6 +2089,8 @@ await confirmCard.getByRole('heading', { name: '定时任务写的周报' }).wai
 await confirmCard.getByRole('button', { name: '发布' }).click()
 await page.locator('.pane li.agent .answer', { hasText: '定时任务写的周报' }).waitFor()
 assert.ok((await call('GET', `/api/v1/forums/${forums[0].id}/posts?limit=100`)).items.some((p) => p.title === '定时任务写的周报'))
+// Confirmed, its run is done.
+assert.equal((await call('GET', `/api/v1/agents/${agentId}/tasks`, null, admin.token)).items[0].last_status, 'done')
 await page.locator('aside a[href="/agents"] .count').waitFor({ state: 'detached' })
 // Asked in a chat, the agent sets itself a task, once confirmed.
 await page.locator('.pane .compose textarea').fill('调用 create_task {"name":"周二早报","prompt":"发帖 周二早报","schedule":"weekly","weekdays":[2],"hour":7}')

@@ -172,3 +172,12 @@ func (s *Store) AwaitingAgentChats(ctx context.Context, userID int64) (int, erro
 		userID).Scan(&n)
 	return n, err
 }
+
+// SettleAgentTask records how a run waiting on its owner ended once they
+// answered it in the task's chat: the task whose chat it is, if it still
+// waits, takes the status of what followed.
+func (s *Store) SettleAgentTask(ctx context.Context, chatID int64, status, errText string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE agent_tasks SET last_status = $2, last_error = $3
+	 WHERE chat_id = $1 AND deleted_at IS NULL AND last_status = 'awaiting'`, chatID, status, errText)
+	return err
+}

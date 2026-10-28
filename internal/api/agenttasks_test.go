@@ -93,6 +93,10 @@ func TestAgentTasks(t *testing.T) {
 	if posts() != 1 {
 		t.Fatal("not posted once confirmed")
 	}
+	// Confirmed, the run is done.
+	if it := s.user.do("GET", tasks, nil).want(t, 200, "").items()[0].(map[string]any); it["last_status"] != "done" {
+		t.Fatalf("after confirming: %v", it["last_status"])
+	}
 
 	// Let post on its own, it goes ahead, in the same chat.
 	s.user.do("PUT", taskPath, task(map[string]any{"prompt": "发帖 自己发的帖子", "auto_approve": true})).want(t, 200, "")
