@@ -92,6 +92,9 @@
       <House size={16} /><span class="label">首页</span>{@render count(unread.total)}
     </a>
     {#if session.user}
+      <a href="/agents" class="item" class:current={listing && route.kind === 'agents'} title={tip('Agent')} onclick={go}
+        ><Bot size={16} /><span class="label">Agent</span>{#if unread.agents > 0}<span class="count" aria-label="{unread.agents} 个对话等你确认" title="有操作等你确认">{unread.agents > 99 ? '99+' : unread.agents}</span>{/if}</a
+      >
       <a href="/following" class="item" class:current={listing && route.kind === 'following'} title={tip('关注的人')} onclick={go}
         ><Users size={16} /><span class="label">关注的人</span></a
       >
@@ -107,9 +110,6 @@
       <a href="/messages" class="item" class:current={listing && route.kind === 'messages'} title={tip('私信')} onclick={go}>
         <Mail size={16} /><span class="label">私信</span>{@render count(unread.messages, '个对话', false)}
       </a>
-      <a href="/agents" class="item" class:current={listing && route.kind === 'agents'} title={tip('Agent')} onclick={go}
-        ><Bot size={16} /><span class="label">Agent</span>{#if unread.agents > 0}<span class="count" aria-label="{unread.agents} 个对话等你确认" title="有操作等你确认">{unread.agents > 99 ? '99+' : unread.agents}</span>{/if}</a
-      >
     {/if}
 
     <!-- Forums in a group go under its name; those in none, under 版块. -->
