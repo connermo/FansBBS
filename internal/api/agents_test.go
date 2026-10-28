@@ -223,6 +223,10 @@ func TestAgentTools(t *testing.T) {
 	if final := lastOf(events, "message"); final["role"] != "assistant" || !strings.HasPrefix(final["body"].(string), "工具返回了：") {
 		t.Fatalf("final %v", final)
 	}
+	// It is told the forums as they are now, not left to an older answer.
+	if sys := s.fake.Requests()[0].Messages[0].Content; !strings.Contains(sys, fmt.Sprintf("（/f/%d）", s.kernel)) || !strings.Contains(sys, "可能已经过时") {
+		t.Fatalf("forums not given: %q", sys)
+	}
 
 	// A write waits to be confirmed.
 	if s.kernel != 1 {
