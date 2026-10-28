@@ -29,7 +29,7 @@
   import Markdown from './Markdown.svelte'
   import { api } from '../lib/api.js'
   import { streamAgent } from '../lib/agentstream.js'
-  import { agents, agentsChanged, loadSiteModels, loadUsage, shortLink, toolLabel } from '../lib/agents.svelte.js'
+  import { agents, agentsChanged, askFor, loadSiteModels, loadUsage, moderationWords, shortLink, toolLabel, waits, watchWords } from '../lib/agents.svelte.js'
   import Select from './Select.svelte'
   import { copyText } from '../lib/browser.js'
   import { forums } from '../lib/feed.svelte.js'
@@ -1033,21 +1033,49 @@
                     {@const label = toolLabel(call.function.name, call.function.arguments)}
                     {@const result = turn.results[call.id]}
                     {@const a = args(call)}
-                    {#if m.status === 'awaiting' && !result && (call.function.name === 'create_post' || call.function.name === 'create_comment')}
-                      <div class="confirm">
-                        <p class="ask">{agent.name} 想以你的名义{call.function.name === 'create_post' ? '发布帖子' : '回复帖子'}，内容会标注为 Agent 发布：</p>
+                    {#if m.status === 'awaiting' && !result && waits(call.function.name)}
+                      {@const name = call.function.name}
+                      {@const ask = askFor(name)}
+                      <div class="confirm" class:danger={ask.danger}>
+                        <p class="ask">{agent.name} 想以你的名义{ask.what}{name === 'create_post' || name === 'create_comment' ? '，内容会标注为 Agent 发布' : ''}：</p>
                         <div class="draft">
-                          {#if call.function.name === 'create_post'}
+                          {#if name === 'create_post'}
                             <p class="where">{forumName(a.forum_id)}</p>
                             <h3>{a.title}</h3>
-                          {:else}
+                            <Markdown source={a.body ?? ''} />
+                          {:else if name === 'create_comment'}
                             <p class="where">回复帖子 #{a.post_id}</p>
+                            <Markdown source={a.body ?? ''} />
+                          {:else if name === 'update_post'}
+                            <p class="where">帖子 #{a.id}{a.tags ? ` · 标签改为 ${a.tags.join('、') || '无'}` : ''}</p>
+                            {#if a.title}<h3>{a.title}</h3>{/if}
+                            {#if a.body}<Markdown source={a.body} />{:else if !a.title && !a.tags}<p class="where">（没有要改的内容）</p>{/if}
+                          {:else if name === 'update_comment'}
+                            <p class="where">回复 #{a.id}</p>
+                            <Markdown source={a.body ?? ''} />
+                          {:else if name === 'delete_post' || name === 'delete_comment'}
+                            <p class="where">{name === 'delete_post' ? '帖子' : '回复'} #{a.id}，删除后不能恢复</p>
+                          {:else if name === 'moderate_post'}
+                            <p class="where">帖子 #{a.id}</p>
+                            <p>{moderationWords(a, forumName).join('，') || '（没有要改的）'}</p>
+                          {:else if name === 'watch'}
+                            <p>{a.forum_id ? `版块「${forumName(a.forum_id)}」` : `帖子 #${a.post_id}`}：{watchWords(a.level)}</p>
+                          {:else if name === 'send_message'}
+                            <p class="where">{a.conversation_id ? `回复私信 #${a.conversation_id}` : `发给 ${[...(a.usernames ?? []).map((u) => '@' + u), ...(a.group_ids ?? []).map((g) => `用户组 #${g}`)].join('、')}`}</p>
+                            {#if a.title}<h3>{a.title}</h3>{/if}
+                            <Markdown source={a.body ?? ''} />
+                          {:else if name === 'create_forum'}
+                            <h3>{a.name}</h3>
+                            <p class="where">/{a.slug}{a.group_id ? ` · 分组 #${a.group_id}` : ''}{a.parent_id ? ` · 放在「${forumName(a.parent_id)}」下` : ''}</p>
+                            {#if a.description}<p>{a.description}</p>{/if}
+                          {:else}
+                            {#if name === 'update_forum'}<p class="where">版块「{forumName(a.id)}」</p>{/if}
+                            <pre>{pretty(call.function.arguments)}</pre>
                           {/if}
-                          <Markdown source={a.body ?? ''} />
                         </div>
                         <div class="actions">
                           <button class="btn" disabled={streaming} onclick={() => confirm(m, false)}>取消</button>
-                          <button class="btn primary" disabled={streaming} onclick={() => confirm(m, true)}><Check size={15} />{call.function.name === 'create_post' ? '发布' : '回复'}</button>
+                          <button class="btn primary" class:danger={ask.danger} disabled={streaming} onclick={() => confirm(m, true)}><Check size={15} />{ask.button}</button>
                         </div>
                       </div>
                     {:else}
@@ -2055,6 +2083,23 @@
 
   .confirm .actions {
     margin-top: 0;
+  }
+
+  .confirm .btn.danger:hover:not(:disabled) {
+    border-color: #96201a;
+    background: #96201a;
+  }
+
+  .draft > p:not(.where) {
+    margin: 4px 0 0;
+    font-size: 14px;
+  }
+
+  .draft pre {
+    margin: 4px 0 0;
+    font-family: var(--mono);
+    font-size: 12px;
+    white-space: pre-wrap;
   }
 
   .failed-line {

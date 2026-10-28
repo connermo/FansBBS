@@ -103,8 +103,8 @@ const linkIn = (mail, path = 'verify-email') => mail.body.match(new RegExp(`http
 
 // A model service for the site's agents, as OpenAI-compatible services
 // stream: it thinks, then echoes what it is told; "搜索 …" calls the
-// knowledge base, "发帖 …" posts in the first forum, and after a tool it
-// says what came back.
+// knowledge base, "发帖 …" posts in the first forum, "调用 <tool> <JSON>"
+// calls that tool, and after a tool it says what came back.
 const llm = createServer((req, res) => {
   let raw = ''
   req.on('data', (chunk) => (raw += chunk))
@@ -140,6 +140,10 @@ const llm = createServer((req, res) => {
     } else if (last.content.startsWith('搜索') && offered.has('search_knowledge')) call('search_knowledge', { query: last.content.slice(2).trim() })
     else if (last.content.startsWith('上网') && offered.has('web_search')) call('web_search', { query: last.content.slice(2).trim(), topic: 'news' })
     else if (last.content.startsWith('发帖') && offered.has('create_post')) call('create_post', { forum_id: 1, title: last.content.slice(2).trim(), body: '由 **Agent** 起草。' })
+    else if (last.content.startsWith('调用 ') && offered.has(last.content.split(' ')[1])) {
+      const [, name, ...args] = last.content.split(' ')
+      call(name, JSON.parse(args.join(' ')))
+    }
     else {
       for (const piece of ['你好！', '你说的是：', last.content]) send({ content: piece })
       end('stop')
@@ -1978,6 +1982,9 @@ await page.getByRole('button', { name: '更多' }).click()
 await page.getByRole('menuitem', { name: '编辑 Agent 设定' }).click()
 await page.waitForURL(B + `/agents/${agentId}/edit`)
 await page.getByRole('checkbox', { name: /代我发帖和回复/ }).check()
+await page.getByRole('checkbox', { name: /修改和删除我发的内容/ }).check()
+// An administrator may also have it manage forums.
+await page.getByRole('checkbox', { name: /管理版块/ }).waitFor()
 await page.getByRole('checkbox', { name: /让所有人都可以和它聊天/ }).check()
 await page.getByRole('button', { name: '保存', exact: true }).click()
 await page.waitForURL(B + `/agents/${agentId}`)
@@ -1994,6 +2001,15 @@ assert.equal(await confirmCard.count(), 0)
 const agentWrote = (await call('GET', `/api/v1/forums/${forums[0].id}/posts?limit=100`)).items.find((p) => p.title === 'Agent 写的周报')
 assert.equal(agentWrote.author_type, 'agent')
 assert.equal(agentWrote.agent.name, '论坛助手')
+// Deleting asks too, in red, and nothing happens when declined.
+await page.locator('.pane .compose textarea').fill(`调用 delete_post {"id":${agentWrote.id}}`)
+await page.locator('.pane .compose textarea').press('Enter')
+await confirmCard.getByText(`帖子 #${agentWrote.id}，删除后不能恢复`).waitFor()
+assert.ok(await confirmCard.getByRole('button', { name: '删除' }).evaluate((b) => b.classList.contains('danger')))
+await shot('25b-agent-confirm-delete')
+await confirmCard.getByRole('button', { name: '取消' }).click()
+await page.locator('.pane .tool summary', { hasText: '删除帖子「#' + agentWrote.id + '」' }).locator('.tag', { hasText: '未执行' }).waitFor()
+assert.equal((await call('GET', `/api/v1/posts/${agentWrote.id}`)).title, 'Agent 写的周报')
 // The post shows the agent's own picture.
 await page.goto(B + `/f/${forums[0].id}/p/${agentWrote.id}`)
 await page.locator('.pane article h1', { hasText: 'Agent 写的周报' }).waitFor()
@@ -2011,7 +2027,7 @@ assert.equal(found[0].settings, undefined)
 await page.locator('.column').getByRole('tab', { name: '发现' }).click()
 await page.locator('.column li', { hasText: '@conner' }).waitFor()
 await page.locator('.column').getByRole('tab', { name: '我的' }).click()
-step('agents: a post it drafts waits for the owner to confirm, then appears as written by the agent; made public')
+step('agents: a post it drafts waits for the owner to confirm, then appears as written by the agent; a delete it asks for is declined; made public')
 
 // The agent page opens on an overview: figures, each agent, and what happened.
 await page.goto(B + '/agents')

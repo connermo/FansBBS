@@ -15,21 +15,59 @@ import (
 
 // The agents the site runs use the same tools as agents outside it reach
 // over MCP: the same functions, under the same checks, as the one they act
-// for. Private messages and the site log are not among them.
+// for. The site's log is not among them.
 
-var agentReadTools = map[string]bool{
-	"search_knowledge": true, "get_site_info": true, "list_forums": true, "list_posts": true,
-	"get_post": true, "list_comments": true, "follow_replies": true,
+// agentToolKind is what an owner turns on for their agent to have a tool,
+// and whether each call waits for them to confirm it.
+type agentToolKind struct {
+	kinds   []string
+	confirm bool
 }
 
-var agentWriteTools = map[string]bool{"create_post": true, "create_comment": true, "watch": true}
+// The kinds are what the agent's settings list: read, and for the owner's
+// own chats write, edit, moderate, messages and admin.
+var agentToolKinds = map[string]agentToolKind{
+	"search_knowledge": {kinds: []string{"read"}},
+	"get_site_info":    {kinds: []string{"read"}},
+	"list_forums":      {kinds: []string{"read"}},
+	"list_posts":       {kinds: []string{"read"}},
+	"get_post":         {kinds: []string{"read"}},
+	"list_comments":    {kinds: []string{"read"}},
+	"follow_replies":   {kinds: []string{"read"}},
+	"create_post":      {kinds: []string{"write"}, confirm: true},
+	"create_comment":   {kinds: []string{"write"}, confirm: true},
+	"watch":            {kinds: []string{"write"}, confirm: true},
+	"update_post":      {kinds: []string{"edit", "moderate"}, confirm: true},
+	"delete_post":      {kinds: []string{"edit", "moderate"}, confirm: true},
+	"update_comment":   {kinds: []string{"edit", "moderate"}, confirm: true},
+	"delete_comment":   {kinds: []string{"edit", "moderate"}, confirm: true},
+	"moderate_post":    {kinds: []string{"moderate"}, confirm: true},
+	"list_messages":    {kinds: []string{"messages"}},
+	"read_messages":    {kinds: []string{"messages"}},
+	"send_message":     {kinds: []string{"messages"}, confirm: true},
+	"create_forum":     {kinds: []string{"admin"}, confirm: true},
+	"update_forum":     {kinds: []string{"admin"}, confirm: true},
+}
+
+// agentOwnerKinds are those that act for the owner, so only in their own
+// chats, and the scope each needs.
+var agentOwnerKinds = map[string][]string{
+	"write":    {ScopeWrite},
+	"edit":     {ScopeWrite},
+	"moderate": {ScopeWrite, ScopeModerate},
+	"messages": {ScopeMessages},
+	"admin":    {ScopeAdmin},
+}
 
 // agentTool is a tool an agent may be given.
 type agentTool struct {
 	Name        string
 	Description string
 	Schema      json.RawMessage
-	Write       bool
+	// Kinds are what the owner turns on for the agent to have it.
+	Kinds []string
+	// Write is a call that waits for the person to confirm it.
+	Write bool
 	// Web tools reach outside the site, when the agent may.
 	Web bool
 	// Limit is how much of what it gives the model is shown, in bytes; the
@@ -43,7 +81,8 @@ type agentToolSet map[string]*agentTool
 // addAgentTool offers an MCP tool to the site's agents too, if it is one
 // of theirs.
 func addAgentTool[In, Out any](s *Server, tool *mcp.Tool, fn func(context.Context, In) (Out, error)) {
-	if !agentReadTools[tool.Name] && !agentWriteTools[tool.Name] {
+	kind, ok := agentToolKinds[tool.Name]
+	if !ok {
 		return
 	}
 	schema, err := jsonschema.For[In](nil)
@@ -55,7 +94,7 @@ func addAgentTool[In, Out any](s *Server, tool *mcp.Tool, fn func(context.Contex
 		panic(err)
 	}
 	s.agentTools[tool.Name] = &agentTool{
-		Name: tool.Name, Description: tool.Description, Schema: raw, Write: agentWriteTools[tool.Name],
+		Name: tool.Name, Description: tool.Description, Schema: raw, Kinds: kind.kinds, Write: kind.confirm,
 		call: func(ctx context.Context, args json.RawMessage) (any, error) {
 			var in In
 			if len(args) > 0 && string(args) != "null" {
@@ -73,7 +112,7 @@ func addAgentTool[In, Out any](s *Server, tool *mcp.Tool, fn func(context.Contex
 				}
 			}
 			s.audit.record(currentPrincipal(ctx), "agent:"+tool.Name, status)
-			if err == nil && agentWriteTools[tool.Name] {
+			if err == nil && kind.confirm {
 				s.contentChanged(ctx)
 			}
 			return out, err
@@ -81,11 +120,16 @@ func addAgentTool[In, Out any](s *Server, tool *mcp.Tool, fn func(context.Contex
 	}
 }
 
-// pick gives the tools named in order, for a model.
-func (set agentToolSet) pick(write bool) []*agentTool {
+// pick gives, in order, the tools the agent has with these kinds turned
+// on, and the web's when it may go there.
+func (set agentToolSet) pick(kinds map[string]bool, web bool) []*agentTool {
 	var out []*agentTool
 	for _, t := range set {
-		if !t.Write || write {
+		has := t.Web && web
+		for _, k := range t.Kinds {
+			has = has || kinds[k]
+		}
+		if has {
 			out = append(out, t)
 		}
 	}

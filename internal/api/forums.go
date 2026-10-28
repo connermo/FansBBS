@@ -30,30 +30,34 @@ type forumIDInput struct {
 }
 
 type createForumInput struct {
-	Body struct {
-		Slug        string `json:"slug" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" maxLength:"64" doc:"URL-friendly identifier, e.g. kernel."`
-		Name        string `json:"name" minLength:"1" maxLength:"64"`
-		Description string `json:"description,omitempty" maxLength:"500"`
-		Position    int    `json:"position,omitempty" doc:"Forums are listed in ascending position."`
-		ParentID    *int64 `json:"parent_id,omitempty" minimum:"1" doc:"A top-level forum to put this one under. Forums nest one level deep."`
-		GroupID     *int64 `json:"group_id,omitempty" minimum:"1" doc:"The forum group to list it under."`
-		Color       string `json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A colour as #rrggbb."`
-		Icon        string `json:"icon,omitempty" maxLength:"70" doc:"An icon: a Lucide icon name such as terminal or cpu (lucide.dev/icons), or brand: and a Simple Icons slug such as brand:ubuntu (simpleicons.org); empty for none."`
-	}
+	Body createForumBody
+}
+
+type createForumBody struct {
+	Slug        string `json:"slug" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" maxLength:"64" doc:"URL-friendly identifier, e.g. kernel."`
+	Name        string `json:"name" minLength:"1" maxLength:"64"`
+	Description string `json:"description,omitempty" maxLength:"500"`
+	Position    int    `json:"position,omitempty" doc:"Forums are listed in ascending position."`
+	ParentID    *int64 `json:"parent_id,omitempty" minimum:"1" doc:"A top-level forum to put this one under. Forums nest one level deep."`
+	GroupID     *int64 `json:"group_id,omitempty" minimum:"1" doc:"The forum group to list it under."`
+	Color       string `json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A colour as #rrggbb."`
+	Icon        string `json:"icon,omitempty" maxLength:"70" doc:"An icon: a Lucide icon name such as terminal or cpu (lucide.dev/icons), or brand: and a Simple Icons slug such as brand:ubuntu (simpleicons.org); empty for none."`
 }
 
 type updateForumInput struct {
 	ID   int64 `path:"id"`
-	Body struct {
-		Name        *string `json:"name,omitempty" minLength:"1" maxLength:"64"`
-		Description *string `json:"description,omitempty" maxLength:"500"`
-		Position    *int    `json:"position,omitempty"`
-		ParentID    *int64  `json:"parent_id,omitempty" minimum:"0" doc:"Put the forum under this top-level forum; 0 makes it top-level."`
-		GroupID     *int64  `json:"group_id,omitempty" minimum:"0" doc:"List the forum under this group; 0 takes it out of its group."`
-		Color       *string `json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A colour as #rrggbb; empty for none."`
-		Icon        *string `json:"icon,omitempty" maxLength:"70" doc:"An icon: a Lucide icon name such as terminal or cpu (lucide.dev/icons), or brand: and a Simple Icons slug such as brand:ubuntu (simpleicons.org); empty for none."`
-		KBExcluded  *bool   `json:"kb_excluded,omitempty" doc:"Leave the forum's posts out of the knowledge base, except featured ones; the site's search still finds them."`
-	}
+	Body updateForumBody
+}
+
+type updateForumBody struct {
+	Name        *string `json:"name,omitempty" minLength:"1" maxLength:"64"`
+	Description *string `json:"description,omitempty" maxLength:"500"`
+	Position    *int    `json:"position,omitempty"`
+	ParentID    *int64  `json:"parent_id,omitempty" minimum:"0" doc:"Put the forum under this top-level forum; 0 makes it top-level."`
+	GroupID     *int64  `json:"group_id,omitempty" minimum:"0" doc:"List the forum under this group; 0 takes it out of its group."`
+	Color       *string `json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A colour as #rrggbb; empty for none."`
+	Icon        *string `json:"icon,omitempty" maxLength:"70" doc:"An icon: a Lucide icon name such as terminal or cpu (lucide.dev/icons), or brand: and a Simple Icons slug such as brand:ubuntu (simpleicons.org); empty for none."`
+	KBExcluded  *bool   `json:"kb_excluded,omitempty" doc:"Leave the forum's posts out of the knowledge base, except featured ones; the site's search still finds them."`
 }
 
 type setModeratorsInput struct {
@@ -118,6 +122,17 @@ func requireAdmin(ctx context.Context) error {
 	return nil
 }
 
+// requireForumAdmin lets an administrator make and change forums: in
+// person, or through an agent of theirs the site runs, given the admin
+// scope (which no token handed out carries).
+func requireForumAdmin(ctx context.Context) error {
+	p := currentPrincipal(ctx)
+	if p != nil && p.isAgent() && p.can(ScopeAdmin) && p.User.Role == store.RoleAdmin {
+		return nil
+	}
+	return requireAdmin(ctx)
+}
+
 func (s *Server) registerForums(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-forums",
@@ -158,21 +173,10 @@ func (s *Server) registerForums(api huma.API) {
 		Security:      bearerAuth,
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *createForumInput) (*forumOutput, error) {
-		if err := requireAdmin(ctx); err != nil {
-			return nil, err
-		}
-		b := in.Body
-		if err := checkIcon(b.Icon); err != nil {
-			return nil, err
-		}
-		forum, err := s.store.CreateForum(ctx, store.NewForum{
-			Slug: b.Slug, Name: b.Name, Description: b.Description, Position: b.Position,
-			ParentID: b.ParentID, GroupID: b.GroupID, Color: strings.ToLower(b.Color), Icon: b.Icon,
-		})
+		forum, err := s.createForum(ctx, in.Body)
 		if err != nil {
-			return nil, storeError(ctx, err, "forum")
+			return nil, err
 		}
-		s.logAction(ctx, "forum.create", forumTarget(forum), map[string]any{"slug": b.Slug, "parent_id": b.ParentID, "group_id": b.GroupID})
 		return s.forum(ctx, forum.ID)
 	})
 
@@ -184,53 +188,9 @@ func (s *Server) registerForums(api huma.API) {
 		Tags:        []string{"forums"},
 		Security:    bearerAuth,
 	}, func(ctx context.Context, in *updateForumInput) (*forumOutput, error) {
-		if err := requireAdmin(ctx); err != nil {
+		if _, err := s.updateForum(ctx, in.ID, in.Body); err != nil {
 			return nil, err
 		}
-		b := in.Body
-		p := store.ForumPatch{Name: b.Name, Description: b.Description, Position: b.Position, Color: b.Color, Icon: b.Icon, KBExcluded: b.KBExcluded}
-		if b.Icon != nil {
-			if err := checkIcon(*b.Icon); err != nil {
-				return nil, err
-			}
-		}
-		if b.Color != nil {
-			lower := strings.ToLower(*b.Color)
-			p.Color = &lower
-		}
-		if b.ParentID != nil {
-			p.SetParent = true
-			if *b.ParentID > 0 {
-				p.ParentID = b.ParentID
-			}
-		}
-		if b.GroupID != nil {
-			p.SetGroup = true
-			if *b.GroupID > 0 {
-				p.GroupID = b.GroupID
-			}
-		}
-		before, err := s.store.ForumKBExcluded(ctx, in.ID)
-		if err != nil {
-			return nil, storeError(ctx, err, "forum")
-		}
-		forum, err := s.store.UpdateForum(ctx, in.ID, p)
-		if err != nil {
-			return nil, storeError(ctx, err, "forum")
-		}
-		if forum.KBExcluded != before {
-			if err := s.store.EnqueueAllKB(ctx, forum.ID); err != nil {
-				return nil, storeError(ctx, err, "forum")
-			}
-			s.kb.Wake()
-		}
-		if b.KBExcluded != nil && *b.KBExcluded == before {
-			b.KBExcluded = nil // not a change worth noting
-		}
-		s.logAction(ctx, "forum.update", forumTarget(forum), changes(map[string]any{
-			"name": b.Name, "description": b.Description, "position": b.Position, "color": b.Color, "icon": b.Icon,
-			"parent_id": b.ParentID, "group_id": b.GroupID, "kb_excluded": b.KBExcluded,
-		}))
 		return s.forum(ctx, in.ID)
 	})
 
@@ -407,4 +367,74 @@ func (s *Server) registerForumGroups(api huma.API) {
 		s.logAction(ctx, "forum_group.delete", target{"forum_group", in.ID, ""}, nil)
 		return nil, nil
 	})
+}
+
+// createForum makes a forum, as POST /forums does.
+func (s *Server) createForum(ctx context.Context, b createForumBody) (*store.Forum, error) {
+	if err := requireForumAdmin(ctx); err != nil {
+		return nil, err
+	}
+	if err := checkIcon(b.Icon); err != nil {
+		return nil, err
+	}
+	forum, err := s.store.CreateForum(ctx, store.NewForum{
+		Slug: b.Slug, Name: b.Name, Description: b.Description, Position: b.Position,
+		ParentID: b.ParentID, GroupID: b.GroupID, Color: strings.ToLower(b.Color), Icon: b.Icon,
+	})
+	if err != nil {
+		return nil, storeError(ctx, err, "forum")
+	}
+	s.logAction(ctx, "forum.create", forumTarget(forum), map[string]any{"slug": b.Slug, "parent_id": b.ParentID, "group_id": b.GroupID})
+	return forum, nil
+}
+
+// updateForum changes a forum, as PATCH /forums/{id} does.
+func (s *Server) updateForum(ctx context.Context, id int64, b updateForumBody) (*store.Forum, error) {
+	if err := requireForumAdmin(ctx); err != nil {
+		return nil, err
+	}
+	p := store.ForumPatch{Name: b.Name, Description: b.Description, Position: b.Position, Color: b.Color, Icon: b.Icon, KBExcluded: b.KBExcluded}
+	if b.Icon != nil {
+		if err := checkIcon(*b.Icon); err != nil {
+			return nil, err
+		}
+	}
+	if b.Color != nil {
+		lower := strings.ToLower(*b.Color)
+		p.Color = &lower
+	}
+	if b.ParentID != nil {
+		p.SetParent = true
+		if *b.ParentID > 0 {
+			p.ParentID = b.ParentID
+		}
+	}
+	if b.GroupID != nil {
+		p.SetGroup = true
+		if *b.GroupID > 0 {
+			p.GroupID = b.GroupID
+		}
+	}
+	before, err := s.store.ForumKBExcluded(ctx, id)
+	if err != nil {
+		return nil, storeError(ctx, err, "forum")
+	}
+	forum, err := s.store.UpdateForum(ctx, id, p)
+	if err != nil {
+		return nil, storeError(ctx, err, "forum")
+	}
+	if forum.KBExcluded != before {
+		if err := s.store.EnqueueAllKB(ctx, forum.ID); err != nil {
+			return nil, storeError(ctx, err, "forum")
+		}
+		s.kb.Wake()
+	}
+	if b.KBExcluded != nil && *b.KBExcluded == before {
+		b.KBExcluded = nil // not a change worth noting
+	}
+	s.logAction(ctx, "forum.update", forumTarget(forum), changes(map[string]any{
+		"name": b.Name, "description": b.Description, "position": b.Position, "color": b.Color, "icon": b.Icon,
+		"parent_id": b.ParentID, "group_id": b.GroupID, "kb_excluded": b.KBExcluded,
+	}))
+	return forum, nil
 }

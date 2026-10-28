@@ -5,6 +5,7 @@
 //   - "搜索 <words>" calls search_knowledge with the words, if offered;
 //   - "发帖 <title>" calls create_post in the first forum, if offered;
 //   - "上网 <words>" calls web_search, and "读网页 <url>" fetch_url, if offered;
+//   - "调用 <tool> <JSON arguments>" calls that tool, if offered;
 //   - "慢慢说" streams slowly, for stopping;
 //   - anything else is echoed back.
 //
@@ -152,6 +153,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		data, _ := json.Marshal(args)
 		delta(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "call_1", "type": "function", "function": map[string]any{"name": name, "arguments": ""}}}}, nil)
 		half := len(data) / 2
+		for half > 0 && !utf8.RuneStart(data[half]) {
+			half-- // split between characters, as a service does
+		}
 		delta(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "function": map[string]any{"arguments": string(data[:half])}}}}, nil)
 		delta(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "function": map[string]any{"arguments": string(data[half:])}}}}, nil)
 		finish("tool_calls")
@@ -175,6 +179,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		call("web_search", map[string]any{"query": strings.TrimSpace(strings.TrimPrefix(last.Content, "上网")), "topic": "news", "time_range": "week"})
 	case last.Role == "user" && strings.HasPrefix(last.Content, "读网页") && offered["fetch_url"]:
 		call("fetch_url", map[string]any{"url": strings.TrimSpace(strings.TrimPrefix(last.Content, "读网页"))})
+	case last.Role == "user" && strings.HasPrefix(last.Content, "调用 ") && offered[strings.Fields(last.Content + " x")[1]]:
+		rest := strings.TrimSpace(strings.TrimPrefix(last.Content, "调用 "))
+		name, args, _ := strings.Cut(rest, " ")
+		call(name, json.RawMessage(strings.TrimSpace(args)))
 	case last.Role == "user" && strings.HasPrefix(last.Content, "慢慢说"):
 		words(strings.Repeat("一二三四五六七八九十", 30), 50*time.Millisecond)
 		finish("stop")

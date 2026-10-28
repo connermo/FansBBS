@@ -1,0 +1,173 @@
+package api_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// agentChat is one chat with an agent, to have it call tools.
+type agentChat struct {
+	t    *testing.T
+	c    client
+	path string
+}
+
+func (s agentSite) chatWith(t *testing.T, c client, owner client, tools ...string) agentChat {
+	t.Helper()
+	id := s.agent(t, owner, map[string]any{"name": "助手", "tools": tools, "visibility": "public"})
+	chat := c.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()
+	return agentChat{t: t, c: c, path: fmt.Sprintf("/api/v1/agent-chats/%d", chat)}
+}
+
+// call asks for the tool; it gives the message that waits to be confirmed,
+// or nil if the tool ran at once, and the last tool result.
+func (a agentChat) call(tool string, args map[string]any) (waiting map[string]any, result string) {
+	a.t.Helper()
+	raw, _ := json.Marshal(args)
+	_, events, _ := a.c.stream(a.path+"/messages", map[string]any{"body": "调用 " + tool + " " + string(raw)})
+	return a.outcome(events)
+}
+
+func (a agentChat) outcome(events []sseEvent) (waiting map[string]any, result string) {
+	for _, e := range events {
+		if e.Type == "message" && e.Data["role"] == "tool" {
+			result = e.Data["body"].(string)
+		}
+	}
+	if m := lastOf(events, "message"); m != nil && m["status"] == "awaiting" {
+		waiting = m
+	}
+	return waiting, result
+}
+
+// confirm approves what waits and gives the tool's result.
+func (a agentChat) confirm(waiting map[string]any) string {
+	a.t.Helper()
+	if waiting == nil {
+		a.t.Fatal("nothing waits to be confirmed")
+	}
+	_, events, _ := a.c.stream(a.path+"/approve", map[string]any{"message_id": waiting["id"]})
+	_, result := a.outcome(events)
+	return result
+}
+
+func (a agentChat) offered(s agentSite, tool string) bool {
+	reqs := s.fake.Requests()
+	for _, t := range reqs[len(reqs)-1].Tools {
+		if t.Function.Name == tool {
+			return true
+		}
+	}
+	return false
+}
+
+func TestAgentEditsOwn(t *testing.T) {
+	s := newAgentSite(t)
+	post := s.post(t, s.user, s.kernel, "原来的标题")
+	comment := s.user.do("POST", fmt.Sprintf("/api/v1/posts/%d/comments", post), map[string]any{"body": "原来的回复"}).want(t, 201, "").id()
+
+	// Editing what one wrote, each change after confirming it.
+	edit := s.chatWith(t, s.user, s.user, "read", "edit")
+	waiting, _ := edit.call("update_post", map[string]any{"id": post, "title": "改过的标题"})
+	if got := s.anon.do("GET", fmt.Sprintf("/api/v1/posts/%d", post), nil).want(t, 200, ""); got.body["title"] != "原来的标题" {
+		t.Fatal("changed before confirming")
+	}
+	if res := edit.confirm(waiting); !strings.Contains(res, "改过的标题") {
+		t.Fatalf("update gave %s", res)
+	}
+	if got := s.anon.do("GET", fmt.Sprintf("/api/v1/posts/%d", post), nil).want(t, 200, ""); got.body["title"] != "改过的标题" {
+		t.Fatalf("post %v", got.body)
+	}
+	waiting, _ = edit.call("update_comment", map[string]any{"id": comment, "body": "改过的回复"})
+	edit.confirm(waiting)
+	waiting, _ = edit.call("delete_comment", map[string]any{"id": comment})
+	if res := edit.confirm(waiting); !strings.Contains(res, `"done":true`) {
+		t.Fatalf("delete gave %s", res)
+	}
+	// Not someone else's, and not state, which is for moderators.
+	other := s.post(t, s.mod, s.kernel, "版主的帖子")
+	waiting, _ = edit.call("delete_post", map[string]any{"id": other})
+	if res := edit.confirm(waiting); !strings.Contains(res, "error") {
+		t.Fatalf("deleted another's: %s", res)
+	}
+	if edit.call("moderate_post", map[string]any{"id": post, "pinned": true}); edit.offered(s, "moderate_post") {
+		t.Fatal("moderation offered without it turned on")
+	}
+
+}
+
+func TestAgentModerates(t *testing.T) {
+	s := newAgentSite(t)
+	post := s.post(t, s.user, s.kernel, "原来的标题")
+	other := s.post(t, s.mod, s.kernel, "版主的帖子")
+
+	// Moderating, where the owner moderates.
+	mod := s.chatWith(t, s.mod, s.mod, "read", "moderate")
+	waiting, _ := mod.call("moderate_post", map[string]any{"id": post, "pinned": true, "forum_id": s.desktop})
+	mod.confirm(waiting)
+	if got := s.anon.do("GET", fmt.Sprintf("/api/v1/posts/%d", post), nil).want(t, 200, ""); got.body["pinned"] != true || got.body["forum_id"] != float64(s.desktop) {
+		t.Fatalf("post %v", got.body)
+	}
+	// Someone who moderates nothing is refused, though the tool is there.
+	userMod := s.chatWith(t, s.user, s.user, "moderate")
+	waiting, _ = userMod.call("moderate_post", map[string]any{"id": other, "locked": true})
+	if res := userMod.confirm(waiting); !strings.Contains(res, "error") {
+		t.Fatalf("moderated without being a moderator: %s", res)
+	}
+
+}
+
+func TestAgentMessagesAndForums(t *testing.T) {
+	s := newAgentSite(t)
+
+	// Private messages: reading runs at once, sending waits.
+	s.mod.do("POST", "/api/v1/messages", map[string]any{"title": "你好", "body": "私下说一句", "usernames": []string{"user"}}).want(t, 201, "")
+	dm := s.chatWith(t, s.user, s.user, "messages")
+	waiting, res := dm.call("list_messages", map[string]any{})
+	if waiting != nil || !strings.Contains(res, "你好") {
+		t.Fatalf("list gave %v %s", waiting, res)
+	}
+	waiting, _ = dm.call("send_message", map[string]any{"title": "回信", "body": "收到", "usernames": []string{"mod"}})
+	if res := dm.confirm(waiting); !strings.Contains(res, "conversation_id") {
+		t.Fatalf("send gave %s", res)
+	}
+
+	// Forums, for an administrator only.
+	admin := s.chatWith(t, s.admin, s.admin, "read", "admin")
+	waiting, _ = admin.call("create_forum", map[string]any{"name": "AI 新闻", "slug": "ai-news", "icon": "newspaper"})
+	if res := admin.confirm(waiting); !strings.Contains(res, `"slug":"ai-news"`) {
+		t.Fatalf("create gave %s", res)
+	}
+	waiting, _ = admin.call("update_forum", map[string]any{"id": s.kernel, "description": "内核的一切"})
+	admin.confirm(waiting)
+	if got := s.anon.do("GET", fmt.Sprintf("/api/v1/forums/%d", s.kernel), nil).want(t, 200, ""); got.body["description"] != "内核的一切" {
+		t.Fatalf("forum %v", got.body)
+	}
+	waiting, _ = admin.call("create_forum", map[string]any{"name": "坏", "slug": "Bad Slug"})
+	if res := admin.confirm(waiting); !strings.Contains(res, "slug") || !strings.Contains(res, "error") {
+		t.Fatalf("bad slug gave %s", res)
+	}
+	notAdmin := s.chatWith(t, s.user, s.user, "read", "admin")
+	if notAdmin.call("create_forum", map[string]any{"name": "x", "slug": "x"}); notAdmin.offered(s, "create_forum") {
+		t.Fatal("forums offered to someone not an administrator")
+	}
+
+}
+
+func TestAgentPowersOwnerOnly(t *testing.T) {
+	s := newAgentSite(t)
+
+	// None of it for someone else chatting with a public agent.
+	visitor := s.chatWith(t, s.mod, s.user, "read", "write", "edit", "moderate", "messages")
+	visitor.call("list_messages", map[string]any{})
+	for _, tool := range []string{"create_post", "update_post", "moderate_post", "list_messages", "send_message"} {
+		if visitor.offered(s, tool) {
+			t.Errorf("%s offered to a visitor", tool)
+		}
+	}
+
+	// External tokens cannot be given the admin scope.
+	s.admin.do("POST", "/api/v1/tokens", map[string]any{"name": "外部", "kind": "agent", "scopes": []string{"read", "admin"}}).want(t, 422, "")
+}

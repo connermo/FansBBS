@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -117,6 +118,81 @@ type mcpSendMessageArgs struct {
 type mcpSendMessageResult struct {
 	ConversationID int64          `json:"conversation_id"`
 	Message        *store.Message `json:"message,omitempty"`
+}
+
+type mcpUpdatePostArgs struct {
+	ID    int64     `json:"id" jsonschema:"the post's ID"`
+	Title *string   `json:"title,omitempty" jsonschema:"the new title, at most 200 characters; omit to keep it"`
+	Body  *string   `json:"body,omitempty" jsonschema:"the new body as Markdown source, replacing the whole body; omit to keep it"`
+	Tags  *[]string `json:"tags,omitempty" jsonschema:"replace the post's tags with these existing ones, at most 5; omit to keep them"`
+}
+
+type mcpDone struct {
+	Done bool `json:"done"`
+}
+
+type mcpIDArgs struct {
+	ID int64 `json:"id" jsonschema:"its ID"`
+}
+
+type mcpUpdateCommentArgs struct {
+	ID   int64  `json:"id" jsonschema:"the reply's ID"`
+	Body string `json:"body" jsonschema:"the new text as Markdown source, replacing the whole reply"`
+}
+
+type mcpModeratePostArgs struct {
+	ID             int64  `json:"id" jsonschema:"the post's ID"`
+	Pinned         *bool  `json:"pinned,omitempty" jsonschema:"pin it first in its forum, or unpin it (which also ends a global pin)"`
+	PinnedGlobally *bool  `json:"pinned_globally,omitempty" jsonschema:"also first in the list of all forums; site-wide moderators and administrators only"`
+	Featured       *bool  `json:"featured,omitempty" jsonschema:"mark it as featured, which also keeps it in the knowledge base"`
+	ForumID        *int64 `json:"forum_id,omitempty" jsonschema:"move it to this forum; see list_forums"`
+	Closed         *bool  `json:"closed,omitempty" jsonschema:"no new replies, except from moderators"`
+	Archived       *bool  `json:"archived,omitempty" jsonschema:"freeze it: no replies, edits or likes"`
+	Hidden         *bool  `json:"hidden,omitempty" jsonschema:"take it out of lists and search; only its author and moderators can open it"`
+	Locked         *bool  `json:"locked,omitempty" jsonschema:"stop its author from editing or deleting it"`
+}
+
+type mcpCreateForumArgs struct {
+	Name        string `json:"name" jsonschema:"the forum's name, at most 64 characters"`
+	Slug        string `json:"slug" jsonschema:"a short identifier of lowercase letters, digits and single hyphens, such as ai-news"`
+	Description string `json:"description,omitempty" jsonschema:"a line about the forum, at most 500 characters"`
+	GroupID     *int64 `json:"group_id,omitempty" jsonschema:"the forum group to list it under; see forum_groups in get_site_info"`
+	ParentID    *int64 `json:"parent_id,omitempty" jsonschema:"a top-level forum to put it under, making it a sub-forum"`
+	Icon        string `json:"icon,omitempty" jsonschema:"a Lucide icon name such as newspaper or cpu, or brand: and a Simple Icons slug; empty for none"`
+	Color       string `json:"color,omitempty" jsonschema:"a colour as #rrggbb; empty for none"`
+	Position    int    `json:"position,omitempty" jsonschema:"forums are listed by ascending position"`
+}
+
+type mcpUpdateForumArgs struct {
+	ID          int64   `json:"id" jsonschema:"the forum's ID"`
+	Name        *string `json:"name,omitempty" jsonschema:"the new name, at most 64 characters"`
+	Description *string `json:"description,omitempty" jsonschema:"the new line about it, at most 500 characters"`
+	GroupID     *int64  `json:"group_id,omitempty" jsonschema:"list it under this forum group; 0 takes it out of its group"`
+	ParentID    *int64  `json:"parent_id,omitempty" jsonschema:"put it under this top-level forum; 0 makes it top-level"`
+	Icon        *string `json:"icon,omitempty" jsonschema:"a Lucide icon name, or brand: and a Simple Icons slug; empty for none"`
+	Color       *string `json:"color,omitempty" jsonschema:"a colour as #rrggbb; empty for none"`
+	Position    *int    `json:"position,omitempty" jsonschema:"forums are listed by ascending position"`
+}
+
+var (
+	mcpSlug  = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	mcpColor = regexp.MustCompile(`^(#[0-9a-fA-F]{6})?$`)
+)
+
+// mcpForumText checks what the REST schema does for a forum's fields.
+func mcpForumText(name, description, color *string) error {
+	if name != nil {
+		if err := mcpText("name", *name, 64); err != nil {
+			return err
+		}
+	}
+	if description != nil && utf8.RuneCountInString(*description) > 500 {
+		return newError(http.StatusUnprocessableEntity, "", "description must be at most 500 characters")
+	}
+	if color != nil && !mcpColor.MatchString(*color) {
+		return newError(http.StatusUnprocessableEntity, "", "color must be #rrggbb or empty")
+	}
+	return nil
 }
 
 // mcpText applies the length limits that the REST schema enforces for the
@@ -356,6 +432,121 @@ func (s *Server) mcpHandler() http.Handler {
 			return &mcpWatchResult{Level: in.Level}, s.watchForum(ctx, in.ForumID, in.Level)
 		}
 		return nil, newError(http.StatusUnprocessableEntity, "", "level must be watching, normal or muted, or default for a post")
+	})
+
+	mcpTool(s, server, &mcp.Tool{
+		Name: "update_post",
+		Description: "Edit a post's title, body or tags. Its author may, with the write scope, unless it is locked or archived; " +
+			"a moderator of its forum may too, with the moderate scope. The body given replaces the whole body.",
+		Annotations: writes,
+	}, func(ctx context.Context, in mcpUpdatePostArgs) (*store.Post, error) {
+		if in.Title == nil && in.Body == nil && in.Tags == nil {
+			return nil, newError(http.StatusUnprocessableEntity, "", "give title, body or tags")
+		}
+		if in.Title != nil {
+			if err := mcpText("title", *in.Title, 200); err != nil {
+				return nil, err
+			}
+		}
+		if in.Body != nil {
+			if err := mcpText("body", *in.Body, 100000); err != nil {
+				return nil, err
+			}
+		}
+		if in.Tags != nil && len(*in.Tags) > store.MaxPostTags {
+			return nil, newError(http.StatusUnprocessableEntity, "", "a post carries at most 5 tags")
+		}
+		return s.updatePost(ctx, in.ID, updatePostBody{Title: in.Title, Body: in.Body, Tags: in.Tags})
+	})
+
+	mcpTool(s, server, &mcp.Tool{
+		Name: "delete_post",
+		Description: "Delete a post with its replies. Its author may, with the write scope, unless it is locked or archived; " +
+			"a moderator of its forum may too, with the moderate scope.",
+		Annotations: writes,
+	}, func(ctx context.Context, in mcpIDArgs) (*mcpDone, error) {
+		if err := s.deletePost(ctx, in.ID); err != nil {
+			return nil, err
+		}
+		return &mcpDone{Done: true}, nil
+	})
+
+	mcpTool(s, server, &mcp.Tool{
+		Name: "update_comment",
+		Description: "Edit a reply. Its author may, with the write scope; a moderator of its forum may too, with the moderate scope. " +
+			"The body given replaces the whole reply.",
+		Annotations: writes,
+	}, func(ctx context.Context, in mcpUpdateCommentArgs) (*store.Comment, error) {
+		if err := mcpText("body", in.Body, 20000); err != nil {
+			return nil, err
+		}
+		return s.updateComment(ctx, in.ID, in.Body)
+	})
+
+	mcpTool(s, server, &mcp.Tool{
+		Name:        "delete_comment",
+		Description: "Delete a reply. Its author may, with the write scope; a moderator of its forum may too, with the moderate scope.",
+		Annotations: writes,
+	}, func(ctx context.Context, in mcpIDArgs) (*mcpDone, error) {
+		if err := s.deleteComment(ctx, in.ID); err != nil {
+			return nil, err
+		}
+		return &mcpDone{Done: true}, nil
+	})
+
+	mcpTool(s, server, &mcp.Tool{
+		Name: "moderate_post",
+		Description: "Change a post's state as a moderator of its forum: pin, feature, move to another forum, close, archive, hide or lock it, or undo any of these. " +
+			"Needs the moderate scope and an owner who moderates the forum (and the one it moves to). Only the fields given change.",
+		Annotations: writes,
+	}, func(ctx context.Context, in mcpModeratePostArgs) (*store.Post, error) {
+		b := updatePostBody{Pinned: in.Pinned, PinnedGlobally: in.PinnedGlobally, Featured: in.Featured, ForumID: in.ForumID,
+			Closed: in.Closed, Archived: in.Archived, Hidden: in.Hidden, Locked: in.Locked}
+		if b == (updatePostBody{}) {
+			return nil, newError(http.StatusUnprocessableEntity, "", "give at least one thing to change")
+		}
+		if in.ForumID != nil && *in.ForumID < 1 {
+			return nil, newError(http.StatusUnprocessableEntity, "", "forum_id must be a forum's ID")
+		}
+		return s.updatePost(ctx, in.ID, b)
+	})
+
+	mcpTool(s, server, &mcp.Tool{
+		Name: "create_forum",
+		Description: "Make a new forum. For an administrator's agent that the site runs, given the right to manage forums. " +
+			"It starts open to everyone to read and to signed-in users to post in.",
+		Annotations: writes,
+	}, func(ctx context.Context, in mcpCreateForumArgs) (*store.Forum, error) {
+		if err := mcpForumText(&in.Name, &in.Description, &in.Color); err != nil {
+			return nil, err
+		}
+		if len(in.Slug) > 64 || !mcpSlug.MatchString(in.Slug) {
+			return nil, newError(http.StatusUnprocessableEntity, "", "slug must be lowercase letters, digits and single hyphens, at most 64")
+		}
+		for _, id := range []*int64{in.GroupID, in.ParentID} {
+			if id != nil && *id < 1 {
+				return nil, newError(http.StatusUnprocessableEntity, "", "group_id and parent_id must be IDs, or left out")
+			}
+		}
+		return s.createForum(ctx, createForumBody{Slug: in.Slug, Name: in.Name, Description: in.Description, Position: in.Position,
+			ParentID: in.ParentID, GroupID: in.GroupID, Color: in.Color, Icon: in.Icon})
+	})
+
+	mcpTool(s, server, &mcp.Tool{
+		Name:        "update_forum",
+		Description: "Change a forum's name, description, group, parent, icon, colour or position. For an administrator's agent that the site runs, given the right to manage forums. Only the fields given change.",
+		Annotations: writes,
+	}, func(ctx context.Context, in mcpUpdateForumArgs) (*store.Forum, error) {
+		if err := mcpForumText(in.Name, in.Description, in.Color); err != nil {
+			return nil, err
+		}
+		for _, id := range []*int64{in.GroupID, in.ParentID} {
+			if id != nil && *id < 0 {
+				return nil, newError(http.StatusUnprocessableEntity, "", "group_id and parent_id must be IDs, or 0")
+			}
+		}
+		return s.updateForum(ctx, in.ID, updateForumBody{Name: in.Name, Description: in.Description, Position: in.Position,
+			ParentID: in.ParentID, GroupID: in.GroupID, Color: in.Color, Icon: in.Icon})
 	})
 
 	mcpTool(s, server, &mcp.Tool{

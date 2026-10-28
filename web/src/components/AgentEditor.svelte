@@ -10,6 +10,7 @@
   import { link, navigate } from '../lib/router.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
   import { untrack } from 'svelte'
+  import { isAdmin, moderatesAny } from '../lib/session.svelte.js'
 
   // Making an agent, or changing one of the visitor's. It is made again
   // for another, so the one it starts with is the one it edits.
@@ -45,6 +46,10 @@
     temperature: null,
     read: true,
     write: false,
+    edit: false,
+    moderate: false,
+    messages: false,
+    admin: false,
     web: true,
     visibility: 'private',
     public_daily_limit: 20,
@@ -84,6 +89,10 @@
           temperature: set.temperature ?? null,
           read: set.tools.includes('read'),
           write: set.tools.includes('write'),
+          edit: set.tools.includes('edit'),
+          moderate: set.tools.includes('moderate'),
+          messages: set.tools.includes('messages'),
+          admin: set.tools.includes('admin'),
           web: set.tools.includes('web'),
           visibility: a.visibility,
           public_daily_limit: set.public_daily_limit,
@@ -115,7 +124,7 @@
   const siteModels = $derived(site?.items ?? [])
 
   function body() {
-    const tools = [...(form.read ? ['read'] : []), ...(form.write ? ['write'] : []), ...(form.web ? ['web'] : [])]
+    const tools = ['read', 'write', 'edit', 'moderate', 'messages', 'admin', 'web'].filter((k) => form[k])
     const b = {
       name: form.name.trim(),
       avatar_emoji: form.avatar_emoji,
@@ -323,16 +332,37 @@
           <input type="checkbox" bind:checked={form.read} />
           <span><strong>查阅论坛</strong>搜索知识库、浏览和阅读帖子与回复，只能看到聊天的人自己能看到的内容</span>
         </label>
-        <label class="check">
-          <input type="checkbox" bind:checked={form.write} />
-          <span><strong>代我发帖和回复</strong>只在你和它聊天时可用；每次发布前都会请你确认，内容标注为 Agent 发布</span>
-        </label>
         {#if site?.web !== false || form.web}
           <label class="check">
             <input type="checkbox" bind:checked={form.web} />
             <span>
               <strong>联网</strong>{site?.web_search === false ? '阅读对话里给它的网页' : '搜索网上的新闻和资料，打开网页阅读'}；回答时注明来源，每一步查了什么都会显示在对话里{#if site?.web === false}（本站目前关闭了联网）{/if}
             </span>
+          </label>
+        {/if}
+        <p class="hint">下面这些以你的名义去做，只在你自己和它聊天时可用，用的是你自己的权限；除了读私信，每次动手前都会请你确认。</p>
+        <label class="check">
+          <input type="checkbox" bind:checked={form.write} />
+          <span><strong>代我发帖和回复</strong>也可以替你关注帖子；内容标注为 Agent 发布</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" bind:checked={form.edit} />
+          <span><strong>修改和删除我发的内容</strong>帖子的标题、正文、标签，以及回复</span>
+        </label>
+        {#if moderatesAny() || form.moderate}
+          <label class="check">
+            <input type="checkbox" bind:checked={form.moderate} />
+            <span><strong>版务</strong>在你管理的版块里置顶、加精、移动、关闭、锁定、隐藏帖子，修改或删除别人的帖子和回复</span>
+          </label>
+        {/if}
+        <label class="check">
+          <input type="checkbox" bind:checked={form.messages} />
+          <span><strong>私信</strong>读你的私信，替你回复或发起私信；私信内容会出现在你和它的对话里</span>
+        </label>
+        {#if isAdmin() || form.admin}
+          <label class="check">
+            <input type="checkbox" bind:checked={form.admin} />
+            <span><strong>管理版块</strong>新建版块，修改版块的名称、简介、分组、图标和排序</span>
           </label>
         {/if}
       </section>
@@ -626,6 +656,14 @@
     display: block;
     color: var(--text);
     font-size: 13.5px;
+  }
+
+  .hint {
+    margin: 20px 0 12px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12.5px;
   }
 
   .narrow {

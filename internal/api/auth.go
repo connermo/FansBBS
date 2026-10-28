@@ -30,6 +30,9 @@ const (
 	// ScopeMessages lets an agent read and send its owner's private
 	// messages. No other scope reaches them.
 	ScopeMessages = "messages"
+	// ScopeAdmin lets an agent the site runs make and change forums for an
+	// administrator. No token handed out carries it.
+	ScopeAdmin = "admin"
 )
 
 const tokenPrefix = "fbs_"

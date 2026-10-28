@@ -161,17 +161,27 @@ func (s *Server) prepareTurn(ctx context.Context, p *principal, chatID int64) (*
 	if model != nil {
 		t.window, t.maxOut = model.ContextWindow, model.MaxOutput
 	}
-	read := slicesContains(a.Settings.Tools, "read")
-	write := t.owner() && slicesContains(a.Settings.Tools, "write")
-	if write {
-		t.scopes = append(t.scopes, ScopeWrite)
+	// What acts for the owner is only theirs, and managing forums only
+	// while they are an administrator.
+	kinds := map[string]bool{"read": slicesContains(a.Settings.Tools, "read")}
+	if t.owner() {
+		for _, k := range a.Settings.Tools {
+			scopes, ok := agentOwnerKinds[k]
+			if !ok || k == "admin" && t.user.Role != store.RoleAdmin {
+				continue
+			}
+			kinds[k] = true
+			for _, sc := range scopes {
+				if !slicesContains(t.scopes, sc) {
+					t.scopes = append(t.scopes, sc)
+				}
+			}
+		}
 	}
 	web := slicesContains(a.Settings.Tools, "web") && s.settingBool(ctx, settingAgentWeb)
-	if (model == nil || model.SupportsTools) && (read || write || web) {
-		for _, tool := range s.agentTools.pick(write) {
-			if tool.Web && web || !tool.Web && (tool.Write || read) {
-				t.tools[tool.Name] = tool
-			}
+	if model == nil || model.SupportsTools {
+		for _, tool := range s.agentTools.pick(kinds, web) {
+			t.tools[tool.Name] = tool
 		}
 	}
 	if apiErr := s.checkQuota(ctx, t); apiErr != nil {
@@ -793,8 +803,23 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 		if _, ok := t.tools["list_forums"]; ok {
 			b.WriteString(s.agentForums(ctx, t))
 		}
-		if _, ok := t.tools["create_post"]; ok {
-			b.WriteString("你可以代创建者发帖和回复，每次都会先请他确认；只在对方明确要求时才这样做。\n")
+		var can []string
+		for _, c := range []struct{ tool, words string }{
+			{"create_post", "发帖、回复和关注"},
+			{"update_post", "修改、删除帖子和回复"},
+			{"moderate_post", "置顶、加精、移动、关闭、归档、隐藏和锁定帖子"},
+			{"send_message", "读私信、发私信"},
+			{"create_forum", "创建和修改版块"},
+		} {
+			if _, ok := t.tools[c.tool]; ok {
+				can = append(can, c.words)
+			}
+		}
+		if len(can) > 0 {
+			b.WriteString("你可以以创建者的名义" + strings.Join(can, "，") + "。这些操作每次都会先请他确认；只在对方明确要求时才做，用他自己的权限，不够时会被拒绝。\n")
+		}
+		if _, ok := t.tools["read_messages"]; ok {
+			b.WriteString("私信是私密的：除非对方明确要求，不要把私信内容写进帖子或回复。\n")
 		}
 	}
 	// The tools are described in English, which thinking models otherwise

@@ -22,7 +22,7 @@ describe('sseParser', () => {
   })
 })
 
-import { agents, agentStatus, plainText, toolLabel } from './agents.svelte.js'
+import { agents, agentStatus, askFor, moderationWords, plainText, toolLabel, waits } from './agents.svelte.js'
 
 describe('plainText', () => {
   it('takes the marks out of Markdown', () => {
@@ -48,5 +48,18 @@ describe('agentStatus', () => {
     expect(agentStatus({ id: 1, status: 'idle' }).status).toBe('running')
     expect(agentStatus({ id: 1, status: 'disabled' }).status).toBe('disabled')
     delete agents.answering[1]
+  })
+})
+
+describe('what waits to be confirmed', () => {
+  it('names the action and its button', () => {
+    expect(askFor('delete_post')).toEqual({ what: '删除帖子，连同它的回复', button: '删除', danger: true })
+    expect(askFor('create_forum').button).toBe('新建')
+    expect(waits('send_message')).toBe(true)
+    expect(waits('read_messages')).toBe(false)
+  })
+  it('puts a moderation in words', () => {
+    expect(moderationWords({ id: 3, pinned: true, locked: false, forum_id: 2 }, (id) => `版块${id}`)).toEqual(['置顶', '移到「版块2」', '解除锁定'])
+    expect(toolLabel('moderate_post', { id: 3 })).toEqual({ words: '处理帖子', detail: '#3' })
   })
 })

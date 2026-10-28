@@ -12,7 +12,7 @@ export const agents = $state({ version: 0, usage: null, site: null, answering: {
 const statusWords = {
   idle: ['空闲', 'idle', ''],
   running: ['回复中', 'busy', '正在回复…'],
-  awaiting: ['等你确认', 'wait', '等你确认发布'],
+  awaiting: ['等你确认', 'wait', '等你确认一个操作'],
   error: ['上次回复出错', 'bad', '上次回复出错，可以重试'],
   unavailable: ['模型不可用', 'bad', '它用的模型已不可用'],
   disabled: ['已停用', 'off', '已被管理员停用'],
@@ -77,9 +77,66 @@ const toolWords = {
   follow_replies: ['查看新回复', () => ''],
   create_post: ['发布帖子', (a) => a.title],
   create_comment: ['回复帖子', (a) => (a.post_id ? `#${a.post_id}` : '')],
-  watch: ['关注帖子', (a) => (a.post_id ? `#${a.post_id}` : '')],
+  watch: [(a) => (a.forum_id ? '关注版块' : '关注帖子'), (a) => `#${a.post_id || a.forum_id || ''}`],
+  update_post: ['修改帖子', (a) => (a.id ? `#${a.id}` : '')],
+  delete_post: ['删除帖子', (a) => (a.id ? `#${a.id}` : '')],
+  update_comment: ['修改回复', (a) => (a.id ? `#${a.id}` : '')],
+  delete_comment: ['删除回复', (a) => (a.id ? `#${a.id}` : '')],
+  moderate_post: ['处理帖子', (a) => (a.id ? `#${a.id}` : '')],
+  list_messages: ['查看私信', () => ''],
+  read_messages: ['阅读私信', (a) => (a.conversation_id ? `#${a.conversation_id}` : '')],
+  send_message: ['发私信', (a) => a.title || (a.conversation_id ? `#${a.conversation_id}` : '')],
+  create_forum: ['新建版块', (a) => a.name],
+  update_forum: ['修改版块', (a) => (a.id ? `#${a.id}` : '')],
   web_search: [(a) => (a.topic === 'news' ? '搜索新闻' : '搜索网页'), (a) => a.query],
   fetch_url: ['读取网页', (a) => shortLink(a.url)],
+}
+
+// What the agent asks to do, for the card that waits on the person: what
+// it says, the button that does it, and whether that cannot be undone.
+const asks = {
+  create_post: ['发布帖子', '发布'],
+  create_comment: ['回复帖子', '回复'],
+  watch: ['替你关注', '关注'],
+  update_post: ['修改帖子', '修改'],
+  update_comment: ['修改回复', '修改'],
+  delete_post: ['删除帖子，连同它的回复', '删除', true],
+  delete_comment: ['删除回复', '删除', true],
+  moderate_post: ['处理帖子', '确定'],
+  send_message: ['发私信', '发送'],
+  create_forum: ['新建版块', '新建'],
+  update_forum: ['修改版块', '修改'],
+}
+
+// Whether a call is one that waits for the person.
+export function waits(name) {
+  return name in asks
+}
+
+export function askFor(name) {
+  const [what, button, danger] = asks[name] ?? ['调用「' + name + '」', '确定']
+  return { what, button, danger: !!danger }
+}
+
+const watchLevels = { watching: '关注每条回复', normal: '只在被回复、引用和提到时通知', muted: '不再提醒', default: '跟随版块' }
+
+// The changes a moderation asks for, in words.
+export function moderationWords(a, forumName) {
+  const flag = (v, on, off) => (v === true ? on : v === false ? off : null)
+  return [
+    flag(a.pinned, '置顶', '取消置顶'),
+    flag(a.pinned_globally, '全站置顶', '取消全站置顶'),
+    flag(a.featured, '加精', '取消加精'),
+    a.forum_id ? `移到「${forumName(a.forum_id)}」` : null,
+    flag(a.closed, '关闭回复', '重新开放回复'),
+    flag(a.archived, '归档', '取消归档'),
+    flag(a.hidden, '隐藏', '取消隐藏'),
+    flag(a.locked, '锁定', '解除锁定'),
+  ].filter(Boolean)
+}
+
+export function watchWords(level) {
+  return watchLevels[level] ?? level ?? ''
 }
 
 // A link as it is shown in a line: its host and path, without the scheme.

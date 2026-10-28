@@ -316,25 +316,10 @@ func (s *Server) registerComments(api huma.API) {
 		Tags:        []string{"comments"},
 		Security:    bearerAuth,
 	}, func(ctx context.Context, in *updateCommentInput) (*commentOutput, error) {
-		if err := s.authorizeComment(ctx, in.ID); err != nil {
-			return nil, err
-		}
-		if err := s.checkCommentUploads(ctx, in.ID, in.Body.Body); err != nil {
-			return nil, err
-		}
-		if err := s.checkNewAccount(ctx, in.Body.Body, false, true); err != nil {
-			return nil, err
-		}
-		if forumID, err := s.commentForum(ctx, in.ID); err != nil {
-			return nil, err
-		} else if _, err := s.screen(ctx, forumID, true, &in.Body.Body); err != nil {
-			return nil, err
-		}
-		comment, err := s.store.UpdateComment(ctx, in.ID, in.Body.Body)
+		comment, err := s.updateComment(ctx, in.ID, in.Body.Body)
 		if err != nil {
-			return nil, storeError(ctx, err, "comment")
+			return nil, err
 		}
-		s.kb.Wake()
 		return &commentOutput{Body: *comment}, nil
 	})
 
@@ -347,21 +332,7 @@ func (s *Server) registerComments(api huma.API) {
 		Security:      bearerAuth,
 		DefaultStatus: http.StatusNoContent,
 	}, func(ctx context.Context, in *commentIDInput) (*struct{}, error) {
-		if err := s.authorizeComment(ctx, in.ID); err != nil {
-			return nil, err
-		}
-		comment, err := s.store.GetComment(ctx, in.ID)
-		if err != nil {
-			return nil, storeError(ctx, err, "comment")
-		}
-		if err := s.store.DeleteComment(ctx, in.ID); err != nil {
-			return nil, storeError(ctx, err, "comment")
-		}
-		s.kb.Wake()
-		if comment.Author.ID != currentPrincipal(ctx).User.ID {
-			s.logAction(ctx, "comment.delete", target{"comment", comment.ID, excerptOf(comment.Body)}, map[string]any{"post_id": comment.PostID})
-		}
-		return nil, nil
+		return nil, s.deleteComment(ctx, in.ID)
 	})
 }
 
@@ -389,4 +360,47 @@ func (s *Server) checkCommentUploads(ctx context.Context, commentID int64, body 
 		return storeError(ctx, err, "post")
 	}
 	return s.checkUploads(ctx, post.ForumID, body)
+}
+
+// updateComment edits a comment, as PATCH /comments/{id} does.
+func (s *Server) updateComment(ctx context.Context, id int64, body string) (*store.Comment, error) {
+	if err := s.authorizeComment(ctx, id); err != nil {
+		return nil, err
+	}
+	if err := s.checkCommentUploads(ctx, id, body); err != nil {
+		return nil, err
+	}
+	if err := s.checkNewAccount(ctx, body, false, true); err != nil {
+		return nil, err
+	}
+	if forumID, err := s.commentForum(ctx, id); err != nil {
+		return nil, err
+	} else if _, err := s.screen(ctx, forumID, true, &body); err != nil {
+		return nil, err
+	}
+	comment, err := s.store.UpdateComment(ctx, id, body)
+	if err != nil {
+		return nil, storeError(ctx, err, "comment")
+	}
+	s.kb.Wake()
+	return comment, nil
+}
+
+// deleteComment deletes a comment, as DELETE /comments/{id} does.
+func (s *Server) deleteComment(ctx context.Context, id int64) error {
+	if err := s.authorizeComment(ctx, id); err != nil {
+		return err
+	}
+	comment, err := s.store.GetComment(ctx, id)
+	if err != nil {
+		return storeError(ctx, err, "comment")
+	}
+	if err := s.store.DeleteComment(ctx, id); err != nil {
+		return storeError(ctx, err, "comment")
+	}
+	s.kb.Wake()
+	if comment.Author.ID != currentPrincipal(ctx).User.ID {
+		s.logAction(ctx, "comment.delete", target{"comment", comment.ID, excerptOf(comment.Body)}, map[string]any{"post_id": comment.PostID})
+	}
+	return nil
 }

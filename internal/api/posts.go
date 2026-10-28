@@ -89,22 +89,24 @@ func periodStart(period string) time.Time {
 
 type updatePostInput struct {
 	ID   int64 `path:"id"`
-	Body struct {
-		Title          *string   `json:"title,omitempty" minLength:"1" maxLength:"200"`
-		Body           *string   `json:"body,omitempty" minLength:"1" maxLength:"100000" doc:"Markdown source."`
-		Tags           *[]string `json:"tags,omitempty" maxItems:"5" doc:"Replace the post's tags with these existing ones. Not counted as an edit of the content."`
-		Pinned         *bool     `json:"pinned,omitempty" doc:"Moderators only. false also ends a global pin."`
-		PinnedGlobally *bool     `json:"pinned_globally,omitempty" doc:"First in the list of all forums too. true is for site-wide moderators and administrators only, and also pins the post in its forum."`
-		PinnedUntil    *string   `json:"pinned_until,omitempty" doc:"RFC 3339 time at which the pin ends by itself; empty for no end. Moderators only."`
-		Featured       *bool     `json:"featured,omitempty" doc:"Moderators only."`
-		ForumID        *int64    `json:"forum_id,omitempty" minimum:"1" doc:"Move the post to another forum. Moderators only."`
-		Closed         *bool     `json:"closed,omitempty" doc:"No new replies, except from moderators. false also cancels close_at. Moderators only."`
-		CloseAt        *string   `json:"close_at,omitempty" doc:"RFC 3339 time at which the post closes by itself; empty cancels. Moderators only."`
-		Archived       *bool     `json:"archived,omitempty" doc:"Freeze the post: no replies, edits or likes. Moderators only."`
-		Hidden         *bool     `json:"hidden,omitempty" doc:"Take the post out of lists, search and exports; only its author and moderators can open it. Moderators only."`
-		Locked         *bool     `json:"locked,omitempty" doc:"Stop the author from editing or deleting the post. Moderators only."`
-		KBExcluded     *bool     `json:"kb_excluded,omitempty" doc:"Keep the post out of the knowledge base, though the site's search still finds it, featured or not. Moderators only."`
-	}
+	Body updatePostBody
+}
+
+type updatePostBody struct {
+	Title          *string   `json:"title,omitempty" minLength:"1" maxLength:"200"`
+	Body           *string   `json:"body,omitempty" minLength:"1" maxLength:"100000" doc:"Markdown source."`
+	Tags           *[]string `json:"tags,omitempty" maxItems:"5" doc:"Replace the post's tags with these existing ones. Not counted as an edit of the content."`
+	Pinned         *bool     `json:"pinned,omitempty" doc:"Moderators only. false also ends a global pin."`
+	PinnedGlobally *bool     `json:"pinned_globally,omitempty" doc:"First in the list of all forums too. true is for site-wide moderators and administrators only, and also pins the post in its forum."`
+	PinnedUntil    *string   `json:"pinned_until,omitempty" doc:"RFC 3339 time at which the pin ends by itself; empty for no end. Moderators only."`
+	Featured       *bool     `json:"featured,omitempty" doc:"Moderators only."`
+	ForumID        *int64    `json:"forum_id,omitempty" minimum:"1" doc:"Move the post to another forum. Moderators only."`
+	Closed         *bool     `json:"closed,omitempty" doc:"No new replies, except from moderators. false also cancels close_at. Moderators only."`
+	CloseAt        *string   `json:"close_at,omitempty" doc:"RFC 3339 time at which the post closes by itself; empty cancels. Moderators only."`
+	Archived       *bool     `json:"archived,omitempty" doc:"Freeze the post: no replies, edits or likes. Moderators only."`
+	Hidden         *bool     `json:"hidden,omitempty" doc:"Take the post out of lists, search and exports; only its author and moderators can open it. Moderators only."`
+	Locked         *bool     `json:"locked,omitempty" doc:"Stop the author from editing or deleting the post. Moderators only."`
+	KBExcluded     *bool     `json:"kb_excluded,omitempty" doc:"Keep the post out of the knowledge base, though the site's search still finds it, featured or not. Moderators only."`
 }
 
 // optionalTime reads a time a moderator sets or, when empty, clears.
@@ -481,82 +483,9 @@ func (s *Server) registerPosts(api huma.API) {
 		Tags:     []string{"posts"},
 		Security: bearerAuth,
 	}, func(ctx context.Context, in *updatePostInput) (*postOutput, error) {
-		b := in.Body
-		edits := b.Title != nil || b.Body != nil || b.Tags != nil
-		moderates := b.Pinned != nil || b.PinnedGlobally != nil || b.PinnedUntil != nil || b.Featured != nil || b.ForumID != nil ||
-			b.Closed != nil || b.CloseAt != nil || b.Archived != nil || b.Hidden != nil || b.Locked != nil || b.KBExcluded != nil
-		// Everything is authorized before anything is changed.
-		if edits || !moderates {
-			if err := s.authorizePost(ctx, in.ID); err != nil {
-				return nil, err
-			}
-		}
-		if b.Title != nil || b.Body != nil {
-			post, err := s.store.GetPost(ctx, in.ID)
-			if err != nil {
-				return nil, storeError(ctx, err, "post")
-			}
-			if b.Body != nil {
-				if err := s.checkUploads(ctx, post.ForumID, *b.Body); err != nil {
-					return nil, err
-				}
-				if err := s.checkNewAccount(ctx, *b.Body, false, false); err != nil {
-					return nil, err
-				}
-			}
-			var texts []*string
-			for _, t := range []*string{b.Title, b.Body} {
-				if t != nil {
-					texts = append(texts, t)
-				}
-			}
-			if _, err := s.screen(ctx, post.ForumID, true, texts...); err != nil {
-				return nil, err
-			}
-		}
-		if moderates {
-			if err := s.authorizeModeration(ctx, in.ID, b.ForumID, b.PinnedGlobally != nil && *b.PinnedGlobally); err != nil {
-				return nil, err
-			}
-			m := store.PostModeration{
-				Pinned: b.Pinned, PinnedGlobally: b.PinnedGlobally, Featured: b.Featured, ForumID: b.ForumID,
-				Closed: b.Closed, Archived: b.Archived, Hidden: b.Hidden, Locked: b.Locked, KBExcluded: b.KBExcluded,
-			}
-			var err error
-			if m.SetPinnedUntil, m.PinnedUntil, err = optionalTime("pinned_until", b.PinnedUntil); err != nil {
-				return nil, err
-			}
-			if m.SetCloseAt, m.CloseAt, err = optionalTime("close_at", b.CloseAt); err != nil {
-				return nil, err
-			}
-			if _, err := s.store.ModeratePost(ctx, in.ID, m); err != nil {
-				return nil, storeError(ctx, err, "post")
-			}
-			if b.Featured != nil || b.ForumID != nil || b.KBExcluded != nil {
-				s.kb.Wake()
-			}
-		}
-		if edits {
-			if _, err := s.store.UpdatePost(ctx, in.ID, store.PostPatch{Title: b.Title, Body: b.Body, Tags: b.Tags}); err != nil {
-				return nil, storeError(ctx, err, "post")
-			}
-			if b.Title != nil || b.Body != nil {
-				s.kb.Wake()
-			}
-		}
-		post, err := s.getPost(ctx, in.ID)
+		post, err := s.updatePost(ctx, in.ID, in.Body)
 		if err != nil {
 			return nil, err
-		}
-		if moderates {
-			s.logAction(ctx, "post.moderate", postTarget(post), changes(map[string]any{
-				"pinned": b.Pinned, "pinned_globally": b.PinnedGlobally, "pinned_until": b.PinnedUntil, "featured": b.Featured, "forum_id": b.ForumID,
-				"closed": b.Closed, "close_at": b.CloseAt, "archived": b.Archived, "hidden": b.Hidden, "locked": b.Locked,
-				"kb_excluded": b.KBExcluded,
-			}))
-		}
-		if edits && post.Author.ID != currentPrincipal(ctx).User.ID {
-			s.logAction(ctx, "post.edit", postTarget(post), nil)
 		}
 		return &postOutput{Body: *post}, nil
 	})
@@ -570,20 +499,7 @@ func (s *Server) registerPosts(api huma.API) {
 		Security:      bearerAuth,
 		DefaultStatus: http.StatusNoContent,
 	}, func(ctx context.Context, in *postIDInput) (*struct{}, error) {
-		if err := s.authorizePost(ctx, in.ID); err != nil {
-			return nil, err
-		}
-		post, err := s.store.GetPost(ctx, in.ID)
-		if err != nil {
-			return nil, storeError(ctx, err, "post")
-		}
-		if err := s.store.DeletePost(ctx, in.ID); err != nil {
-			return nil, storeError(ctx, err, "post")
-		}
-		if post.Author.ID != currentPrincipal(ctx).User.ID {
-			s.logAction(ctx, "post.delete", postTarget(post), nil)
-		}
-		return nil, nil
+		return nil, s.deletePost(ctx, in.ID)
 	})
 }
 
@@ -644,6 +560,105 @@ func (s *Server) authorizePost(ctx context.Context, postID int64) error {
 	}
 	if post.Locked {
 		return errPostLocked
+	}
+	return nil
+}
+
+// updatePost edits a post or changes its state, as PATCH /posts/{id} does.
+func (s *Server) updatePost(ctx context.Context, id int64, b updatePostBody) (*store.Post, error) {
+	edits := b.Title != nil || b.Body != nil || b.Tags != nil
+	moderates := b.Pinned != nil || b.PinnedGlobally != nil || b.PinnedUntil != nil || b.Featured != nil || b.ForumID != nil ||
+		b.Closed != nil || b.CloseAt != nil || b.Archived != nil || b.Hidden != nil || b.Locked != nil || b.KBExcluded != nil
+	// Everything is authorized before anything is changed.
+	if edits || !moderates {
+		if err := s.authorizePost(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	if b.Title != nil || b.Body != nil {
+		post, err := s.store.GetPost(ctx, id)
+		if err != nil {
+			return nil, storeError(ctx, err, "post")
+		}
+		if b.Body != nil {
+			if err := s.checkUploads(ctx, post.ForumID, *b.Body); err != nil {
+				return nil, err
+			}
+			if err := s.checkNewAccount(ctx, *b.Body, false, false); err != nil {
+				return nil, err
+			}
+		}
+		var texts []*string
+		for _, t := range []*string{b.Title, b.Body} {
+			if t != nil {
+				texts = append(texts, t)
+			}
+		}
+		if _, err := s.screen(ctx, post.ForumID, true, texts...); err != nil {
+			return nil, err
+		}
+	}
+	if moderates {
+		if err := s.authorizeModeration(ctx, id, b.ForumID, b.PinnedGlobally != nil && *b.PinnedGlobally); err != nil {
+			return nil, err
+		}
+		m := store.PostModeration{
+			Pinned: b.Pinned, PinnedGlobally: b.PinnedGlobally, Featured: b.Featured, ForumID: b.ForumID,
+			Closed: b.Closed, Archived: b.Archived, Hidden: b.Hidden, Locked: b.Locked, KBExcluded: b.KBExcluded,
+		}
+		var err error
+		if m.SetPinnedUntil, m.PinnedUntil, err = optionalTime("pinned_until", b.PinnedUntil); err != nil {
+			return nil, err
+		}
+		if m.SetCloseAt, m.CloseAt, err = optionalTime("close_at", b.CloseAt); err != nil {
+			return nil, err
+		}
+		if _, err := s.store.ModeratePost(ctx, id, m); err != nil {
+			return nil, storeError(ctx, err, "post")
+		}
+		if b.Featured != nil || b.ForumID != nil || b.KBExcluded != nil {
+			s.kb.Wake()
+		}
+	}
+	if edits {
+		if _, err := s.store.UpdatePost(ctx, id, store.PostPatch{Title: b.Title, Body: b.Body, Tags: b.Tags}); err != nil {
+			return nil, storeError(ctx, err, "post")
+		}
+		if b.Title != nil || b.Body != nil {
+			s.kb.Wake()
+		}
+	}
+	post, err := s.getPost(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if moderates {
+		s.logAction(ctx, "post.moderate", postTarget(post), changes(map[string]any{
+			"pinned": b.Pinned, "pinned_globally": b.PinnedGlobally, "pinned_until": b.PinnedUntil, "featured": b.Featured, "forum_id": b.ForumID,
+			"closed": b.Closed, "close_at": b.CloseAt, "archived": b.Archived, "hidden": b.Hidden, "locked": b.Locked,
+			"kb_excluded": b.KBExcluded,
+		}))
+	}
+	if edits && post.Author.ID != currentPrincipal(ctx).User.ID {
+		s.logAction(ctx, "post.edit", postTarget(post), nil)
+	}
+	return post, nil
+}
+
+// deletePost deletes a post, as DELETE /posts/{id} does.
+func (s *Server) deletePost(ctx context.Context, id int64) error {
+	if err := s.authorizePost(ctx, id); err != nil {
+		return err
+	}
+	post, err := s.store.GetPost(ctx, id)
+	if err != nil {
+		return storeError(ctx, err, "post")
+	}
+	if err := s.store.DeletePost(ctx, id); err != nil {
+		return storeError(ctx, err, "post")
+	}
+	if post.Author.ID != currentPrincipal(ctx).User.ID {
+		s.logAction(ctx, "post.delete", postTarget(post), nil)
 	}
 	return nil
 }
