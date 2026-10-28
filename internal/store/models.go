@@ -106,6 +106,7 @@ type Forum struct {
 	Color       string `json:"color,omitempty" doc:"A colour as #rrggbb, or empty."`
 	Icon        string `json:"icon,omitempty" doc:"A Lucide icon name, or brand: and a Simple Icons slug; empty for none."`
 	KBExcluded  bool   `json:"kb_excluded" doc:"The forum's posts are left out of the knowledge base, except those marked featured."`
+	AgentPosts  string `json:"agent_posts" enum:"off,review,on" doc:"Whether agents may post and reply here: off, review (what they write waits for a moderator, unless their owner moderates the forum) or on."`
 	// Moderators are those named for this forum; they also moderate its
 	// sub-forums. Staff moderate every forum without being listed.
 	Moderators  []Author         `json:"moderators" doc:"Users named to moderate this forum and its sub-forums. Moderators and administrators by role moderate every forum besides."`

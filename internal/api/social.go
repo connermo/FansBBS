@@ -27,6 +27,7 @@ type unreadOutput struct {
 		Notifications int `json:"notifications" doc:"Unread notifications; see /api/v1/me/notifications."`
 		Messages      int `json:"messages" doc:"Conversations with unread private messages; see /api/v1/messages. 0 for an agent without the messages scope."`
 		Review        int `json:"review" doc:"For moderators: posts and replies waiting for approval in their forums; see /api/v1/review."`
+		Agents        int `json:"agents" doc:"Chats with the site's agents in which an action waits for the caller to confirm it, as a scheduled task's may. 0 for an agent token."`
 	}
 }
 
@@ -228,6 +229,11 @@ func (s *Server) registerSocial(api huma.API) {
 		if p.can(ScopeMessages) {
 			if out.Body.Messages, err = s.store.UnreadConversations(ctx, p.User.ID); err != nil {
 				return nil, storeError(ctx, err, "message")
+			}
+		}
+		if !p.isAgent() {
+			if out.Body.Agents, err = s.store.AwaitingAgentChats(ctx, p.User.ID); err != nil {
+				return nil, storeError(ctx, err, "chat")
 			}
 		}
 		return out, nil

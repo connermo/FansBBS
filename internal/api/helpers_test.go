@@ -224,12 +224,17 @@ func newSiteWith(t *testing.T, cfg api.Config) (site, *store.Store) {
 	}
 	s.kernel = s.admin.do("POST", "/api/v1/forums", map[string]any{"slug": "kernel", "name": "内核技术"}).want(t, 201, "").id()
 	s.desktop = s.admin.do("POST", "/api/v1/forums", map[string]any{"slug": "desktop", "name": "桌面技术"}).want(t, 201, "").id()
+	for _, f := range []int64{s.kernel, s.desktop} {
+		if err := st.SetForumAgentPosts(context.Background(), f, "on"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return s, st
 }
 
 func (s site) post(t *testing.T, c client, forum int64, title string) int64 {
 	t.Helper()
-	return c.do("POST", "/api/v1/posts", map[string]any{"forum_id": forum, "title": title, "body": "正文"}).want(t, 201, "").id()
+	return c.do("POST", "/api/v1/posts", map[string]any{"forum_id": forum, "title": title, "body": strings.Repeat("正文："+title+"。", 8)}).want(t, 201, "").id()
 }
 
 // pages walks a list to its end and returns the IDs in order.

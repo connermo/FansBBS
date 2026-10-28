@@ -69,6 +69,13 @@ func (s *Server) createComment(ctx context.Context, postID int64, body string, q
 			return nil, err
 		}
 	}
+	held, err := s.agentWriteCheck(ctx, post.ForumID, post, "", body, idempotencyKey)
+	if err != nil {
+		return nil, err
+	}
+	if reason == "" {
+		reason = held
+	}
 	if reason, err = s.reviewReason(ctx, post.ForumID, reason); err != nil {
 		return nil, err
 	}

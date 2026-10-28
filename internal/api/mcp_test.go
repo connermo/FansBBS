@@ -69,7 +69,7 @@ func TestMCPWrite(t *testing.T) {
 			t.Errorf("result = error %v %q, want an error mentioning %q", result.IsError, text, why)
 		}
 	}
-	post := map[string]any{"forum_id": forum, "title": "内核编译提速笔记", "body": "## 并行\n\n用 `make -j` 并行编译。"}
+	post := map[string]any{"forum_id": forum, "title": "内核编译提速笔记", "body": "## 并行\n\n用 `make -j` 并行编译，按机器的核数设置任务数，能明显缩短内核的编译时间。"}
 
 	// Publishing needs a token, and one with the write scope.
 	refused(connect("")("create_post", post), "bearer token is required")

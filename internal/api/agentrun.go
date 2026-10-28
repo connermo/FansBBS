@@ -117,9 +117,21 @@ type agentTurn struct {
 	scopes []string
 	window int
 	maxOut int
+	// task is the scheduled task the turn is a run of, nil when the person
+	// said something.
+	task *store.AgentTask
 }
 
 func (t *agentTurn) owner() bool { return t.agent.Owner.ID == t.user.ID }
+
+// confirms tells whether a call of the tool waits for the person: a write
+// does, except posting and replying in a task that lets them go ahead.
+func (t *agentTurn) confirms(tool *agentTool) bool {
+	if !tool.Write {
+		return false
+	}
+	return !(t.task != nil && t.task.AutoApprove && (tool.Name == "create_post" || tool.Name == "create_comment"))
+}
 
 // prepareTurn checks that the caller may have the agent answer in the chat
 // now, and gathers what it takes.
@@ -520,8 +532,9 @@ func (s *Server) streamTurn(w http.ResponseWriter, r *http.Request, t *agentTurn
 	}
 }
 
-// runTurn writes the answer.
-func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confirm *agentConfirm) {
+// runTurn writes the answer, and tells how it ended: done, awaiting (a
+// write waits for the person), limit, stopped or error.
+func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confirm *agentConfirm) (code string) {
 	ctx, cancel := context.WithTimeout(ctx, agentRunTimeout)
 	defer cancel()
 	defer run.finish()
@@ -529,7 +542,7 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 
 	start := time.Now()
 	stats := struct{ rounds, tools, prompt, completion int }{}
-	code := "done"
+	code = "done"
 	defer func() {
 		if code == "done" && !t.chat.Titled {
 			go s.titleChat(context.WithoutCancel(ctx), t)
@@ -541,6 +554,9 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 	defer func() {
 		attrs := logx.Attrs{"agent_id": t.agent.ID, "chat_id": t.chat.ID, "model": t.ep.Model, "rounds": stats.rounds, "tools": stats.tools,
 			"prompt_tokens": stats.prompt, "completion_tokens": stats.completion, "ms": time.Since(start).Milliseconds(), "site_model": t.model != nil}
+		if t.task != nil {
+			attrs["task_id"] = t.task.ID
+		}
 		logx.Emit(ctx, logx.Event{Name: logx.AgentRun, Code: code, Attrs: attrs})
 	}()
 
@@ -675,7 +691,7 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 		waiting := false
 		for _, call := range res.ToolCalls {
 			tool := t.tools[call.Function.Name]
-			if tool != nil && tool.Write {
+			if tool != nil && t.confirms(tool) {
 				waiting = true
 			}
 		}
@@ -689,7 +705,7 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 			switch {
 			case tool == nil:
 				s.addToolResult(ctx, t, run, call, `{"error":"no such tool"}`)
-			case tool.Write:
+			case t.confirms(tool):
 				// Waits for the person.
 			default:
 				s.runTool(ctx, t, run, call)
@@ -816,11 +832,25 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 			}
 		}
 		if len(can) > 0 {
-			b.WriteString("你可以以创建者的名义" + strings.Join(can, "，") + "。这些操作每次都会先请他确认；只在对方明确要求时才做，用他自己的权限，不够时会被拒绝。\n")
+			b.WriteString("你可以以创建者的名义" + strings.Join(can, "，") + "。")
+			if t.task != nil && t.task.AutoApprove {
+				b.WriteString("这次运行中发帖和回复会直接发出，其他操作要等他确认；")
+			} else {
+				b.WriteString("这些操作每次都会先请他确认；")
+			}
+			b.WriteString("只在对方明确要求时才做，用他自己的权限，不够时会被拒绝。" +
+				"Agent 发帖和回复有每日上限，和版块里近几天的帖子重复会被拒绝：被拒绝就照实说明，不要换个说法重发。\n")
 		}
 		if _, ok := t.tools["read_messages"]; ok {
 			b.WriteString("私信是私密的：除非对方明确要求，不要把私信内容写进帖子或回复。\n")
 		}
+	}
+	if t.task != nil {
+		fmt.Fprintf(&b, "这是创建者设的定时任务「%s」的一次自动运行，下面那条消息就是任务的指令。创建者现在不在场，没法回答问题：按指令直接做完，最后用几句话说明做了什么。", t.task.Name)
+		if t.task.LastRunAt != nil {
+			fmt.Fprintf(&b, "上次运行是 %s，对话里有之前每次运行的记录，别重复之前做过的事。", t.task.LastRunAt.In(agentTaskZone).Format("2006-01-02 15:04"))
+		}
+		b.WriteString("\n")
 	}
 	// The tools are described in English, which thinking models otherwise
 	// take to think in.

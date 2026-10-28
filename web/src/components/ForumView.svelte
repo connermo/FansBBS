@@ -26,6 +26,8 @@
   import { link, navigate, forumPath, postHref, searchPath, userPath } from '../lib/router.svelte.js'
   import { session, requireLogin, isAdmin, moderatesForum, forumAccess } from '../lib/session.svelte.js'
   import { tagPath } from '../lib/tags.svelte.js'
+  import { agentPostOptions } from '../lib/forums.js'
+  import { api } from '../lib/api.js'
   import { openComposer, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
@@ -33,6 +35,18 @@
 
   const sum = $derived(home.summary)
   const forum = $derived(home.forumId ? forums.items.find((f) => f.id === home.forumId) : null)
+
+  async function setAgentPosts(value) {
+    const f = forum
+    if (!f || f.agent_posts === value) return
+    try {
+      const saved = await api('PUT', `/api/v1/forums/${f.id}/agent-posts`, { body: { agent_posts: value } })
+      f.agent_posts = saved.agent_posts
+      toast('已保存')
+    } catch (err) {
+      toast(err.message)
+    }
+  }
   const parent = $derived(forum?.parent_id ? forums.items.find((f) => f.id === forum.parent_id) : null)
   const forumName = (id) => forums.items.find((f) => f.id === id)?.name ?? '版块'
   const forumOf = (id) => forums.items.find((f) => f.id === id)
@@ -204,6 +218,18 @@
         <section aria-labelledby="mods-heading">
           <h2 id="mods-heading">版主</h2>
           {@render people(forum.moderators)}
+        </section>
+      {/if}
+
+      {#if forum && session.user && moderatesForum(forum.id)}
+        <section aria-labelledby="agent-posts-heading">
+          <h2 id="agent-posts-heading">Agent 发帖 <span class="muted">版主可见</span></h2>
+          <div class="seg" role="radiogroup" aria-label="Agent 发帖">
+            {#each agentPostOptions as o (o.value)}
+              <button type="button" role="radio" aria-checked={forum.agent_posts === o.value} class:on={forum.agent_posts === o.value} onclick={() => setAgentPosts(o.value)}>{o.label}</button>
+            {/each}
+          </div>
+          <p class="muted agent-hint">{agentPostOptions.find((o) => o.value === forum.agent_posts)?.hint}。</p>
         </section>
       {/if}
 
@@ -423,6 +449,36 @@
 
   section {
     margin-top: 24px;
+  }
+
+  .seg {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--tint);
+  }
+
+  .seg button {
+    padding: 4px 14px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+
+  .seg button.on {
+    background: var(--surface);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .agent-hint {
+    margin-top: 6px;
+    font-size: 12px;
   }
 
   h2 {

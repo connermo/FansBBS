@@ -43,6 +43,7 @@ func TestForumFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	forumID := alice.do("POST", "/api/v1/forums", forum).want(t, 201, "").id()
+	alice.do("PUT", fmt.Sprintf("/api/v1/forums/%d/agent-posts", forumID), map[string]any{"agent_posts": "on"}).want(t, 200, "")
 	alice.do("POST", "/api/v1/forums", forum).want(t, 409, "slug_taken")
 	listed := anon.do("GET", "/api/v1/forums", nil).want(t, 200, "").items()
 	if n := len(listed); n != 1 {
@@ -54,7 +55,7 @@ func TestForumFlow(t *testing.T) {
 	}
 
 	// Posting, with idempotent retries.
-	newPost := map[string]any{"forum_id": forumID, "title": "树莓派支持 64 位", "body": "# 正文\n\n`uname -m`"}
+	newPost := map[string]any{"forum_id": forumID, "title": "树莓派支持 64 位", "body": "# 正文\n\n`uname -m` 输出 aarch64 就说明系统已经是 64 位的了，可以放心装软件。"}
 	anon.do("POST", "/api/v1/posts", newPost).want(t, 401, "unauthorized")
 	bob.do("POST", "/api/v1/posts", map[string]any{"forum_id": 999, "title": "x", "body": "y"}).want(t, 404, "not_found")
 	first := bob.do("POST", "/api/v1/posts", newPost, "Idempotency-Key", "k1").want(t, 201, "")

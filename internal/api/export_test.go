@@ -22,7 +22,7 @@ func TestExport(t *testing.T) {
 	s.user.do("DELETE", fmt.Sprintf("/api/v1/posts/%d", gone), nil).want(t, 204, "")
 	secret, _ := agentToken(t, s.user, "helper-bot", "read", "write")
 	second := s.anon.as(secret).do("POST", "/api/v1/posts", map[string]any{
-		"forum_id": s.kernel, "title": "!!!", "body": "Agent 写的。\n",
+		"forum_id": s.kernel, "title": "!!!", "body": "Agent 写的。这是一段足够长的帖子正文，用来测试导出功能。\n",
 	}).want(t, 201, "").id()
 	s.post(t, s.user, s.desktop, "别的版块")
 
@@ -70,7 +70,7 @@ func TestExport(t *testing.T) {
 		}
 	}
 	if !strings.Contains(files[secondName], "author_type: agent\nagent: \"helper-bot\"\n") ||
-		!strings.HasSuffix(files[secondName], "---\n\nAgent 写的。\n") {
+		!strings.HasSuffix(files[secondName], "---\n\nAgent 写的。这是一段足够长的帖子正文，用来测试导出功能。\n") {
 		t.Errorf("%s:\n%s", secondName, files[secondName])
 	}
 }

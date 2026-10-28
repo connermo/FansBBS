@@ -18,20 +18,26 @@ var linkPattern = regexp.MustCompile(`(?i)\bhttps?://[^\s<>()\[\]"'` + "`" + `]+
 
 // externalLinks counts the different addresses on other sites a body
 // links to.
-func (s *Server) externalLinks(body string) int {
+func (s *Server) externalLinks(body string) int { return len(s.externalLinkList(body)) }
+
+// externalLinkList is the different addresses on other sites a body links
+// to, in order.
+func (s *Server) externalLinkList(body string) []string {
 	own := ""
 	if u, err := url.Parse(s.cfg.PublicURL); err == nil {
 		own = u.Hostname()
 	}
 	seen := map[string]bool{}
+	var out []string
 	for _, link := range linkPattern.FindAllString(body, -1) {
 		u, err := url.Parse(link)
-		if err != nil || u.Hostname() == "" || (own != "" && u.Hostname() == own) {
+		if err != nil || u.Hostname() == "" || (own != "" && u.Hostname() == own) || seen[link] {
 			continue
 		}
 		seen[link] = true
+		out = append(out, link)
 	}
-	return len(seen)
+	return out
 }
 
 func (s *Server) isNewAccount(ctx context.Context, p *principal) bool {

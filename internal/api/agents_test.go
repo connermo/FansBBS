@@ -17,6 +17,7 @@ import (
 	"git.cocotask.com/connermo/fansbbs/internal/api"
 	"git.cocotask.com/connermo/fansbbs/internal/llm/llmtest"
 	"git.cocotask.com/connermo/fansbbs/internal/secret"
+	"git.cocotask.com/connermo/fansbbs/internal/store"
 )
 
 const testModelKey = "sk-test-model-key-0123456789"
@@ -67,6 +68,7 @@ type agentSite struct {
 	fake  *llmtest.Server
 	model int64
 	llm   string // the fake model's address
+	st    *store.Store
 }
 
 func newAgentSite(t *testing.T) agentSite {
@@ -84,14 +86,14 @@ func newAgentSiteWith(t *testing.T, cfg api.Config) agentSite {
 	llmSrv := httptest.NewServer(fake)
 	t.Cleanup(llmSrv.Close)
 	cfg.Secrets, cfg.LLMAllowPrivate = box, true
-	s, _ := newSiteWith(t, cfg)
+	s, st := newSiteWith(t, cfg)
 	m := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{
 		"name": "测试模型", "base_url": llmSrv.URL + "/v1", "model": "fake-1", "api_key": testModelKey,
 	}).want(t, 201, "")
 	if m.body["key_hint"] != "••••6789" || strings.Contains(fmt.Sprint(m.body), testModelKey) {
 		t.Fatalf("model %v", m.body)
 	}
-	return agentSite{site: s, fake: fake, model: m.id(), llm: llmSrv.URL}
+	return agentSite{site: s, fake: fake, model: m.id(), llm: llmSrv.URL, st: st}
 }
 
 func (s agentSite) agent(t *testing.T, c client, body map[string]any) int64 {

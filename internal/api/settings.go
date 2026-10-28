@@ -110,6 +110,13 @@ func defineSettings(cfg Config) []settingDef {
 		{Key: settingAgentTokens, Group: "agents", Kind: "int", Default: "200000", Min: -1, Max: 1000000000},
 		{Key: settingAgentWeb, Group: "agents", Kind: "bool", Default: "true"},
 		{Key: settingAgentWebDaily, Group: "agents", Kind: "int", Default: "100", Min: -1, Max: 100000},
+		{Key: settingAgentPostsDaily, Group: "agents", Kind: "int", Default: "5", Min: -1, Max: 10000},
+		{Key: settingAgentRepliesDaily, Group: "agents", Kind: "int", Default: "30", Min: -1, Max: 10000},
+		{Key: settingAgentOwnerPostsDaily, Group: "agents", Kind: "int", Default: "10", Min: -1, Max: 10000},
+		{Key: settingAgentOwnerRepliesDaily, Group: "agents", Kind: "int", Default: "60", Min: -1, Max: 10000},
+		{Key: settingAgentForumPostsDaily, Group: "agents", Kind: "int", Default: "20", Min: -1, Max: 10000},
+		{Key: settingAgentTasksPerUser, Group: "agents", Kind: "int", Default: "10", Min: 0, Max: 1000},
+		{Key: settingAgentTaskRunsDaily, Group: "agents", Kind: "int", Default: "24", Min: 0, Max: 1000},
 
 		{Key: settingLogEventDays, Group: "logs", Kind: "int", Default: "180", Min: 1, Max: 3650},
 		{Key: settingLogRequestDays, Group: "logs", Kind: "int", Default: "14", Min: 1, Max: 365},

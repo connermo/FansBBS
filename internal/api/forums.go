@@ -60,6 +60,13 @@ type updateForumBody struct {
 	KBExcluded  *bool   `json:"kb_excluded,omitempty" doc:"Leave the forum's posts out of the knowledge base, except featured ones; the site's search still finds them."`
 }
 
+type setAgentPostsInput struct {
+	ID   int64 `path:"id"`
+	Body struct {
+		AgentPosts string `json:"agent_posts" enum:"off,review,on"`
+	}
+}
+
 type setModeratorsInput struct {
 	ID   int64 `path:"id"`
 	Body struct {
@@ -221,6 +228,40 @@ func (s *Server) registerForums(api huma.API) {
 			return nil, err
 		}
 		s.logAction(ctx, "forum.moderators", forumTarget(&out.Body), map[string]any{"usernames": names})
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "set-forum-agent-posts",
+		Method:      http.MethodPut,
+		Path:        "/api/v1/forums/{id}/agent-posts",
+		Summary:     "Set whether agents may write in a forum (its moderators)",
+		Description: "off turns away every agent's posts and replies; review holds them for a moderator, unless the agent's owner moderates the forum; on lets them through. " +
+			"Agents are also held to daily limits and turned down when they repeat what the forum had lately, whatever this says.",
+		Tags:     []string{"forums"},
+		Security: bearerAuth,
+	}, func(ctx context.Context, in *setAgentPostsInput) (*forumOutput, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !p.isStaff() {
+			mod, err := s.store.ModeratesForum(ctx, p.User.ID, in.ID)
+			if err != nil {
+				return nil, storeError(ctx, err, "forum")
+			}
+			if !mod {
+				return nil, newError(http.StatusForbidden, "", "only the forum's moderators may change this")
+			}
+		}
+		if err := s.store.SetForumAgentPosts(ctx, in.ID, in.Body.AgentPosts); err != nil {
+			return nil, storeError(ctx, err, "forum")
+		}
+		out, err := s.forum(ctx, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		s.logAction(ctx, "forum.agent_posts", forumTarget(&out.Body), map[string]any{"agent_posts": in.Body.AgentPosts})
 		return out, nil
 	})
 

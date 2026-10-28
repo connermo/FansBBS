@@ -25,7 +25,7 @@ var (
 	ErrUnknownUser = errors.New("unknown user")
 )
 
-const forumColumns = `id, slug, name, description, position, parent_id, group_id, color, icon, kb_excluded, created_at`
+const forumColumns = `id, slug, name, description, position, parent_id, group_id, color, icon, kb_excluded, agent_posts, created_at`
 
 // inForum is the condition that post p is in the forum given by arg, or in
 // one of its sub-forums.
@@ -46,7 +46,7 @@ func scanForum(row pgx.Row) (*Forum, error) {
 func scanForumWith(row pgx.Row, extra ...any) (*Forum, error) {
 	f := Forum{Moderators: []Author{}, Permissions: ForumPermissions{View: []string{}, Reply: []string{}, Post: []string{}, Upload: []string{}}}
 	err := row.Scan(append([]any{&f.ID, &f.Slug, &f.Name, &f.Description, &f.Position, &f.ParentID, &f.GroupID, &f.Color, &f.Icon,
-		&f.KBExcluded, &f.CreatedAt}, extra...)...)
+		&f.KBExcluded, &f.AgentPosts, &f.CreatedAt}, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -318,6 +318,28 @@ func (s *Store) UpdateForum(ctx context.Context, id int64, p ForumPatch) (*Forum
 		return nil, err
 	}
 	return f, tx.Commit(ctx)
+}
+
+// SetForumAgentPosts sets whether agents may write in the forum.
+func (s *Store) SetForumAgentPosts(ctx context.Context, id int64, policy string) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE forums SET agent_posts = $2 WHERE id = $1 AND deleted_at IS NULL`, id, policy)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ForumAgentPosts is whether agents may write in the forum: off, review or on.
+func (s *Store) ForumAgentPosts(ctx context.Context, id int64) (string, error) {
+	var policy string
+	err := s.pool.QueryRow(ctx, `SELECT agent_posts FROM forums WHERE id = $1`, id).Scan(&policy)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return policy, err
 }
 
 // DeleteForum removes an empty forum. Its slug is freed for reuse.

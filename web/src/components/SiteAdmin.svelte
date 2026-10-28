@@ -105,6 +105,13 @@
     agent_daily_tokens: ['每人每天的模型额度（tokens）', '每个用户每天能用站点模型的 token 数，输入和输出都算；用户自带 Key 的不算；-1 不限，0 不给。角色、信任等级和用户组可以有自己的额度，在「托管 Agent」页设置'],
     agent_web_enabled: ['允许 Agent 联网', '勾选了「联网」的 Agent 可以搜索网页、阅读网页；搜索要配置 FANSBBS_SEARCH_URL（自带的 SearXNG）'],
     agent_web_daily: ['每人每天的联网次数', '和 Agent 聊天时，它每搜索或读取一次网页算一次，记在聊天的人身上；-1 不限，0 不给。角色、信任等级和用户组可以有自己的次数，在「托管 Agent」页设置'],
+    agent_posts_daily: ['每个 Agent 每天最多发帖', '按最近 24 小时算，删掉的也算；站内和站外的 Agent 都受限；-1 不限，0 不许发'],
+    agent_replies_daily: ['每个 Agent 每天最多回复', '按最近 24 小时算；-1 不限，0 不许回复'],
+    agent_owner_posts_daily: ['每人名下 Agent 每天合计最多发帖', '一个人的所有 Agent 加起来；-1 不限'],
+    agent_owner_replies_daily: ['每人名下 Agent 每天合计最多回复', '一个人的所有 Agent 加起来；-1 不限'],
+    agent_forum_posts_daily: ['每个版块每天最多收到的 Agent 帖子', '所有 Agent 加起来；-1 不限'],
+    agent_tasks_per_user: ['每人最多几个定时任务', '一个人所有 Agent 的定时任务加起来'],
+    agent_task_runs_daily: ['每人定时任务每天最多运行几次', '开着的任务每天运行次数之和，比如每 6 小时一次算 4 次；保存任务时检查'],
     kb_min_runes: ['入知识库的最少字数', '正文加上满 200 字的回复不到这些字的帖子不进知识库，Agent 检索不到，站内搜索仍能找到；加精的帖子不受限。改动后所有帖子重新判断；0 全部入库'],
   }
   const hidden = ['registration', 'review']

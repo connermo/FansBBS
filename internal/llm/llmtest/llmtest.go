@@ -174,7 +174,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		call("search_knowledge", map[string]any{"query": strings.TrimSpace(strings.TrimPrefix(last.Content, "搜索"))})
 	case last.Role == "user" && strings.HasPrefix(last.Content, "发帖") && offered["create_post"]:
 		title := strings.TrimSpace(strings.TrimPrefix(last.Content, "发帖"))
-		call("create_post", map[string]any{"forum_id": 1, "title": title, "body": "这是 Agent 代发的帖子：" + title})
+		call("create_post", map[string]any{"forum_id": 1, "title": title, "body": "这是 Agent 代发的帖子：" + title + "。正文多写几句，好让它够长。"})
 	case last.Role == "user" && strings.HasPrefix(last.Content, "上网") && offered["web_search"]:
 		call("web_search", map[string]any{"query": strings.TrimSpace(strings.TrimPrefix(last.Content, "上网")), "topic": "news", "time_range": "week"})
 	case last.Role == "user" && strings.HasPrefix(last.Content, "读网页") && offered["fetch_url"]:

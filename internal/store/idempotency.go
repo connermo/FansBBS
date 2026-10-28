@@ -37,3 +37,11 @@ func fulfilIdempotencyKey(ctx context.Context, tx pgx.Tx, userID int64, key stri
 		userID, key, resourceID)
 	return err
 }
+
+// IdempotencyKeyUsed tells whether the user's key already made something.
+func (s *Store) IdempotencyKeyUsed(ctx context.Context, userID int64, key string) (bool, error) {
+	var used bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM idempotency_keys WHERE user_id = $1 AND key = $2 AND resource_id IS NOT NULL)`,
+		userID, key).Scan(&used)
+	return used, err
+}

@@ -50,6 +50,7 @@ const (
 	LinkBlocked        = "security.link_blocked"
 	AgentRun           = "content.agent_run"
 	AgentTool          = "content.agent_tool"
+	AgentTask          = "content.agent_task"
 	LLMError           = "system.llm_error"
 )
 
@@ -91,6 +92,7 @@ func init() {
 	kind(LinkFetched, CategorySystem, LevelInfo, "The server fetched what a link in a post leads to, for the card shown in its place, when someone signed in first viewed it. code: ok, or why not: blocked (a private address), bad_link, timeout, status_<n> (the other site's answer), not_a_page, no_title, failed. attrs.url, attrs.ms; attrs.kind and attrs.image when ok.")
 	kind(AgentRun, CategoryContent, LevelInfo, "An agent the site runs answered someone. code: done, awaiting (a write waits for the person to confirm), error, stopped, limit (too many tool calls). attrs.agent_id, attrs.chat_id, attrs.model, attrs.rounds, attrs.tools, attrs.prompt_tokens, attrs.completion_tokens, attrs.ms; attrs.site_model when the site's model was used.")
 	kind(AgentTool, CategoryContent, LevelInfo, "An agent the site runs called a forum tool. code: ok, or the error code. attrs.agent_id, attrs.chat_id, attrs.tool, attrs.ms.")
+	kind(AgentTask, CategoryContent, LevelInfo, "A scheduled task of an agent the site runs came due, or was run by hand. code: done, awaiting (an action waits for the owner), error, quota (the owner's day of the model is used up), busy (the chat was answering), missed (too late, skipped till next time) or skipped (the agent or its owner may not run now). attrs.task_id, attrs.agent_id, attrs.chat_id, attrs.manual; message: the error.")
 	kind(LLMError, CategorySystem, LevelWarn, "A model service failed an agent's request. code: auth, balance, rate_limited, context_length, bad_request, unavailable, timeout. attrs.agent_id, attrs.model, attrs.site_model.")
 	kind(LinkBlocked, CategorySecurity, LevelWarn, "A link asked to be previewed leads to an address on a private network, which the server does not fetch: someone may be probing the server's own network. attrs.url.")
 }

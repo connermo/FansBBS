@@ -19,7 +19,7 @@
   import { toast } from '../lib/ui.svelte.js'
   import ForumIcon from './ForumIcon.svelte'
   import IconPicker from './IconPicker.svelte'
-  import { commonIcons, isBrand } from '../lib/forums.js'
+  import { agentPostOptions, commonIcons, isBrand } from '../lib/forums.js'
 
   // Only a top-level forum other than this one, which has no sub-forums of
   // its own, can take it in.
@@ -237,7 +237,7 @@
     to.icon = name
   }
 
-  let editor = $state({ open: false, id: null, name: '', description: '', parentId: 0, groupId: 0, color: '', icon: '', kbExcluded: false, childless: true, busy: false, error: '' })
+  let editor = $state({ open: false, id: null, name: '', description: '', parentId: 0, groupId: 0, color: '', icon: '', kbExcluded: false, agentPosts: 'on', childless: true, busy: false, error: '' })
 
   // New forums are filled in in place in the list; this edits one.
   function openEditor(forum) {
@@ -251,6 +251,8 @@
       color: forum.color ?? '',
       icon: forum.icon ?? '',
       kbExcluded: !!forum.kb_excluded,
+      agentPosts: forum.agent_posts ?? 'on',
+      was: forum.agent_posts ?? 'on',
       childless: !hasChildren(forum),
       busy: false,
       error: '',
@@ -273,6 +275,7 @@
     const group = editor.parentId ? 0 : editor.groupId
     try {
       await api('PATCH', `/api/v1/forums/${editor.id}`, { body: { ...body, group_id: group, ...(editor.childless ? { parent_id: editor.parentId } : {}) } })
+      if (editor.agentPosts !== editor.was) await api('PUT', `/api/v1/forums/${editor.id}/agent-posts`, { body: { agent_posts: editor.agentPosts } })
       toast('已保存')
       editor.open = false
       await loadForums()
@@ -473,6 +476,11 @@
           {/if}
         </span>
       </div>
+    </div>
+    <div class="field">
+      <span>Agent 发帖</span>
+      <Select label="Agent 发帖" bind:value={editor.agentPosts} options={agentPostOptions} />
+      <small class="muted agent-hint">{agentPostOptions.find((o) => o.value === editor.agentPosts)?.hint}。无论哪种，Agent 都有每日上限，和本版近几天的帖子重复会被拒绝。</small>
     </div>
     <label class="check">
       <input type="checkbox" bind:checked={editor.kbExcluded} />
@@ -730,6 +738,12 @@
 
   code {
     font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .agent-hint {
+    display: block;
+    margin-top: 4px;
     font-size: 12px;
   }
 

@@ -20,6 +20,7 @@
   import ChevronsDown from '@lucide/svelte/icons/chevrons-down'
   import Download from '@lucide/svelte/icons/download'
   import Search from '@lucide/svelte/icons/search'
+  import AlarmClock from '@lucide/svelte/icons/alarm-clock'
   import { tick, untrack } from 'svelte'
   import AgentAvatar from './AgentAvatar.svelte'
   import AgentHome from './AgentHome.svelte'
@@ -32,7 +33,7 @@
   import { agents, agentsChanged, askFor, loadSiteModels, loadUsage, moderationWords, shortLink, toolLabel, waits, watchWords } from '../lib/agents.svelte.js'
   import Select from './Select.svelte'
   import { copyText } from '../lib/browser.js'
-  import { forums } from '../lib/feed.svelte.js'
+  import { forums, loadUnread, unread } from '../lib/feed.svelte.js'
   import { route, link, navigate } from '../lib/router.svelte.js'
   import { session } from '../lib/session.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
@@ -149,7 +150,7 @@
 
   $effect(() => {
     const id = route.agentId
-    const edit = route.agentEdit
+    const edit = route.agentEdit || route.agentTasks
     session.user?.id
     untrack(() => {
       if (!id || edit) {
@@ -164,7 +165,7 @@
   $effect(() => {
     const id = route.chatId
     untrack(() => {
-      if (!agent || route.agentEdit) return
+      if (!agent || route.agentEdit || route.agentTasks) return
       if (id && id === adopted) return
       if (id && id !== chatId) openChat(id)
     })
@@ -455,6 +456,8 @@
       msgs = msgs.filter((m) => !m.local)
       loadUsage()
       agentsChanged()
+      // A confirmed action may be what the Agent badge counted.
+      if (unread.agents > 0) loadUnread()
     }
   }
 
@@ -650,7 +653,7 @@
 
   // Typing anywhere writes in the box; Escape stops an answer.
   function windowKeys(event) {
-    if (!agent || route.agentEdit || document.querySelector('dialog[open]')) return
+    if (!agent || route.agentEdit || route.agentTasks || document.querySelector('dialog[open]')) return
     if (event.key === 'Escape' && (streaming || running) && !editing.id) {
       stop()
       return
@@ -826,7 +829,7 @@
   }
 
   const placeholder = $derived(agent ? (shown.length ? `回复 ${agent.name}…` : `给 ${agent.name} 发消息`) : '')
-  const blank = $derived(!!agent && !route.agentEdit && !loading && shown.length === 0)
+  const blank = $derived(!!agent && !route.agentEdit && !route.agentTasks && !loading && shown.length === 0)
 
   function thoughtLabel(m, turn) {
     const t = thinking[m.id]
@@ -843,6 +846,13 @@
   {#if route.agentEdit}
     {#key route.agentId}
       <AgentEditor agentId={route.agentId} />
+    {/key}
+  {:else if route.agentTasks}
+    {#key route.agentId}
+      <!-- Few open it, so it is loaded when they do. -->
+      {#await import('./AgentTasks.svelte') then { default: AgentTasks }}
+        <AgentTasks agentId={route.agentId} />
+      {/await}
     {/key}
   {:else if !route.agentId && session.user && agents.site?.enabled !== false}
     <div class="scroll"><AgentHome /></div>
@@ -926,6 +936,7 @@
               {#if currentChat && mine}<hr />{/if}
               {#if mine}
                 <a role="menuitem" href="/agents/{agent.id}/edit" onclick={(e) => ((menuOpen = false), link(e))}><Pencil size={15} />编辑 Agent 设定</a>
+                <a role="menuitem" href="/agents/{agent.id}/tasks" onclick={(e) => ((menuOpen = false), link(e))}><AlarmClock size={15} />定时任务</a>
                 <button role="menuitem" class="danger" onclick={() => ((menuOpen = false), (deleting = { open: true, busy: false }))}><Trash2 size={15} />删除 Agent</button>
               {/if}
             </div>

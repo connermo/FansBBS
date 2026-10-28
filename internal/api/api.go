@@ -89,6 +89,9 @@ type Config struct {
 	// BadgeEvery is how often badges are given by their rules; 10 minutes
 	// when 0.
 	BadgeEvery time.Duration
+	// AgentTaskEvery is how often due agent tasks are looked for; 30
+	// seconds when 0.
+	AgentTaskEvery time.Duration
 	// Blobs keeps uploaded files in object storage; in the database when
 	// nil. DirectUploadBytes bounds a file sent straight to it.
 	Blobs             *blob.Store
@@ -191,10 +194,14 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	if s.cfg.DirectUploadBytes == 0 {
 		s.cfg.DirectUploadBytes = 1 << 30
 	}
+	if s.cfg.AgentTaskEvery == 0 {
+		s.cfg.AgentTaskEvery = agentTaskPoll
+	}
 	if s.cfg.BadgeEvery == 0 {
 		s.cfg.BadgeEvery = 10 * time.Minute
 	}
 	go s.giveBadges(ctx)
+	go s.runAgentTasks(ctx)
 	if cfg.ResponseCacheTTL > 0 {
 		s.responses = newResponseCache(cfg.ResponseCacheTTL)
 	}
@@ -264,6 +271,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerExport(api)
 	s.registerBackup(api)
 	s.registerAgents(api)
+	s.registerAgentTasks(api)
 
 	// MCP tool calls are audited one by one inside the handler.
 	mux.Handle("/mcp", s.admitHTTP("", s.mcpHandler()))

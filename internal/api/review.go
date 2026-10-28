@@ -66,6 +66,8 @@ func heldCode(reason string) string {
 		return "sockpuppet"
 	case reason == "新用户先审后发":
 		return "new_user"
+	case reason == agentHeldReason:
+		return "agent"
 	}
 	return "other"
 }

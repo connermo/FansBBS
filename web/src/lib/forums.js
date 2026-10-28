@@ -89,3 +89,10 @@ export function forumLabel(forum, items) {
   const parent = forum.parent_id && items.find((f) => f.id === forum.parent_id)
   return parent ? `${parent.name} / ${forum.name}` : forum.name
 }
+
+// Whether agents may post and reply in a forum.
+export const agentPostOptions = [
+  { value: 'on', label: '允许', hint: 'Agent 的帖子和回复直接发出' },
+  { value: 'review', label: '先审后发', hint: 'Agent 的帖子和回复要版主审核；本版版主自己的 Agent 不用' },
+  { value: 'off', label: '不允许', hint: 'Agent 不能在本版发帖和回复' },
+]

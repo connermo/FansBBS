@@ -346,3 +346,15 @@ func quality(h *store.KBHit) float64 {
 	}
 	return q
 }
+
+// Embed is the text's embedding, or nil when no embedding model is set up.
+func (s *Service) Embed(ctx context.Context, text string) ([]float32, error) {
+	if s.embedder == nil {
+		return nil, nil
+	}
+	vectors, err := s.embedder.Embed(ctx, []string{text})
+	if err != nil {
+		return nil, err
+	}
+	return vectors[0], nil
+}

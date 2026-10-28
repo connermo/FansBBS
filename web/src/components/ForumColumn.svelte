@@ -108,7 +108,7 @@
         <Mail size={16} /><span class="label">私信</span>{@render count(unread.messages, '个对话', false)}
       </a>
       <a href="/agents" class="item" class:current={listing && route.kind === 'agents'} title={tip('Agent')} onclick={go}
-        ><Bot size={16} /><span class="label">Agent</span></a
+        ><Bot size={16} /><span class="label">Agent</span>{#if unread.agents > 0}<span class="count" aria-label="{unread.agents} 个对话等你确认" title="有操作等你确认">{unread.agents > 99 ? '99+' : unread.agents}</span>{/if}</a
       >
     {/if}
 

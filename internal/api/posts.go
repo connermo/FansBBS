@@ -370,6 +370,13 @@ func (s *Server) createPost(ctx context.Context, forumID int64, title, body stri
 			return nil, err
 		}
 	}
+	held, err := s.agentWriteCheck(ctx, forumID, nil, title, body, idempotencyKey)
+	if err != nil {
+		return nil, err
+	}
+	if reason == "" {
+		reason = held
+	}
 	if reason, err = s.reviewReason(ctx, forumID, reason); err != nil {
 		return nil, err
 	}
