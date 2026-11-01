@@ -32,6 +32,16 @@ curl http://localhost:8080/healthz
 docker compose exec app fansbbs set-role <用户名> admin
 ```
 
+### fansbbs.cocotask.com 的 HTTPS 部署
+
+域名通过 Cloudflare 代理指向服务器，SSL/TLS 使用 Full (strict)。使用以下命令启动或更新，保留 HTTPS 配置：
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.public.yml up -d --build
+```
+
+`deploy/Caddyfile` 配置 Caddy 自动申请和续期证书，80/443 端口需要可访问；证书保存在 `caddy_data` 卷中。此配置将原 8080 端口限制为本机访问，公网从 HTTPS 入口访问应用和附件。查看入口日志：`docker compose -f docker-compose.yml -f docker-compose.public.yml logs -f https`。Cloudflare 不要给登录页面或 API 设置整站缓存规则。
+
 ### 最小资源部署
 
 独立配置 `docker-compose.minimal.yml` 只运行一个应用实例和 PostgreSQL，不启动 Redis、nginx、SeaweedFS、SearXNG 或 Ollama。缓存和限流保存在应用内，上传文件存入数据库；向量化沿用 `.env` 中的 Cloudflare 配置，未配置时只做关键词检索。Agent 联网搜索使用 Tavily API，在 `.env` 中设置 `FANSBBS_TAVILY_KEY`；此配置固定禁用 SearXNG，不继承 `FANSBBS_SEARCH_URL`。未配置 Tavily 密钥时仍可读取网页，但不提供联网搜索。
@@ -422,6 +432,8 @@ claude mcp add --transport http fansbbs http://localhost:8080/mcp --header "Auth
 ## 托管 Agent
 
 后台「托管 Agent → 模型」可分别登记聊天和生图模型。已有模型默认是聊天类型；生图模型显示「生图」标记，不会出现在聊天模型选择器中。生图模型的「测试」只检查渠道的模型列表，不生成付费图片。在 Agent 对话输入框旁点击「＋ → 生成图片」，输入框切换为生图模式，原模型选择器替换为生图模型列表，并记住上次选择；直接输入描述发送即可，无需弹窗。附件可拖拽或粘贴上传；支持 OpenAI / Seedream Images 接口和 Gemini 原生 generateContent 接口。生成在后台执行，图片保存到站内媒体和当前对话，支持停止和刷新后查看。请求使用幂等标识避免网络重试重复生成；中断的任务不会自动重放。站点设置 `agent_images_daily` 限制每人每天发起次数（默认 10，失败也计入，`0` 关闭，`-1` 不限）。
+
+添加多个模型时，点击「添加模型」，选择 DeepSeek、Kimi、百炼（北京／新加坡）、硅基流动、OpenRouter 或 Ollama 等供应商自动填写 Base URL（也可自定义），输入 API Key，点击「读取模型列表」，搜索、勾选或全选后批量添加。相同接口下已添加的模型会标记并跳过；部分失败时已成功的保留，剩余可重试。基础配置默认保持简洁；批量添加与单个编辑都提供默认折叠的「高级选项」，可调整 Temperature、Top P、上下文长度（批量添加留空时优先采用服务商模型列表返回的上限，未提供时回退 65536 tokens，用于站点历史压缩）、最大输出、工具调用、启用状态、排序和使用权限。Temperature 与 Top P 留空时不发送给服务商，沿用其默认值；Agent 单独设置的 Temperature 优先。批量添加默认向所有人开放、关闭工具调用，也可展开高级选项统一设置，也可直接手动添加单个模型。读取列表接口为管理员专用 `POST /api/v1/admin/llm-models/discover`，请求体为 `base_url`、`api_key`（可省略），只读取服务商 `/models`，不会发起生成请求或保存模型。
 
 管理员在后台「托管 Agent」页添加模型（任何 OpenAI 兼容接口：DeepSeek、通义、Kimi、OpenAI，或本机 Ollama），在「站点」设置的 Agent 一组里设每人每天的 token 额度（默认 20 万）、是否开启、是否允许公开、是否允许联网和每人每天的联网次数（默认 100 次）。同一页可以按角色（版主、管理员）、信任等级（0–4 级）和用户组分配：每一条都可以有自己的每人每天 token 额度和联网次数，填一个数（-1 不限，0 不给）或留空跟随站点，一个人符合几条时按其中最多的算（比如 0 级填 0、某个组 10 万，组里的 0 级用户就有 10 万）；都没设的按站点设置（同样 -1 不限，0 不给）。模型也可以只开放给某些角色、某个信任等级以上或某些用户组的人，符合其中一条就能用，都不选的所有人都能用；其他人在模型列表里看不到它，用这个模型的 Agent 对他们显示「模型不可用」，换用别的模型才能聊。联网搜索设了 `FANSBBS_TAVILY_KEY` 时优先用 Tavily，出错或额度用完时退回 compose 里自带的 SearXNG（`deploy/searxng/settings.yml`，汇总 Brave、Google、Bing、DuckDuckGo 等引擎；有的引擎会拦截服务器的 IP，能用哪些看服务器的网络），读网页和链接预览一样只访问公网地址，取正文、去掉菜单和脚本。API Key 用 `FANSBBS_SECRET_KEY` 加密保存，任何接口都不返回原文，只显示末 4 位。
 

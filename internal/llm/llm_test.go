@@ -108,3 +108,36 @@ func TestRealModel(t *testing.T) {
 		t.Fatal("no answer")
 	}
 }
+
+func TestModelSamplingDefaults(t *testing.T) {
+	for _, override := range []bool{false, true} {
+		t.Run(map[bool]string{false: "model defaults", true: "agent override"}[override], func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Fatal(err)
+				}
+				want := 0.0
+				if override {
+					want = 0.7
+				}
+				if body["temperature"] != want || body["top_p"] != 0.9 {
+					t.Errorf("wrong sampling parameters: %v", body)
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
+			}))
+			defer srv.Close()
+			temp, topP, own := 0.0, 0.9, 0.7
+			req := llm.Request{}
+			if override {
+				req.Temperature = &own
+			}
+			c := &llm.Client{HTTP: srv.Client()}
+			_, err := c.Stream(context.Background(), llm.Endpoint{BaseURL: srv.URL, Model: "m", Temperature: &temp, TopP: &topP}, req, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

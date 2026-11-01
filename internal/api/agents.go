@@ -167,6 +167,8 @@ type agentMessagesOutput struct {
 }
 
 type llmModelBody struct {
+	Temperature   *float64 `json:"temperature,omitempty" required:"false" nullable:"true" minimum:"0" maximum:"2"`
+	TopP          *float64 `json:"top_p,omitempty" required:"false" nullable:"true" minimum:"0" maximum:"1"`
 	Name          string   `json:"name" minLength:"1" maxLength:"64"`
 	BaseURL       string   `json:"base_url" minLength:"1" maxLength:"300"`
 	Model         string   `json:"model" minLength:"1" maxLength:"100"`
@@ -213,6 +215,18 @@ type ruleQuotaOutput struct {
 
 type groupQuotaOutput struct {
 	Body *store.GroupQuota
+}
+
+type discoverModelsInput struct {
+	Body struct {
+		BaseURL string `json:"base_url" minLength:"1" maxLength:"300"`
+		APIKey  string `json:"api_key,omitempty" maxLength:"300"`
+	}
+}
+type discoverModelsOutput struct {
+	Body struct {
+		Items []llm.CatalogModel `json:"items"`
+	}
 }
 
 type llmModelInput struct {
@@ -940,11 +954,34 @@ func (s *Server) registerAgents(api huma.API) {
 		return out, nil
 	})
 
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-discover-llm-models", Method: http.MethodPost, Path: "/api/v1/admin/llm-models/discover",
+		Summary: "Read an OpenAI-compatible provider model catalog", Tags: []string{"admin"}, Security: bearerAuth,
+	}, func(ctx context.Context, in *discoverModelsInput) (*discoverModelsOutput, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		base := strings.TrimRight(strings.TrimSpace(in.Body.BaseURL), "/")
+		u, err := url.Parse(base)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return nil, newError(http.StatusUnprocessableEntity, "bad_service_url", "请输入有效的 HTTP(S) 接口地址")
+		}
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		items, err := s.llmSite.ListModels(ctx, llm.Endpoint{BaseURL: base, APIKey: strings.TrimSpace(in.Body.APIKey)})
+		if err != nil {
+			return nil, newError(http.StatusBadGateway, "catalog_unavailable", modelErrorWords(err))
+		}
+		out := &discoverModelsOutput{}
+		out.Body.Items = items
+		return out, nil
+	})
+
 	saveModel := func(ctx context.Context, id int64, b llmModelBody) (*llmModelOutput, error) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
 		}
-		m := store.LLMModel{ID: id, Name: strings.TrimSpace(b.Name), BaseURL: strings.TrimSpace(b.BaseURL), Model: strings.TrimSpace(b.Model), Kind: store.ModelChat,
+		m := store.LLMModel{Temperature: b.Temperature, TopP: b.TopP, ID: id, Name: strings.TrimSpace(b.Name), BaseURL: strings.TrimSpace(b.BaseURL), Model: strings.TrimSpace(b.Model), Kind: store.ModelChat,
 			ContextWindow: b.ContextWindow, MaxOutput: b.MaxOutput, SupportsTools: true, Enabled: true, Sort: b.Sort, GroupIDs: []int64{}, Roles: []string{}, MinTrust: b.MinTrust}
 		if id != 0 {
 			current, err := s.store.LLMModel(ctx, id)
@@ -989,6 +1026,7 @@ func (s *Server) registerAgents(api huma.API) {
 		}
 		if m.Kind == store.ModelImage {
 			m.ContextWindow, m.MaxOutput, m.SupportsTools = 0, 0, false
+			m.Temperature, m.TopP = nil, nil
 		}
 		if b.Enabled != nil {
 			m.Enabled = *b.Enabled
@@ -1202,7 +1240,7 @@ func (s *Server) agentLimits(ctx context.Context, userID int64) (tokens int64, w
 }
 
 func (s *Server) siteEndpoint(m *store.LLMModel) (llm.Endpoint, error) {
-	ep := llm.Endpoint{BaseURL: m.BaseURL, Model: m.Model}
+	ep := llm.Endpoint{BaseURL: m.BaseURL, Model: m.Model, Temperature: m.Temperature, TopP: m.TopP}
 	if m.APIKeyEnc != "" {
 		key, err := s.secrets.Open(m.APIKeyEnc)
 		if err != nil {

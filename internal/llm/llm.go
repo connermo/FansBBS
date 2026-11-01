@@ -17,9 +17,11 @@ import (
 
 // Endpoint is where a model is and how to reach it.
 type Endpoint struct {
-	BaseURL string // such as https://api.deepseek.com or http://ollama:11434/v1
-	Model   string
-	APIKey  string
+	Temperature *float64
+	TopP        *float64
+	BaseURL     string // such as https://api.deepseek.com or http://ollama:11434/v1
+	Model       string
+	APIKey      string
 }
 
 type Message struct {
@@ -135,6 +137,7 @@ type wireRequest struct {
 	Messages      []Message  `json:"messages"`
 	Tools         []wireTool `json:"tools,omitempty"`
 	Temperature   *float64   `json:"temperature,omitempty"`
+	TopP          *float64   `json:"top_p,omitempty"`
 	MaxTokens     int        `json:"max_tokens,omitempty"`
 	Stream        bool       `json:"stream"`
 	StreamOptions struct {
@@ -182,6 +185,10 @@ func URL(base string) string {
 // arrives. If onDelta returns an error the answer is abandoned with it.
 func (c *Client) Stream(ctx context.Context, ep Endpoint, req Request, onDelta func(Delta) error) (*Result, error) {
 	body := wireRequest{Model: ep.Model, Messages: req.Messages, Temperature: req.Temperature, MaxTokens: req.MaxTokens, Stream: true}
+	if body.Temperature == nil {
+		body.Temperature = ep.Temperature
+	}
+	body.TopP = ep.TopP
 	body.StreamOptions.IncludeUsage = true
 	for _, t := range req.Tools {
 		body.Tools = append(body.Tools, wireTool{Type: "function", Function: wireFunction{Name: t.Name, Description: t.Description, Parameters: t.Parameters}})

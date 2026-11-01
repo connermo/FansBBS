@@ -1,0 +1,31 @@
+# Run with: docker compose -f docker-compose.yml -f docker-compose.public.yml up -d
+services:
+  app:
+    environment:
+      FANSBBS_PUBLIC_URL: https://fansbbs.cocotask.com
+  proxy:
+    ports: !override
+      - "127.0.0.1:8080:8080"
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+      - s3
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  caddy_data:
+  caddy_config:

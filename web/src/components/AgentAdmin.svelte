@@ -18,6 +18,94 @@
   import { toast } from '../lib/ui.svelte.js'
 
   let models = $state({ items: [], keysAllowed: true, loading: true, error: null })
+  const providers = [
+    { value: 'deepseek', label: 'DeepSeek', baseURL: 'https://api.deepseek.com', docs: 'https://api-docs.deepseek.com/quick_start/agent_integrations/' },
+    { value: 'kimi', label: 'Kimi（月之暗面）', baseURL: 'https://api.moonshot.cn/v1', docs: 'https://platform.kimi.com/docs/api/chat' },
+    { value: 'bailian-cn', label: '阿里云百炼（北京）', baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1', docs: 'https://help.aliyun.com/en/model-studio/base-url', hint: '请选择与 API Key 一致的地域；工作空间专属地址可直接修改 Base URL。' },
+    { value: 'bailian-intl', label: '阿里云百炼（新加坡）', baseURL: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', docs: 'https://help.aliyun.com/en/model-studio/base-url', hint: '请选择与 API Key 一致的地域；工作空间专属地址可直接修改 Base URL。' },
+    { value: 'siliconflow', label: '硅基流动（中国）', baseURL: 'https://api.siliconflow.cn/v1', docs: 'https://api-docs.siliconflow.cn/docs/userguide/quickstart' },
+    { value: 'openrouter', label: 'OpenRouter', baseURL: 'https://openrouter.ai/api/v1', docs: 'https://openrouter.ai/developers' },
+    { value: 'ollama', label: 'Ollama', baseURL: 'http://ollama:11434/v1', hint: '需先启动 Ollama，填写服务器可访问的地址；当前部署未默认启动 Ollama。' },
+    { value: 'custom', label: '自定义（OpenAI 兼容）', baseURL: '' },
+  ]
+  let provider = $state('deepseek')
+  const currentProvider = $derived(providers.find((p) => p.value === provider))
+  function chooseProvider(value) {
+    if (importing.busy) return
+    provider = value
+    importing.base_url = providers.find((p) => p.value === value)?.baseURL ?? ''
+    importing.api_key = ''
+    importing.query = ''
+    resetCatalog()
+  }
+  let importing = $state({ open: false, base_url: '', api_key: '', items: [], selected: [], query: '', busy: false, error: '', loaded: false, kind: 'chat', done: 0, context_window: '', max_output: 4096, supports_tools: false, enabled: true, sort: 0, group_ids: [], roles: [], min_trust: '', temperature: '', top_p: '' })
+  const cleanBase = (url) => url.trim().replace(/\/+$/, '').replace(/\/(models|chat\/completions|images\/generations)$/, '')
+  const imported = (id) => models.items.some((m) => cleanBase(m.base_url) === cleanBase(importing.base_url) && m.model === id)
+  const visibleCatalog = $derived(importing.items.filter((m) => m.id.toLowerCase().includes(importing.query.toLowerCase())))
+  function openImport() {
+    if (importing.busy) { importing.open = true; return }
+    provider = 'deepseek'
+    importing = { open: true, base_url: providers[0].baseURL, api_key: '', items: [], selected: [], query: '', busy: false, error: '', loaded: false, kind: 'chat', done: 0, context_window: '', max_output: 4096, supports_tools: false, enabled: true, sort: 0, group_ids: [], roles: [], min_trust: '', temperature: '', top_p: '' }
+  }
+  function resetCatalog() {
+    importing.items = []
+    importing.selected = []
+    importing.loaded = false
+    importing.error = ''
+  }
+  async function discover(event) {
+    event.preventDefault()
+    importing.busy = true
+    importing.error = ''
+    importing.selected = []
+    importing.loaded = false
+    try {
+      const result = await api('POST', '/api/v1/admin/llm-models/discover', { body: { base_url: cleanBase(importing.base_url), api_key: importing.api_key.trim() } })
+      importing.items = result.items
+      importing.loaded = true
+    } catch (err) { importing.error = err.message }
+    finally { importing.busy = false }
+  }
+  async function importModels(event) {
+    event?.preventDefault()
+    importing.busy = true
+    importing.error = ''
+    importing.done = 0
+    const selected = [...importing.selected]
+    const options = {
+      temperature: importing.temperature === '' || importing.temperature == null ? null : Number(importing.temperature),
+      top_p: importing.top_p === '' || importing.top_p == null ? null : Number(importing.top_p),
+      kind: importing.kind, context_window: Number(importing.context_window) || 0,
+      max_output: Number(importing.max_output) || 0, supports_tools: importing.supports_tools,
+      enabled: importing.enabled, sort: Number(importing.sort) || 0,
+      group_ids: [...importing.group_ids], roles: [...importing.roles],
+      ...(importing.min_trust !== '' ? { min_trust: Number(importing.min_trust) } : {}),
+    }
+    try {
+      const current = await api('GET', '/api/v1/admin/llm-models')
+      models.items = current.items
+      for (const id of selected) {
+        if (imported(id)) {
+          importing.selected = importing.selected.filter((m) => m !== id)
+          continue
+        }
+        const catalogModel = importing.items.find((m) => m.id === id)
+        const saved = await api('POST', '/api/v1/admin/llm-models', { body: {
+          name: Array.from(id).slice(0, 64).join(''), model: id, base_url: cleanBase(importing.base_url),
+          api_key: importing.api_key.trim(), ...options,
+          context_window: options.context_window || catalogModel?.context_window || 0,
+        } })
+        models.items = [...models.items, saved]
+        importing.selected = importing.selected.filter((m) => m !== id)
+        importing.done++
+      }
+      toast(`已添加 ${importing.done} 个模型`)
+      importing.open = false
+      importing.api_key = ''
+    } catch (err) {
+      importing.error = `已添加 ${importing.done} 个，其余可重试：${err.message}`
+    } finally { importing.busy = false }
+  }
   let publicAgents = $state({ items: [], loading: true, error: null })
   // The site's own agents, which administrators look after together.
   let siteAgents = $state({ items: [], loading: true, error: null })
@@ -164,8 +252,8 @@
 
   function open(model = null) {
     form = model
-      ? { ...model, kind: model.kind ?? 'chat', api_key: '', group_ids: [...(model.group_ids ?? [])], roles: [...(model.roles ?? [])], min_trust: model.min_trust ?? '' }
-      : { name: '', kind: 'chat', base_url: '', model: '', api_key: '', context_window: 65536, max_output: 4096, supports_tools: true, enabled: true, sort: 0, key_hint: '', group_ids: [], roles: [], min_trust: '' }
+      ? { ...model, kind: model.kind ?? 'chat', api_key: '', group_ids: [...(model.group_ids ?? [])], roles: [...(model.roles ?? [])], min_trust: model.min_trust ?? '', temperature: model.temperature ?? '', top_p: model.top_p ?? '' }
+      : { name: '', kind: 'chat', base_url: '', model: '', api_key: '', context_window: 65536, max_output: 4096, supports_tools: true, enabled: true, sort: 0, key_hint: '', group_ids: [], roles: [], min_trust: '', temperature: '', top_p: '' }
     editing = { open: true, id: model?.id ?? null, busy: false, error: '' }
   }
 
@@ -174,6 +262,8 @@
     editing.busy = true
     editing.error = ''
     const body = {
+      temperature: form.temperature === '' || form.temperature == null ? null : Number(form.temperature),
+      top_p: form.top_p === '' || form.top_p == null ? null : Number(form.top_p),
       name: form.name.trim(),
       base_url: form.base_url.trim(),
       model: form.model.trim(),
@@ -247,7 +337,7 @@
   title="模型"
   description="管理聊天和生图模型；聊天模型可用于托管 Agent。可以只开放给某些角色、某个信任等级以上或某些用户组的人，符合其中一条就能用；都不选的所有人都能用。"
   create="添加模型"
-  oncreate={() => open()}
+  oncreate={openImport}
 />
 {#if !models.keysAllowed}
   <p class="warn">站点没有配置 FANSBBS_SECRET_KEY，不能保存 API Key：只能添加不需要 Key 的模型（如本机 Ollama），用户也不能填自己的 Key。</p>
@@ -393,6 +483,86 @@
   {/snippet}
 </DataTable>
 
+{#snippet advancedFields(config, busy = false)}
+  <details class="wide advanced">
+    <summary>高级选项</summary>
+    <fieldset class="model advanced-body" disabled={busy}>
+    {#if config.kind === 'chat'}
+      <label><span>Temperature（随机性）</span><input class="input" type="number" min="0" max="2" step="0.01" placeholder="服务商默认" bind:value={config.temperature} /></label>
+      <label><span>Top P（采样范围）</span><input class="input" type="number" min="0" max="1" step="0.01" placeholder="服务商默认" bind:value={config.top_p} /></label>
+      <p class="muted small wide">留空使用服务商默认值；建议只调整 Temperature 或 Top P 其中一项。部分模型只支持特定取值；Agent 单独设置的 Temperature 优先。</p>
+      <label><span>上下文长度（tokens）</span><input class="input" type="number" min="1024" max="10000000" placeholder="自动读取；未知时 65536" bind:value={config.context_window} /></label>
+      <p class="muted small wide">上下文长度用于历史压缩，不传给服务商。批量添加留空时优先采用模型列表返回的上限；未提供时回退到 65536 tokens，之后可手动调整。填写数值会覆盖自动读取结果。</p>
+      <label><span>单次最多输出（tokens）</span><input class="input" type="number" min="256" max="1000000" bind:value={config.max_output} /></label>
+    {/if}
+    <label><span>排序</span><input class="input" type="number" bind:value={config.sort} /></label>
+    <fieldset class="wide groups">
+      <legend>谁能用</legend>
+      <div class="who">
+        <span class="label">角色</span>
+        <div class="checks">
+          {#each Object.entries(roleNames) as [role, name] (role)}
+            <label class="check"><input type="checkbox" checked={config.roles?.includes(role)} onchange={(e) => config.roles = e.currentTarget.checked ? [...config.roles, role] : config.roles.filter((r) => r !== role)} />{name}</label>
+          {/each}
+        </div>
+        <span class="label">信任等级</span>
+        <div class="trust"><Select disabled={busy} label="信任等级" bind:value={config.min_trust} options={trustOptions} /></div>
+        <span class="label">用户组</span>
+        {#if quotas.groups.length}
+          <div class="checks">
+            {#each quotas.groups as g (g.id)}
+              <label class="check"><input type="checkbox" checked={config.group_ids?.includes(g.id)} onchange={(e) => config.group_ids = e.currentTarget.checked ? [...config.group_ids, g.id] : config.group_ids.filter((id) => id !== g.id)} />{g.name}</label>
+            {/each}
+          </div>
+        {:else}
+          <span class="muted small">还没有用户组</span>
+        {/if}
+      </div>
+      <p class="muted small">{everyone(config) ? '都不选，所有人都能用。' : '符合其中任何一条的人都能选用这个模型，其他人看不到它。'}</p>
+    </fieldset>
+    <div class="checks">
+      {#if config.kind === 'chat'}<label class="check"><input type="checkbox" bind:checked={config.supports_tools} />支持工具调用</label>{/if}
+      <label class="check"><input type="checkbox" bind:checked={config.enabled} />启用</label>
+    </div>
+    </fieldset>
+  </details>
+{/snippet}
+
+<Dialog bind:open={importing.open} title="添加模型" wide>
+  <form class="model" onsubmit={discover}>
+    <label class="wide"><span>供应商</span><Select label="模型供应商" bind:value={provider} options={providers} onchange={chooseProvider} disabled={importing.busy} /></label>
+    <p class="muted small wide">选择供应商后填写 API Key，即可读取模型列表。{#if currentProvider?.docs}<a href={currentProvider.docs} target="_blank" rel="noopener noreferrer">官方文档</a>{/if}{#if currentProvider?.hint}<br />{currentProvider.hint}{/if}</p>
+    <label class="wide"><span>Base URL</span><input class="input" required type="url" maxlength="300" placeholder="https://api.example.com/v1" bind:value={importing.base_url} oninput={() => { provider = 'custom'; resetCatalog() }} disabled={importing.busy} /></label>
+    <label class="wide"><span>API Key（无需 Key 可留空）</span><input class="input" type="password" autocomplete="off" maxlength="300" bind:value={importing.api_key} oninput={resetCatalog} disabled={importing.busy || !models.keysAllowed} /></label>
+    <div class="actions wide">
+      <button type="button" class="btn" disabled={importing.busy} onclick={() => { const base = importing.base_url; const key = importing.api_key; importing.open = false; importing.api_key = ''; open(); form.base_url = base; form.api_key = key }}>手动添加单个模型</button>
+      <button class="btn primary" disabled={importing.busy}>{importing.busy && !importing.loaded ? '正在读取…' : '读取模型列表'}</button>
+    </div>
+  </form>
+  {#if importing.loaded}
+    <form class="model catalog-options" onsubmit={importModels}>
+      <label><span>批量添加为</span><Select disabled={importing.busy} label="批量模型类型" bind:value={importing.kind} options={[{ value: 'chat', label: '聊天模型' }, { value: 'image', label: '生图模型' }]} /></label>
+      <label><span>搜索模型</span><input class="input" placeholder="按模型名称筛选" bind:value={importing.query} disabled={importing.busy} /></label>
+      <p class="muted small wide">默认向所有人开放，工具调用关闭；展开高级选项可统一调整这批模型的参数和权限。</p>
+      <div class="actions wide">
+        <button type="button" class="btn small" disabled={importing.busy} onclick={() => importing.selected = [...new Set([...importing.selected, ...visibleCatalog.filter((m) => !imported(m.id) && Array.from(m.id).length <= 100).map((m) => m.id)])]}>全选搜索结果</button>
+        <button type="button" class="btn small" disabled={importing.busy} onclick={() => importing.selected = []}>清空选择</button>
+        <span class="muted small">共 {importing.items.length} 个，已选 {importing.selected.length} 个</span>
+      </div>
+      <div class="catalog wide">
+        {#each visibleCatalog as m (m.id)}
+          <label class="check"><input type="checkbox" disabled={importing.busy || imported(m.id) || Array.from(m.id).length > 100} checked={importing.selected.includes(m.id)} onchange={(e) => importing.selected = e.currentTarget.checked ? [...importing.selected, m.id] : importing.selected.filter((id) => id !== m.id)} /><span>{m.id}{m.context_window ? ` · 上下文 ${m.context_window.toLocaleString()} tokens` : ' · 上下文未知（回退 65536）'}{imported(m.id) ? '（已添加）' : Array.from(m.id).length > 100 ? '（名称过长，请手动添加）' : ''}</span></label>
+        {:else}
+          <p class="muted">{importing.items.length ? '没有匹配的模型' : '服务商返回的模型列表为空，可使用手动添加。'}</p>
+        {/each}
+      </div>
+      {@render advancedFields(importing, importing.busy)}
+      <div class="actions wide"><button class="btn primary" disabled={importing.busy || !importing.selected.length}>{importing.busy ? `正在添加，已完成 ${importing.done} 个…` : `添加选中的 ${importing.selected.length} 个模型`}</button></div>
+    </form>
+  {/if}
+  {#if importing.error}<p class="error-text" role="alert">{importing.error}</p>{/if}
+</Dialog>
+
 <Dialog bind:open={editing.open} title={editing.id ? '编辑模型' : '添加模型'} wide>
   <form class="model" onsubmit={save}>
     {#if !editing.id && form.kind === 'chat'}
@@ -421,39 +591,7 @@
       <span>API Key</span>
       <input class="input" type="password" autocomplete="off" maxlength="300" disabled={!models.keysAllowed} placeholder={form.key_hint ? `已保存 ${form.key_hint}，留空不变` : '不需要 Key 的留空'} bind:value={form.api_key} />
     </label>
-    {#if form.kind === 'chat'}
-      <label><span>上下文长度（tokens）</span><input class="input" type="number" min="1024" bind:value={form.context_window} /></label>
-      <label><span>单次最多输出（tokens）</span><input class="input" type="number" min="256" bind:value={form.max_output} /></label>
-    {/if}
-    <label><span>排序</span><input class="input" type="number" bind:value={form.sort} /></label>
-    <fieldset class="wide groups">
-      <legend>谁能用</legend>
-      <div class="who">
-        <span class="label">角色</span>
-        <div class="checks">
-          {#each Object.entries(roleNames) as [role, name] (role)}
-            <label class="check"><input type="checkbox" checked={form.roles?.includes(role)} onchange={(e) => toggleRole(role, e.currentTarget.checked)} />{name}</label>
-          {/each}
-        </div>
-        <span class="label">信任等级</span>
-        <div class="trust"><Select label="信任等级" bind:value={form.min_trust} options={trustOptions} /></div>
-        <span class="label">用户组</span>
-        {#if quotas.groups.length}
-          <div class="checks">
-            {#each quotas.groups as g (g.id)}
-              <label class="check"><input type="checkbox" checked={form.group_ids?.includes(g.id)} onchange={(e) => toggleGroup(g.id, e.currentTarget.checked)} />{g.name}</label>
-            {/each}
-          </div>
-        {:else}
-          <span class="muted small">还没有用户组</span>
-        {/if}
-      </div>
-      <p class="muted small">{everyone(form) ? '都不选，所有人都能用。' : '符合其中任何一条的人都能选用这个模型，其他人看不到它。'}</p>
-    </fieldset>
-    <div class="checks">
-      {#if form.kind === 'chat'}<label class="check"><input type="checkbox" bind:checked={form.supports_tools} />支持工具调用</label>{/if}
-      <label class="check"><input type="checkbox" bind:checked={form.enabled} />启用</label>
-    </div>
+    {@render advancedFields(form, editing.busy)}
     {#if editing.error}<p class="error-text wide">{editing.error}</p>{/if}
     <div class="actions wide">
       <button type="button" class="btn" onclick={() => (editing.open = false)}>取消</button>
@@ -618,6 +756,12 @@
     font-weight: 600;
     text-decoration: none;
   }
+
+  .advanced summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+  .advanced-body { border: 0; padding: 12px 0 0; margin: 0; min-width: 0; }
+
+  .catalog-options { margin-top: 16px; }
+  .catalog { max-height: 320px; overflow: auto; display: grid; gap: 8px; overflow-wrap: anywhere; }
 
   .model {
     display: grid;

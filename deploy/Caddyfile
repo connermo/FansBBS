@@ -1,0 +1,20 @@
+fansbbs.cocotask.com {
+	encode zstd gzip
+
+	# Preserve the public Host for signed object-storage URLs.
+	handle /fansbbs/* {
+		reverse_proxy s3:8333 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		request_body {
+			max_size 64MB
+		}
+		# Caddy supplies X-Forwarded-Proto=https to the app, including SSE.
+		reverse_proxy app:8080 {
+			flush_interval -1
+		}
+	}
+}
