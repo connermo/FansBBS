@@ -161,7 +161,7 @@
   }
 
   a.card:hover {
-    background: rgb(0 0 0 / 3%);
+    background: var(--subtle);
   }
 
   .card.hot {

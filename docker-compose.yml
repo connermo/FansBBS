@@ -30,6 +30,7 @@ services:
   # working while it is down: posts queue up for indexing and search falls
   # back to keywords.
   ollama:
+    profiles: [local-embeddings]
     logging: *logging
     image: ollama/ollama
     environment:
@@ -41,6 +42,7 @@ services:
 
   # Downloads the model (about 1.2 GB) on first start, then exits.
   ollama-pull:
+    profiles: [local-embeddings]
     logging: *logging
     image: ollama/ollama
     environment:
@@ -103,8 +105,9 @@ services:
       DATABASE_URL: postgres://fansbbs:${POSTGRES_PASSWORD:-fansbbs}@db:5432/fansbbs
       FANSBBS_REDIS_URL: redis://redis:6379/0
       FANSBBS_TRUST_PROXY: "true"
-      FANSBBS_EMBEDDING_URL: http://ollama:11434/v1
-      FANSBBS_EMBEDDING_MODEL: bge-m3
+      FANSBBS_EMBEDDING_URL: ${FANSBBS_EMBEDDING_URL-http://ollama:11434/v1}
+      FANSBBS_EMBEDDING_MODEL: ${FANSBBS_EMBEDDING_MODEL:-bge-m3}
+      FANSBBS_EMBEDDING_API_KEY: ${FANSBBS_EMBEDDING_API_KEY:-}
       FANSBBS_PUBLIC_URL: ${FANSBBS_PUBLIC_URL:-}
       FANSBBS_MAIL_URL: ${FANSBBS_MAIL_URL:-}
       FANSBBS_MAIL_FROM: ${FANSBBS_MAIL_FROM:-}

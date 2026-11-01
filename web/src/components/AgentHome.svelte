@@ -314,7 +314,7 @@
   }
 
   g:hover .hit {
-    fill: rgb(0 0 0 / 3%);
+    fill: var(--subtle);
   }
 
   rect.mine,
@@ -376,7 +376,7 @@
   }
 
   .agents a:hover {
-    background: rgb(0 0 0 / 2.5%);
+    background: var(--subtle);
   }
 
   .who {

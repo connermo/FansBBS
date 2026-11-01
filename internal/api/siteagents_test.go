@@ -113,3 +113,29 @@ func TestSiteAgents(t *testing.T) {
 		}
 	}
 }
+
+// Private forums must be validated as the administrator assigning them,
+// rather than as an anonymous visitor. Assignment grants no global access.
+func TestSiteAgentPrivateForumAssignment(t *testing.T) {
+	s := newAgentSite(t)
+	group := s.admin.do("POST", "/api/v1/groups", map[string]any{"name": "管理群"}).want(t, 201, "").id()
+	g := fmt.Sprintf("group:%d", group)
+	s.admin.do("PUT", fmt.Sprintf("/api/v1/forums/%d/access", s.kernel), perms([]string{g}, []string{g}, []string{g}, []string{g})).want(t, 200, "")
+	s.anon.do("GET", fmt.Sprintf("/api/v1/forums/%d", s.kernel), nil).want(t, 404, "not_found")
+	body := map[string]any{"name": "管理群版主", "tools": []string{"read", "write", "moderate"}, "site": true, "forum_ids": []int64{s.kernel, s.kernel}}
+	s.user.do("POST", "/api/v1/agents", body).want(t, 403, "")
+	id := s.agent(t, s.admin, body)
+	path := fmt.Sprintf("/api/v1/agents/%d", id)
+	got := s.admin.do("GET", path, nil).want(t, 200, "")
+	ids := got.body["settings"].(map[string]any)["forum_ids"].([]any)
+	if len(ids) != 1 || ids[0] != float64(s.kernel) {
+		t.Fatalf("assigned forums: %v", ids)
+	}
+	body["forum_ids"] = []int64{s.desktop}
+	s.admin.do("PUT", path, body).want(t, 200, "")
+	body["forum_ids"] = []int64{s.kernel}
+	s.admin.do("PUT", path, body).want(t, 200, "")
+	body["forum_ids"] = []int64{99999999}
+	s.admin.do("PUT", path, body).want(t, 422, "")
+	s.user.do("GET", fmt.Sprintf("/api/v1/forums/%d", s.kernel), nil).want(t, 404, "not_found")
+}

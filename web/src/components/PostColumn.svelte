@@ -43,7 +43,7 @@
     watches,
     watchForum,
   } from '../lib/feed.svelte.js'
-  import { route, link, navigate, forumPath, postHref, listHref, searchPath, userPath } from '../lib/router.svelte.js'
+  import { route, nav, link, navigate, forumPath, postHref, listHref, searchPath, userPath } from '../lib/router.svelte.js'
   import { session, requireLogin, openAuth } from '../lib/session.svelte.js'
   import { ui, composer, openComposer, openMessage, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
@@ -145,22 +145,21 @@
 
   $effect(() => {
     key
+    nav.refresh
     const wait = needsLogin
     untrack(() => {
       if (wait) return
-      if (feed.key !== key) {
-        loadFeed(key, {
-          kind: route.kind,
-          forumId: route.forumId,
-          username: route.username,
-          tag: route.tag,
-          q: route.q,
-          sort: prefs.sort,
-          period: prefs.period,
-          unread: onlyUnread,
-        })
-        scroller?.scrollTo(0, 0)
-      }
+      loadFeed(key, {
+        kind: route.kind,
+        forumId: route.forumId,
+        username: route.username,
+        tag: route.tag,
+        q: route.q,
+        sort: prefs.sort,
+        period: prefs.period,
+        unread: onlyUnread,
+      })
+      scroller?.scrollTo(0, 0)
     })
   })
 
@@ -604,7 +603,7 @@
   }
 
   .menu button:hover {
-    background: rgb(0 0 0 / 6%);
+    background: var(--tint);
   }
 
   .menu .sep {
@@ -741,18 +740,18 @@
   }
 
   .badge.gold {
-    background: #fbefd5;
-    color: #7a5200;
+    background: var(--warning-soft);
+    color: var(--warning);
   }
 
   .badge.silver {
-    background: #e9ecef;
-    color: #495057;
+    background: var(--neutral-soft);
+    color: var(--neutral);
   }
 
   .badge.bronze {
-    background: #f6e3d4;
-    color: #8a4b1f;
+    background: var(--bronze-soft);
+    color: var(--bronze);
   }
 
   .bio {
@@ -770,8 +769,8 @@
   /* Rows run the full width of the column, with a faint etched line between
      them: one pixel dark, one pixel light under it. */
   li + li {
-    border-top: 1px solid rgb(0 0 0 / 7%);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 75%);
+    border-top: 1px solid var(--row-border);
+    box-shadow: inset 0 1px 0 var(--row-highlight);
   }
 
   li a,
@@ -786,7 +785,7 @@
   }
 
   li a:hover {
-    background: rgb(0 0 0 / 3%);
+    background: var(--subtle);
   }
 
   li a.current,
@@ -884,8 +883,8 @@
   }
 
   .tag.featured {
-    background: #fbefd5;
-    color: #7a5200;
+    background: var(--warning-soft);
+    color: var(--warning);
   }
 
   .excerpt {

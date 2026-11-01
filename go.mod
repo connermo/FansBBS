@@ -1,6 +1,6 @@
 module git.cocotask.com/connermo/fansbbs
 
-go 1.26.0
+go 1.26.10
 
 require (
 	github.com/danielgtaylor/huma/v2 v2.39.1
@@ -11,7 +11,7 @@ require (
 	github.com/redis/go-redis/v9 v9.23.0
 	golang.org/x/crypto v0.58.0
 	golang.org/x/image v0.47.0
-	golang.org/x/net v0.60.0
+	golang.org/x/net v0.62.0
 	golang.org/x/sync v0.24.0
 	golang.org/x/text v0.43.0
 )

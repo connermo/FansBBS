@@ -164,8 +164,8 @@
 
   function open(model = null) {
     form = model
-      ? { ...model, api_key: '', group_ids: [...(model.group_ids ?? [])], roles: [...(model.roles ?? [])], min_trust: model.min_trust ?? '' }
-      : { name: '', base_url: '', model: '', api_key: '', context_window: 65536, max_output: 4096, supports_tools: true, enabled: true, sort: 0, key_hint: '', group_ids: [], roles: [], min_trust: '' }
+      ? { ...model, kind: model.kind ?? 'chat', api_key: '', group_ids: [...(model.group_ids ?? [])], roles: [...(model.roles ?? [])], min_trust: model.min_trust ?? '' }
+      : { name: '', kind: 'chat', base_url: '', model: '', api_key: '', context_window: 65536, max_output: 4096, supports_tools: true, enabled: true, sort: 0, key_hint: '', group_ids: [], roles: [], min_trust: '' }
     editing = { open: true, id: model?.id ?? null, busy: false, error: '' }
   }
 
@@ -177,6 +177,7 @@
       name: form.name.trim(),
       base_url: form.base_url.trim(),
       model: form.model.trim(),
+      kind: form.kind,
       context_window: Number(form.context_window) || 0,
       max_output: Number(form.max_output) || 0,
       supports_tools: form.supports_tools,
@@ -214,8 +215,8 @@
     testing[model.id] = '测试中…'
     try {
       const r = await api('POST', `/api/v1/admin/llm-models/${model.id}/test`)
-      testing[model.id] = r.ok ? `✓ ${(r.ms / 1000).toFixed(1)} 秒` : r.message
-      toast(r.ok ? `「${model.name}」可以正常回答` : r.message)
+      testing[model.id] = r.ok ? `✓ ${model.kind === 'image' ? r.message + ' · ' : ''}${(r.ms / 1000).toFixed(1)} 秒` : r.message
+      toast(r.ok ? (model.kind === 'image' ? `「${model.name}」${r.message}` : `「${model.name}」可以正常回答`) : r.message)
     } catch (err) {
       testing[model.id] = err.message
     }
@@ -244,7 +245,7 @@
 
 <AdminToolbar
   title="模型"
-  description="托管 Agent 可以选用的模型，任何 OpenAI 兼容接口都可以。可以只开放给某些角色、某个信任等级以上或某些用户组的人，符合其中一条就能用；都不选的所有人都能用。"
+  description="管理聊天和生图模型；聊天模型可用于托管 Agent。可以只开放给某些角色、某个信任等级以上或某些用户组的人，符合其中一条就能用；都不选的所有人都能用。"
   create="添加模型"
   oncreate={() => open()}
 />
@@ -266,7 +267,7 @@
     {#if key === 'name'}
       <div class="name">{m.name}</div>
       <code class="muted">{m.model}</code>
-      {#if !m.supports_tools}<span class="tag">不用工具</span>{/if}
+      {#if m.kind === 'image'}<span class="tag">生图</span>{:else if !m.supports_tools}<span class="tag">不用工具</span>{/if}
     {:else if key === 'url'}
       <code class="url">{m.base_url}</code>
       {#if testing[m.id]}<div class="muted small">{testing[m.id]}</div>{/if}
@@ -281,13 +282,13 @@
     {:else if key === 'key'}
       {m.key_hint || '无'}
     {:else if key === 'window'}
-      {Math.round(m.context_window / 1024)}K
+      {#if m.kind === 'image'}<span class="muted">—</span>{:else}{Math.round(m.context_window / 1024)}K{/if}
     {:else if key === 'state'}
       {#if m.enabled}启用{:else}<span class="tag">停用</span>{/if}
     {/if}
   {/snippet}
   {#snippet actions(m)}
-    <button class="icon-btn row" aria-label="测试" title="测试" onclick={() => test(m)}><PlugZap size={16} /></button>
+    <button class="icon-btn row" aria-label="测试" title={m.kind === 'image' ? '检查渠道模型列表（不生成图片）' : '测试'} onclick={() => test(m)}><PlugZap size={16} /></button>
     <button class="icon-btn row" aria-label="编辑" title="编辑" onclick={() => open(m)}><Pencil size={16} /></button>
     <button class="icon-btn row danger" aria-label="删除" title="删除" onclick={() => remove(m)}><Trash2 size={16} /></button>
   {/snippet}
@@ -394,7 +395,7 @@
 
 <Dialog bind:open={editing.open} title={editing.id ? '编辑模型' : '添加模型'} wide>
   <form class="model" onsubmit={save}>
-    {#if !editing.id}
+    {#if !editing.id && form.kind === 'chat'}
       <div class="presets">
         {#each presets as p}
           <button type="button" class="btn small" onclick={() => Object.assign(form, p)}>{p.name}</button>
@@ -403,13 +404,27 @@
     {/if}
     <label><span>显示名称</span><input class="input" required maxlength="64" placeholder="DeepSeek V4 Flash" bind:value={form.name} /></label>
     <label><span>模型名</span><input class="input" required maxlength="100" placeholder="deepseek-chat" bind:value={form.model} /></label>
+    <label class="wide"><span>模型类型</span><Select
+      label="模型类型"
+      bind:value={form.kind}
+      options={[{ value: 'chat', label: '聊天' }, { value: 'image', label: '生图' }]}
+      onchange={(kind) => {
+        if (kind === 'chat') {
+          form.context_window ||= 65536
+          form.max_output ||= 4096
+          form.supports_tools = true
+        }
+      }}
+    /></label>
     <label class="wide"><span>接口地址（到 /v1 为止）</span><input class="input" required maxlength="300" placeholder="https://api.deepseek.com" bind:value={form.base_url} /></label>
     <label class="wide">
       <span>API Key</span>
       <input class="input" type="password" autocomplete="off" maxlength="300" disabled={!models.keysAllowed} placeholder={form.key_hint ? `已保存 ${form.key_hint}，留空不变` : '不需要 Key 的留空'} bind:value={form.api_key} />
     </label>
-    <label><span>上下文长度（tokens）</span><input class="input" type="number" min="1024" bind:value={form.context_window} /></label>
-    <label><span>单次最多输出（tokens）</span><input class="input" type="number" min="256" bind:value={form.max_output} /></label>
+    {#if form.kind === 'chat'}
+      <label><span>上下文长度（tokens）</span><input class="input" type="number" min="1024" bind:value={form.context_window} /></label>
+      <label><span>单次最多输出（tokens）</span><input class="input" type="number" min="256" bind:value={form.max_output} /></label>
+    {/if}
     <label><span>排序</span><input class="input" type="number" bind:value={form.sort} /></label>
     <fieldset class="wide groups">
       <legend>谁能用</legend>
@@ -436,7 +451,7 @@
       <p class="muted small">{everyone(form) ? '都不选，所有人都能用。' : '符合其中任何一条的人都能选用这个模型，其他人看不到它。'}</p>
     </fieldset>
     <div class="checks">
-      <label class="check"><input type="checkbox" bind:checked={form.supports_tools} />支持工具调用</label>
+      {#if form.kind === 'chat'}<label class="check"><input type="checkbox" bind:checked={form.supports_tools} />支持工具调用</label>{/if}
       <label class="check"><input type="checkbox" bind:checked={form.enabled} />启用</label>
     </div>
     {#if editing.error}<p class="error-text wide">{editing.error}</p>{/if}

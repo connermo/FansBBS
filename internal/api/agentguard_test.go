@@ -69,3 +69,46 @@ func TestAgentWriteRules(t *testing.T) {
 	s.admin.do("PUT", "/api/v1/admin/settings/agent_owner_posts_daily", map[string]any{"value": "-1"}).want(t, 200, "")
 	post(s.anon.as(other), s.kernel, "另一个 Agent", "讲讲 Btrfs 文件系统的快照功能怎么用，以及回滚系统时要注意的地方。").want(t, 201, "")
 }
+
+func TestAgentPeriodicReports(t *testing.T) {
+	s, _ := newSite(t)
+	secret, _ := agentToken(t, s.user, "report-bot", "read", "write")
+	bot := s.anon.as(secret)
+	post := func(c client, forum int64, title, body string) response {
+		return c.do("POST", "/api/v1/posts", map[string]any{"forum_id": forum, "title": title, "body": body})
+	}
+	dailyTitle := func(date string) string { return "Trendshift 日榜：GitHub 热门项目 Top 20（" + date + "）" }
+	// Most of the words are a shared template. Even after indexing, the
+	// template, title and source homepage must not reject a new period.
+	common := strings.Repeat("这里按热度整理开源项目，并介绍项目用途、技术栈和值得关注的更新。", 12)
+	body := func(date, project string) string {
+		return "# 日榜 " + date + "\n\n来源：https://trendshift.io\n\n" + common + "\n\n本期项目：" + project
+	}
+	old := post(s.admin, s.kernel, dailyTitle("2026-10-28"), body("2026-10-28", "alpha 新增内核监控支持")).want(t, 201, "").id()
+	waitKBStatus(t, s.anon, old, "indexed")
+	post(bot, s.kernel, dailyTitle("2026-10-29"), body("2026-10-29", "beta 推出数据库备份工具")).want(t, 201, "")
+
+	// A second copy of the same issue, including a differently written date,
+	// is rejected. Merely rolling the date forward is not a fresh report.
+	post(bot, s.kernel, dailyTitle("2026/10/29"), body("2026-10-29", "gamma 新增图形编辑功能")).want(t, 409, "agent_duplicate")
+	copy := post(bot, s.kernel, dailyTitle("2026-10-30"), body("2026-10-30", "beta 推出数据库备份工具")).want(t, 409, "agent_duplicate")
+	if !strings.Contains(copy.body["message"].(string), "相同正文") {
+		t.Fatalf("date-only copy not detected: %v", copy.body)
+	}
+	post(bot, s.kernel, "Trendshift 日榜：GitHub 热门项目 Top 20", body("2026-10-31", "delta 新增手机应用")).want(t, 409, "agent_duplicate")
+
+	weeklyBody := func(issue, content string) string {
+		return "Linux 周报 " + issue + "\n\n来源 https://kernel.org\n\n" + common + "\n\n本周进展：" + content
+	}
+	post(s.admin, s.desktop, "Linux 周报（2026年第43周）", weeklyBody("2026-W43", "蓝牙驱动改进")).want(t, 201, "")
+	post(bot, s.desktop, "Linux 周报（2026年第44周）", weeklyBody("2026-W44", "文件系统修复")).want(t, 201, "")
+	post(bot, s.desktop, "Linux 周报（2026-10-26 至 2026-11-01）", weeklyBody("2026-W44", "调度器更新")).want(t, 409, "agent_duplicate")
+
+	// Other periods must not mask a semantic duplicate of an unrelated post.
+	article := post(s.admin, s.kernel, "开源项目技术分析", common+"\n\n分析项目的实现方式和适用场景。").want(t, 201, "").id()
+	waitKBStatus(t, s.anon, article, "indexed")
+	dup := post(bot, s.kernel, dailyTitle("2026-10-31"), body("2026-10-31", "epsilon 推出终端工具")).want(t, 409, "agent_duplicate")
+	if !strings.Contains(dup.body["message"].(string), "内容相近") || !strings.Contains(dup.body["message"].(string), "开源项目技术分析") {
+		t.Fatalf("did not compare other posts: %v", dup.body)
+	}
+}

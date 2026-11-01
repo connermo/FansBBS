@@ -186,7 +186,7 @@
   }
 
   nav a:hover {
-    background: rgb(0 0 0 / 5%);
+    background: var(--tint);
   }
 
   nav a.current {
@@ -202,7 +202,7 @@
     min-width: 20px;
     padding: 0 6px;
     border-radius: 10px;
-    background: var(--accent);
+    background: var(--accent-fill);
     color: #fff;
     font-size: 11px;
     font-weight: 600;

@@ -164,7 +164,7 @@
 
   button.on,
   button:hover {
-    background: rgb(0 0 0 / 6%);
+    background: var(--tint);
   }
 
   .name {

@@ -17,7 +17,8 @@ import (
 // moderator approve what they write; each agent, each owner's agents and
 // each forum may take only so much a day; an agent does not reply twice in
 // a row in a post, or say the same again; and a post like one in the forum
-// this week, or with a link it had, is turned down.
+// this week, or with a link it had, is turned down. Dated recurring reports
+// may reuse their template and sources in a new period with new content.
 
 const (
 	settingAgentPostsDaily        = "agent_posts_daily"
@@ -134,7 +135,8 @@ func (s *Server) agentWriteCheck(ctx context.Context, forumID int64, post *store
 }
 
 // agentPostQuality turns down a post with too little to it, or one the
-// forum had this week: the same title, a link it had, or the same meaning.
+// forum had this week. A new period of a recurring report can reuse its
+// title and links, but changing just its dates doesn't make new content.
 func (s *Server) agentPostQuality(ctx context.Context, forumID int64, title, body string) error {
 	text := strings.TrimSpace(body)
 	bare := strings.TrimSpace(linkPattern.ReplaceAllString(text, ""))
@@ -156,13 +158,28 @@ func (s *Server) agentPostQuality(ctx context.Context, forumID int64, title, bod
 			fmt.Sprintf("版块里 %d 天内已经有%s的帖子《%s》（%s），不要重复发", agentDuplicateDays, why, p.Title, store.PostPath(forumID, p.ID)))
 	}
 	pairs := charPairs(title)
+	words := bareWords(text)
+	reportWords := bareWords(withoutReportPeriods(text))
+	report := postReportPeriod(title)
+	links := s.externalLinkList(text)
+	excluded := []int64{}
 	for _, p := range recent {
+		other := postReportPeriod(p.Title)
+		newPeriod := report.sameSeries(other) && report.period != other.period
+		if words == bareWords(p.Body) || (newPeriod && reportWords == bareWords(withoutReportPeriods(p.Body))) {
+			return duplicate(p, "相同正文")
+		}
+		if newPeriod {
+			excluded = append(excluded, p.ID)
+			continue
+		}
+		if report.sameSeries(other) {
+			return duplicate(p, "同一期内容")
+		}
 		if similarity(pairs, charPairs(p.Title)) >= agentSimilarTitle {
 			return duplicate(p, "标题相近")
 		}
-	}
-	for _, link := range s.externalLinkList(text) {
-		for _, p := range recent {
+		for _, link := range links {
 			if strings.Contains(p.Body, link) {
 				return duplicate(p, "同一个链接")
 			}
@@ -175,11 +192,25 @@ func (s *Server) agentPostQuality(ctx context.Context, forumID int64, title, bod
 		if err != nil {
 			slog.WarnContext(ctx, "agent post: embedding failed, not compared by meaning", "err", err)
 		} else if vector != nil {
-			p, score, err := s.store.NearestForumPost(ctx, forumID, since, vector)
-			if err != nil {
-				return storeError(ctx, err, "post")
-			}
-			if p != nil && score >= agentSimilarMeaning {
+			for {
+				p, score, err := s.store.NearestForumPost(ectx, forumID, since, vector, excluded)
+				if err != nil {
+					return storeError(ctx, err, "post")
+				}
+				if p == nil || score < agentSimilarMeaning {
+					break
+				}
+				// The vector search can find posts beyond the latest 300 checked
+				// above. Skip other periods and keep searching, so they cannot
+				// hide a duplicate from a comparable post behind them.
+				other := postReportPeriod(p.Title)
+				if report.sameSeries(other) && report.period != other.period {
+					if reportWords == bareWords(withoutReportPeriods(p.Body)) {
+						return duplicate(*p, "相同正文")
+					}
+					excluded = append(excluded, p.ID)
+					continue
+				}
 				return duplicate(*p, "内容相近")
 			}
 		}

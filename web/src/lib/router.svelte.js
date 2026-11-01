@@ -100,7 +100,7 @@ function sync() {
 
 // Whether the latest change of page was asked for here, not by going back
 // or forward in the browser, which shows its own animation on a phone.
-export const nav = { pushed: false }
+export const nav = $state({ pushed: false, refresh: 0 })
 
 window.addEventListener('popstate', () => {
   nav.pushed = false
@@ -118,11 +118,12 @@ export function navigate(path, { replace = false } = {}) {
 
 // onclick handler for in-app <a> elements. Modified clicks keep their browser
 // meaning (new tab, download).
-export function link(event) {
+export function link(event, { refresh = false } = {}) {
   if (event.defaultPrevented || event.button !== 0) return
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   event.preventDefault()
   navigate(event.currentTarget.getAttribute('href'))
+  if (refresh) nav.refresh++
 }
 
 export function forumPath(forumId) {

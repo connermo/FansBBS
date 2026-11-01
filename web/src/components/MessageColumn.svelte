@@ -231,8 +231,8 @@
   }
 
   li + li {
-    border-top: 1px solid rgb(0 0 0 / 7%);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 75%);
+    border-top: 1px solid var(--row-border);
+    box-shadow: inset 0 1px 0 var(--row-highlight);
   }
 
   li a {
@@ -243,7 +243,7 @@
   }
 
   li a:hover {
-    background: rgb(0 0 0 / 3%);
+    background: var(--subtle);
   }
 
   li a.current {
@@ -286,7 +286,7 @@
     min-width: 20px;
     padding: 0 6px;
     border-radius: 10px;
-    background: var(--accent);
+    background: var(--accent-fill);
     color: #fff;
     font-size: 11px;
     font-weight: 600;

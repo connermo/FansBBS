@@ -5,6 +5,7 @@
   import PlugZap from '@lucide/svelte/icons/plug-zap'
   import Sparkles from '@lucide/svelte/icons/sparkles'
   import AgentAvatar from './AgentAvatar.svelte'
+  import AvatarPicker from './AvatarPicker.svelte'
   import { api, uploadImage } from '../lib/api.js'
   import { agents, agentsChanged, loadSiteModels, servicePresets } from '../lib/agents.svelte.js'
   import { link, navigate } from '../lib/router.svelte.js'
@@ -113,6 +114,13 @@
   // An image is uploaded when picked, and kept for the agent when it is saved.
   let picker = $state()
   let uploading = $state(false)
+  let avatarOpen = $state(false)
+  async function chooseAvatar(file) {
+    uploading = true
+    try {
+      form.avatar_url = (await uploadImage(file)).path
+    } finally { uploading = false }
+  }
   async function pickImage(event) {
     const file = event.currentTarget.files[0]
     event.currentTarget.value = ''
@@ -162,6 +170,7 @@
 
   async function save(event) {
     event.preventDefault()
+    if (uploading || saving) return
     errorText = ''
     if (!form.name.trim()) {
       errorText = '请给 Agent 起个名字'
@@ -236,9 +245,10 @@
       <section>
         <h2>外观</h2>
         <div class="look">
-          <AgentAvatar agent={preview} size={64} />
+          <button type="button" class="avatar-picker" aria-label="更换 Agent 头像" title="选择头像" disabled={uploading || saving} onclick={() => (avatarOpen = true)}><AgentAvatar agent={preview} size={64} /></button>
           <div>
             <div class="buttons">
+              <button type="button" class="btn small" disabled={uploading || saving} onclick={() => (avatarOpen = true)}>选择头像</button>
               <button type="button" class="btn small" disabled={uploading} onclick={() => picker.click()}>{uploading ? '处理中…' : '上传头像'}</button>
               {#if form.avatar_url}
                 <button type="button" class="btn plain small" disabled={uploading} onclick={() => (form.avatar_url = '')}>恢复默认</button>
@@ -447,12 +457,15 @@
     <div class="foot-inner">
       {#if errorText}<p class="error-text" role="alert">{errorText}</p>{/if}
       <a class="btn" href={agentId ? `/agents/${agentId}` : '/agents'} onclick={link}>取消</a>
-      <button class="btn primary" form="agent-form" disabled={saving}>{saving ? '保存中…' : agentId ? '保存' : '创建'}</button>
+      <button class="btn primary" form="agent-form" disabled={saving || uploading}>{saving ? '保存中…' : agentId ? '保存' : '创建'}</button>
     </div>
   </div>
 {/if}
 
 <style>
+  .avatar-picker { display: inline-flex; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+  .avatar-picker:hover { outline: 3px solid var(--border-hover); outline-offset: 3px; }
+
   .bar {
     display: flex;
     flex: none;
@@ -790,3 +803,5 @@
     }
   }
 </style>
+
+<AvatarPicker bind:open={avatarOpen} onchoose={chooseAvatar} onupload={() => picker.click()} />

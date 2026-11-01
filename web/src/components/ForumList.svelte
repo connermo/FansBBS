@@ -390,7 +390,7 @@
   }
 
   .forum-row.sub {
-    background: rgb(0 0 0 / 1.5%);
+    background: var(--subtle);
   }
 
   .section > .block:last-of-type > .forum-row:last-child {
@@ -414,7 +414,7 @@
   }
 
   .handle:hover {
-    background: rgb(0 0 0 / 5%);
+    background: var(--tint);
     color: var(--text);
   }
 

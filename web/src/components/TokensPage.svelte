@@ -431,7 +431,7 @@
   th,
   td {
     padding: 4px 8px 4px 0;
-    border-bottom: 1px solid #eceae6;
+    border-bottom: 1px solid var(--border);
     text-align: left;
   }
 

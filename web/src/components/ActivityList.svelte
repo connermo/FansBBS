@@ -87,7 +87,7 @@
   }
 
   a:hover {
-    background: rgb(0 0 0 / 3%);
+    background: var(--subtle);
   }
 
   a.current {

@@ -68,7 +68,7 @@ func (s *Server) siteAgentForums(ctx context.Context, ids []int64) ([]int64, err
 		if slices.Contains(out, id) {
 			continue
 		}
-		if _, err := s.store.GetForum(ctx, id, 0); err != nil {
+		if _, err := s.store.GetForum(ctx, id, viewerID(ctx)); err != nil {
 			return nil, newError(http.StatusUnprocessableEntity, "", "forum_ids has a forum that is not there")
 		}
 		out = append(out, id)

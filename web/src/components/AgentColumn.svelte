@@ -366,8 +366,8 @@
   }
 
   li + li {
-    border-top: 1px solid rgb(0 0 0 / 7%);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 75%);
+    border-top: 1px solid var(--row-border);
+    box-shadow: inset 0 1px 0 var(--row-highlight);
   }
 
   li a {
@@ -380,7 +380,7 @@
   }
 
   li a:hover {
-    background: rgb(0 0 0 / 3%);
+    background: var(--subtle);
   }
 
   li a.current {
@@ -440,7 +440,7 @@
   }
 
   .busy {
-    color: #2b6cb0;
+    color: var(--info);
   }
 
   .dot.busy {
@@ -449,7 +449,7 @@
   }
 
   .wait {
-    color: #b7791f;
+    color: var(--warning);
   }
 
   .dot.wait {

@@ -392,7 +392,7 @@ func (s *Server) checkAvatar(ctx context.Context, path string) error {
 		return newError(http.StatusUnprocessableEntity, "invalid_avatar", "avatar_url must be the path of an uploaded image")
 	}
 	contentType, err := s.store.UploadType(ctx, m[1])
-	if errors.Is(err, store.ErrNotFound) || (err == nil && uploadExtensions[contentType] != m[2]) {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (!strings.HasPrefix(contentType, "image/") || uploadExtensions[contentType] != m[2])) {
 		return newError(http.StatusUnprocessableEntity, "invalid_avatar", "avatar_url must be the path of an uploaded image")
 	}
 	if err != nil {

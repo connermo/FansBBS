@@ -91,7 +91,7 @@
   }
 
   tbody tr:hover {
-    background: rgb(0 0 0 / 2%);
+    background: var(--subtle);
   }
 
   tr.inactive td {

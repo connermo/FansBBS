@@ -7,6 +7,9 @@
   import Lock from '@lucide/svelte/icons/lock'
   import LogIn from '@lucide/svelte/icons/log-in'
   import Mail from '@lucide/svelte/icons/mail'
+  import Monitor from '@lucide/svelte/icons/monitor'
+  import Moon from '@lucide/svelte/icons/moon'
+  import Sun from '@lucide/svelte/icons/sun'
   import Bot from '@lucide/svelte/icons/bot'
   import LogOut from '@lucide/svelte/icons/log-out'
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close'
@@ -18,6 +21,7 @@
   import Webhook from '@lucide/svelte/icons/webhook'
   import Avatar from './Avatar.svelte'
   import ForumIcon from './ForumIcon.svelte'
+  import Select from './Select.svelte'
   import { forumSections, unreadIn } from '../lib/forums.js'
   // logo-source.png is the penguin these are made from, for when another
   // size is needed, and logo-wordmark.png the logo with the name, which
@@ -31,6 +35,11 @@
   import { session, openAuth, logout, isAdmin, isStaff, moderatesAny } from '../lib/session.svelte.js'
   import { tags, loadTags, tagPath } from '../lib/tags.svelte.js'
   import { ui, toggleSide } from '../lib/ui.svelte.js'
+  import { theme, setTheme } from '../lib/theme.svelte.js'
+
+  const themeNames = { system: '跟随系统', dark: '暗色', light: '浅色' }
+  const themeOptions = ['system', 'light', 'dark'].map((value) => ({ value, label: themeNames[value] }))
+  const themeIcon = $derived({ system: Monitor, light: Sun, dark: Moon }[theme.preference])
 
   let menu = $state()
   // Shrunk to icons, names show as tooltips. The drawer of a narrower
@@ -53,7 +62,7 @@
   function go(event) {
     ui.drawer = false
     if (menu) menu.open = false
-    link(event)
+    link(event, { refresh: true })
   }
 
   async function signOut() {
@@ -85,7 +94,19 @@
 {/snippet}
 
 <aside class:open={ui.drawer} class:collapsed={ui.sideCollapsed} aria-label="版块">
-  <a class="brand" href="/" title={tip('LinuxFans')} onclick={go}><img class="wordmark" src={wordmark} srcset="{wordmark} 1x, {wordmark2x} 2x" alt="LinuxFans" width="106" height="40" /><img class="penguin" src={logo} srcset="{logo} 1x, {logo2x} 2x" alt="LinuxFans" width="30" height="30" /></a>
+  <div class="brand-row">
+    <a class="brand" href="/" title={tip('LinuxFans')} onclick={go}><img class="wordmark" src={wordmark} srcset="{wordmark} 1x, {wordmark2x} 2x" alt="LinuxFans" width="106" height="40" /><img class="penguin" src={logo} srcset="{logo} 1x, {logo2x} 2x" alt="LinuxFans" width="30" height="30" /></a>
+    <div class="appearance">
+      <Select
+        value={theme.preference}
+        options={themeOptions}
+        label="外观：{themeNames[theme.preference]}"
+        icon={themeIcon}
+        align="end"
+        onchange={setTheme}
+      />
+    </div>
+  </div>
 
   <nav>
     <a href="/" class="item" class:current={listing && route.kind === 'all'} title={tip('首页')} onclick={go}>
@@ -141,7 +162,7 @@
           >
             <!-- Shrunk to icons, a forum without one of its own shows its first character. -->
             {#if ui.sideCollapsed && !forum.icon}
-              <span class="initial" class:sub={depth > 0} style:color={forum.color || null} aria-hidden="true">{[...forum.name][0]}</span>
+              <span class="initial" class:sub={depth > 0} style:--forum-color={forum.color || null} aria-hidden="true">{[...forum.name][0]}</span>
             {:else}
               <span class="icon" style:color={forum.color || null}><ForumIcon name={forum.icon} size={depth ? 14 : 16} /></span>
             {/if}<span class="label">{forum.name}</span
@@ -221,12 +242,21 @@
     background: var(--bg-side);
   }
 
-  .brand {
+  .brand-row {
     display: flex;
     flex: none;
     align-items: center;
+    gap: 4px;
     height: 56px;
-    padding: 0 20px;
+    padding: 0 12px 0 20px;
+  }
+
+  .brand {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    align-self: stretch;
+    min-width: 0;
   }
 
   /* Room above the penguin's head. */
@@ -271,7 +301,7 @@
   }
 
   a.item:hover {
-    background: rgb(0 0 0 / 5%);
+    background: var(--tint);
   }
 
   a.item.current {
@@ -297,8 +327,8 @@
     align-items: center;
     justify-content: center;
     border-radius: 6px;
-    background: rgb(0 0 0 / 6%);
-    color: var(--muted);
+    background: var(--tint);
+    color: var(--forum-color, var(--muted));
     font-size: 12px;
     font-weight: 600;
   }
@@ -307,6 +337,11 @@
     width: 18px;
     height: 18px;
     font-size: 11px;
+  }
+
+  :global(:root[data-theme='dark']) .initial {
+    color: color-mix(in srgb, var(--forum-color, var(--muted)) 55%, white);
+    color: oklch(from var(--forum-color, var(--muted)) max(l, 0.72) c h);
   }
 
   .item.sub {
@@ -324,7 +359,7 @@
     min-width: 20px;
     padding: 0 6px;
     border-radius: 10px;
-    background: var(--accent);
+    background: var(--accent-fill);
     color: #fff;
     font-size: 11px;
     font-weight: 600;
@@ -334,7 +369,7 @@
   }
 
   .count.posts:hover {
-    background: var(--accent-strong);
+    background: var(--accent-fill-hover);
   }
 
   .skeleton {
@@ -373,7 +408,7 @@
   }
 
   button.item:hover {
-    background: rgb(0 0 0 / 5%);
+    background: var(--tint);
   }
 
   .note {
@@ -393,6 +428,17 @@
     align-items: center;
     gap: 6px;
     padding: 12px;
+  }
+
+  .appearance {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .appearance :global(.icon-btn) {
+    width: 34px;
+    height: 34px;
   }
 
   footer details,
@@ -445,7 +491,7 @@
   }
 
   summary:hover {
-    background: rgb(0 0 0 / 5%);
+    background: var(--tint);
   }
 
   .who {
@@ -504,9 +550,12 @@
       white-space: nowrap;
     }
 
+    .collapsed .brand-row {
+      padding: 0;
+    }
+
     .collapsed .brand {
       justify-content: center;
-      padding: 0;
     }
 
     .collapsed .brand .wordmark {
@@ -519,6 +568,10 @@
 
     .collapsed nav {
       padding: 4px 8px 12px;
+    }
+
+    .collapsed .appearance {
+      display: none;
     }
 
     .collapsed .item,
@@ -627,6 +680,16 @@
     aside {
       width: 280px;
       font-size: 16px;
+    }
+
+    .appearance :global(.icon-btn) {
+      width: 44px;
+      height: 44px;
+    }
+
+    .appearance :global(.menu button) {
+      min-height: 44px;
+      font-size: 15px;
     }
 
     h2 {

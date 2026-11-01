@@ -13,13 +13,13 @@ import (
 	"strings"
 )
 
-// webCSP confines the web UI to its own scripts. Posts are rendered from
+// webCSP allows local scripts and the Cloudflare analytics beacon. Posts are rendered from
 // untrusted Markdown in the browser; this is the second line of defence
 // behind the sanitizer there. Images may come from blob: addresses, which
 // only the page's own scripts make: an original fetched with its progress
 // shown. Frames are the players of the two video sites posts embed from,
 // which the page itself puts in, only when a reader asks to play.
-const webCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+const webCSP = "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self' 'unsafe-inline'; " +
 	"img-src 'self' data: blob: https: http:; frame-src https://player.bilibili.com https://www.youtube-nocookie.com; " +
 	"object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 

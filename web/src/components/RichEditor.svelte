@@ -452,7 +452,7 @@
   .page :global(.tiptap p.is-editor-empty:first-child::before) {
     float: left;
     height: 0;
-    color: #b5b3ae;
+    color: var(--placeholder);
     content: attr(data-placeholder);
     pointer-events: none;
   }

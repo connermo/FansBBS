@@ -121,6 +121,10 @@ type siteModelsOutput struct {
 	}
 }
 
+type siteModelsInput struct {
+	Kind string `query:"kind" enum:"chat,image" default:"chat"`
+}
+
 type agentOverviewInput struct {
 	Zone string `query:"tz" maxLength:"64" default:"UTC" doc:"The IANA time zone days are counted in, such as Asia/Shanghai."`
 }
@@ -166,6 +170,7 @@ type llmModelBody struct {
 	Name          string   `json:"name" minLength:"1" maxLength:"64"`
 	BaseURL       string   `json:"base_url" minLength:"1" maxLength:"300"`
 	Model         string   `json:"model" minLength:"1" maxLength:"100"`
+	Kind          *string  `json:"kind,omitempty" enum:"chat,image" doc:"Defaults to chat on creation; omitted on update keeps the existing type."`
 	APIKey        *string  `json:"api_key,omitempty" maxLength:"300" doc:"Leave it out to keep the key set before; empty to remove it."`
 	ContextWindow int      `json:"context_window,omitempty" minimum:"0" maximum:"10000000"`
 	MaxOutput     int      `json:"max_output,omitempty" minimum:"0" maximum:"1000000"`
@@ -257,8 +262,8 @@ type disableAgentInput struct {
 func newLLMClients(allowPrivate bool) (site, own *llm.Client) {
 	site = &llm.Client{HTTP: &http.Client{Transport: &http.Transport{
 		Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true,
-		TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 90 * time.Second, IdleConnTimeout: time.Minute,
-	}}}
+		TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 3 * time.Minute, IdleConnTimeout: time.Minute,
+	}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	check := func(_, address string, _ syscall.RawConn) error {
 		if allowPrivate {
 			return nil
@@ -370,6 +375,9 @@ func (s *Server) agentInputFrom(ctx context.Context, b agentBody, current *store
 		}
 		if err != nil {
 			return in, nil, nil, storeError(ctx, err, "model")
+		}
+		if m.Kind != store.ModelChat {
+			return in, nil, nil, newError(http.StatusUnprocessableEntity, "model_not_chat", "生图模型不能作为 Agent 的聊天模型")
 		}
 		if current == nil || current.ModelID == nil || *current.ModelID != m.ID {
 			if p := currentPrincipal(ctx); p != nil {
@@ -646,12 +654,12 @@ func (s *Server) registerAgents(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-site-models", Method: http.MethodGet, Path: "/api/v1/llm-models",
 		Summary: "The site's models an agent may use", Tags: tags, Security: bearerAuth,
-	}, func(ctx context.Context, _ *struct{}) (*siteModelsOutput, error) {
+	}, func(ctx context.Context, in *siteModelsInput) (*siteModelsOutput, error) {
 		p, err := requireHuman(ctx)
 		if err != nil {
 			return nil, err
 		}
-		models, err := s.store.LLMModelsFor(ctx, p.User.ID)
+		models, err := s.store.LLMModelsFor(ctx, p.User.ID, in.Kind)
 		if err != nil {
 			return nil, storeError(ctx, err, "model")
 		}
@@ -826,6 +834,9 @@ func (s *Server) registerAgents(api huma.API) {
 			if err != nil {
 				return nil, storeError(ctx, err, "model")
 			}
+			if m.Kind != store.ModelChat {
+				return nil, newError(http.StatusUnprocessableEntity, "model_not_chat", "生图模型不能作为对话的聊天模型")
+			}
 			if open, err := s.store.LLMModelOpen(ctx, m.ID, p.User.ID); err != nil {
 				return nil, storeError(ctx, err, "model")
 			} else if !open {
@@ -853,6 +864,9 @@ func (s *Server) registerAgents(api huma.API) {
 		if _, err := s.ownChat(ctx, p, in.ID); err != nil {
 			return nil, err
 		}
+		if err := s.store.ExpireAgentImageJobs(ctx); err != nil {
+			return nil, storeError(ctx, err, "image")
+		}
 		items, err := s.store.AgentMessages(ctx, in.ID, in.Before, in.Limit+1)
 		if err != nil {
 			return nil, storeError(ctx, err, "message")
@@ -868,7 +882,11 @@ func (s *Server) registerAgents(api huma.API) {
 		}
 		for i := range items {
 			// An answer no one is writing any more was cut off.
-			if items[i].Status == "streaming" && (!running || time.Since(items[i].UpdatedAt) > 2*time.Minute) {
+			staleAfter := 2 * time.Minute
+			if items[i].ImageGenerated {
+				staleAfter = 4 * time.Minute
+			}
+			if items[i].Status == "streaming" && (!running || time.Since(items[i].UpdatedAt) > staleAfter) {
 				items[i].Status, items[i].Error = "error", "回复中断了"
 			}
 		}
@@ -926,8 +944,27 @@ func (s *Server) registerAgents(api huma.API) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
 		}
-		m := store.LLMModel{ID: id, Name: strings.TrimSpace(b.Name), BaseURL: strings.TrimSpace(b.BaseURL), Model: strings.TrimSpace(b.Model),
+		m := store.LLMModel{ID: id, Name: strings.TrimSpace(b.Name), BaseURL: strings.TrimSpace(b.BaseURL), Model: strings.TrimSpace(b.Model), Kind: store.ModelChat,
 			ContextWindow: b.ContextWindow, MaxOutput: b.MaxOutput, SupportsTools: true, Enabled: true, Sort: b.Sort, GroupIDs: []int64{}, Roles: []string{}, MinTrust: b.MinTrust}
+		if id != 0 {
+			current, err := s.store.LLMModel(ctx, id)
+			if err != nil {
+				return nil, storeError(ctx, err, "model")
+			}
+			m.Kind = current.Kind
+		}
+		if b.Kind != nil {
+			m.Kind = *b.Kind
+		}
+		if id != 0 && m.Kind == store.ModelImage {
+			used, err := s.store.LLMModelInUse(ctx, id)
+			if err != nil {
+				return nil, storeError(ctx, err, "model")
+			}
+			if used {
+				return nil, newError(http.StatusConflict, "model_in_use", "已有 Agent 或对话使用此模型，不能改为生图类型")
+			}
+		}
 		for _, role := range b.Roles {
 			if !slices.Contains(m.Roles, role) {
 				m.Roles = append(m.Roles, role)
@@ -949,6 +986,9 @@ func (s *Server) registerAgents(api huma.API) {
 		}
 		if b.SupportsTools != nil {
 			m.SupportsTools = *b.SupportsTools
+		}
+		if m.Kind == store.ModelImage {
+			m.ContextWindow, m.MaxOutput, m.SupportsTools = 0, 0, false
 		}
 		if b.Enabled != nil {
 			m.Enabled = *b.Enabled
@@ -981,7 +1021,7 @@ func (s *Server) registerAgents(api huma.API) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "admin-create-llm-model", Method: http.MethodPost, Path: "/api/v1/admin/llm-models",
-		Summary: "Offer a model to the site's agents", Tags: []string{"admin"}, Security: bearerAuth, DefaultStatus: http.StatusCreated,
+		Summary: "Register a chat or image model", Tags: []string{"admin"}, Security: bearerAuth, DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *llmModelInput) (*llmModelOutput, error) {
 		return saveModel(ctx, 0, in.Body)
 	})
@@ -1007,7 +1047,7 @@ func (s *Server) registerAgents(api huma.API) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "admin-test-llm-model", Method: http.MethodPost, Path: "/api/v1/admin/llm-models/{id}/test",
-		Summary: "Check that a model answers", Tags: []string{"admin"}, Security: bearerAuth,
+		Summary: "Check a chat reply or an image model's catalog availability", Tags: []string{"admin"}, Security: bearerAuth,
 	}, func(ctx context.Context, in *agentIDInput) (*testOutput, error) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
@@ -1019,6 +1059,9 @@ func (s *Server) registerAgents(api huma.API) {
 		ep, err := s.siteEndpoint(m)
 		if err != nil {
 			return nil, err
+		}
+		if m.Kind == store.ModelImage {
+			return s.testImageModel(ctx, ep), nil
 		}
 		return s.testModel(ctx, s.llmSite, ep), nil
 	})
@@ -1181,7 +1224,7 @@ func (s *Server) agentEndpoint(ctx context.Context, a *store.Agent, modelID *int
 		if err != nil {
 			return llm.Endpoint{}, nil, nil, storeError(ctx, err, "model")
 		}
-		if !m.Enabled {
+		if !m.Enabled || m.Kind != store.ModelChat {
 			return llm.Endpoint{}, nil, nil, newError(http.StatusServiceUnavailable, "model_unavailable", "the site no longer offers this agent's model")
 		}
 		ep, err := s.siteEndpoint(m)
@@ -1200,6 +1243,22 @@ func (s *Server) agentEndpoint(ctx context.Context, a *store.Agent, modelID *int
 		return ep, nil, nil, err
 	}
 	return ep, s.llmOwn, nil, nil
+}
+
+func (s *Server) testImageModel(ctx context.Context, ep llm.Endpoint) *testOutput {
+	out := &testOutput{}
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	err := s.llmSite.CheckModel(ctx, ep)
+	out.Body.Ms = time.Since(start).Milliseconds()
+	if err != nil {
+		out.Body.Message = modelErrorWords(err)
+		return out
+	}
+	out.Body.OK = true
+	out.Body.Message = "渠道已列出此生图模型（未生成图片）"
+	return out
 }
 
 func (s *Server) testModel(ctx context.Context, client *llm.Client, ep llm.Endpoint) *testOutput {

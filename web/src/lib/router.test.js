@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { route, navigate, link, forumPath, userPath, searchPath, listHref, postHref } from './router.svelte.js'
+import { route, nav, navigate, link, forumPath, userPath, searchPath, listHref, postHref } from './router.svelte.js'
 
 const at = (path) => {
   navigate(path)
@@ -123,4 +123,15 @@ describe('router', () => {
     expect(route.forumId).toBe(9)
     a.remove()
   })
+})
+
+it('explicit sidebar navigation refreshes an unchanged list, but modified clicks do not', () => {
+  navigate('/f/3')
+  const before = nav.refresh
+  const event = { button: 0, defaultPrevented: false, currentTarget: { getAttribute: () => '/f/3' }, preventDefault() { this.defaultPrevented = true } }
+  link(event, { refresh: true })
+  expect(nav.refresh).toBe(before + 1)
+  expect(route.forumId).toBe(3)
+  link({ ...event, defaultPrevented: false, ctrlKey: true }, { refresh: true })
+  expect(nav.refresh).toBe(before + 1)
 })

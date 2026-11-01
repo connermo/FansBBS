@@ -58,6 +58,12 @@ func TestWebHandler(t *testing.T) {
 		if resp.StatusCode != 200 || !strings.Contains(body, "<title>LinuxFans</title>") {
 			t.Errorf("GET %s = %d %q, want the page", path, resp.StatusCode, body)
 		}
+		csp := resp.Header.Get("Content-Security-Policy")
+		if !strings.Contains(csp, "script-src 'self' https://static.cloudflareinsights.com;") ||
+			!strings.Contains(csp, "connect-src 'self' https://cloudflareinsights.com;") ||
+			strings.Contains(csp, "'unsafe-eval'") {
+			t.Errorf("GET %s: unexpected analytics CSP = %q", path, csp)
+		}
 		if resp.Header.Get("Cache-Control") != "no-cache" || resp.Header.Get("Content-Security-Policy") == "" {
 			t.Errorf("GET %s: page headers = %v", path, resp.Header)
 		}

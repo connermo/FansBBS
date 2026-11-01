@@ -631,7 +631,7 @@
   }
 
   .content :global(.markdown) {
-    color: #46464a;
+    color: var(--text-body);
     font-size: 16px;
     line-height: 1.7;
   }
@@ -694,8 +694,8 @@
   }
 
   .tag.featured {
-    background: #fbefd5;
-    color: #7a5200;
+    background: var(--warning-soft);
+    color: var(--warning);
   }
 
   .post-tags {
@@ -815,11 +815,11 @@
   }
 
   .like:hover {
-    background: #d3e7dc;
+    background: var(--accent-soft-hover);
   }
 
   .like.on {
-    background: var(--accent);
+    background: var(--accent-fill);
     color: #fff;
   }
 
@@ -855,7 +855,7 @@
   }
 
   .menu button:hover {
-    background: rgb(0 0 0 / 6%);
+    background: var(--tint);
   }
 
   .menu hr {

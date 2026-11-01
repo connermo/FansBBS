@@ -67,13 +67,15 @@ func (s *Store) RecentForumPosts(ctx context.Context, forumID int64, since time.
 }
 
 // NearestForumPost is the forum's post since then whose knowledge-base
-// fragment is nearest to the embedding, with its cosine similarity.
-func (s *Store) NearestForumPost(ctx context.Context, forumID int64, since time.Time, embedding []float32) (*RecentPost, float64, error) {
+// fragment is nearest to the embedding, with its cosine similarity. Posts
+// already compared as other periods of a report are excluded.
+func (s *Store) NearestForumPost(ctx context.Context, forumID int64, since time.Time, embedding []float32, excluded []int64) (*RecentPost, float64, error) {
 	var p RecentPost
 	var score float64
-	err := s.pool.QueryRow(ctx, `SELECT p.id, p.title, 1 - (c.embedding <=> $3::vector) FROM kb_chunks c JOIN posts p ON p.id = c.post_id
+	err := s.pool.QueryRow(ctx, `SELECT p.id, p.title, p.body_md, 1 - (c.embedding <=> $3::vector) FROM kb_chunks c JOIN posts p ON p.id = c.post_id
 	 WHERE p.forum_id = $1 AND p.deleted_at IS NULL AND p.created_at >= $2 AND c.embedding IS NOT NULL
-	 ORDER BY c.embedding <=> $3::vector LIMIT 1`, forumID, since, *vectorLiteral(embedding)).Scan(&p.ID, &p.Title, &score)
+	 AND p.id <> ALL(COALESCE($4::bigint[], '{}'))
+	 ORDER BY c.embedding <=> $3::vector LIMIT 1`, forumID, since, *vectorLiteral(embedding), excluded).Scan(&p.ID, &p.Title, &p.Body, &score)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, 0, nil
 	}

@@ -1,0 +1,54 @@
+FansBBS 安全审计与修复记录
+日期：2026-10-31
+
+范围
+检查认证/令牌作用域、私密 Agent 对话归属、Agent 工具写入确认、HTML 清理与 CSP、上传/头像校验、外部 URL/重定向处理、缩略图资源限制、依赖及 Docker 构建配置。
+这是源代码与依赖审计，不是完整渗透测试，也不是“无漏洞”保证。未对生产系统进行破坏性探测或使用真实密钥复现泄露。
+
+已修复
+1. 模型接口重定向可能转发凭据
+   站点模型 HTTP 客户端原先自动跟随重定向。Gemini 生图发送的 x-goog-api-key 属于自定义请求头，不能依赖 Go 对 Authorization 的特殊处理来保护它。
+   现统一禁止模型客户端自动跟随重定向；配置必须指向最终接口。
+   回归测试 TestModelClientsNeverForwardCredentialsOnRedirect 验证站点和自定义模型客户端均不会向重定向目标发送请求。测试只使用本机模拟服务和虚构密钥。
+
+2. 可触达的 HTML 解析拒绝服务依赖漏洞
+   golang.org/x/net 从 v0.60.0 升至 v0.62.0。
+   GO-2026-6860 / CVE-2026-78661：网页解析中相邻文本拼接可产生二次复杂度；govulncheck 给出了调用路径。
+   同版本还修复 GO-2026-6866 / CVE-2026-97045；本项目扫描未发现其 Render 漏洞符号的调用路径。
+   来源：https://pkg.go.dev/vuln/GO-2026-6860
+   来源：https://pkg.go.dev/vuln/GO-2026-6866
+
+3. 前端依赖公告
+   DOMPurify 3.4.16 -> 3.4.17，解决三项依赖告警。公告的最高评级为 critical，但当前 Markdown 配置未启用其中 SAFE_FOR_TEMPLATES + DOM 返回模式组合，不能把公告评级等同于已证实的本站可利用 XSS。
+   来源：https://github.com/advisories/GHSA-cg2g-xh64-v4q7
+   jsdom 的间接依赖 Undici 更新至 8.12.3，解决八项依赖告警。此处属于开发/测试依赖，不是 Go 生产服务器的 HTTP 客户端。
+
+4. deepmerge 原型污染本地补丁
+   deepmerge 4.3.1 由 @sveltejs/vite-plugin-svelte 引入，属于构建依赖，上游尚无修复版。
+   使用 pnpm patchedDependencies 排除目标与来源对象中的 __proto__ 键，覆盖 index、CommonJS 和 UMD 入口。
+   web/scripts/check-security-patches.mjs 验证恶意目标对象、空原型目标、恶意来源对象及正常深合并。
+   Dockerfile 在 pnpm install 前复制 workspace 配置与补丁，确保容器构建也应用补丁。
+   扫描器依赖版本匹配仍可能报告该 low 告警；未隐藏或忽略它。后续上游发布修复版时应升级并移除本地补丁。
+   来源：https://github.com/advisories/GHSA-gcqx-w48m-w2h4
+
+5. 构建加固
+   Go 最低补丁版本及 Docker 构建镜像统一为 1.26.10。
+   .dockerignore 新增 .env、.env.*、.orca，阻止本地配置和工作区元数据进入之后的 Docker 构建上下文/构建层。
+   旧构建缓存不会因此自动删除；未清理共享 Docker builder 的历史缓存。之前的构建阶段可能包含本地配置，最终 distroless 镜像只复制应用二进制。
+
+6. 头像校验加固（不计为已确认漏洞）
+   增加显式 image/ MIME 类型要求。原有上传类型到扩展名映射已能拒绝普通附件，复核后未确认普通附件头像绕过。
+
+验证
+- 全量 Go 测试通过：TEST_DATABASE_URL 指向独立测试数据库，go test ./... -count=1 -p 1。
+- go vet ./... 通过。
+- 前端 199 项测试通过，生产构建通过。
+- 模型重定向凭据回归、deepmerge 恶意键回归通过。
+- pnpm audit --prod：0 个已知漏洞。
+- 更新后的 govulncheck：0 个可触达漏洞、0 个导入包漏洞；仍提示依赖模块含一个未使用的 openpgp 历史问题（GO-2026-5932），本项目未导入相关包。
+- 本地 Docker 两个 app 实例更新，健康检查通过。
+
+剩余边界
+- 媒体采用持有链接即可访问的设计；/media 读取没有逐条匹配私密对话或版块的访问权限。私密文字权限不能被理解为已知媒体链接也有同等级别保护。本次没有重构媒体 ACL / 对象存储签名方案，以免破坏现有公共图片、附件和分享链接。
+- 公网 HTTPS、反向代理信任范围、对象存储实际策略及第三方模型渠道本身未完成独立部署级渗透测试。
+- 依赖扫描只能覆盖数据库已知漏洞；新漏洞和业务逻辑问题仍可能存在。

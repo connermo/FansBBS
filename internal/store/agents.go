@@ -11,12 +11,19 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// LLMModel is a model the site offers its agents.
+// Model kinds separate chat endpoints from image-generation endpoints.
+const (
+	ModelChat  = "chat"
+	ModelImage = "image"
+)
+
+// LLMModel is a registered model; chat models may be selected by agents.
 type LLMModel struct {
 	ID            int64     `json:"id"`
 	Name          string    `json:"name"`
 	BaseURL       string    `json:"base_url"`
 	Model         string    `json:"model"`
+	Kind          string    `json:"kind" enum:"chat,image" doc:"chat for conversations, image for image generation."`
 	KeyHint       string    `json:"key_hint" doc:"The API key's last characters; empty when there is none."`
 	ContextWindow int       `json:"context_window"`
 	MaxOutput     int       `json:"max_output"`
@@ -30,7 +37,7 @@ type LLMModel struct {
 	APIKeyEnc     string    `json:"-"`
 }
 
-const llmModelColumns = `id, name, base_url, model, key_hint, context_window, max_output, supports_tools, enabled, sort, created_at, api_key_enc,
+const llmModelColumns = `id, name, base_url, model, kind, key_hint, context_window, max_output, supports_tools, enabled, sort, created_at, api_key_enc,
 	ARRAY(SELECT mg.group_id FROM llm_model_groups mg WHERE mg.model_id = llm_models.id ORDER BY mg.group_id), roles, min_trust`
 
 // modelOpenTo is the condition that the model in table (llm_models, or an
@@ -46,7 +53,7 @@ func modelOpenTo(table, user string) string {
 
 func scanLLMModel(row pgx.Row) (*LLMModel, error) {
 	var m LLMModel
-	err := row.Scan(&m.ID, &m.Name, &m.BaseURL, &m.Model, &m.KeyHint, &m.ContextWindow, &m.MaxOutput, &m.SupportsTools, &m.Enabled, &m.Sort, &m.CreatedAt, &m.APIKeyEnc, &m.GroupIDs, &m.Roles, &m.MinTrust)
+	err := row.Scan(&m.ID, &m.Name, &m.BaseURL, &m.Model, &m.Kind, &m.KeyHint, &m.ContextWindow, &m.MaxOutput, &m.SupportsTools, &m.Enabled, &m.Sort, &m.CreatedAt, &m.APIKeyEnc, &m.GroupIDs, &m.Roles, &m.MinTrust)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -71,9 +78,13 @@ func (s *Store) LLMModels(ctx context.Context, all bool) ([]LLMModel, error) {
 	return out, rows.Err()
 }
 
-// LLMModelsFor lists the enabled models offered to the user.
-func (s *Store) LLMModelsFor(ctx context.Context, userID int64) ([]LLMModel, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+llmModelColumns+` FROM llm_models WHERE enabled AND `+modelOpenTo("llm_models", "$1")+` ORDER BY sort, id`, userID)
+// LLMModelsFor lists the enabled chat models offered to the user.
+func (s *Store) LLMModelsFor(ctx context.Context, userID int64, kinds ...string) ([]LLMModel, error) {
+	kind := ModelChat
+	if len(kinds) > 0 {
+		kind = kinds[0]
+	}
+	rows, err := s.pool.Query(ctx, `SELECT `+llmModelColumns+` FROM llm_models WHERE enabled AND kind = $2 AND `+modelOpenTo("llm_models", "$1")+` ORDER BY sort, id`, userID, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -104,6 +115,9 @@ func (s *Store) LLMModel(ctx context.Context, id int64) (*LLMModel, error) {
 // SaveLLMModel adds a model when m.ID is 0 and changes it otherwise, and
 // offers it to m.GroupIDs, m.Roles and from m.MinTrust. The key is kept as it was when keyEnc is nil.
 func (s *Store) SaveLLMModel(ctx context.Context, m LLMModel, keyEnc, keyHint *string) (*LLMModel, error) {
+	if m.Kind == "" {
+		m.Kind = ModelChat
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -112,15 +126,15 @@ func (s *Store) SaveLLMModel(ctx context.Context, m LLMModel, keyEnc, keyHint *s
 	id := m.ID
 	if id == 0 {
 		err = tx.QueryRow(ctx,
-			`INSERT INTO llm_models (name, base_url, model, api_key_enc, key_hint, context_window, max_output, supports_tools, enabled, sort, roles, min_trust)
-			 VALUES ($1, $2, $3, COALESCE($4, ''), COALESCE($5, ''), $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
-			m.Name, m.BaseURL, m.Model, keyEnc, keyHint, m.ContextWindow, m.MaxOutput, m.SupportsTools, m.Enabled, m.Sort, m.Roles, m.MinTrust).Scan(&id)
+			`INSERT INTO llm_models (name, base_url, model, api_key_enc, key_hint, context_window, max_output, supports_tools, enabled, sort, roles, min_trust, kind)
+			 VALUES ($1, $2, $3, COALESCE($4, ''), COALESCE($5, ''), $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+			m.Name, m.BaseURL, m.Model, keyEnc, keyHint, m.ContextWindow, m.MaxOutput, m.SupportsTools, m.Enabled, m.Sort, m.Roles, m.MinTrust, m.Kind).Scan(&id)
 	} else {
 		err = tx.QueryRow(ctx,
 			`UPDATE llm_models SET name = $2, base_url = $3, model = $4, api_key_enc = COALESCE($5, api_key_enc), key_hint = COALESCE($6, key_hint),
-			        context_window = $7, max_output = $8, supports_tools = $9, enabled = $10, sort = $11, roles = $12, min_trust = $13
+			        context_window = $7, max_output = $8, supports_tools = $9, enabled = $10, sort = $11, roles = $12, min_trust = $13, kind = $14
 			 WHERE id = $1 RETURNING id`,
-			m.ID, m.Name, m.BaseURL, m.Model, keyEnc, keyHint, m.ContextWindow, m.MaxOutput, m.SupportsTools, m.Enabled, m.Sort, m.Roles, m.MinTrust).Scan(&id)
+			m.ID, m.Name, m.BaseURL, m.Model, keyEnc, keyHint, m.ContextWindow, m.MaxOutput, m.SupportsTools, m.Enabled, m.Sort, m.Roles, m.MinTrust, m.Kind).Scan(&id)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -144,6 +158,13 @@ func (s *Store) SaveLLMModel(ctx context.Context, m LLMModel, keyEnc, keyHint *s
 		return nil, err
 	}
 	return s.LLMModel(ctx, id)
+}
+
+func (s *Store) LLMModelInUse(ctx context.Context, id int64) (bool, error) {
+	var used bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM agents WHERE model_id = $1 AND deleted_at IS NULL)
+	 OR EXISTS (SELECT 1 FROM agent_chats WHERE model_id = $1 AND deleted_at IS NULL)`, id).Scan(&used)
+	return used, err
 }
 
 // DeleteLLMModel removes a model no agent uses, and disables one in use.
@@ -595,6 +616,7 @@ type AgentMessage struct {
 	Status           string            `json:"status" enum:"done,streaming,awaiting,error,stopped"`
 	Error            string            `json:"error,omitempty"`
 	Model            string            `json:"model,omitempty"`
+	ImageGenerated   bool              `json:"image_generated,omitempty"`
 	PromptTokens     int               `json:"prompt_tokens,omitempty"`
 	CompletionTokens int               `json:"completion_tokens,omitempty"`
 	Attachments      []AgentAttachment `json:"attachments,omitempty" doc:"Text the person attached to what they said."`
@@ -609,13 +631,13 @@ type AgentAttachment struct {
 }
 
 const agentMessageColumns = `id, chat_id, role, body_md, reasoning, tool_calls, tool_call_id, tool_name, status, error, model,
-	prompt_tokens, completion_tokens, attachments, created_at, updated_at`
+	prompt_tokens, completion_tokens, attachments, created_at, updated_at, image_generated`
 
 func scanAgentMessage(row pgx.Row) (*AgentMessage, error) {
 	var m AgentMessage
 	var calls, files []byte
 	err := row.Scan(&m.ID, &m.ChatID, &m.Role, &m.Body, &m.Reasoning, &calls, &m.ToolCallID, &m.ToolName, &m.Status, &m.Error, &m.Model,
-		&m.PromptTokens, &m.CompletionTokens, &files, &m.CreatedAt, &m.UpdatedAt)
+		&m.PromptTokens, &m.CompletionTokens, &files, &m.CreatedAt, &m.UpdatedAt, &m.ImageGenerated)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

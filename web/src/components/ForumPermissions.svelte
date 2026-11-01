@@ -223,7 +223,7 @@
   }
 
   .presets button:hover {
-    border-color: #b9b5ad;
+    border-color: var(--border-hover);
   }
 
   .presets button.on {
@@ -317,8 +317,8 @@
     margin: 10px 0 0;
     padding: 8px 12px 8px 28px;
     border-radius: var(--radius);
-    background: #fdf3dc;
-    color: #7a5200;
+    background: var(--warning-soft);
+    color: var(--warning);
     font-size: 12px;
   }
 

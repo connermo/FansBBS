@@ -413,8 +413,8 @@
   .pending {
     padding: 0 6px;
     border-radius: 4px;
-    background: #fbefd5;
-    color: #7a5200;
+    background: var(--warning-soft);
+    color: var(--warning);
     font-size: 11px;
     font-weight: 600;
   }
@@ -542,7 +542,7 @@
   /* Replies, and what they quote, read as large as the post. */
   .comment :global(.markdown),
   .quote-text {
-    color: #46464a;
+    color: var(--text-body);
     font-size: 16px;
     line-height: 1.7;
   }

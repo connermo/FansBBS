@@ -64,7 +64,8 @@
 <div class="profile-view" class:compact>
   {#if !compact && user}
     <header>
-      <Avatar {user} size={72} />
+      {#if self}<a href="/settings/profile?avatar=choose" onclick={link} aria-label="更换头像" title="更换头像"><Avatar {user} size={72} /></a>
+      {:else}<Avatar {user} size={72} />{/if}
       <div class="who">
         <h1>
           {user.display_name}
@@ -299,18 +300,18 @@
   }
 
   .badge.gold {
-    background: #fbefd5;
-    color: #7a5200;
+    background: var(--warning-soft);
+    color: var(--warning);
   }
 
   .badge.silver {
-    background: #e9ecef;
-    color: #495057;
+    background: var(--neutral-soft);
+    color: var(--neutral);
   }
 
   .badge.bronze {
-    background: #f6e3d4;
-    color: #8a4b1f;
+    background: var(--bronze-soft);
+    color: var(--bronze);
   }
 
   .buttons {

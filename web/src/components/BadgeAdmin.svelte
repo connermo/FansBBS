@@ -246,18 +246,18 @@
   }
 
   .medal.gold {
-    background: #fbefd5;
-    color: #7a5200;
+    background: var(--warning-soft);
+    color: var(--warning);
   }
 
   .medal.silver {
-    background: #e9ecef;
-    color: #495057;
+    background: var(--neutral-soft);
+    color: var(--neutral);
   }
 
   .medal.bronze {
-    background: #f6e3d4;
-    color: #8a4b1f;
+    background: var(--bronze-soft);
+    color: var(--bronze);
   }
 
   .narrow {

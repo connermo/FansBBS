@@ -497,7 +497,7 @@
   }
 
   .content :global(.markdown) {
-    color: #46464a;
+    color: var(--text-body);
     font-size: 16px;
     line-height: 1.8;
   }
@@ -577,7 +577,7 @@
 
   .title::placeholder,
   .source::placeholder {
-    color: #b5b3ae;
+    color: var(--placeholder);
   }
 
   .source {

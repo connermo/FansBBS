@@ -36,9 +36,9 @@
     gap: 8px;
     min-height: 38px;
     padding: 4px 12px 4px 16px;
-    border-bottom: 1px solid #ecd9a8;
-    background: #fdf6e3;
-    color: #5c4300;
+    border-bottom: 1px solid var(--warning-border);
+    background: var(--warning-soft);
+    color: var(--warning);
     font-size: 12px;
   }
 

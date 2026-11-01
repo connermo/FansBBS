@@ -46,7 +46,6 @@
   }
 
   .agent {
-    border-radius: 28%;
     background: var(--agent);
     letter-spacing: 0.02em;
   }

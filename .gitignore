@@ -12,3 +12,8 @@ node_modules/
 /web/public/icons/
 # Packed from the emoji data at build time (web/scripts/emoji.mjs).
 /web/src/lib/emoji-data.json
+
+# Private deployment environment files
+.env.*
+
+/releases/

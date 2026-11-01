@@ -52,6 +52,11 @@ const messages = {
   public_agents_off: '本站不允许公开 Agent',
   not_awaiting: '这个操作已经不在等待确认了',
   model_unavailable: '这个 Agent 的模型暂时不可用',
+  model_not_chat: '请选择聊天模型，生图模型不能用于聊天',
+  model_in_use: '已有 Agent 或对话使用此模型，不能改为生图类型',
+  image_quota: '今天的生图次数已用完',
+  image_model_unavailable: '请选择已启用的生图模型',
+  image_generation_failed: '图片生成失败，请稍后再试',
   session_required: '需要登录后使用',
 }
 
@@ -97,7 +102,7 @@ async function send(method, url, headers, body, timeout = patience) {
   if (sent) headers.Authorization = 'Bearer ' + sent
   let res
   try {
-    res = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(timeout) })
+    res = await fetch(url, { method, headers, body, cache: 'no-store', signal: AbortSignal.timeout(timeout) })
   } catch (err) {
     if (err?.name === 'TimeoutError') throw new ApiError(0, 'timeout', '服务器没有响应，请稍后重试')
     throw new ApiError(0, 'network', '无法连接服务器，请检查网络后重试')

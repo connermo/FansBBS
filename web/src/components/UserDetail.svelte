@@ -266,8 +266,8 @@
   }
 
   .tag.warn {
-    background: #fbefd5;
-    color: #7a5200;
+    background: var(--warning-soft);
+    color: var(--warning);
   }
 
   .tag.danger {

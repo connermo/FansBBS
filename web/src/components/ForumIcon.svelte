@@ -18,4 +18,11 @@
     -webkit-mask: var(--src) center / contain no-repeat;
     mask: var(--src) center / contain no-repeat;
   }
+
+  /* Lift only dark colours, preserving the hue and already bright colours.
+     currentColor here is inherited from the forum or brand's wrapper. */
+  :global(:root[data-theme='dark']) .forum-icon {
+    color: color-mix(in srgb, currentColor 55%, white);
+    color: oklch(from currentColor max(l, 0.72) c h);
+  }
 </style>

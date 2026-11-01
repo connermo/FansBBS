@@ -102,23 +102,23 @@
   }
 
   rect {
-    fill: #ebe8e1;
+    fill: var(--calendar-empty);
   }
 
   rect.l1 {
-    fill: #c6dfcb;
+    fill: var(--calendar-1);
   }
 
   rect.l2 {
-    fill: #8fc39a;
+    fill: var(--calendar-2);
   }
 
   rect.l3 {
-    fill: #4e9a5f;
+    fill: var(--calendar-3);
   }
 
   rect.l4 {
-    fill: #2c6e3b;
+    fill: var(--calendar-4);
   }
 
   rect:hover {

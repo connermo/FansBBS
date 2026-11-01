@@ -16,6 +16,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import Globe from '@lucide/svelte/icons/globe'
   import Paperclip from '@lucide/svelte/icons/paperclip'
+  import ImagePlus from '@lucide/svelte/icons/image-plus'
   import FileText from '@lucide/svelte/icons/file-text'
   import ChevronsDown from '@lucide/svelte/icons/chevrons-down'
   import Download from '@lucide/svelte/icons/download'
@@ -35,7 +36,7 @@
   import { streamAgent } from '../lib/agentstream.js'
   import { agents, agentsChanged, askFor, loadSiteModels, loadUsage, moderationWords, shortLink, toolLabel, waits, watchWords } from '../lib/agents.svelte.js'
   import Select from './Select.svelte'
-  import { copyText } from '../lib/browser.js'
+  import { copyText, randomId } from '../lib/browser.js'
   import { forums, loadUnread, unread } from '../lib/feed.svelte.js'
   import { route, link, navigate } from '../lib/router.svelte.js'
   import { session, isAdmin } from '../lib/session.svelte.js'
@@ -87,6 +88,62 @@
   let renaming = $state({ open: false, chat: null, title: '', busy: false })
   let removing = $state({ open: false, chat: null, busy: false })
   let preview = $state({ open: false, name: '', text: '' })
+  let imageMode = $state(false)
+  let imageModels = $state([])
+  let imageModel = $state(null)
+  let imageLoading = $state(false)
+  let imageSubmitting = $state(false)
+  let imageRequestKey = ''
+  let imageRequestSpec = ''
+
+  const imageModelKey = () => `fansbbs.image-model:${session.user?.id}`
+  async function enterImageMode() {
+    imageMode = true
+    imageLoading = true
+    try {
+      const result = await api('GET', '/api/v1/llm-models', { query: { kind: 'image' } })
+      imageModels = result.enabled ? result.items : []
+      let saved
+      try { saved = Number(localStorage.getItem(imageModelKey())) } catch { /* Storage unavailable. */ }
+      imageModel = imageModels.find((m) => m.id === saved)?.id ?? imageModels[0]?.id ?? null
+      if (!imageModel) toast('还没有可用的生图模型，请联系管理员配置或开放权限')
+    } catch (err) { toast(err.message) }
+    finally { imageLoading = false }
+    focusBox()
+  }
+
+  function rememberImageModel(value) {
+    try { localStorage.setItem(imageModelKey(), String(value)) } catch { /* Storage unavailable. */ }
+  }
+
+  async function sendImage(prompt) {
+    if (!prompt || !imageModel || imageLoading || imageSubmitting || streaming || running) return
+    if (files.length) { toast('生图暂不支持参考附件，请先移除附件'); return }
+    imageSubmitting = true
+    let id
+    try {
+      id = await ensureImageChat()
+      const spec = JSON.stringify([id, imageModel, prompt])
+      if (spec !== imageRequestSpec || !imageRequestKey) {
+        imageRequestSpec = spec
+        imageRequestKey = randomId()
+      }
+      rememberImageModel(imageModel)
+      const result = await api('POST', `/api/v1/agent-chats/${id}/images`, {
+        body: { model_id: imageModel, prompt, request_key: imageRequestKey },
+      })
+      imageRequestKey = ''
+      imageUpdate(result)
+      if (id === chatId) {
+        if (running) watch(generation)
+        await tick()
+        toBottom()
+      }
+    } catch (err) {
+      toast(err.message)
+      if (id) recoverImageChat(id)
+    } finally { imageSubmitting = false }
+  }
   // When each answer began and stopped thinking, as seen here.
   let thinking = $state({})
   let now = $state(Date.now())
@@ -247,6 +304,7 @@
         const near = nearBottom()
         msgs = page.items
         running = page.running
+        if (!running) refreshChats(chatId)
         if (near) {
           await tick()
           toBottom()
@@ -469,8 +527,9 @@
 
   async function send(words = text) {
     words = words.trim()
+    if (imageMode) return sendImage(words)
     const attached = files.map(({ name, text }) => ({ name, text }))
-    if ((!words && !attached.length) || streaming) return
+    if ((!words && !attached.length) || streaming || running || imageSubmitting) return
     const fresh = !msgs.some((m) => m.role === 'user')
     text = ''
     files = []
@@ -507,6 +566,38 @@
     // Its model names the chat once it first answered, and sums up its
     // earlier part once it grows long.
     if (ok) for (const wait of fresh ? [2500, 7000] : [6000, 25000]) setTimeout(() => refreshChats(chat?.id), wait)
+  }
+
+  async function ensureImageChat() {
+    if (!chatId) {
+      let chat = await api('POST', `/api/v1/agents/${agent.id}/chats`)
+      if (chatModel) chat = await api('PUT', `/api/v1/agent-chats/${chat.id}/model`, { body: { model_id: chatModel } })
+      chats = [chat, ...chats]
+      chatId = adopted = chat.id
+      navigate(`/agents/${agent.id}/c/${chat.id}`, { replace: true })
+    }
+    return chatId
+  }
+
+  function imageUpdate(result) {
+    if (result.job.chat_id !== chatId) return
+    running = result.job.status === 'pending'
+    for (const m of result.messages) place(m)
+    if (text.trim() === result.job.prompt) text = ''
+    if (!running) {
+      agentsChanged()
+      refreshChats(chatId)
+    }
+  }
+
+  async function recoverImageChat(id) {
+    try {
+      const page = await api('GET', `/api/v1/agent-chats/${id}/messages`, { query: { limit: 100 } })
+      if (id !== chatId) return
+      msgs = page.items
+      running = page.running
+      if (running) watch(generation)
+    } catch { /* A reload will recover the persisted job when the connection returns. */ }
   }
 
   async function refreshChats(id) {
@@ -850,12 +941,12 @@
     return { destroy: () => document.removeEventListener('pointerdown', down, true) }
   }
 
-  const placeholder = $derived(agent ? (shown.length ? `回复 ${agent.name}…` : `给 ${agent.name} 发消息`) : '')
+  const placeholder = $derived(imageMode ? '描述你想生成的图片…' : agent ? (shown.length ? `回复 ${agent.name}…` : `给 ${agent.name} 发消息`) : '')
   const blank = $derived(!!agent && !route.agentEdit && !(route.agentTasks || route.agentLogs) && !loading && shown.length === 0)
 
   function thoughtLabel(m, turn) {
     const t = thinking[m.id]
-    if (m.status === 'streaming' && !m.body && !turn.calls.length) return t ? `思考中 · ${thoughtWords(now - t.start)}` : '思考中…'
+    if (m.status === 'streaming' && !m.body?.trim() && !turn.calls.length) return t ? `思考中 · ${thoughtWords(now - t.start)}` : '思考中…'
     if (t?.end) return `已思考 ${thoughtWords(t.end - t.start)}`
     return '思考过程'
   }
@@ -1012,6 +1103,8 @@
           <ol>
             {#each shown as turn (turn.m.id)}
               {@const m = turn.m}
+              {@const hasBody = !!m.body?.trim()}
+              {@const hasReasoning = !!m.reasoning?.trim()}
               {#if m.id === summedBefore}
                 <li class="summed">
                   <details>
@@ -1050,7 +1143,7 @@
                           {#if copied === m.id}<Check size={14} />{:else}<Copy size={14} />{/if}
                         </button>
                       {/if}
-                      {#if !streaming && !running && !agent.disabled}
+                      {#if !streaming && !running && !agent.disabled && !m.image_generated}
                         <button class="icon-btn row" title="修改" aria-label="修改" onclick={() => startEdit(m)}><Pencil size={14} /></button>
                       {/if}
                     </div>
@@ -1061,16 +1154,16 @@
                   {#if turn.first}
                     <span class="face" title={agent.name}><AgentAvatar {agent} size={44} /></span>
                   {/if}
-                  {#if m.reasoning}
+                  {#if hasReasoning}
                     <details class="thinking">
-                      <summary><Brain size={13} /><span class:live={m.status === 'streaming' && !m.body}>{thoughtLabel(m, turn)}</span><ChevronDown size={13} /></summary>
+                      <summary><Brain size={13} /><span class:live={m.status === 'streaming' && !hasBody}>{thoughtLabel(m, turn)}</span><ChevronDown size={13} /></summary>
                       <div class="thought">{m.reasoning}</div>
                     </details>
                   {/if}
-                  {#if m.body}
+                  {#if hasBody}
                     <div class="answer" class:typing={m.status === 'streaming'} title={m.status === 'streaming' ? undefined : fullTime(m.updated_at)}><Markdown source={m.body} /></div>
-                  {:else if m.status === 'streaming' && !m.reasoning}
-                    <div class="dots" aria-label="正在回答"><span></span><span></span><span></span></div>
+                  {:else if m.status === 'streaming' && !hasReasoning && !turn.calls.length}
+                    {#if m.image_generated}<p class="image-status" role="status">正在生成图片…</p>{:else}<div class="dots" aria-label="正在回答"><span></span><span></span><span></span></div>{/if}
                   {/if}
                   {#each turn.calls as call (call.id)}
                     {@const label = toolLabel(call.function.name, call.function.arguments)}
@@ -1155,16 +1248,16 @@
                     {/if}
                   {/each}
                   {#if m.status === 'error' || m.error}
-                    <p class="failed-line">{m.error || '回复出错了'}{#if m.id === lastAgentId && !streaming && chatId}<button class="btn plain small" onclick={regenerate}>重试</button>{/if}</p>
+                    <p class="failed-line">{m.error || '回复出错了'}{#if m.id === lastAgentId && !streaming && chatId && !m.image_generated}<button class="btn plain small" onclick={regenerate}>重试</button>{/if}</p>
                   {:else if m.status === 'stopped'}
                     <p class="note">已停止</p>
                   {/if}
-                  {#if m.body && (m.status === 'done' || m.status === 'stopped') && !(m.id === lastAgentId && streaming)}
+                  {#if hasBody && !turn.calls.length && (m.status === 'done' || m.status === 'stopped') && !(m.id === lastAgentId && streaming)}
                     <div class="tools-row" class:hover={m.id !== lastAgentId}>
                       <button class="icon-btn row" title={copied === m.id ? '已复制' : '复制'} aria-label="复制" onclick={() => copy(m)}>
                         {#if copied === m.id}<Check size={14} />{:else}<Copy size={14} />{/if}
                       </button>
-                      {#if m.id === lastAgentId && !running && !agent.disabled}
+                      {#if m.id === lastAgentId && !running && !agent.disabled && !m.image_generated}
                         <button class="icon-btn row" title="重新回答" aria-label="重新回答" onclick={regenerate}><RefreshCw size={14} /></button>
                       {/if}
                     </div>
@@ -1213,7 +1306,15 @@
           onpaste={paste}
         ></textarea>
         <div class="controls">
-          <button type="button" class="icon-btn" aria-label="附上文本文件" title="附上文本文件（也可以拖进来或粘贴）" disabled={agent.disabled} onclick={() => fileInput.click()}><Paperclip size={17} /></button>
+          <Select
+            icon={Plus}
+            label="添加"
+            title="生成图片"
+            action
+            options={[{ value: 'image', label: '生成图片', icon: ImagePlus }]}
+            disabled={agent.disabled || streaming || running || imageSubmitting}
+            onchange={enterImageMode}
+          />
           <input
             type="file"
             multiple
@@ -1222,8 +1323,15 @@
             bind:this={fileInput}
             onchange={(e) => (addFiles([...e.currentTarget.files]), (e.currentTarget.value = ''))}
           />
+          {#if imageMode}
+            <button type="button" class="btn plain small image-mode" aria-label="退出生图" disabled={imageSubmitting || streaming || running} onclick={() => (imageMode = false)}><ImagePlus size={14} />生成图片<X size={12} /></button>
+          {/if}
           <span class="spacer"></span>
-          {#if modelOptions.length > 1}
+          {#if imageMode}
+            <span class="model">
+              <Select small label="生图模型" title="生成图片使用的模型" bind:value={imageModel} options={imageModels.map((m) => ({ value: m.id, label: m.name }))} placeholder={imageLoading ? '加载中…' : '暂无可用模型'} disabled={imageLoading || imageSubmitting || streaming || running} onchange={rememberImageModel} />
+            </span>
+          {:else if modelOptions.length > 1}
             <span class="model">
               <Select small label="模型" title="这个对话用的模型" bind:value={chatModel} options={modelOptions} disabled={streaming || running} onchange={pickModel} />
             </span>
@@ -1231,11 +1339,10 @@
           {#if streaming || running}
             <button type="button" class="send stop" aria-label="停止" title="停止（Esc）" onclick={stop}><Square size={13} fill="currentColor" /></button>
           {:else}
-            <button class="send" aria-label="发送" title="发送（Enter）" disabled={(!text.trim() && !files.length) || agent.disabled}><ArrowUp size={17} /></button>
+            <button class="send" aria-label="发送" title="发送（Enter）" disabled={(!text.trim() && !files.length) || agent.disabled || imageSubmitting || (imageMode && (imageLoading || !imageModel || !text.trim()))}><ArrowUp size={17} /></button>
           {/if}
         </div>
       </div>
-      <p class="fine">Agent 的回答由 AI 生成，可能有误。{agent?.site && mine ? '你和它的对话只有你能看到；它的定时任务对话所有管理员都能看到。' : '对话只有你能看到。'}</p>
     </form>
     {#if dragging}
       <div class="drop" aria-hidden="true"><Paperclip size={22} /><span>松开以附上文件</span></div>
@@ -1874,7 +1981,7 @@
 
   /* An answer reads as a post does. */
   .answer :global(.markdown) {
-    color: #46464a;
+    color: var(--text-body);
     font-size: 16px;
     line-height: 1.7;
     overflow-wrap: anywhere;
@@ -1947,6 +2054,8 @@
     gap: 4px;
     padding: 8px 0;
   }
+
+  .image-status { padding: 8px 0; color: var(--muted); font-size: 14px; }
 
   .dots span {
     width: 7px;
@@ -2022,7 +2131,7 @@
   .tool .tag {
     padding: 0 5px;
     border-radius: 4px;
-    background: rgb(0 0 0 / 7%);
+    background: var(--selected);
     font-size: 11px;
   }
 
@@ -2208,7 +2317,10 @@
      pointed at or open. */
   .model {
     margin-right: 6px;
+    min-width: 0;
   }
+
+  .image-mode { flex: none; }
 
   .compose .model :global(.select .trigger) {
     gap: 6px;
@@ -2278,13 +2390,14 @@
 
   .send {
     display: inline-flex;
+    flex: none;
     align-items: center;
     justify-content: center;
     width: 32px;
     height: 32px;
     border: 0;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--accent-fill);
     color: #fff;
     cursor: pointer;
     transition: opacity 0.15s;
@@ -2297,13 +2410,6 @@
 
   .send.stop {
     background: var(--text);
-  }
-
-  .fine {
-    margin-top: 6px;
-    color: var(--muted);
-    font-size: 11px;
-    text-align: center;
   }
 
   @media (max-width: 767px) {

@@ -25,7 +25,7 @@
     justify-content: center;
     width: var(--size);
     height: var(--size);
-    border-radius: calc(var(--size) * 0.3);
+    border-radius: 50%;
     font-size: calc(var(--size) * 0.56);
     line-height: 1;
     user-select: none;

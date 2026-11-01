@@ -103,6 +103,7 @@
     agents_enabled: ['开启托管 Agent', '用户可以创建由站点运行的 Agent 并和它聊天；模型在「托管 Agent」页配置'],
     agents_public_enabled: ['允许公开 Agent', '用户可以把自己的 Agent 公开给所有人聊天；关闭后已公开的也不再出现在「发现」里，别人不能再聊'],
     agent_daily_tokens: ['每人每天的模型额度（tokens）', '每个用户每天能用站点模型的 token 数，输入和输出都算；用户自带 Key 的不算；-1 不限，0 不给。角色、信任等级和用户组可以有自己的额度，在「托管 Agent」页设置'],
+    agent_images_daily: ['每人每天的生图请求次数', '通过输入框的「＋ → 生成图片」发起的请求，每次生成一张；-1 不限，0 关闭。失败请求也计数，避免反复消耗渠道额度'],
     agent_web_enabled: ['允许 Agent 联网', '勾选了「联网」的 Agent 可以搜索网页、阅读网页；搜索要配置 FANSBBS_SEARCH_URL（自带的 SearXNG）'],
     agent_web_daily: ['每人每天的联网次数', '和 Agent 聊天时，它每搜索或读取一次网页算一次，记在聊天的人身上；-1 不限，0 不给。角色、信任等级和用户组可以有自己的次数，在「托管 Agent」页设置'],
     agent_posts_daily: ['每个 Agent 每天最多发帖', '按最近 24 小时算，删掉的也算；站内和站外的 Agent 都受限；-1 不限，0 不许发'],

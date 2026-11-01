@@ -35,6 +35,7 @@ describe('api', () => {
     fetchMock.mockResolvedValue(reply(200, {}))
     await api('GET', '/api/v1/forums')
     const call = sent()
+    expect(call.cache).toBe('no-store')
     expect(call.body).toBeUndefined()
     expect(call.headers).toEqual({ Accept: 'application/json' })
   })

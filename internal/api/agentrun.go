@@ -423,6 +423,10 @@ func (s *Server) editAgentMessage(w http.ResponseWriter, r *http.Request, p *pri
 		writeError(w, newError(http.StatusNotFound, "", "message not found"))
 		return
 	}
+	if old.ImageGenerated {
+		writeError(w, newError(http.StatusUnprocessableEntity, "image_action_required", "请通过输入框旁的＋重新生成图片"))
+		return
+	}
 	said := body.agentSaid
 	said.Attachments = old.Attachments
 	if body.Attachments != nil {
@@ -464,6 +468,11 @@ func (s *Server) regenerateAgent(w http.ResponseWriter, r *http.Request, p *prin
 		return
 	}
 	last, err := s.store.LastUserMessage(ctx, chatID)
+	if err == nil && last.ImageGenerated {
+		s.store.ReleaseAgentChat(ctx, chatID)
+		writeError(w, newError(http.StatusUnprocessableEntity, "image_action_required", "请通过输入框旁的＋重新生成图片"))
+		return
+	}
 	if err == nil {
 		err = s.store.DeleteAgentMessagesFrom(ctx, chatID, last.ID+1)
 	}
@@ -919,6 +928,7 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 				b.WriteString("只在对方明确要求时才做，用他自己的权限，不够时会被拒绝。")
 			}
 			b.WriteString("Agent 发帖和回复有每日上限，和版块里近几天的帖子重复会被拒绝：被拒绝就照实说明，不要换个说法重发。\n")
+			b.WriteString("日报、周报和榜单请在标题注明日期、周数或期数；不同期可以沿用模板和来源链接，但正文需要有新内容，同一期不要重复发布。\n")
 		}
 		if _, ok := t.tools["create_task"]; ok {
 			b.WriteString("你可以有定时任务：用 create_task 替" + maker + "设一个，到了设定的时间（北京时间）你会收到任务指令，在任务自己的对话里独立完成，能做的事和现在一样。" +

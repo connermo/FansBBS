@@ -5,12 +5,12 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import { tick } from 'svelte'
 
-  // options are { value, label }. placeholder is shown when no option has the
+  // options are { value, label, icon? }. placeholder is shown when no option has the
   // value. action makes this a menu of one-off actions: choosing one calls
   // onchange and leaves nothing selected. small is the compact form used
   // inside a line of text. icon, an icon component, makes the button that
   // icon alone, as in the actions at the end of a table row.
-  let { value = $bindable(), options, label = '', placeholder = '', disabled = false, title = '', small = false, action = false, icon = null, onchange } = $props()
+  let { value = $bindable(), options, label = '', placeholder = '', disabled = false, title = '', small = false, action = false, icon = null, align = 'start', onchange } = $props()
 
   let open = $state(false)
   let button = $state()
@@ -29,7 +29,7 @@
     const need = Math.min(options.length * 34 + 10, 280)
     const up = room < need && box.top > room
     const wide = list?.offsetWidth ?? 0
-    const left = box.left + wide > window.innerWidth - 8 ? Math.max(8, box.right - wide) : box.left
+    const left = align === 'end' || box.left + wide > window.innerWidth - 8 ? Math.max(8, box.right - wide) : box.left
     place = { left, width: box.width, up, top: up ? window.innerHeight - box.top + 4 : box.bottom + 4 }
     return box
   }
@@ -144,7 +144,10 @@
     >
       {#each options as option (option.value)}
         <button type="button" role="option" aria-selected={option.value === value} onclick={() => choose(option)}>
-          <span class="check">{#if option.value === value}<Check size={15} />{/if}</span>{option.label}
+          <span class="check" class:option-icon={option.icon && option.value !== value}>
+            {#if option.value === value}<Check size={15} />
+            {:else if option.icon}{@const OptionIcon = option.icon}<OptionIcon size={15} aria-hidden="true" />{/if}
+          </span>{option.label}
         </button>
       {/each}
     </div>
@@ -182,11 +185,11 @@
   }
 
   .trigger:hover:not(:disabled) {
-    border-color: #b9b5ad;
+    border-color: var(--border-hover);
   }
 
   .trigger.open {
-    border-color: #b9b5ad;
+    border-color: var(--border-hover);
     background: var(--tint);
   }
 
@@ -259,7 +262,7 @@
   .menu button:hover,
   .menu button:focus-visible {
     outline: none;
-    background: rgb(0 0 0 / 6%);
+    background: var(--tint);
   }
 
   .menu [aria-selected='true'] {
@@ -271,5 +274,9 @@
     flex: none;
     width: 15px;
     color: var(--accent);
+  }
+
+  .option-icon {
+    color: var(--muted);
   }
 </style>

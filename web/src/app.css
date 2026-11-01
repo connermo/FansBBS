@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   /* What a box to type in looks like when focused: lifted by a shadow, its
      border as it was. */
   --focus-shadow: 0 2px 10px rgb(0 0 0 / 6%);
@@ -17,16 +18,137 @@
   --agent-soft: #efe8fa;
   --danger: #b3261e;
   --danger-soft: #fbeae8;
+  --accent-fill: #2f6f4f;
+  --accent-fill-hover: #245a40;
+  --danger-fill: #b3261e;
+  --border-hover: #b9b5ad;
+  --text-body: #46464a;
+  --placeholder: #b5b3ae;
+  --subtle: rgb(0 0 0 / 3%);
+  --row-border: rgb(0 0 0 / 7%);
+  --row-highlight: rgb(255 255 255 / 75%);
+  --scrollbar: rgb(0 0 0 / 28%);
+  --scrollbar-hover: rgb(0 0 0 / 42%);
+  --skeleton: #e6e3de;
+  --skeleton-shine: #efede9;
+  --code-bg: #eeece8;
+  --pre-bg: #f8f7f5;
+  --table-head: #f1efeb;
+  --info: #2b6cb0;
+  --warning: #7a5200;
+  --warning-soft: #fbefd5;
+  --warning-border: #ecd9a8;
+  --neutral: #495057;
+  --neutral-soft: #e9ecef;
+  --bronze: #8a4b1f;
+  --bronze-soft: #f6e3d4;
+  --accent-soft-hover: #d3e7dc;
+  --calendar-empty: #ebe8e1;
+  --calendar-1: #c6dfcb;
+  --calendar-2: #8fc39a;
+  --calendar-3: #4e9a5f;
+  --calendar-4: #2c6e3b;
   --radius: 8px;
   --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
     'Noto Sans CJK SC', Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
 }
 
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --focus-shadow: 0 2px 12px rgb(0 0 0 / 30%);
+  --bg: #1b1d20;
+  --bg-side: #17191b;
+  --surface: #222529;
+  --border: #393d42;
+  --text: #e4e5e7;
+  --muted: #a3a7ae;
+  --tint: rgb(255 255 255 / 6%);
+  --selected: rgb(255 255 255 / 10%);
+  --accent: #8bc9a7;
+  --accent-strong: #ace0c2;
+  --accent-soft: #233c30;
+  --accent-fill: #347653;
+  --accent-fill-hover: #3b805c;
+  --agent: #c5a5f4;
+  --agent-soft: #362b46;
+  --danger: #f49790;
+  --danger-soft: #472927;
+  --danger-fill: #ad3028;
+  --border-hover: #646a73;
+  --text-body: #cdd0d5;
+  --placeholder: #868c95;
+  --subtle: rgb(255 255 255 / 3%);
+  --row-border: var(--border);
+  --row-highlight: transparent;
+  --scrollbar: rgb(255 255 255 / 28%);
+  --scrollbar-hover: rgb(255 255 255 / 42%);
+  --skeleton: #2d3136;
+  --skeleton-shine: #3a3f46;
+  --code-bg: #30343a;
+  --pre-bg: #191c20;
+  --table-head: #2b2f34;
+  --info: #8ab8ef;
+  --warning: #e9c47a;
+  --warning-soft: #40351f;
+  --warning-border: #66522c;
+  --neutral: #b9c3cd;
+  --neutral-soft: #323a43;
+  --bronze: #e6b18a;
+  --bronze-soft: #443225;
+  --accent-soft-hover: #2d4c3c;
+  --calendar-empty: #30343a;
+  --calendar-1: #294b36;
+  --calendar-2: #3c7050;
+  --calendar-3: #559669;
+  --calendar-4: #86c997;
+}
+
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+/* Crossfade the whole palette together; the first paint stays immediate. */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: theme-fade-in 280ms ease-in-out both;
+  mix-blend-mode: normal;
+}
+
+@keyframes theme-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root.theme-changing,
+  :root.theme-changing *,
+  :root.theme-changing *::before,
+  :root.theme-changing *::after {
+    transition:
+      color 280ms ease-in-out,
+      background-color 280ms ease-in-out,
+      border-color 280ms ease-in-out,
+      fill 280ms ease-in-out,
+      stroke 280ms ease-in-out !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
 }
 
 /* The system's scrollbars are hidden everywhere; lib/scrollbars.js draws a
@@ -56,7 +178,7 @@
   bottom: 0;
   width: 6px;
   border-radius: 3px;
-  background: rgb(0 0 0 / 28%);
+  background: var(--scrollbar);
   content: '';
   transition:
     width 0.15s ease,
@@ -73,7 +195,7 @@
 .scrollbar.shown:hover::after,
 .scrollbar.held::after {
   width: 8px;
-  background: rgb(0 0 0 / 42%);
+  background: var(--scrollbar-hover);
 }
 
 html,
@@ -136,7 +258,7 @@ textarea {
 }
 
 .btn:hover:not(:disabled) {
-  border-color: #b9b5ad;
+  border-color: var(--border-hover);
 }
 
 .btn:disabled {
@@ -145,19 +267,19 @@ textarea {
 }
 
 .btn.primary {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
   color: #fff;
 }
 
 .btn.primary:hover:not(:disabled) {
-  border-color: var(--accent-strong);
-  background: var(--accent-strong);
+  border-color: var(--accent-fill-hover);
+  background: var(--accent-fill-hover);
 }
 
 .btn.danger {
-  border-color: var(--danger);
-  background: var(--danger);
+  border-color: var(--danger-fill);
+  background: var(--danger-fill);
   color: #fff;
 }
 
@@ -220,7 +342,7 @@ textarea {
 
 .btn.plain:hover:not(:disabled) {
   border-color: transparent;
-  background: rgb(0 0 0 / 6%);
+  background: var(--tint);
   color: var(--text);
 }
 
@@ -279,7 +401,7 @@ textarea.input {
 
 .skeleton {
   border-radius: 4px;
-  background: linear-gradient(90deg, #e6e3de 25%, #efede9 50%, #e6e3de 75%);
+  background: linear-gradient(90deg, var(--skeleton) 25%, var(--skeleton-shine) 50%, var(--skeleton) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
@@ -364,7 +486,7 @@ textarea.input {
 .markdown code {
   padding: 0.15em 0.35em;
   border-radius: 4px;
-  background: #eeece8;
+  background: var(--code-bg);
   font: 0.88em var(--mono);
 }
 
@@ -373,7 +495,7 @@ textarea.input {
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: #f8f7f5;
+  background: var(--pre-bg);
   line-height: 1.55;
 }
 
@@ -424,7 +546,7 @@ textarea.input {
 }
 
 .markdown th {
-  background: #f1efeb;
+  background: var(--table-head);
 }
 
 .markdown hr {
@@ -646,7 +768,7 @@ textarea.input {
 
 .markdown [data-video-play]:hover svg,
 .markdown [data-video-play]:focus-visible svg {
-  background: var(--accent);
+  background: var(--accent-fill);
 }
 
 .markdown [data-video-play]:focus-visible {

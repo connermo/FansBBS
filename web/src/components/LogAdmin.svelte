@@ -335,7 +335,7 @@
   }
 
   button.card:hover {
-    background: rgb(0 0 0 / 3%);
+    background: var(--subtle);
   }
 
   .card.hot {
@@ -435,7 +435,7 @@
     margin-right: 4px;
     padding: 0 4px;
     border-radius: 4px;
-    background: rgb(0 0 0 / 5%);
+    background: var(--tint);
     font-size: 11px;
     text-align: center;
   }
@@ -473,7 +473,7 @@
   }
 
   .warn {
-    color: #b07000;
+    color: var(--warning);
   }
 
   .fields {
@@ -508,7 +508,7 @@
     padding: 8px;
     overflow-x: auto;
     border-radius: 6px;
-    background: rgb(0 0 0 / 4%);
+    background: var(--tint);
     font-size: 12px;
     white-space: pre-wrap;
     overflow-wrap: anywhere;

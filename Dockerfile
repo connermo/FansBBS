@@ -1,12 +1,13 @@
 FROM node:24-alpine AS web
 WORKDIR /web
 RUN corepack enable
-COPY web/package.json web/pnpm-lock.yaml ./
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+COPY web/patches/ ./patches/
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm build
 
-FROM golang:1.26 AS build
+FROM golang:1.26.10 AS build
 # Where modules are fetched from; FANSBBS_GOPROXY in .env sets it, as to
 # https://goproxy.cn,direct where proxy.golang.org is out of reach.
 ARG GOPROXY=https://proxy.golang.org,direct

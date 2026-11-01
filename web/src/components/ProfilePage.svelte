@@ -1,5 +1,6 @@
 <script>
   import Avatar from './Avatar.svelte'
+  import AvatarPicker from './AvatarPicker.svelte'
   import Dialog from './Dialog.svelte'
   import Page from './Page.svelte'
   import { api, uploadImage } from '../lib/api.js'
@@ -21,6 +22,15 @@
 
   let picker = $state()
   let avatarBusy = $state(false)
+  let avatarOpen = $state(new URLSearchParams(location.search).get('avatar') === 'choose')
+
+  async function savePresetAvatar(file) {
+    avatarBusy = true
+    try {
+      await setAvatar((await uploadImage(file)).path)
+      toast('头像已更新')
+    } finally { avatarBusy = false }
+  }
 
   // The picture is saved at once, apart from the rest of the form.
   async function setAvatar(path) {
@@ -228,9 +238,10 @@
   {:else}
     <form onsubmit={save}>
       <div class="avatar">
-        <Avatar user={session.user} size={64} />
+        <button type="button" class="avatar-picker" aria-label="更换头像" title="选择头像" disabled={avatarBusy} onclick={() => (avatarOpen = true)}><Avatar user={session.user} size={64} /></button>
         <div>
           <div class="buttons">
+            <button class="btn small" type="button" disabled={avatarBusy} onclick={() => (avatarOpen = true)}>选择头像</button>
             <button class="btn small" type="button" disabled={avatarBusy} onclick={() => picker.click()}>
               {avatarBusy ? '处理中…' : '上传头像'}
             </button>
@@ -394,6 +405,9 @@
 </Dialog>
 
 <style>
+  .avatar-picker { display: inline-flex; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; flex: none; }
+  .avatar-picker:hover { outline: 3px solid var(--border-hover); outline-offset: 3px; }
+
   form {
     max-width: 420px;
   }
@@ -460,8 +474,8 @@
   }
 
   .tag.warn {
-    background: #fbefd5;
-    color: #7a5200;
+    background: var(--warning-soft);
+    color: var(--warning);
   }
 
   .check {
@@ -481,3 +495,5 @@
     gap: 8px;
   }
 </style>
+
+<AvatarPicker bind:open={avatarOpen} onchoose={savePresetAvatar} onupload={() => picker.click()} />

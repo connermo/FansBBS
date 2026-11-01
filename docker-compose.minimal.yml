@@ -1,0 +1,79 @@
+# Standalone deployment: docker compose -f docker-compose.minimal.yml up -d --build
+# Uses separate volumes from docker-compose.yml. Do not combine the two files.
+name: fansbbs-minimal
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    logging: *logging
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 1.0
+    command:
+      - postgres
+      - -c
+      - shared_buffers=32MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=30
+      - -c
+      - max_parallel_workers_per_gather=0
+      - -c
+      - jit=off
+    environment:
+      POSTGRES_USER: fansbbs
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fansbbs}
+      POSTGRES_DB: fansbbs
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fansbbs -d fansbbs"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  app:
+    image: ${FANSBBS_MINIMAL_IMAGE:-fansbbs-app:latest}
+    build:
+      context: .
+      args:
+        GOPROXY: ${FANSBBS_GOPROXY:-https://proxy.golang.org,direct}
+    logging: *logging
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    environment:
+      DATABASE_URL: postgres://fansbbs:${POSTGRES_PASSWORD:-fansbbs}@db:5432/fansbbs?pool_max_conns=10
+      GOMEMLIMIT: 384MiB
+      GOMAXPROCS: "1"
+      # One instance: in-process cache/rate limiting; uploads stored in PostgreSQL.
+      FANSBBS_REDIS_URL: ""
+      FANSBBS_S3_BUCKET: ""
+      FANSBBS_TRUST_PROXY: ${FANSBBS_TRUST_PROXY:-false}
+      FANSBBS_EMBEDDING_URL: ${FANSBBS_EMBEDDING_URL:-}
+      FANSBBS_EMBEDDING_MODEL: ${FANSBBS_EMBEDDING_MODEL:-@cf/baai/bge-m3}
+      FANSBBS_EMBEDDING_API_KEY: ${FANSBBS_EMBEDDING_API_KEY:-}
+      FANSBBS_SECRET_KEY: ${FANSBBS_SECRET_KEY:-}
+      FANSBBS_PUBLIC_URL: ${FANSBBS_PUBLIC_URL:-}
+      FANSBBS_MAIL_URL: ${FANSBBS_MAIL_URL:-}
+      FANSBBS_MAIL_FROM: ${FANSBBS_MAIL_FROM:-}
+      # Tavily-only web search; do not inherit a local SearXNG URL.
+      FANSBBS_SEARCH_URL: ""
+      FANSBBS_TAVILY_KEY: ${FANSBBS_TAVILY_KEY:-}
+    ports:
+      - "${FANSBBS_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
