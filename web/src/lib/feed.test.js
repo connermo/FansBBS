@@ -11,6 +11,9 @@ const {
   setFilter,
   loadFeed,
   loadMore,
+  refreshFeed,
+  clearFeedCache,
+  setFeedScroll,
   postAdded,
   postChanged,
   postRemoved,
@@ -37,6 +40,7 @@ function serve(routes) {
 
 describe('feed', () => {
   beforeEach(() => {
+    clearFeedCache()
     api.mockReset()
     clearUnread()
     navigate('/')
@@ -251,5 +255,105 @@ describe('feed', () => {
 
   it('sorts only the lists that have more than one order', () => {
     expect(['all', 'forum', 'user', 'bookmarks', 'search'].filter(sortable)).toEqual(['all', 'forum'])
+  })
+})
+
+
+describe('cached navigation and background updates', () => {
+  beforeEach(() => { clearFeedCache(); api.mockReset() })
+  const a = { kind: 'forum', forumId: 1, sort: 'active' }
+  const b = { kind: 'forum', forumId: 2, sort: 'active' }
+
+  it('restores cached rows and scroll before the network answers, then reconciles changes', async () => {
+    api.mockResolvedValueOnce({ items: [post(2), post(1)] })
+    await loadFeed('a', a)
+    setFeedScroll(420)
+    api.mockResolvedValueOnce({ items: [post(9)] })
+    await loadFeed('b', b)
+    let finish
+    api.mockReturnValueOnce(new Promise((resolve) => finish = resolve))
+    const pending = loadFeed('a', a)
+    expect(ids()).toEqual([2, 1])
+    expect(feed).toMatchObject({ scrollTop: 420, refreshing: true, loading: false })
+    finish({ items: [post(3), post(2, { comment_count: 7 })] })
+    await pending
+    expect(ids()).toEqual([3, 2])
+    expect(feed.items[1].comment_count).toBe(7)
+    expect(feed.added).toEqual([3])
+    expect(feed.refreshing).toBe(false)
+  })
+
+  it('preserves cached content on network failure but discards it when access is denied', async () => {
+    api.mockResolvedValueOnce({ items: [post(1)] })
+    await loadFeed('a', a)
+    api.mockRejectedValueOnce(new Error('offline'))
+    await loadFeed('a', a)
+    expect(ids()).toEqual([1])
+    expect(feed.error).toBeNull()
+    expect(feed.refreshError.message).toBe('offline')
+    api.mockRejectedValueOnce(Object.assign(new Error('forbidden'), { status: 403 }))
+    await refreshFeed()
+    expect(ids()).toEqual([])
+    expect(feed.error.status).toBe(403)
+  })
+
+  it('refreshes all loaded pages and uses their new cursor without duplicate rows', async () => {
+    api.mockResolvedValueOnce({ items: [post(4), post(3)], next_cursor: 'old' })
+    await loadFeed('a', a)
+    api.mockResolvedValueOnce({ items: [post(2), post(1)], next_cursor: 'old-tail' })
+    await loadMore()
+    api.mockResolvedValueOnce({ items: [post(5), post(4)], next_cursor: 'fresh' })
+    api.mockResolvedValueOnce({ items: [post(3), post(2)], next_cursor: 'fresh-tail' })
+    await refreshFeed()
+    expect(ids()).toEqual([5, 4, 3, 2])
+    expect(feed.cursor).toBe('fresh-tail')
+    api.mockResolvedValueOnce({ items: [post(2), post(1)] })
+    await loadMore()
+    expect(ids()).toEqual([5, 4, 3, 2, 1])
+    expect(api.mock.calls.at(-1)[2].query.cursor).toBe('fresh-tail')
+  })
+
+  it('drops late refreshes after switching boards and clears cache across sessions', async () => {
+    api.mockResolvedValueOnce({ items: [post(1)] })
+    await loadFeed('a', a)
+    let finish
+    api.mockReturnValueOnce(new Promise((resolve) => finish = resolve))
+    const pending = refreshFeed()
+    api.mockResolvedValueOnce({ items: [post(9)] })
+    await loadFeed('b', b)
+    finish({ items: [post(2)] })
+    await pending
+    expect(ids()).toEqual([9])
+    clearFeedCache()
+    api.mockReturnValueOnce(new Promise(() => {}))
+    loadFeed('a', a)
+    expect(feed.items).toEqual([])
+    expect(feed.loading).toBe(true)
+    clearFeedCache()
+  })
+
+  it('does not let an old response resurrect content after a local deletion', async () => {
+    api.mockResolvedValueOnce({ items: [post(1)] })
+    await loadFeed('a', a)
+    let finish
+    api.mockReturnValueOnce(new Promise((resolve) => finish = resolve))
+    const pending = refreshFeed()
+    postRemoved(1)
+    finish({ items: [post(1)] })
+    await pending
+    expect(ids()).toEqual([])
+  })
+
+  it('expires old snapshots instead of briefly showing outdated posts', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    api.mockResolvedValueOnce({ items: [post(1)] })
+    await loadFeed('a', a)
+    now.mockReturnValue(1000 + 11 * 60_000)
+    api.mockReturnValueOnce(new Promise(() => {}))
+    loadFeed('a', a)
+    expect(feed.items).toEqual([])
+    expect(feed.loading).toBe(true)
+    clearFeedCache()
+    now.mockRestore()
   })
 })

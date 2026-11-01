@@ -34,6 +34,7 @@
   import Markdown from './Markdown.svelte'
   import { api } from '../lib/api.js'
   import { streamAgent } from '../lib/agentstream.js'
+  import { createScrollFollow, chatBottomMargin } from '../lib/chatScroll.js'
   import { agents, agentsChanged, askFor, loadSiteModels, loadUsage, moderationWords, shortLink, toolLabel, waits, watchWords } from '../lib/agents.svelte.js'
   import Select from './Select.svelte'
   import { copyText, randomId } from '../lib/browser.js'
@@ -84,6 +85,7 @@
   // A message of the person's being written again in place.
   let editing = $state({ id: 0, text: '' })
   let atBottom = $state(true)
+  const follow = createScrollFollow()
   let historyQuery = $state('')
   let renaming = $state({ open: false, chat: null, title: '', busy: false })
   let removing = $state({ open: false, chat: null, busy: false })
@@ -281,7 +283,7 @@
       // left, or else to the last of them.
       loading = false
       atBottom = true
-      farUp = false
+      follow.reset()
       jumpOffered = false
       await tick()
       if (!goBack(id)) toBottom(true)
@@ -301,14 +303,10 @@
       try {
         const page = await api('GET', `/api/v1/agent-chats/${chatId}/messages`, { query: { limit: 100 } })
         if (mineGen !== generation || streaming) return
-        const near = nearBottom()
         msgs = page.items
         running = page.running
         if (!running) refreshChats(chatId)
-        if (near) {
-          await tick()
-          toBottom()
-        }
+        followAfterRender()
       } catch {
         return
       }
@@ -327,6 +325,7 @@
 
   function newChat() {
     generation++
+    follow.reset()
     jumpOffered = false
     chatId = null
     chatModel = 0
@@ -347,22 +346,55 @@
     })
   }
 
-  const nearBottom = () => !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120
+  const nearBottom = () => !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= chatBottomMargin
 
+  // Only an explicit jump or a sent message forces following back on.
   function toBottom(instant = false) {
-    scroller?.scrollTo({ top: scroller.scrollHeight, behavior: instant ? 'instant' : 'smooth' })
+    follow.reset(scroller?.scrollTop ?? 0)
+    jumpOffered = false
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    scroller?.scrollTo({ top: scroller.scrollHeight, behavior: instant || reduced ? 'instant' : 'smooth' })
   }
 
-  // farUp is a screen or more above the latest. Going to the latest is
-  // offered only when a chat opens that far back where it was left, until
-  // the latest is reached.
-  let farUp = $state(false)
+  function followAfterRender() {
+    if (!follow.following) return
+    const ticket = follow.ticket()
+    const mine = generation
+    tick().then(() => {
+      if (mine !== generation || !follow.allows(ticket) || loading) return
+      scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' })
+    })
+  }
+
   let jumpOffered = $state(false)
+  function pauseFollowing() {
+    follow.pause(scroller?.scrollTop ?? 0)
+    jumpOffered = true
+    // Cancel a smooth jump already in progress as soon as input arrives.
+    scroller?.scrollTo({ top: scroller.scrollTop, behavior: 'instant' })
+  }
+
   function scrolled() {
+    if (!scroller) return
     atBottom = nearBottom()
-    farUp = !!scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > scroller.clientHeight
-    if (atBottom) jumpOffered = false
+    follow.scrolled(scroller.scrollTop, scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight)
+    jumpOffered = !follow.following
     if (!loading && chatId) keepPlace(chatId)
+  }
+
+  let touchY = null
+  function touchMoved(event) {
+    const y = event.touches[0]?.clientY
+    if (y != null && touchY != null && y > touchY) pauseFollowing()
+    touchY = y ?? null
+  }
+
+  function readingKeys(event) {
+    if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return
+    if (['ArrowUp', 'PageUp', 'Home'].includes(event.key) || (event.key === ' ' && event.shiftKey)) {
+      pauseFollowing()
+      event.stopPropagation()
+    }
   }
 
   // Where each chat was left is kept, as the message at the top and how far
@@ -396,11 +428,12 @@
       const li = place && scroller?.querySelector(`li[data-mid="${place.id}"]`)
       if (!li) return false
       scroller.scrollTop += li.getBoundingClientRect().top - scroller.getBoundingClientRect().top - place.offset
+      if (!nearBottom()) follow.pause(scroller.scrollTop)
       scrolled()
       return true
     }
     if (!go()) return false
-    jumpOffered = farUp
+    jumpOffered = !follow.following
     // What is drawn late above it moves it; put back once more.
     const at = scroller.scrollTop
     setTimeout(() => id === chatId && scroller?.scrollTop === at && go(), 400)
@@ -415,7 +448,7 @@
   $effect(() => {
     if (!content) return
     const seen = new ResizeObserver(() => {
-      if (atBottom && !loading) toBottom(true)
+      if (follow.following && !loading) followAfterRender()
     })
     seen.observe(content)
     return () => seen.disconnect()
@@ -437,7 +470,6 @@
 
   function step() {
     frame = 0
-    const near = nearBottom()
     for (const [id, d] of pending) {
       const m = msgs.find((x) => x.id === id)
       if (!m) {
@@ -460,7 +492,7 @@
       finals.delete(id)
       place(data)
     }
-    if (near) tick().then(() => toBottom(true))
+    followAfterRender()
     if (pending.size || finals.size) frame = requestAnimationFrame(step)
   }
 
@@ -473,12 +505,11 @@
   }
 
   function place(data) {
-    const near = nearBottom()
     const at = msgs.findIndex((x) => x.id === data.id)
     if (data.status !== 'streaming' && thinking[data.id] && !thinking[data.id].end) thinking[data.id].end = Date.now()
     if (at >= 0) msgs[at] = data
     else msgs.push(data)
-    if (near) tick().then(() => toBottom())
+    followAfterRender()
   }
 
   function onEvent(type, data) {
@@ -1068,7 +1099,11 @@
       {/if}
     </div>
 
-    <div class="scroll" bind:this={scroller} onscroll={scrolled}>
+    <div class="scroll" bind:this={scroller} onscroll={scrolled}
+      onwheel={(event) => { if (event.deltaY < 0) pauseFollowing() }}
+      ontouchstart={(event) => touchY = event.touches[0]?.clientY ?? null}
+      ontouchmove={touchMoved} ontouchend={() => touchY = null} ontouchcancel={() => touchY = null}
+      onkeydown={readingKeys} tabindex="0" role="region" aria-label="Agent 对话内容">
       <div class="content" bind:this={content} style:padding-bottom={blank ? undefined : `${composeHeight + 16}px`}>
         {#if agent.disabled}
           <p class="notice">这个 Agent 已被管理员停用，不能再聊天。</p>
@@ -1206,6 +1241,9 @@
                             <p>{a.prompt}</p>
                           {:else if name === 'delete_task'}
                             <p class="where">定时任务 #{a.id}，它的对话会保留</p>
+                          {:else if name === 'create_forum_group'}
+                            <h3>{a.name}</h3>
+                            <p class="where">版块组 · 排序 {a.position ?? 0}</p>
                           {:else if name === 'create_forum'}
                             <h3>{a.name}</h3>
                             <p class="where">/{a.slug}{a.group_id ? ` · 分组 #${a.group_id}` : ''}{a.parent_id ? ` · 放在「${forumName(a.parent_id)}」下` : ''}</p>
@@ -1271,7 +1309,7 @@
     </div>
 
     <form class="compose" class:float={!blank} bind:offsetHeight={composeHeight} onsubmit={(e) => (e.preventDefault(), send())}>
-      {#if jumpOffered && !atBottom && !blank}
+      {#if jumpOffered && !blank}
         <button type="button" class="to-bottom" onclick={() => toBottom()}><ChevronsDown size={17} strokeWidth={2.4} />跳转到最新消息</button>
       {/if}
       {#if longShown && !streaming}

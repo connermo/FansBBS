@@ -55,6 +55,9 @@ describe('what waits to be confirmed', () => {
   it('names the action and its button', () => {
     expect(askFor('delete_post')).toEqual({ what: '删除帖子，连同它的回复', button: '删除', danger: true })
     expect(askFor('create_forum').button).toBe('新建')
+    expect(askFor('create_forum_group')).toEqual({ what: '新建版块组', button: '新建', danger: false })
+    expect(waits('create_forum_group')).toBe(true)
+    expect(toolLabel('create_forum_group', { name: '技术' })).toEqual({ words: '新建版块组', detail: '技术' })
     expect(askFor('delete_task').danger).toBe(true)
     expect(waits('create_task') && !waits('list_tasks')).toBe(true)
     expect(toolLabel('create_task', '{"name":"周报"}')).toEqual({ words: '新建定时任务', detail: '周报' })

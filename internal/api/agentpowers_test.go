@@ -171,3 +171,49 @@ func TestAgentPowersOwnerOnly(t *testing.T) {
 	// External tokens cannot be given the admin scope.
 	s.admin.do("POST", "/api/v1/tokens", map[string]any{"name": "外部", "kind": "agent", "scopes": []string{"read", "admin"}}).want(t, 422, "")
 }
+
+func TestAgentCreatesForumGroup(t *testing.T) {
+	s := newAgentSite(t)
+	admin := s.chatWith(t, s.admin, s.admin, "read", "admin")
+	waiting, _ := admin.call("create_forum_group", map[string]any{"name": " AI 专区 ", "position": 3})
+	before := s.anon.do("GET", "/api/v1/forums", nil).want(t, 200, "")
+	if len(before.body["groups"].([]any)) != 0 {
+		t.Fatal("created before approval")
+	}
+	result := admin.confirm(waiting)
+	if !strings.Contains(result, `"name":"AI 专区"`) || !strings.Contains(result, `"position":3`) {
+		t.Fatalf("create group: %s", result)
+	}
+	after := s.anon.do("GET", "/api/v1/forums", nil).want(t, 200, "")
+	if len(after.body["groups"].([]any)) != 1 {
+		t.Fatal("group not created")
+	}
+	_, listed := admin.call("list_forums", map[string]any{})
+	if !strings.Contains(listed, `"groups"`) || !strings.Contains(listed, "AI 专区") {
+		t.Fatalf("missing groups in list: %s", listed)
+	}
+	for _, name := range []string{"AI 专区", " ", strings.Repeat("组", 51)} {
+		waiting, _ = admin.call("create_forum_group", map[string]any{"name": name})
+		if result := admin.confirm(waiting); !strings.Contains(result, "error") {
+			t.Fatalf("invalid group created: %s", result)
+		}
+	}
+	for _, tc := range []struct {
+		name          string
+		caller, owner client
+		tools         []string
+	}{
+		{"user", s.user, s.user, []string{"read", "admin"}},
+		{"moderator", s.mod, s.mod, []string{"read", "admin"}},
+		{"permission off", s.admin, s.admin, []string{"read"}},
+		{"visitor", s.user, s.admin, []string{"read", "admin"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chat := s.chatWith(t, tc.caller, tc.owner, tc.tools...)
+			chat.call("create_forum_group", map[string]any{"name": "unauthorized"})
+			if chat.offered(s, "create_forum_group") {
+				t.Fatal("group creation offered without permission")
+			}
+		})
+	}
+}

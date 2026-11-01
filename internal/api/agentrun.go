@@ -906,6 +906,7 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 			{"moderate_post", "置顶、加精、移动、关闭、归档、隐藏和锁定帖子"},
 			{"send_message", "读私信、发私信"},
 			{"create_forum", "创建和修改版块"},
+			{"create_forum_group", "创建版块组（用于归类版块，不是用户组）"},
 		} {
 			if _, ok := t.tools[c.tool]; ok {
 				can = append(can, c.words)

@@ -424,7 +424,7 @@
         {#if !isSite && (isAdmin() || form.admin)}
           <label class="check">
             <input type="checkbox" bind:checked={form.admin} />
-            <span><strong>管理版块</strong>新建版块，修改版块的名称、简介、分组、图标和排序</span>
+            <span><strong>管理版块</strong>新建版块和版块组，修改版块的名称、简介、分组、图标和排序</span>
           </label>
         {/if}
       </section>

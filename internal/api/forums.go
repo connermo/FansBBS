@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -354,14 +355,10 @@ func (s *Server) registerForumGroups(api huma.API) {
 		Security:      bearerAuth,
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *createForumGroupInput) (*forumGroupOutput, error) {
-		if err := requireAdmin(ctx); err != nil {
+		g, err := s.createForumGroup(ctx, in.Body.Name, in.Body.Position)
+		if err != nil {
 			return nil, err
 		}
-		g, err := s.store.CreateForumGroup(ctx, strings.TrimSpace(in.Body.Name), in.Body.Position)
-		if err != nil {
-			return nil, storeError(ctx, err, "forum group")
-		}
-		s.logAction(ctx, "forum_group.create", target{"forum_group", g.ID, g.Name}, nil)
 		return &forumGroupOutput{Body: *g}, nil
 	})
 
@@ -478,4 +475,21 @@ func (s *Server) updateForum(ctx context.Context, id int64, b updateForumBody) (
 		"parent_id": b.ParentID, "group_id": b.GroupID, "kb_excluded": b.KBExcluded,
 	}))
 	return forum, nil
+}
+
+// createForumGroup is shared by HTTP and agent tools under the same checks.
+func (s *Server) createForumGroup(ctx context.Context, name string, position int) (*store.ForumGroup, error) {
+	if err := requireForumAdmin(ctx); err != nil {
+		return nil, err
+	}
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > 50 {
+		return nil, newError(http.StatusUnprocessableEntity, "", "版块组名称须为 1 到 50 个字符")
+	}
+	g, err := s.store.CreateForumGroup(ctx, name, position)
+	if err != nil {
+		return nil, storeError(ctx, err, "forum group")
+	}
+	s.logAction(ctx, "forum_group.create", target{"forum_group", g.ID, g.Name}, nil)
+	return g, nil
 }

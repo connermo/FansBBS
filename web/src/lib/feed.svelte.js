@@ -99,19 +99,106 @@ export function setFilter(filter) {
 // The middle column's post list. source says which posts: all forums, one
 // forum, one user's, the visitor's bookmarks, the posts of whom they
 // follow, or search results.
-export const feed = $state({ key: undefined, source: null, items: [], cursor: '', done: false, loading: false, error: null })
+export const feed = $state({ key: undefined, source: null, items: [], cursor: '', done: false, loading: false, refreshing: false, refreshError: null, ready: false, updatedAt: 0, scrollTop: 0, added: [], error: null })
 
 // Only forum and all-posts lists can be sorted; the others have one order.
 export const sortable = (kind) => kind === 'all' || kind === 'forum' || kind === 'tag'
 
-// Bumped on every reset, so that a response for a list the visitor has
-// already left is dropped.
+// A bounded, memory-only cache. Account changes discard it and in-flight
+// responses, so private posts never cross sessions or survive a reload.
+export const feedCacheEpoch = $state({ value: 0 })
+const snapshots = new Map()
+const cacheLimit = 20
+const cacheAge = 10 * 60_000
 let generation = 0
+let activeCacheKey = null
+let revision = 0
+
+function rememberFeed() {
+  if (!activeCacheKey || !feed.ready) return
+  snapshots.delete(activeCacheKey)
+  snapshots.set(activeCacheKey, { ...$state.snapshot(feed), savedAt: feed.updatedAt })
+  while (snapshots.size > cacheLimit) snapshots.delete(snapshots.keys().next().value)
+}
+
+export function clearFeedCache() {
+  generation++
+  feedCacheEpoch.value++
+  snapshots.clear()
+  activeCacheKey = null
+  lastRead = null
+  Object.assign(feed, { key: undefined, source: null, items: [], cursor: '', done: false,
+    loading: false, refreshing: false, refreshError: null, ready: false, updatedAt: 0, scrollTop: 0, added: [], error: null })
+}
+
+export function setFeedScroll(top) { feed.scrollTop = top }
 
 export function loadFeed(key, source) {
+  rememberFeed()
   generation++
-  Object.assign(feed, { key, source, items: [], cursor: '', done: false, loading: false, error: null })
-  return loadMore()
+  activeCacheKey = JSON.stringify([key, source])
+  const cached = snapshots.get(activeCacheKey)
+  const fresh = cached && Date.now() - cached.savedAt < cacheAge ? cached : null
+  Object.assign(feed, { key, source, items: fresh?.items ?? [], cursor: fresh?.cursor ?? '', done: fresh?.done ?? false,
+    loading: false, refreshing: false, refreshError: null, ready: !!fresh, updatedAt: fresh?.updatedAt ?? 0, scrollTop: fresh?.scrollTop ?? 0, added: [], error: null })
+  return fresh ? refreshFeed() : loadMore()
+}
+
+function keepOpenPostRead(items) {
+  for (const post of items) {
+    if (post.id === lastRead && post.id === route.postId && post.viewer) post.viewer.unread = false
+  }
+}
+
+// Revalidate the loaded window, including its pagination cursor. Replacing
+// just the first page would leave stale rows and gaps where replies reorder it.
+export async function refreshFeed() {
+  if (!feed.source || feed.loading || feed.refreshing) return
+  const mine = generation
+  const changed = revision
+  const source = feed.source
+  const wanted = Math.max(1, feed.items.length)
+  const previous = new Map(feed.items.map((p) => [p.id, p]))
+  feed.refreshing = true
+  feed.refreshError = null
+  try {
+    const items = []
+    const seen = new Set()
+    const cursors = new Set()
+    let cursor = ''
+    do {
+      const page = await fetchPage(source, cursor)
+      if (mine !== generation || changed !== revision) return
+      for (const post of page.items) if (!seen.has(post.id)) { seen.add(post.id); items.push(post) }
+      cursor = page.next_cursor ?? ''
+      if (cursors.has(cursor)) break
+      cursors.add(cursor)
+    } while (cursor && items.length < wanted)
+    keepOpenPostRead(items)
+    feed.added = items.filter((p) => !previous.has(p.id)).map((p) => p.id)
+    feed.items = items.map((p) => {
+      const old = previous.get(p.id)
+      return old && JSON.stringify(old) === JSON.stringify(p) ? old : p
+    })
+    feed.cursor = cursor
+    feed.done = !cursor
+    feed.ready = true
+    feed.updatedAt = Date.now()
+    feed.error = null
+    rememberFeed()
+  } catch (err) {
+    if (mine !== generation) return
+    if ([401, 403, 404].includes(err.status)) {
+      snapshots.delete(activeCacheKey)
+      feed.items = []
+      feed.ready = false
+      feed.cursor = ''
+      feed.done = false
+      feed.error = err
+    } else feed.refreshError = err
+  } finally {
+    if (mine === generation) feed.refreshing = false
+  }
 }
 
 async function fetchPage(source, cursor) {
@@ -157,7 +244,7 @@ function plainText(markdown) {
 }
 
 export async function loadMore() {
-  if (feed.loading || feed.done) return
+  if (!feed.source || feed.loading || feed.refreshing || feed.done) return
   const mine = generation
   feed.loading = true
   feed.error = null
@@ -165,14 +252,13 @@ export async function loadMore() {
     const page = await fetchPage(feed.source, feed.cursor)
     if (mine !== generation) return
     const seen = new Set(feed.items.map((p) => p.id))
-    for (const post of page.items) {
-      // The list can be asked for before the server has heard that the open
-      // post was read, as on a reload with a post open.
-      if (post.id === lastRead && post.id === route.postId && post.viewer) post.viewer.unread = false
-    }
+    keepOpenPostRead(page.items)
     feed.items.push(...page.items.filter((p) => !seen.has(p.id)))
     feed.cursor = page.next_cursor ?? ''
     feed.done = !page.next_cursor
+    feed.ready = true
+    feed.updatedAt = Date.now()
+    rememberFeed()
   } catch (err) {
     if (mine === generation) feed.error = err
   } finally {
@@ -181,6 +267,8 @@ export async function loadMore() {
 }
 
 export function postAdded(post) {
+  revision++
+  snapshots.clear()
   const source = feed.source
   if (!source) return
   const fits =
@@ -196,6 +284,8 @@ export function postAdded(post) {
 
 // Applies changed fields to the post if it is in the list.
 export function postChanged(post) {
+  revision++
+  snapshots.clear()
   const i = feed.items.findIndex((p) => p.id === post.id)
   if (i < 0) return
   if (feed.source.kind === 'forum' && post.forum_id !== undefined && post.forum_id !== feed.source.forumId) {
@@ -206,6 +296,8 @@ export function postChanged(post) {
 }
 
 export function postRemoved(id) {
+  revision++
+  snapshots.clear()
   const i = feed.items.findIndex((p) => p.id === id)
   if (i >= 0) feed.items.splice(i, 1)
 }
@@ -276,6 +368,10 @@ let lastRead = null
 export async function markRead(post) {
   if (!post.viewer?.unread) return
   lastRead = post.id
+  for (const saved of snapshots.values()) {
+    const cached = saved.items.find((p) => p.id === post.id)
+    if (cached?.viewer) cached.viewer.unread = false
+  }
   post.viewer.unread = false
   const listed = feed.items.find((p) => p.id === post.id)
   if (listed?.viewer) listed.viewer.unread = false
@@ -302,12 +398,16 @@ export async function markAllRead(forumId) {
   for (const post of feed.items) {
     if (post.viewer && (!forumId || post.forum_id === forumId)) post.viewer.unread = false
   }
+  for (const saved of snapshots.values()) for (const post of saved.items) {
+    if (post.viewer && (!forumId || post.forum_id === forumId)) post.viewer.unread = false
+  }
   await loadUnread()
   return done
 }
 
 export async function undoReadAll(done) {
   await api('POST', '/api/v1/me/read-all/undo', { body: done })
+  snapshots.clear()
   await loadUnread()
   // Which posts are unread again is the server's to say.
   if (feed.source) loadFeed(feed.key, feed.source)
@@ -317,6 +417,10 @@ export async function undoReadAll(done) {
 export async function markUnread(post) {
   await api('DELETE', `/api/v1/posts/${post.id}/read`)
   if (lastRead === post.id) lastRead = null
+  for (const saved of snapshots.values()) {
+    const cached = saved.items.find((p) => p.id === post.id)
+    if (cached?.viewer) cached.viewer.unread = true
+  }
   post.viewer = { ...post.viewer, unread: true }
   const listed = feed.items.find((p) => p.id === post.id)
   if (listed?.viewer) listed.viewer.unread = true

@@ -190,6 +190,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	// What runs in the background logs with it too.
 	ctx = logx.WithRecorder(ctx, s.logs)
 	s.events, s.audit, s.webhooks = newEventHub(ctx, st), newAuditor(ctx, st), newWebhookSender(ctx, st, cfg.WebhookAllowPrivate)
+	go s.listenChanges(ctx)
 	logx.Emit(ctx, logx.Event{Name: logx.SystemStarted, Attrs: logx.Attrs{"version": cfg.Version}})
 	kbService.SetMinRunes(func(ctx context.Context) int { return s.settingInt(ctx, settingKBMinRunes) })
 	kbService.SetLog(func(ctx context.Context) context.Context { return logx.WithRecorder(ctx, s.logs) })

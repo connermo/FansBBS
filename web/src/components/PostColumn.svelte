@@ -11,7 +11,9 @@
   import SquarePen from '@lucide/svelte/icons/square-pen'
   import ThumbsUp from '@lucide/svelte/icons/thumbs-up'
   import X from '@lucide/svelte/icons/x'
-  import { untrack } from 'svelte'
+  import { untrack, tick, onMount } from 'svelte'
+  import { fade } from 'svelte/transition'
+  import { flip } from 'svelte/animate'
   import Avatar from './Avatar.svelte'
   import Byline from './Byline.svelte'
   import WatchMenu from './WatchMenu.svelte'
@@ -37,6 +39,8 @@
     sortable,
     loadFeed,
     loadMore,
+    refreshFeed,
+    setFeedScroll,
     unread,
     markAllRead,
     undoReadAll,
@@ -49,6 +53,46 @@
   import { relativeTime, fullTime } from '../lib/time.js'
 
   let scroller = $state()
+  let reducedMotion = $state(true)
+  onMount(() => {
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    const motion = () => reducedMotion = media.matches
+    motion()
+    media.addEventListener('change', motion)
+    const refresh = () => {
+      if (!document.hidden && route.page === 'forum' && ['all', 'forum', 'tag'].includes(route.kind) && !needsLogin && feed.ready) refreshFeed()
+    }
+    const timer = setInterval(refresh, 30_000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+      media.removeEventListener('change', motion)
+    }
+  })
+
+  // Anchor the visible row as new posts arrive above it. offsetTop is
+  // unaffected by FLIP transforms, unlike getBoundingClientRect after tick.
+  $effect.pre(() => {
+    feed.items.map((p) => p.id).join(',')
+    const current = feed.key
+    untrack(() => {
+      if (!scroller || scroller.scrollTop < 1 || scroller.querySelector('ul[data-feed-key]')?.dataset.feedKey !== String(current)) return
+      const top = scroller.getBoundingClientRect().top
+      const row = [...scroller.querySelectorAll('[data-post-id]')].find((el) => el.getBoundingClientRect().bottom > top)
+      if (!row) return
+      const id = row.dataset.postId
+      const offset = row.offsetTop
+      const scroll = scroller.scrollTop
+      tick().then(() => {
+        if (feed.key !== current) return
+        const now = scroller?.querySelector(`[data-post-id="${id}"]`)
+        if (now) scroller.scrollTop = scroll + now.offsetTop - offset
+      })
+    })
+  })
   let sorting = $state(false)
   let query = $state(route.q)
   // The list the visitor searched from, to return to when the search is cleared.
@@ -140,6 +184,7 @@
       sortable(route.kind) && prefs.sort === 'hot' ? prefs.period : '',
       onlyUnread,
       session.user?.id ?? 0,
+      session.user?.role ?? '',
     ].join('|'),
   )
 
@@ -149,6 +194,7 @@
     const wait = needsLogin
     untrack(() => {
       if (wait) return
+      if (scroller?.querySelector('ul[data-feed-key]')?.dataset.feedKey === String(feed.key)) setFeedScroll(scroller.scrollTop)
       loadFeed(key, {
         kind: route.kind,
         forumId: route.forumId,
@@ -159,7 +205,9 @@
         period: prefs.period,
         unread: onlyUnread,
       })
-      scroller?.scrollTo(0, 0)
+      const top = feed.scrollTop
+      const current = key
+      tick().then(() => { if (feed.key === current) scroller?.scrollTo(0, top) })
     })
   })
 
@@ -178,6 +226,7 @@
   $effect(() => {
     const forumId = route.kind === 'forum' ? route.forumId : route.kind === 'all' ? 0 : null
     session.user?.id
+    session.user?.role
     untrack(() => loadHome(forumId))
   })
 
@@ -240,6 +289,7 @@
 <svelte:window onclick={() => (sorting = false)} onkeydown={(event) => event.key === 'Escape' && (sorting = false)} />
 
 <section class="column" aria-label="帖子列表">
+  {#if feed.refreshing}<div class="refresh-indicator" role="status">正在检查更新…</div>{/if}
   <header>
     <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={19} /></button>
     <form role="search" onsubmit={search}>
@@ -326,7 +376,7 @@
     </p>
   </div>
 
-  <div class="list" bind:this={scroller}>
+  <div class="list" bind:this={scroller} onscroll={() => { if (scroller.querySelector('ul[data-feed-key]')?.dataset.feedKey === String(feed.key)) setFeedScroll(scroller.scrollTop) }}>
     {#if needsLogin}
       <div class="state">
         <p>{route.kind === 'following' ? '登录后可以查看你关注的人的帖子。' : '登录后可以查看收藏的帖子。'}</p>
@@ -397,7 +447,8 @@
         {/key}
       {:else}
         {#if feed.items.length > 0 || drafting}
-          <ul>
+          {#key feed.key}
+          <ul data-feed-key={feed.key}>
             {#if drafting}
               <li>
                 <div class="card current draft" aria-current="page">
@@ -417,7 +468,7 @@
               </li>
             {/if}
             {#each feed.items as post (post.id)}
-              <li>
+              <li data-post-id={post.id} animate:flip={{ duration: reducedMotion ? 0 : 180 }} in:fade={{ duration: !reducedMotion && feed.added.includes(post.id) ? 180 : 0 }}>
                 <a
                   href={postHref(post.id)}
                   class:current={route.postId === post.id && !drafting}
@@ -465,8 +516,12 @@
               </li>
             {/each}
           </ul>
+          {/key}
         {/if}
 
+        {#if feed.refreshError}
+          <div class="refresh-note" role="status">更新失败，正在显示之前的内容。<button class="btn small" onclick={refreshFeed}>重试更新</button></div>
+        {/if}
         {#if feed.loading}
           <div aria-busy="true" aria-label="加载中">
             {#each { length: feed.items.length ? 2 : 8 } as _}
@@ -500,7 +555,7 @@
             {/if}
           </div>
         {:else if !feed.done}
-          <div use:nearEnd></div>
+          {#if !feed.refreshing}<div use:nearEnd></div>{/if}
         {:else if feed.items.length > 15}
           <p class="end">没有更多了</p>
         {/if}
@@ -510,7 +565,11 @@
 </section>
 
 <style>
+  .refresh-indicator { position: absolute; top: 58px; right: 12px; z-index: 2; pointer-events: none; padding: 3px 8px; border-radius: 12px; background: var(--bg-side); color: var(--muted); font-size: 11px; }
+  .refresh-note { padding: 12px; color: var(--muted); font-size: 12px; }
+
   .column {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;

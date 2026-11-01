@@ -38,14 +38,14 @@
     importing.query = ''
     resetCatalog()
   }
-  let importing = $state({ open: false, base_url: '', api_key: '', items: [], selected: [], query: '', busy: false, error: '', loaded: false, kind: 'chat', done: 0, context_window: '', max_output: 4096, supports_tools: false, enabled: true, sort: 0, group_ids: [], roles: [], min_trust: '', temperature: '', top_p: '' })
+  let importing = $state({ open: false, base_url: '', api_key: '', items: [], selected: [], query: '', busy: false, error: '', loaded: false, kind: 'chat', done: 0, context_window: '', max_output: 4096, supports_tools: true, enabled: true, sort: 0, group_ids: [], roles: [], min_trust: '', temperature: '', top_p: '' })
   const cleanBase = (url) => url.trim().replace(/\/+$/, '').replace(/\/(models|chat\/completions|images\/generations)$/, '')
   const imported = (id) => models.items.some((m) => cleanBase(m.base_url) === cleanBase(importing.base_url) && m.model === id)
   const visibleCatalog = $derived(importing.items.filter((m) => m.id.toLowerCase().includes(importing.query.toLowerCase())))
   function openImport() {
     if (importing.busy) { importing.open = true; return }
     provider = 'deepseek'
-    importing = { open: true, base_url: providers[0].baseURL, api_key: '', items: [], selected: [], query: '', busy: false, error: '', loaded: false, kind: 'chat', done: 0, context_window: '', max_output: 4096, supports_tools: false, enabled: true, sort: 0, group_ids: [], roles: [], min_trust: '', temperature: '', top_p: '' }
+    importing = { open: true, base_url: providers[0].baseURL, api_key: '', items: [], selected: [], query: '', busy: false, error: '', loaded: false, kind: 'chat', done: 0, context_window: '', max_output: 4096, supports_tools: true, enabled: true, sort: 0, group_ids: [], roles: [], min_trust: '', temperature: '', top_p: '' }
   }
   function resetCatalog() {
     importing.items = []
@@ -543,7 +543,7 @@
     <form class="model catalog-options" onsubmit={importModels}>
       <label><span>批量添加为</span><Select disabled={importing.busy} label="批量模型类型" bind:value={importing.kind} options={[{ value: 'chat', label: '聊天模型' }, { value: 'image', label: '生图模型' }]} /></label>
       <label><span>搜索模型</span><input class="input" placeholder="按模型名称筛选" bind:value={importing.query} disabled={importing.busy} /></label>
-      <p class="muted small wide">默认向所有人开放，工具调用关闭；展开高级选项可统一调整这批模型的参数和权限。</p>
+      <p class="muted small wide">默认向所有人开放，聊天模型启用工具调用；展开高级选项可统一调整这批模型的参数和权限。</p>
       <div class="actions wide">
         <button type="button" class="btn small" disabled={importing.busy} onclick={() => importing.selected = [...new Set([...importing.selected, ...visibleCatalog.filter((m) => !imported(m.id) && Array.from(m.id).length <= 100).map((m) => m.id)])]}>全选搜索结果</button>
         <button type="button" class="btn small" disabled={importing.busy} onclick={() => importing.selected = []}>清空选择</button>

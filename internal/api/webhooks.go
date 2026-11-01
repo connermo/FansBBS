@@ -31,7 +31,6 @@ import (
 
 const (
 	maxWebhooksPerUser = 20
-	webhookPoll        = time.Second
 	webhookWorkers     = 8
 	// webhookBatch events are sent per turn; the lease covers a turn in which
 	// every one of them runs into the timeout.
@@ -232,10 +231,12 @@ type webhookSender struct {
 	store        *store.Store
 	client       *http.Client
 	allowPrivate bool
+	wake         chan struct{}
+	events       chan struct{}
 }
 
 func newWebhookSender(ctx context.Context, st *store.Store, allowPrivate bool) *webhookSender {
-	d := &webhookSender{store: st, allowPrivate: allowPrivate}
+	d := &webhookSender{store: st, allowPrivate: allowPrivate, wake: make(chan struct{}, 1), events: make(chan struct{}, 1)}
 	dialer := &net.Dialer{Timeout: 5 * time.Second, Control: d.checkDial}
 	d.client = &http.Client{
 		Timeout: webhookTimeout,
@@ -321,31 +322,85 @@ func (d *webhookSender) checkURL(raw string) error {
 
 func (d *webhookSender) run(ctx context.Context) {
 	slots := make(chan struct{}, webhookWorkers)
-	poll := time.NewTicker(webhookPoll)
-	defer poll.Stop()
+	fallback := time.NewTicker(changeFallback)
+	defer fallback.Stop()
+	var timer *time.Timer
+	var due <-chan time.Time
+	var dueAt time.Time
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
+	active := false
+	stopTimer := func() {
+		if timer != nil {
+			timer.Stop()
+		}
+		due = nil
+	}
+	arm := func(delay time.Duration) {
+		when := time.Now().Add(max(delay, eventSettle+10*time.Millisecond))
+		if due != nil && !when.Before(dueAt) {
+			return
+		}
+		stopTimer()
+		dueAt = when
+		timer = time.NewTimer(time.Until(when))
+		due = timer.C
+	}
+	check := func() {
+		free := cap(slots) - len(slots)
+		if free == 0 {
+			stopTimer()
+			return
+		}
+		if active {
+			hooks, err := d.store.ClaimWebhooks(ctx, eventSettle, webhookLease, free)
+			if err != nil {
+				if ctx.Err() == nil {
+					slog.ErrorContext(ctx, "webhooks: claim", "err", err)
+				}
+				return
+			}
+			for _, hook := range hooks {
+				slots <- struct{}{}
+				go func(hook store.Webhook) {
+					defer func() { <-slots; signalChange(d.wake) }()
+					d.work(ctx, &hook)
+				}(hook)
+			}
+		}
+		enabled, next, err := d.store.WebhookSchedule(ctx)
+		if err != nil {
+			if ctx.Err() == nil {
+				slog.ErrorContext(ctx, "webhooks: schedule", "err", err)
+			}
+			return
+		}
+		active = enabled
+		stopTimer()
+		if next != nil && len(slots) < cap(slots) {
+			arm(time.Until(*next))
+		}
+	}
+	// Read configuration once, then only on notifications or the fallback.
+	check()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-poll.C:
-		}
-		free := cap(slots) - len(slots)
-		if free == 0 {
-			continue
-		}
-		hooks, err := d.store.ClaimWebhooks(ctx, eventSettle, webhookLease, free)
-		if err != nil {
-			if ctx.Err() == nil {
-				slog.Error("webhooks: claim", "err", err)
+		case <-fallback.C:
+			check()
+		case <-d.wake:
+			check()
+		case <-d.events:
+			if active {
+				arm(eventSettle)
 			}
-			continue
-		}
-		for _, hook := range hooks {
-			slots <- struct{}{}
-			go func() {
-				defer func() { <-slots }()
-				d.work(ctx, &hook)
-			}()
+		case <-due:
+			due = nil
+			check()
 		}
 	}
 }
