@@ -488,7 +488,8 @@ func (s *Server) regenerateAgent(w http.ResponseWriter, r *http.Request, p *prin
 func (s *Server) confirmAgent(approve bool) func(w http.ResponseWriter, r *http.Request, p *principal, chatID int64) {
 	return func(w http.ResponseWriter, r *http.Request, p *principal, chatID int64) {
 		var body struct {
-			MessageID int64 `json:"message_id"`
+			MessageID   int64    `json:"message_id"`
+			ToolCallIDs []string `json:"tool_call_ids"`
 		}
 		if e := readJSON(r, &body); e != nil {
 			writeError(w, e)
@@ -506,13 +507,39 @@ func (s *Server) confirmAgent(approve bool) func(w http.ResponseWriter, r *http.
 			writeError(w, newError(http.StatusConflict, "not_awaiting", "这个操作已经不在等待确认了"))
 			return
 		}
-		s.streamTurn(w, r, t, nil, &agentConfirm{message: m, approve: approve})
+		var selected map[string]bool
+		if body.ToolCallIDs != nil {
+			done, err := s.toolResults(ctx, m)
+			if err != nil {
+				s.store.ReleaseAgentChat(ctx, chatID)
+				writeError(w, newError(http.StatusInternalServerError, "", "读取待确认动作失败"))
+				return
+			}
+			pending := map[string]bool{}
+			for _, call := range parseCalls(m.ToolCalls) {
+				if tool := t.tools[call.Function.Name]; tool != nil && t.confirms(tool) && !done[call.ID] {
+					pending[call.ID] = true
+				}
+			}
+			selected = map[string]bool{}
+			for _, id := range body.ToolCallIDs {
+				if !approve || !pending[id] || selected[id] {
+					s.store.ReleaseAgentChat(ctx, chatID)
+					writeError(w, newError(http.StatusBadRequest, "invalid_selection", "只能选择本次仍待确认的动作，且不能重复"))
+					return
+				}
+				selected[id] = true
+			}
+		}
+		s.streamTurn(w, r, t, nil, &agentConfirm{message: m, approve: approve, selected: selected})
 	}
 }
 
 type agentConfirm struct {
 	message *store.AgentMessage
 	approve bool
+	// nil preserves approval of the entire batch for existing clients.
+	selected map[string]bool
 }
 
 // streamTurn runs the answer in the background, so that it is finished
@@ -631,7 +658,7 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 			if done[call.ID] {
 				continue
 			}
-			if confirm.approve {
+			if confirm.approve && (confirm.selected == nil || confirm.selected[call.ID]) {
 				s.runTool(ctx, t, run, call)
 				stats.tools++
 			} else {

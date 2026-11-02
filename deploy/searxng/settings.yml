@@ -43,3 +43,21 @@ server:
 outgoing:
   request_timeout: 4.0
   max_request_timeout: 8.0
+
+# keep_only loads engines; disabled must be overridden to enable them.
+# These engines returned results from this server; Tavily remains primary.
+engines:
+  - name: bing
+    disabled: false
+  - name: yahoo
+    disabled: false
+  - name: bing news
+    disabled: false
+  - name: brave
+    disabled: true
+  - name: duckduckgo
+    disabled: true
+  - name: wikipedia
+    disabled: true
+  - name: google news
+    disabled: true

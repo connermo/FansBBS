@@ -3,9 +3,10 @@
   import Plus from '@lucide/svelte/icons/plus'
   import Search from '@lucide/svelte/icons/search'
   import Globe from '@lucide/svelte/icons/globe'
-  import { untrack } from 'svelte'
+  import { untrack, tick, onDestroy } from 'svelte'
   import AgentAvatar from './AgentAvatar.svelte'
   import { api } from '../lib/api.js'
+  import { agentMemory } from '../lib/agentMemory.js'
   import { agents, agentStatus, loadUsage, loadSiteModels, plainText, tokenWords } from '../lib/agents.svelte.js'
   import { route, link, navigate } from '../lib/router.svelte.js'
   import { session, openAuth, isAdmin } from '../lib/session.svelte.js'
@@ -36,33 +37,54 @@
   // The list shown is for this: when only an agent changed, it is read
   // again in place, without placeholders.
   let shownFor = ''
+  let shownUser
+  function rememberList() {
+    if (!shownFor || !shownUser || shownUser !== session.user?.id || list.error || (list.loading && !list.items.length)) return
+    agentMemory.putList(shownFor, { items: $state.snapshot(list.items), cursor: list.cursor, done: list.done, scrollTop: scroller?.scrollTop ?? 0 })
+  }
+  onDestroy(() => {
+    rememberList()
+    generation++
+  })
   $effect(() => {
     const id = session.user?.id
     tab, agents.version
-    const query = q.trim()
+    const query = tab === 'public' ? q.trim() : ''
+    let timer
     untrack(() => {
       generation++
       const mine = generation
       const key = `${id}|${tab}|${query}`
-      if (key === shownFor && list.items.length && !list.loading) {
+      if (id && key === shownFor && !list.loading) {
         refresh(mine, query)
         loadUsage()
         return
       }
-      // Typing waits a moment before it asks.
-      setTimeout(
-        () => {
+      rememberList()
+      shownFor = key
+      shownUser = id
+      const cached = id ? agentMemory.getList(key) : null
+      list = { items: cached?.items ?? [], cursor: cached?.cursor ?? '', done: cached?.done ?? false, loading: false, error: null }
+      tick().then(() => { if (mine === generation && scroller) scroller.scrollTop = cached?.scrollTop ?? 0 })
+      if (!id) return
+      if (cached) {
+        refresh(mine, query)
+        loadUsage()
+      } else if (query) {
+        // Only search is delayed. Navigation restores cached rows at once.
+        list.loading = true
+        timer = setTimeout(() => {
           if (mine !== generation) return
-          shownFor = key
-          list = { items: [], cursor: '', done: false, loading: false, error: null }
-          if (id) {
-            loadMore(query)
-            loadUsage()
-          }
-        },
-        query ? 250 : 0,
-      )
+          list.loading = false
+          loadMore(query)
+          loadUsage()
+        }, 250)
+      } else {
+        loadMore(query)
+        loadUsage()
+      }
     })
+    return () => clearTimeout(timer)
   })
 
   async function refresh(mine, query) {
@@ -70,6 +92,7 @@
       const page = await api('GET', '/api/v1/agents', { query: { scope: tab, q: tab === 'public' ? query : '', limit: 30 } })
       if (mine !== generation) return
       list = { items: page.items, cursor: page.next_cursor ?? '', done: !page.next_cursor, loading: false, error: null }
+      rememberList()
     } catch {
       // What was shown stays.
     }
@@ -90,6 +113,7 @@
       list.items.push(...page.items)
       list.cursor = page.next_cursor ?? ''
       list.done = !page.next_cursor
+      rememberList()
     } catch (err) {
       if (mine === generation) list.error = err
     } finally {

@@ -232,7 +232,8 @@ func searchOnce(ctx context.Context, client *http.Client, base, q, category, sin
 		return nil, newError(http.StatusBadGateway, "search_unavailable", fmt.Sprintf("搜索服务出错了（%d）", resp.StatusCode))
 	}
 	var body struct {
-		Results []struct {
+		UnresponsiveEngines [][]string `json:"unresponsive_engines"`
+		Results             []struct {
 			Title         string `json:"title"`
 			URL           string `json:"url"`
 			Content       string `json:"content"`
@@ -254,6 +255,12 @@ func searchOnce(ctx context.Context, client *http.Client, base, q, category, sin
 		if len(out.Results) == webSearchResults {
 			break
 		}
+	}
+	if len(body.UnresponsiveEngines) > 0 {
+		if len(out.Results) == 0 {
+			return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索未返回结果，部分引擎遇到限流、验证码或连接错误，请稍后重试")
+		}
+		out.Hint = "部分搜索引擎暂不可用，以下是可用引擎返回的结果"
 	}
 	return out, nil
 }

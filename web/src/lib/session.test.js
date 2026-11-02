@@ -26,6 +26,8 @@ const {
   changePassword,
 } = await import('./session.svelte.js')
 
+const { agentMemory } = await import('./agentMemory.js')
+
 const alice = { id: 1, username: 'alice', role: 'user' }
 const stored = () => JSON.parse(localStorage.getItem('fansbbs.session'))
 
@@ -58,6 +60,22 @@ describe('session', () => {
     expect(session.user).toBeNull()
     expect(setToken).toHaveBeenLastCalledWith(null)
     expect(localStorage.getItem('fansbbs.session')).toBeNull()
+  })
+
+  it('clears Agent snapshots on account changes and logout', async () => {
+    api.mockResolvedValueOnce({ token: 't1', user: alice })
+    await login('alice', 'pw')
+    agentMemory.putChat(42, { items: [{ body: 'private' }] })
+    agentMemory.putList('1|mine|', { items: [{ id: 2 }] })
+    agentMemory.putAgent(2, { agent: { id: 2 }, chats: [] })
+    api.mockResolvedValueOnce({ token: 't2', user: { id: 2, username: 'bob', role: 'user' } })
+    await login('bob', 'pw')
+    expect(agentMemory.getChat(42)).toBeNull()
+    expect(agentMemory.getList('1|mine|')).toBeNull()
+    expect(agentMemory.getAgent(2)).toBeNull()
+    agentMemory.putChat(43, { items: [] })
+    await logout()
+    expect(agentMemory.getChat(43)).toBeNull()
   })
 
   it('restores a stored session and picks up changes to the user', async () => {

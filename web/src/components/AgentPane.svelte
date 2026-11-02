@@ -24,7 +24,7 @@
   import AlarmClock from '@lucide/svelte/icons/alarm-clock'
   import ScrollText from '@lucide/svelte/icons/scroll-text'
   import Landmark from '@lucide/svelte/icons/landmark'
-  import { tick, untrack } from 'svelte'
+  import { tick, untrack, onDestroy } from 'svelte'
   import { scheduleWords } from '../lib/agenttasks.js'
   import AgentAvatar from './AgentAvatar.svelte'
   import AgentHome from './AgentHome.svelte'
@@ -33,6 +33,7 @@
   import Dialog from './Dialog.svelte'
   import Markdown from './Markdown.svelte'
   import { api } from '../lib/api.js'
+  import { agentMemory } from '../lib/agentMemory.js'
   import { streamAgent } from '../lib/agentstream.js'
   import { createScrollFollow, chatBottomMargin } from '../lib/chatScroll.js'
   import { agents, agentsChanged, askFor, loadSiteModels, loadUsage, moderationWords, shortLink, toolLabel, waits, watchWords } from '../lib/agents.svelte.js'
@@ -87,6 +88,59 @@
   let atBottom = $state(true)
   const follow = createScrollFollow()
   let historyQuery = $state('')
+  const historyDefault = 230
+  const historyMinimum = 190
+  const historyMaximum = 420
+  function storedHistoryWidth() {
+    try {
+      const value = localStorage.getItem('fansbbs.agent-history-width')
+      const width = value === null ? historyDefault : Number(value)
+      return Number.isFinite(width) ? Math.min(historyMaximum, Math.max(historyMinimum, width)) : historyDefault
+    } catch { return historyDefault }
+  }
+  let historyWidth = $state(storedHistoryWidth())
+  let historyAvailable = $state(860)
+  let historyDrag = $state(null)
+  const historyLimit = $derived(Math.min(historyMaximum, Math.max(historyMinimum, historyAvailable - 600)))
+  const historyShownWidth = $derived(Math.min(historyLimit, historyWidth))
+
+  function measureHistory(node) {
+    historyAvailable = node.clientWidth
+    const observer = new ResizeObserver(() => historyAvailable = node.clientWidth)
+    observer.observe(node)
+    return { destroy: () => { observer.disconnect(); historyDrag = null } }
+  }
+  function saveHistoryWidth() {
+    try { localStorage.setItem('fansbbs.agent-history-width', String(historyWidth)) } catch { /* Session only. */ }
+  }
+  function sizeHistory(width, save = true) {
+    historyWidth = Math.round(Math.min(historyLimit, Math.max(historyMinimum, width)))
+    if (save) saveHistoryWidth()
+  }
+  function startHistoryResize(event) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    historyDrag = { x: event.clientX, width: historyShownWidth }
+  }
+  function moveHistoryResize(event) {
+    if (historyDrag) sizeHistory(historyDrag.width + event.clientX - historyDrag.x, false)
+  }
+  function finishHistoryResize() {
+    if (!historyDrag) return
+    historyDrag = null
+    saveHistoryWidth()
+  }
+  function historyResizeKey(event) {
+    const width = {
+      ArrowLeft: historyShownWidth - 16, ArrowRight: historyShownWidth + 16,
+      Home: historyMinimum, End: historyLimit,
+    }[event.key]
+    if (width === undefined) return
+    event.preventDefault()
+    event.stopPropagation()
+    sizeHistory(width)
+  }
   let renaming = $state({ open: false, chat: null, title: '', busy: false })
   let removing = $state({ open: false, chat: null, busy: false })
   let preview = $state({ open: false, name: '', text: '' })
@@ -218,6 +272,14 @@
     const edit = route.agentEdit || (route.agentTasks || route.agentLogs)
     session.user?.id
     untrack(() => {
+      if (recentOwner !== session.user?.id) {
+        agentMemory.clear()
+        recentOwner = session.user?.id
+        generation++
+        agent = null
+        chatId = null
+        msgs = []
+      }
       if (!id || edit) {
         agent = null
         return
@@ -236,22 +298,76 @@
     })
   })
 
+  // The shared cache survives leaving this component. Session changes
+  // clear it centrally; this owner guard also rejects a departing page.
+  let recentOwner = session.user?.id
+  function rememberChat() {
+    if (!chatId || loading || error || recentOwner !== session.user?.id) return
+    agentMemory.putChat(chatId, { items: $state.snapshot(msgs).filter((m) => !m.local), more, running: running || streaming })
+  }
+  function rememberAgent() {
+    if (!agent || error || recentOwner !== session.user?.id) return
+    agentMemory.putAgent(agent.id, { agent: $state.snapshot(agent), chats: $state.snapshot(chats) })
+  }
+  onDestroy(() => {
+    rememberChat()
+    rememberAgent()
+    generation++
+    dropPending()
+  })
+
   async function openAgent(id) {
+    rememberChat()
+    rememberAgent()
     const mineGen = ++generation
     agent = null
+    historyQuery = ''
     error = null
     chats = []
     chatId = null
     chatModel = 0
     msgs = []
     dropPending()
+    const cachedAgent = agentMemory.getAgent(id)
+    if (cachedAgent) {
+      agent = cachedAgent.agent
+      chats = cachedAgent.chats
+      const want = route.chatId ?? chats[0]?.id ?? null
+      if (want) openChat(want)
+      else { restoreDraft(); focusBox() }
+      const metadataGen = generation
+      try {
+        const [a, list] = await Promise.all([api('GET', `/api/v1/agents/${id}`), api('GET', `/api/v1/agents/${id}/chats`)])
+        if (metadataGen !== generation) return
+        agent = a
+        chats = list.items
+        rememberAgent()
+      } catch (err) {
+        if (metadataGen !== generation) return
+        if ([401, 403, 404].includes(err.status)) {
+          generation++
+          agentMemory.deleteAgent(id)
+          if (chatId) agentMemory.deleteChat(chatId)
+          msgs = []
+          agent = null
+          error = err
+        } else toast('Agent 信息更新失败，暂时显示已加载的内容')
+      }
+      return
+    }
     try {
+      // A direct history link already identifies the messages: fetch them
+      // alongside metadata instead of paying for another network round trip.
+      const requestedChat = route.chatId
+      const firstPage = requestedChat ? api('GET', `/api/v1/agent-chats/${requestedChat}/messages`, { query: { limit: 100 } })
+        .then((page) => ({ page }), (err) => ({ err })) : null
       const [a, list] = await Promise.all([api('GET', `/api/v1/agents/${id}`), api('GET', `/api/v1/agents/${id}/chats`)])
       if (mineGen !== generation) return
       agent = a
       chats = list.items
+      rememberAgent()
       const want = route.chatId ?? chats[0]?.id ?? null
-      if (want) await openChat(want)
+      if (want) await openChat(want, want === requestedChat ? firstPage : null)
       else {
         restoreDraft()
         focusBox()
@@ -261,20 +377,53 @@
     }
   }
 
-  async function openChat(id) {
+  async function openChat(id, pendingPage = null) {
+    rememberChat()
+    if (recentOwner !== session.user?.id) agentMemory.clear()
+    recentOwner = session.user?.id
+    const cached = agentMemory.getChat(id)
     const mineGen = ++generation
+    error = null
     chatId = id
     chatModel = chats.find((c) => c.id === id)?.model_id ?? 0
-    msgs = []
-    more = false
-    loading = true
+    msgs = cached ? structuredClone(cached.items) : []
+    more = cached?.more ?? false
+    running = cached?.running ?? false
+    loading = !cached
     dropPending()
     historyOpen = false
     thinking = {}
     restoreDraft()
-    try {
-      const page = await api('GET', `/api/v1/agent-chats/${id}/messages`, { query: { limit: 100 } })
+    atBottom = true
+    follow.reset()
+    jumpOffered = false
+    if (cached) {
+      await tick()
       if (mineGen !== generation) return
+      if (!goBack(id)) toBottom(true)
+      focusBox()
+    }
+    const beforeRefresh = JSON.stringify(msgs)
+    try {
+      const result = pendingPage ? await pendingPage : { page: await api('GET', `/api/v1/agent-chats/${id}/messages`, { query: { limit: 100 } }) }
+      if (mineGen !== generation) return
+      if (result.err) throw result.err
+      const page = result.page
+      // A send, edit or image update while the cached chat was visible
+      // takes precedence over the older GET response.
+      if (cached && (streaming || JSON.stringify(msgs) !== beforeRefresh)) return
+      if (cached) {
+        const earliest = page.items[0]?.id
+        const older = earliest ? msgs.filter((m) => m.id < earliest) : []
+        const fresh = [...older, ...page.items]
+        if (JSON.stringify(msgs) !== JSON.stringify(fresh)) msgs = fresh
+        more = older.length ? more : page.more
+        running = page.running
+        rememberChat()
+        if (running) watch(mineGen)
+        followAfterRender()
+        return
+      }
       msgs = page.items
       more = page.more
       running = page.running
@@ -289,7 +438,18 @@
       if (!goBack(id)) toBottom(true)
       focusBox()
     } catch (err) {
-      if (mineGen === generation) error = err
+      if (mineGen === generation) {
+        if ([401, 403, 404].includes(err.status)) {
+          agentMemory.deleteChat(id)
+          msgs = []
+          more = false
+          running = false
+          error = err
+        } else if (cached) {
+          toast('对话更新失败，暂时显示已加载的消息')
+          if (running && !streaming) watch(mineGen)
+        } else error = err
+      }
     } finally {
       if (mineGen === generation) loading = false
     }
@@ -324,6 +484,7 @@
   }
 
   function newChat() {
+    rememberChat()
     generation++
     follow.reset()
     jumpOffered = false
@@ -366,10 +527,11 @@
     })
   }
 
+  // Offered only when restoring a saved reading position, never merely
+  // because the reader scrolls up during the current visit.
   let jumpOffered = $state(false)
   function pauseFollowing() {
     follow.pause(scroller?.scrollTop ?? 0)
-    jumpOffered = true
     // Cancel a smooth jump already in progress as soon as input arrives.
     scroller?.scrollTo({ top: scroller.scrollTop, behavior: 'instant' })
   }
@@ -378,7 +540,7 @@
     if (!scroller) return
     atBottom = nearBottom()
     follow.scrolled(scroller.scrollTop, scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight)
-    jumpOffered = !follow.following
+    if (follow.following) jumpOffered = false
     if (!loading && chatId) keepPlace(chatId)
   }
 
@@ -805,8 +967,19 @@
     run(`/api/v1/agent-chats/${chatId}/regenerate`)
   }
 
-  function confirm(message, approve) {
-    run(`/api/v1/agent-chats/${chatId}/${approve ? 'approve' : 'decline'}`, { message_id: message.id })
+  let confirmationSelection = $state({})
+  function selectedActions(turn) {
+    return (confirmationSelection[turn.m.id] ?? []).filter((id) => turn.pending.some((call) => call.id === id))
+  }
+  function selectAction(turn, id, checked) {
+    const ids = selectedActions(turn)
+    confirmationSelection[turn.m.id] = checked ? [...ids.filter((one) => one !== id), id] : ids.filter((one) => one !== id)
+  }
+  function confirm(message, approve, ids) {
+    if (streaming) return
+    const body = { message_id: message.id }
+    if (ids !== undefined) body.tool_call_ids = ids
+    run(`/api/v1/agent-chats/${chatId}/${approve ? 'approve' : 'decline'}`, body)
   }
 
   function keydown(event) {
@@ -839,6 +1012,7 @@
       chats = chats.filter((c) => c.id !== chat.id)
       removing.open = false
       if (chat.id === chatId) newChat()
+      agentMemory.deleteChat(chat.id)
       agentsChanged()
     } catch (err) {
       toast(err.message)
@@ -925,7 +1099,8 @@
       for (let j = i + 1; j < msgs.length && msgs[j].role === 'tool'; j++) results[msgs[j].tool_call_id] = msgs[j]
       const calls = Array.isArray(m.tool_calls) ? m.tool_calls : []
       const prev = out.at(-1)
-      out.push({ m, calls, results, first: !prev || prev.m.role === 'user' })
+      const pending = m.status === 'awaiting' ? calls.filter((call) => !results[call.id] && waits(call.function.name)) : []
+      out.push({ m, calls, results, pending, first: !prev || prev.m.role === 'user' })
     }
     return out
   })
@@ -983,6 +1158,29 @@
   }
 </script>
 
+{#snippet historyItems(menu = false)}
+            {#if chats.length === 0}
+              <p class="none">还没有对话。</p>
+            {:else if historyGroups.length === 0}
+              <p class="none">没有找到。</p>
+            {/if}
+            {#each historyGroups as group (group.label)}
+              <p class="group">{group.label}</p>
+              {#each group.chats as chat (chat.id)}
+                <div class="row" class:current={chat.id === chatId}>
+                  <a role={menu ? 'menuitem' : undefined} aria-current={chat.id === chatId ? 'page' : undefined} href="/agents/{agent.id}/c/{chat.id}" onclick={link}>
+                    <span class="title" title={chat.title || '新对话'}>{chat.title || '新对话'}</span>
+                    <span class="history-meta"><time datetime={chat.last_message_at} title={fullTime(chat.last_message_at)}>{relativeTime(chat.last_message_at)}</time></span>
+                  </a>
+                  <div class="history-actions">
+                    <button class="icon-btn row" aria-label="重命名这个对话" title="重命名" onclick={() => openRename(chat)}><Pencil size={13} /></button>
+                    <button class="icon-btn row danger" aria-label="删除这个对话" title="删除" onclick={() => askRemove(chat)}><Trash2 size={13} /></button>
+                  </div>
+                </div>
+              {/each}
+            {/each}
+{/snippet}
+
 <svelte:window onkeydown={windowKeys} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -1031,6 +1229,29 @@
       </div>
     </div>
   {:else}
+    <div class="chat-layout" class:history-resizing={!!historyDrag} style:--history-width="{historyShownWidth}px" use:measureHistory>
+      <aside id="agent-chat-history" class="history-sidebar" aria-label="历史话题">
+        <div class="history-heading">
+          <h2>历史话题</h2>
+          <button class="btn small" onclick={newChat} disabled={!chatId && !msgs.length}><Plus size={15} />新对话</button>
+        </div>
+        <label class="find sidebar-search">
+          <Search size={14} />
+          <input type="search" placeholder="搜索历史话题" aria-label="搜索历史话题" bind:value={historyQuery} />
+        </label>
+        <nav class="history history-list" aria-label="选择历史对话">
+          {@render historyItems()}
+        </nav>
+      </aside>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions (Focusable separators support keyboard resizing.) -->
+      <div class="history-resizer" role="separator" tabindex="0" aria-label="调整历史话题宽度"
+        aria-orientation="vertical" aria-controls="agent-chat-history" aria-valuemin={historyMinimum}
+        aria-valuemax={historyLimit} aria-valuenow={historyShownWidth} aria-valuetext={`${historyShownWidth} 像素`}
+        title="拖动调整宽度，双击恢复默认；方向键微调"
+        onpointerdown={startHistoryResize} onpointermove={moveHistoryResize}
+        onpointerup={finishHistoryResize} onpointercancel={finishHistoryResize} onlostpointercapture={finishHistoryResize}
+        onkeydown={historyResizeKey} ondblclick={() => sizeHistory(historyDefault)}></div>
+      <div class="chat-main">
     <div class="bar">
       <a class="icon-btn" href="/agents" aria-label="返回 Agent 列表" title="关闭" onclick={link}><X size={20} /></a>
       <div class="who">
@@ -1041,8 +1262,8 @@
         </span>
       </div>
       <span class="spacer"></span>
-      <button class="icon-btn" aria-label="新对话" title="新对话" onclick={newChat} disabled={!chatId && !msgs.length}><Plus size={19} /></button>
-      <div class="menu-wrap" use:outside={() => (historyOpen = false)}>
+      <button class="icon-btn compact-new" aria-label="新对话" title="新对话" onclick={newChat} disabled={!chatId && !msgs.length}><Plus size={19} /></button>
+      <div class="menu-wrap compact-history" use:outside={() => (historyOpen = false)}>
         <button class="icon-btn" aria-label="历史对话" title="历史对话" aria-expanded={historyOpen} onclick={() => (historyOpen = !historyOpen)}><History size={18} /></button>
         {#if historyOpen}
           <div class="menu history" role="menu">
@@ -1052,24 +1273,7 @@
                 <input type="search" placeholder="搜索对话" aria-label="搜索对话" bind:value={historyQuery} />
               </label>
             {/if}
-            {#if chats.length === 0}
-              <p class="none">还没有对话。</p>
-            {:else if historyGroups.length === 0}
-              <p class="none">没有找到。</p>
-            {/if}
-            {#each historyGroups as group (group.label)}
-              <p class="group">{group.label}</p>
-              {#each group.chats as chat (chat.id)}
-                <div class="row" class:current={chat.id === chatId}>
-                  <a role="menuitem" href="/agents/{agent.id}/c/{chat.id}" onclick={link}>
-                    <span class="title">{chat.title || '新对话'}</span>
-                    <time datetime={chat.last_message_at} title={fullTime(chat.last_message_at)}>{relativeTime(chat.last_message_at)}</time>
-                  </a>
-                  <button class="icon-btn row" aria-label="重命名这个对话" title="重命名" onclick={() => openRename(chat)}><Pencil size={13} /></button>
-                  <button class="icon-btn row danger" aria-label="删除这个对话" title="删除" onclick={() => askRemove(chat)}><Trash2 size={13} /></button>
-                </div>
-              {/each}
-            {/each}
+            {@render historyItems(true)}
           </div>
         {/if}
       </div>
@@ -1200,6 +1404,14 @@
                   {:else if m.status === 'streaming' && !hasReasoning && !turn.calls.length}
                     {#if m.image_generated}<p class="image-status" role="status">正在生成图片…</p>{:else}<div class="dots" aria-label="正在回答"><span></span><span></span><span></span></div>{/if}
                   {/if}
+                  {#if turn.pending.length > 1}
+                    <div class="batch-heading">
+                      <strong>待确认的动作（{turn.pending.length} 项）</strong>
+                      <label><input type="checkbox" checked={selectedActions(turn).length === turn.pending.length}
+                        indeterminate={selectedActions(turn).length > 0 && selectedActions(turn).length < turn.pending.length}
+                        disabled={streaming} onchange={(event) => confirmationSelection[m.id] = event.currentTarget.checked ? turn.pending.map((call) => call.id) : []} />全选</label>
+                    </div>
+                  {/if}
                   {#each turn.calls as call (call.id)}
                     {@const label = toolLabel(call.function.name, call.function.arguments)}
                     {@const result = turn.results[call.id]}
@@ -1208,7 +1420,13 @@
                       {@const name = call.function.name}
                       {@const ask = askFor(name)}
                       <div class="confirm" class:danger={ask.danger}>
-                        <p class="ask">{agent.name} 想以你的名义{ask.what}{name === 'create_post' || name === 'create_comment' ? '，内容会标注为 Agent 发布' : ''}：</p>
+                        {#if turn.pending.length > 1}
+                          <label class="ask"><input type="checkbox" checked={selectedActions(turn).includes(call.id)} disabled={streaming}
+                            onchange={(event) => selectAction(turn, call.id, event.currentTarget.checked)} />
+                            <span>{agent.name} 想以你的名义{ask.what}{name === 'create_post' || name === 'create_comment' ? '，内容会标注为 Agent 发布' : ''}：</span></label>
+                        {:else}
+                          <p class="ask">{agent.name} 想以你的名义{ask.what}{name === 'create_post' || name === 'create_comment' ? '，内容会标注为 Agent 发布' : ''}：</p>
+                        {/if}
                         <div class="draft">
                           {#if name === 'create_post'}
                             <p class="where">{forumName(a.forum_id)}</p>
@@ -1253,10 +1471,12 @@
                             <pre>{pretty(call.function.arguments)}</pre>
                           {/if}
                         </div>
-                        <div class="actions">
-                          <button class="btn" disabled={streaming} onclick={() => confirm(m, false)}>取消</button>
-                          <button class="btn primary" class:danger={ask.danger} disabled={streaming} onclick={() => confirm(m, true)}><Check size={15} />{ask.button}</button>
-                        </div>
+                        {#if turn.pending.length === 1}
+                          <div class="actions">
+                            <button class="btn" disabled={streaming} onclick={() => confirm(m, false)}>取消</button>
+                            <button class="btn primary" class:danger={ask.danger} disabled={streaming} onclick={() => confirm(m, true)}><Check size={15} />{ask.button}</button>
+                          </div>
+                        {/if}
                       </div>
                     {:else}
                       <details class="tool" class:failed={result && result.body.startsWith('{"error"')}>
@@ -1285,6 +1505,17 @@
                       </details>
                     {/if}
                   {/each}
+                  {#if turn.pending.length > 1}
+                    <div class="batch-footer">
+                      <p>已选 {selectedActions(turn).length} / {turn.pending.length} 项。未勾选的动作将取消，不会执行。</p>
+                      <div class="actions">
+                        <button class="btn" disabled={streaming} onclick={() => confirm(m, false)}>全部取消</button>
+                        <button class="btn primary" class:danger={turn.pending.some((call) => selectedActions(turn).includes(call.id) && askFor(call.function.name).danger)}
+                          disabled={streaming || !selectedActions(turn).length} onclick={() => confirm(m, true, selectedActions(turn))}>
+                          <Check size={15} />确认执行所选（{selectedActions(turn).length}）</button>
+                      </div>
+                    </div>
+                  {/if}
                   {#if m.status === 'error' || m.error}
                     <p class="failed-line">{m.error || '回复出错了'}{#if m.id === lastAgentId && !streaming && chatId && !m.image_generated}<button class="btn plain small" onclick={regenerate}>重试</button>{/if}</p>
                   {:else if m.status === 'stopped'}
@@ -1385,6 +1616,8 @@
     {#if dragging}
       <div class="drop" aria-hidden="true"><Paperclip size={22} /><span>松开以附上文件</span></div>
     {/if}
+      </div>
+    </div>
   {/if}
 </section>
 
@@ -1430,12 +1663,35 @@
 
 <style>
   .pane {
+    container: agent-pane / inline-size;
     position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
     background: var(--bg);
+  }
+
+  .chat-layout { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
+  .chat-main { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+  .history-sidebar { display: none; flex: none; width: var(--history-width, 230px); min-width: 0; min-height: 0; flex-direction: column; border-right: 1px solid var(--border); background: var(--bg-side); }
+  .history-resizer { display: none; position: absolute; z-index: 5; top: 0; bottom: 0; left: calc(var(--history-width, 230px) - 5px); width: 9px; cursor: col-resize; touch-action: none; outline: none; }
+  .history-resizer::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: transparent; }
+  .history-resizer:hover::after, .history-resizer:focus-visible::after, .history-resizing .history-resizer::after { background: var(--accent); }
+  .history-resizing { cursor: col-resize; user-select: none; }
+  .history-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; padding: 0 12px; }
+  .history-heading h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .history-sidebar .sidebar-search { margin: 0 12px 8px; }
+  .history-sidebar .history-list { flex: 1; width: auto; max-height: none; min-height: 0; padding: 0 8px 12px; overflow-y: auto; }
+  .history-sidebar .history-list .row.current { background: var(--selected); }
+  .history-sidebar .row.current .title { font-weight: 600; }
+
+  /* Use the pane's available width, including when the other columns are
+     resized or collapsed, so the conversation keeps at least 600px. */
+  @container agent-pane (min-width: 860px) {
+    .history-sidebar { display: flex; }
+    .history-resizer { display: block; }
+    .compact-history, .compact-new { display: none; }
   }
 
   .guide {
@@ -1570,19 +1826,24 @@
     font-weight: 600;
   }
 
-  .history .row .icon-btn {
+  .history .history-actions {
+    position: absolute;
+    right: 8px;
+    bottom: 7px;
+    display: flex;
+    gap: 2px;
     opacity: 0;
+    pointer-events: none;
   }
-
-  .history .row:hover .icon-btn,
-  .history .row .icon-btn:focus-visible {
+  .history .history-actions .icon-btn { width: 24px; height: 24px; }
+  .history .history-meta { display: flex; align-items: center; min-height: 26px; padding-right: 54px; }
+  .history .row:hover .history-actions,
+  .history .row:focus-within .history-actions {
     opacity: 1;
+    pointer-events: auto;
   }
-
   @media (hover: none) {
-    .history .row .icon-btn {
-      opacity: 1;
-    }
+    .history .history-actions { opacity: 1; pointer-events: auto; }
   }
 
   .menu hr {
@@ -1603,6 +1864,7 @@
   }
 
   .history .row {
+    position: relative;
     display: flex;
     align-items: center;
     border-radius: 6px;
@@ -1625,7 +1887,7 @@
 
   .history .title {
     overflow: hidden;
-    font-size: 13px;
+    font-size: 14px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -2244,6 +2506,13 @@
       transform: rotate(360deg);
     }
   }
+
+  .batch-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 8px; font-size: 14px; }
+  .batch-heading label, label.ask { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+  .batch-heading input, .ask input { flex: none; margin-top: 3px; accent-color: var(--agent); }
+  .batch-footer { margin: 12px 0 16px; }
+  .batch-footer p { color: var(--muted); font-size: 12px; }
+  .batch-footer .actions { flex-wrap: wrap; margin-top: 10px; }
 
   .confirm {
     margin: 8px 0;

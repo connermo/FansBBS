@@ -59,16 +59,7 @@
     const motion = () => reducedMotion = media.matches
     motion()
     media.addEventListener('change', motion)
-    const refresh = () => {
-      if (!document.hidden && route.page === 'forum' && ['all', 'forum', 'tag'].includes(route.kind) && !needsLogin && feed.ready) refreshFeed()
-    }
-    const timer = setInterval(refresh, 30_000)
-    window.addEventListener('focus', refresh)
-    document.addEventListener('visibilitychange', refresh)
     return () => {
-      clearInterval(timer)
-      window.removeEventListener('focus', refresh)
-      document.removeEventListener('visibilitychange', refresh)
       media.removeEventListener('change', motion)
     }
   })
@@ -289,7 +280,6 @@
 <svelte:window onclick={() => (sorting = false)} onkeydown={(event) => event.key === 'Escape' && (sorting = false)} />
 
 <section class="column" aria-label="帖子列表">
-  {#if feed.refreshing}<div class="refresh-indicator" role="status">正在检查更新…</div>{/if}
   <header>
     <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={19} /></button>
     <form role="search" onsubmit={search}>
@@ -565,7 +555,6 @@
 </section>
 
 <style>
-  .refresh-indicator { position: absolute; top: 58px; right: 12px; z-index: 2; pointer-events: none; padding: 3px 8px; border-radius: 12px; background: var(--bg-side); color: var(--muted); font-size: 11px; }
   .refresh-note { padding: 12px; color: var(--muted); font-size: 12px; }
 
   .column {

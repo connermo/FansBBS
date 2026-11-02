@@ -1,6 +1,7 @@
 import { api, setToken, handleSessionLost } from './api.js'
 import { forums, clearFeedCache } from './feed.svelte.js'
 import { forgetLinkPreviews } from './linkcards.js'
+import { clearAgentMemory } from './agentMemory.js'
 
 const storageKey = 'fansbbs.session'
 
@@ -12,7 +13,10 @@ export const session = $state({ user: null, pendingEmail: '' })
 export const authDialog = $state({ open: false, mode: 'login', then: null, invite: '' })
 
 function save(token, user) {
-  if (session.user?.id !== user.id || session.user?.role !== user.role) clearFeedCache()
+  if (session.user?.id !== user.id || session.user?.role !== user.role) {
+    clearFeedCache()
+    clearAgentMemory()
+  }
   setToken(token)
   forgetLinkPreviews()
   session.user = user
@@ -26,6 +30,7 @@ function save(token, user) {
 
 function clear() {
   clearFeedCache()
+  clearAgentMemory()
   setToken(null)
   forgetLinkPreviews()
   session.user = null
@@ -46,7 +51,7 @@ window.addEventListener('storage', (event) => {
   try {
     const stored = JSON.parse(event.newValue)
     if (stored?.user?.id === session.user.id) {
-      if (stored.user.role !== session.user.role) clearFeedCache()
+      if (stored.user.role !== session.user.role) { clearFeedCache(); clearAgentMemory() }
       session.user = stored.user
     }
   } catch {
@@ -160,7 +165,10 @@ export function isAdmin() {
 
 // After the visitor changes their own profile.
 export function updateUser(user) {
-  if (session.user?.id !== user.id || session.user?.role !== user.role) clearFeedCache()
+  if (session.user?.id !== user.id || session.user?.role !== user.role) {
+    clearFeedCache()
+    clearAgentMemory()
+  }
   session.user = user
   try {
     const stored = JSON.parse(localStorage.getItem(storageKey))
