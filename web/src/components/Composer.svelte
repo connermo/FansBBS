@@ -6,6 +6,7 @@
   import Paperclip from '@lucide/svelte/icons/paperclip'
   import ImagePlus from '@lucide/svelte/icons/image-plus'
   import Select from './Select.svelte'
+  import Dialog from './Dialog.svelte'
   import X from '@lucide/svelte/icons/x'
   import { onDestroy, untrack, tick } from 'svelte'
   import { api, uploadImage, uploadFile } from '../lib/api.js'
@@ -59,6 +60,9 @@
   // edited does not change under it.
   const post = composer.post
   let draft = $state(openedDraft())
+  const draftSignature = (value) => JSON.stringify([value.forumId, value.title, value.body, value.tags])
+  const initialDraft = untrack(() => draftSignature(draft))
+  let closingDraft = $state(false)
   // The forums may still be loading for someone who just logged in: once
   // they are there, a draft without a forum gets one.
   $effect(() => {
@@ -70,12 +74,13 @@
   // Not state: it is read while the component is being taken down, where
   // state still shows its earlier value.
   let published = false
+  let discarded = false
 
   function saveDraft() {
     clearTimeout(saveTimer)
     if (post) return
     try {
-      if (!published && (draft.title || draft.body)) {
+      if (!published && !discarded && (draft.title || draft.body || draft.tags.length)) {
         localStorage.setItem(draftKey, JSON.stringify({ forumId: draft.forumId, title: draft.title, body: draft.body, tags: draft.tags, key: draft.key }))
       } else {
         localStorage.removeItem(draftKey)
@@ -135,7 +140,28 @@
 
   const dirty = $derived(!!post && (editing.title !== post.title || editing.body !== post.body || editing.tags.join() !== (post.tags ?? []).join()))
 
+  function discardDraft() {
+    if (post || busy || uploading > 0) return
+    closingDraft = false
+    discarded = true
+    saveDraft()
+    composer.title = ''
+    composer.open = false
+    toast('草稿已丢弃')
+  }
+
+  function keepDraft() {
+    closingDraft = false
+    saveDraft()
+    composer.open = false
+  }
+
   function close() {
+    if (busy || uploading > 0) return
+    if (!post && draftSignature(draft) !== initialDraft) {
+      closingDraft = true
+      return
+    }
     if (dirty && !window.confirm('放弃对这篇帖子的修改？')) return
     composer.open = false
   }
@@ -299,7 +325,7 @@
 <section class="pane editor" aria-label={post ? '编辑帖子' : '发帖'}>
   <form onsubmit={submit}>
     <div class="bar">
-      <button class="icon-btn" type="button" aria-label="取消" title={post ? '取消编辑' : '关闭，草稿会保留'} onclick={close}><X size={20} /></button>
+      <button class="icon-btn" type="button" aria-label="取消" title={post ? '取消编辑' : '关闭发帖'} disabled={busy || uploading > 0} onclick={close}><X size={20} /></button>
       <span class="spacer"></span>
       <div class="modes" role="tablist" aria-label="编辑方式">
         <button type="button" role="tab" aria-selected={mode === 'rich'} class:on={mode === 'rich'} onclick={() => setMode('rich')}>所见即所得</button>
@@ -429,7 +455,17 @@
   </form>
 </section>
 
+<Dialog bind:open={closingDraft} title="保存这篇草稿吗？">
+  <p>保存后可以下次继续写；放弃草稿会清除标题、正文和标签。</p>
+  <div class="draft-close-actions">
+    <button class="btn" onclick={() => closingDraft = false}>继续编辑</button>
+    <button class="btn danger" onclick={discardDraft}>放弃草稿</button>
+    <button class="btn primary" onclick={keepDraft}>保存草稿</button>
+  </div>
+</Dialog>
+
 <style>
+  .draft-close-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
   /* The same frame as the reading pane, so switching between them is still. */
   .pane,
   form {
