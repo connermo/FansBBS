@@ -107,9 +107,10 @@ func (r *agentRun) finish() {
 
 // agentTurn is what one answer needs.
 type agentTurn struct {
-	agent *store.Agent
-	chat  *store.AgentChat
-	user  store.User // whom it talks to
+	editor bool // Post-writing tools return a draft to the editor, never publish.
+	agent  *store.Agent
+	chat   *store.AgentChat
+	user   store.User // whom it talks to
 	// actor is whom its tools act as: the person, or for a site agent
 	// looked after by them, the site's account.
 	actor  store.User
@@ -137,6 +138,9 @@ func (t *agentTurn) site() bool { return t.agent.Site && t.owner() }
 // confirms tells whether a call of the tool waits for the person: a write
 // does, except posting and replying in a task that lets them go ahead.
 func (t *agentTurn) confirms(tool *agentTool) bool {
+	if t.editor && (tool.Name == "create_post" || tool.Name == "update_post") {
+		return false
+	}
 	if !tool.Write {
 		return false
 	}
@@ -545,6 +549,7 @@ type agentConfirm struct {
 // streamTurn runs the answer in the background, so that it is finished
 // even if the person goes away, and streams it to them meanwhile.
 func (s *Server) streamTurn(w http.ResponseWriter, r *http.Request, t *agentTurn, first []agentEvent, confirm *agentConfirm) {
+	t.editor = r.URL.Query().Get("editor") == "1"
 	run := &agentRun{subs: map[chan agentEvent]bool{}}
 	ch := run.subscribe()
 	go s.runTurn(logx.WithRecorder(context.WithoutCancel(r.Context()), s.logs), t, run, confirm)
@@ -840,6 +845,21 @@ func (s *Server) toolResults(ctx context.Context, m *store.AgentMessage) (map[st
 // runTool calls a tool as the person the agent talks to, within what the
 // agent may do.
 func (s *Server) runTool(ctx context.Context, t *agentTurn, run *agentRun, call llm.ToolCall) {
+	if t.editor && (call.Function.Name == "create_post" || call.Function.Name == "update_post") {
+		var draft struct {
+			Title *string   `json:"title,omitempty"`
+			Body  *string   `json:"body,omitempty"`
+			Tags  *[]string `json:"tags,omitempty"`
+		}
+		if json.Unmarshal([]byte(call.Function.Arguments), &draft) != nil || (draft.Title == nil && draft.Body == nil && draft.Tags == nil) {
+			s.addToolResult(ctx, t, run, call, `{"error":"草稿字段无效，需要 title、body 或 tags。"}`)
+			return
+		}
+		run.emit("editor_draft", draft)
+		s.addToolResult(ctx, t, run, call, `{"editor_draft":true,"published":false,"message":"内容已交给用户的文章编辑器，不是发布成功。由用户检查后手动发布，无需再次调用发布工具。"}`)
+		return
+	}
+
 	tool := t.tools[call.Function.Name]
 	p := &principal{Session: store.Session{User: t.actor, TokenID: t.agent.TokenID, Kind: store.TokenAgent, Name: t.agent.Name, Scopes: t.scopes}}
 	if t.site() {
@@ -985,6 +1005,9 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 	if prompt := strings.TrimSpace(t.agent.Settings.SystemPrompt); prompt != "" {
 		b.WriteString("\n\n以下是" + maker + "给你的设定：\n\n")
 		b.WriteString(prompt)
+	}
+	if t.editor {
+		b.WriteString("\n\n本次处于文章编辑器写作辅助模式：create_post 和 update_post 只将标题、正文、标签填入用户当前草稿，不会发布或修改线上帖子，也不需要发布确认。写成完整文章时使用这两个工具交付草稿；提交一次后即可结束，不要再次尝试发布。最终由用户检查编辑器并手动发布。若用户提供了选区，只修改选区并返回替换内容。")
 	}
 	return b.String()
 }

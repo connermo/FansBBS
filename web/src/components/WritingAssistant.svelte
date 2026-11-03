@@ -1,0 +1,128 @@
+<script>
+  import { onMount } from 'svelte'
+  import X from '@lucide/svelte/icons/x'
+  import Select from './Select.svelte'
+  import AgentPane from './AgentPane.svelte'
+  import { api } from '../lib/api.js'
+  import { session } from '../lib/session.svelte.js'
+
+  let { open, onclose, onavailable, chats = {}, onchat, getContext, onappend, disabled = false, availableWidth = 1200, selection = null, onclearselection, onapply, ondraft } = $props()
+  let items = $state([])
+  let selected = $state(null)
+  let visited = $state([])
+
+  const widthKey = 'fansbbs.writing-width'
+  const minimum = 320
+  const defaultWidth = 380
+  function storedWidth() {
+    try {
+      const value = Number(localStorage.getItem(widthKey))
+      return Number.isFinite(value) && value >= minimum ? Math.min(720, value) : defaultWidth
+    } catch { return defaultWidth }
+  }
+  let width = $state(storedWidth())
+  let drag = $state(null)
+  const maximum = $derived(Math.max(minimum, Math.min(720, availableWidth - 480)))
+  const shownWidth = $derived(Math.min(width, maximum))
+  function resize(next, save = true) {
+    width = Math.round(Math.max(minimum, Math.min(maximum, next)))
+    if (save) {
+      try { localStorage.setItem(widthKey, String(width)) } catch { /* Session only. */ }
+    }
+  }
+  function startResize(event) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    drag = { x: event.clientX, width: shownWidth }
+  }
+  function finishResize() {
+    if (!drag) return
+    drag = null
+    resize(width)
+  }
+  function resizeKey(event) {
+    const next = { ArrowLeft: shownWidth + 16, ArrowRight: shownWidth - 16, Home: minimum, End: maximum }[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    event.stopPropagation()
+    resize(next)
+  }
+  // Do not load a chat until the author opens the switch; keep it mounted
+  // afterward so closing the sidebar does not interrupt an answer.
+  $effect(() => {
+    if (open && selected && !visited.includes(selected)) visited = [...visited, selected]
+  })
+
+  onMount(() => {
+    let active = true
+    const owner = session.user?.id
+    async function load() {
+      try {
+        let cursor
+        const owned = []
+        do {
+          const page = await api('GET', '/api/v1/agents', { query: { scope: 'mine', limit: 50, cursor } })
+          if (!active || session.user?.id !== owner) return
+          owned.push(...page.items.filter((a) => a.owner.id === owner && !a.disabled))
+          cursor = page.next_cursor
+        } while (cursor)
+        items = owned
+        selected = owned[0]?.id ?? null
+        onavailable(owned.length > 0)
+      } catch {
+        // The post editor remains usable if agents are unavailable.
+      }
+    }
+    load()
+    return () => { active = false }
+  })
+
+  function choose(id) {
+    selected = id
+    if (!visited.includes(id)) visited = [...visited, id]
+  }
+</script>
+
+{#if items.length}
+  <aside class:closed={!open} class:resizing={!!drag} style:--writing-width="{shownWidth}px" aria-label="写作助手">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Resizable pane separator.) -->
+    <div class="resizer" role="separator" tabindex="0" aria-label="调整写作助手宽度" aria-orientation="vertical"
+      aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={shownWidth} aria-valuetext={`${shownWidth} 像素`}
+      title="拖动调整宽度，双击恢复默认；方向键微调"
+      onpointerdown={startResize} onpointermove={(event) => { if (drag) resize(drag.width + drag.x - event.clientX, false) }}
+      onpointerup={finishResize} onpointercancel={finishResize} onlostpointercapture={finishResize}
+      onkeydown={resizeKey} ondblclick={() => resize(defaultWidth)}></div>
+    <header>
+      <strong>写作助手</strong>
+      <Select small label="写作 Agent" value={selected} options={items.map((a) => ({ value: a.id, label: a.name }))} onchange={choose} />
+      <button type="button" class="icon-btn" aria-label="收起写作助手" title="返回编辑器" onclick={onclose}><X size={18} /></button>
+    </header>
+    <p class="hint">每次发送会附上当前标题、正文和标签；回答可追加到正文。</p>
+    {#each visited as id (id)}
+      <div class="chat" class:closed={selected !== id}>
+        <AgentPane embeddedAgentId={id} initialChatId={chats[id] ?? null} getWritingContext={getContext}
+          onWritingChat={(chatId) => onchat(id, chatId)} onAppend={onappend} appendDisabled={disabled}
+          writingSelection={selection} onClearWritingSelection={onclearselection} onWritingApply={onapply} onWritingDraft={ondraft} />
+      </div>
+    {/each}
+  </aside>
+{/if}
+
+<style>
+  aside { position: relative; display: flex; flex-direction: column; flex: 0 0 var(--writing-width); width: var(--writing-width); min-width: 0; min-height: 0; border-left: 1px solid var(--border); background: var(--bg); }
+  .resizer { position: absolute; z-index: 5; top: 0; bottom: 0; left: -5px; width: 9px; cursor: col-resize; touch-action: none; outline: none; }
+  .resizer::after { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; background: transparent; }
+  .resizer:hover::after, .resizer:focus-visible::after, .resizing .resizer::after { background: var(--accent); }
+  .resizing { user-select: none; }
+  header { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 12px; }
+  header strong { white-space: nowrap; font-size: 14px; }
+  header :global(.select) { flex: 1; min-width: 0; }
+  .hint { margin: 0; padding: 0 14px 10px; font-size: 12px; color: var(--muted); }
+  .chat { display: flex; flex: 1; min-height: 0; min-width: 0; }
+  .closed { display: none; }
+  @container writing-editor (max-width: 899px) {
+    .resizer { display: none; }
+    aside { flex: 1; width: 100%; border-left: 0; }
+  }
+</style>

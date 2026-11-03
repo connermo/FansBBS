@@ -3,6 +3,8 @@
   const openedAt = Date.now()
   // Writing a new post or editing one, in the reading pane's place. The list
   // beside it shows the title as it is typed.
+  import WritingAssistant from './WritingAssistant.svelte'
+  import Sparkles from '@lucide/svelte/icons/sparkles'
   import Paperclip from '@lucide/svelte/icons/paperclip'
   import ImagePlus from '@lucide/svelte/icons/image-plus'
   import Select from './Select.svelte'
@@ -59,6 +61,106 @@
   // This component is made anew each time the editor opens, so what is being
   // edited does not change under it.
   const post = composer.post
+  let writingOpen = $state(false)
+  let editorWidth = $state(0)
+  let hasWritingAgent = $state(false)
+  let writingSelection = $state(null)
+  let writingSnapshot = null
+  let undoBody = null
+  let undoMode = null
+  function selectedWriting(selection) {
+    writingSelection = selection ? { ...selection, source: form.body } : null
+  }
+  function selectMarkdown() {
+    if (!bodyBox || document.activeElement !== bodyBox) return
+    const from = bodyBox.selectionStart, to = bodyBox.selectionEnd
+    if (from === to) { writingSelection = null; return }
+    const text = form.body.slice(from, to)
+    const images = (text.match(/!\[[^\]]*\]\([^)]*\)|<img\b[^>]*>/g) ?? []).length
+    const plain = text.replace(/!\[[^\]]*\]\([^)]*\)|<img\b[^>]*>/g, '')
+    selectedWriting({ mode: 'markdown', from, to, text, chars: [...plain].length, images })
+  }
+  $effect(() => {
+    if (writingSelection && writingSelection.source !== form.body) writingSelection = null
+  })
+
+  async function fillWritingDraft(fields) {
+    if (busy || uploading || writingSnapshot === null || writingSnapshot !== draftSignature(form)) {
+      toast('草稿已变化，未自动覆盖；请让 Agent 根据当前草稿重新生成')
+      return
+    }
+    if ((fields.title != null && (typeof fields.title !== 'string' || fields.title.length > 200)) ||
+      (fields.body != null && (typeof fields.body !== 'string' || fields.body.length > 100000)) ||
+      (fields.tags != null && (!Array.isArray(fields.tags) || fields.tags.length > maxTags || fields.tags.some((t) => typeof t !== 'string')))) {
+      toast('Agent 返回的标题、正文或标签不符合编辑器要求')
+      return
+    }
+    if (fields.body != null) {
+      const selection = mode === 'rich' ? rich?.wholeDocument() : { mode, from: 0, to: form.body.length }
+      if (!selection || !await applyWriting(fields.body, { ...selection, source: form.body }, true)) return
+    }
+    if (fields.title != null) form.title = fields.title
+    if (fields.tags != null) form.tags = fields.tags
+    writingSnapshot = draftSignature(form)
+    toast('已填入编辑器，检查后可点击发布')
+  }
+
+  async function applyWriting(body, selection, whole = false) {
+    if (busy || uploading || !selection || selection.source !== form.body || selection.mode !== mode) {
+      toast('原文已变化，未自动修改；请重新选择内容后发送')
+      return
+    }
+    if ((whole ? 0 : form.body.length - (selection.mode === 'markdown' ? selection.to - selection.from : selection.text?.length ?? 0)) + body.length > 100000) { toast('修改后可能超过正文长度上限，请缩短回复'); return }
+    const focused = document.activeElement
+    let applied = false
+    if (mode === 'rich') applied = rich?.replaceSelection(selection, body)
+    else if (bodyBox) {
+      const wasOpen = writingOpen
+      // Native textarea undo requires a visible, focused editor, including
+      // on phones where the chat temporarily takes the editor's place.
+      if (!bodyBox.getClientRects().length) { writingOpen = false; await tick() }
+      if (selection.source !== form.body || selection.mode !== mode) {
+        writingOpen = wasOpen
+        toast('原文已变化，未自动修改；请重新选择内容后发送')
+        return
+      }
+      bodyBox.focus()
+      bodyBox.setSelectionRange(selection.from, selection.to)
+      // Native text insertion keeps this replacement in the textarea's undo history.
+      applied = document.execCommand('insertText', false, body)
+      if (applied) form.body = bodyBox.value
+      writingOpen = wasOpen
+      await tick()
+      focused?.focus({ preventScroll: true })
+    }
+    if (!applied) { toast('未能自动修改，原文已保留'); return }
+    writingSelection = null
+    undoBody = form.body
+    undoMode = mode
+    if (!whole) toast('已修改选中内容，可按 ⌘z / Ctrl+z 撤销')
+    return true
+  }
+
+  async function undoWritingChange(event) {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'z') return
+    // While the empty chat input still has focus, undo the just-applied article edit.
+    // Once the author starts typing, the focused field keeps its own undo behavior.
+    if (!undoBody || form.body !== undoBody || mode !== undoMode || event.target.value || !event.target.closest?.('aside[aria-label="写作助手"]')) return
+    event.preventDefault()
+    if (mode === 'rich') rich?.undoWriting()
+    else {
+      const focused = document.activeElement
+      const wasOpen = writingOpen
+      if (!bodyBox?.getClientRects().length) { writingOpen = false; await tick() }
+      bodyBox?.focus()
+      document.execCommand('undo')
+      form.body = bodyBox.value
+      writingOpen = wasOpen
+      await tick()
+      focused?.focus({ preventScroll: true })
+    }
+    undoBody = null
+  }
   let draft = $state(openedDraft())
   const draftSignature = (value) => JSON.stringify([value.forumId, value.title, value.body, value.tags])
   const initialDraft = untrack(() => draftSignature(draft))
@@ -80,8 +182,8 @@
     clearTimeout(saveTimer)
     if (post) return
     try {
-      if (!published && !discarded && (draft.title || draft.body || draft.tags.length)) {
-        localStorage.setItem(draftKey, JSON.stringify({ forumId: draft.forumId, title: draft.title, body: draft.body, tags: draft.tags, key: draft.key }))
+      if (!published && !discarded && (draft.title || draft.body || draft.tags.length || Object.values(draft.writingChats ?? {}).some(Boolean))) {
+        localStorage.setItem(draftKey, JSON.stringify({ forumId: draft.forumId, title: draft.title, body: draft.body, tags: draft.tags, key: draft.key, writingChats: draft.writingChats }))
       } else {
         localStorage.removeItem(draftKey)
       }
@@ -91,7 +193,7 @@
   }
 
   $effect(() => {
-    draft.forumId, draft.title, draft.body, draft.tags.length, draft.key
+    draft.forumId, draft.title, draft.body, draft.tags.length, draft.key, JSON.stringify(draft.writingChats)
     clearTimeout(saveTimer)
     saveTimer = setTimeout(saveDraft, 500)
   })
@@ -118,6 +220,7 @@
   let rich = $state()
 
   function setMode(next) {
+    writingSelection = null
     mode = next
     try {
       localStorage.setItem(modeKey, next)
@@ -322,10 +425,16 @@
   }
 </script>
 
-<section class="pane editor" aria-label={post ? '编辑帖子' : '发帖'}>
+<svelte:window onkeydown={undoWritingChange} />
+
+<section class="pane editor" bind:clientWidth={editorWidth} aria-label={post ? '编辑帖子' : '发帖'}>
+  <div class="writing-layout" class:writing-open={writingOpen && hasWritingAgent}>
   <form onsubmit={submit}>
     <div class="bar">
       <button class="icon-btn" type="button" aria-label="取消" title={post ? '取消编辑' : '关闭发帖'} disabled={busy || uploading > 0} onclick={close}><X size={20} /></button>
+      {#if !post && hasWritingAgent}
+        <button type="button" class="btn plain small writing-toggle" role="switch" aria-checked={writingOpen} aria-expanded={writingOpen} onclick={() => writingOpen = !writingOpen}><Sparkles size={15} />写作助手<span class="switch-track" class:on={writingOpen} aria-hidden="true"></span></button>
+      {/if}
       <span class="spacer"></span>
       <div class="modes" role="tablist" aria-label="编辑方式">
         <button type="button" role="tab" aria-selected={mode === 'rich'} class:on={mode === 'rich'} onclick={() => setMode('rich')}>所见即所得</button>
@@ -421,6 +530,7 @@
               <module.default
                 bind:this={rich}
                 bind:value={form.body}
+                onselection={selectedWriting}
                 onfiles={insertImages}
                 onpick={() => (canUpload ? picker.click() : (error = noUploads))}
                 {uploading}
@@ -444,6 +554,9 @@
             aria-label="正文"
             bind:this={bodyBox}
             bind:value={form.body}
+            onselect={selectMarkdown}
+            onkeyup={selectMarkdown}
+            onmouseup={selectMarkdown}
             onpaste={pasted}
             ondrop={dropped}
             maxlength="100000"
@@ -453,6 +566,25 @@
       </div>
     </div>
   </form>
+  {#if !post}
+    <WritingAssistant open={writingOpen} onclose={() => writingOpen = false}
+      availableWidth={editorWidth}
+      onavailable={(available) => hasWritingAgent = available}
+      ondraft={fillWritingDraft}
+      selection={writingSelection} onclearselection={() => writingSelection = null} onapply={applyWriting}
+      chats={draft.writingChats ?? {}}
+      onchat={(agentId, chatId) => draft.writingChats = { ...draft.writingChats, [agentId]: chatId }}
+      getContext={() => { writingSnapshot = draftSignature(form); return `你正在辅助用户编写一篇尚未发布的文章。下面是发送此消息时的最新草稿，旧版本以此为准。请根据用户的要求给出建议或 Markdown 正文，不要自行发布文章。\n\n版块：${forums.items.find((f) => f.id === draft.forumId)?.name ?? ''}\n标签：${draft.tags.join('、')}\n\n# ${draft.title}\n\n${draft.body}${writingSelection ? `\n\n用户已选中以下内容，请按本次要求修改这一部分。你的最终回复将自动替换该选区，因此只返回替换内容的 Markdown，不要添加解释或外层代码围栏。选中的图片以 Markdown 图片地址提供。\n\n<selected-content>\n${writingSelection.text}\n</selected-content>` : ''}` }}
+      disabled={busy || uploading > 0}
+      onappend={(body) => {
+        if (busy || uploading > 0) return
+        const next = draft.body ? `${draft.body}\n\n${body}` : body
+        if (next.length > 100000) { toast('追加后超过正文长度上限，请复制需要的段落'); return }
+        draft.body = next
+        toast('已追加到正文')
+      }} />
+  {/if}
+  </div>
 </section>
 
 <Dialog bind:open={closingDraft} title="保存这篇草稿吗？">
@@ -465,6 +597,20 @@
 </Dialog>
 
 <style>
+  .switch-track { display: inline-flex; align-items: center; width: 26px; height: 16px; padding: 2px; border-radius: 999px; background: var(--border); }
+  .switch-track::after { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); transition: transform 0.15s; }
+  .switch-track.on { background: var(--accent-fill); }
+  .switch-track.on::after { transform: translateX(10px); }
+  .editor { container: writing-editor / inline-size; }
+  .writing-layout { display: flex; flex: 1; min-height: 0; min-width: 0; }
+  .writing-layout > form { min-width: 0; container: writing-form / inline-size; }
+  @container writing-form (max-width: 599px) {
+    .writing-layout .bar { height: auto; min-height: 56px; flex-wrap: wrap; padding: 8px 12px; }
+  }
+  @container writing-editor (max-width: 899px) {
+    .writing-open > form { display: none; }
+  }
+
   .draft-close-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
   /* The same frame as the reading pane, so switching between them is still. */
   .pane,

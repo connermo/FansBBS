@@ -20,6 +20,7 @@
   import Video from '@lucide/svelte/icons/square-play'
   import Undo from '@lucide/svelte/icons/undo-2'
   import Redo from '@lucide/svelte/icons/redo-2'
+  import { closeHistory } from '@tiptap/pm/history'
   import { onMount, untrack } from 'svelte'
   import { Editor } from '@tiptap/core'
   import StarterKit from '@tiptap/starter-kit'
@@ -36,7 +37,7 @@
 
   // onfiles receives images that were pasted or dropped in; onpick opens the
   // file chooser. uploading is how many images are still on their way.
-  let { value = $bindable(''), placeholder = '', onfiles, onpick, uploading = 0 } = $props()
+  let { value = $bindable(''), placeholder = '', onfiles, onpick, uploading = 0, onselection } = $props()
 
   let host
   let editor
@@ -97,6 +98,7 @@
         written = editor.isEmpty ? '' : editor.getMarkdown().trimEnd()
         value = written
       },
+      onSelectionUpdate: () => reportSelection(),
       onTransaction: () => {
         tick++
         findShortcode()
@@ -111,6 +113,32 @@
     written = value
     editor.commands.setContent(value, { contentType: 'markdown', emitUpdate: false })
   })
+
+  function reportSelection() {
+    if (!onselection || !editor) return
+    const { from, to, empty } = editor.state.selection
+    if (empty) { if (editor.isFocused) onselection(null); return }
+    const fragment = editor.state.doc.slice(from, to).content
+    let images = 0
+    fragment.descendants((node) => { if (node.type.name === 'image') images++ })
+    onselection({ mode: 'rich', from, to, text: editor.markdown.serialize({ type: 'doc', content: fragment.toJSON() }),
+      chars: [...fragment.textBetween(0, fragment.size, '')].length, images,
+      document: JSON.stringify(editor.state.doc.toJSON()) })
+  }
+
+  export function replaceSelection(selection, markdown) {
+    if (!editor || JSON.stringify(editor.state.doc.toJSON()) !== selection.document) return false
+    editor.view.dispatch(closeHistory(editor.state.tr))
+    const result = editor.commands.insertContentAt({ from: selection.from, to: selection.to }, markdown, { contentType: 'markdown' })
+    editor.view.dispatch(closeHistory(editor.state.tr))
+    return result
+  }
+
+  export function wholeDocument() {
+    return { mode: 'rich', from: 0, to: editor.state.doc.content.size, document: JSON.stringify(editor.state.doc.toJSON()) }
+  }
+
+  export function undoWriting() { return editor?.commands.undo() }
 
   function takeFiles(event, data) {
     const files = [...(data?.files ?? [])].filter((f) => f.type.startsWith('image/'))

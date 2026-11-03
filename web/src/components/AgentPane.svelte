@@ -40,7 +40,7 @@
   import Select from './Select.svelte'
   import { copyText, randomId } from '../lib/browser.js'
   import { forums, loadUnread, unread } from '../lib/feed.svelte.js'
-  import { route, link, navigate } from '../lib/router.svelte.js'
+  import { route as pageRoute, link, navigate } from '../lib/router.svelte.js'
   import { session, isAdmin } from '../lib/session.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
@@ -56,6 +56,11 @@
     sizeWords,
     thoughtWords,
   } from '../lib/agentchat.js'
+
+  // Embedded chats own their selection and never change the forum route.
+  let { embeddedAgentId = null, initialChatId = null, getWritingContext, onWritingChat, onAppend, appendDisabled = false, writingSelection = null, onClearWritingSelection, onWritingApply, onWritingDraft } = $props()
+  const embedded = $derived(embeddedAgentId !== null)
+  const route = $derived(embedded ? { agentId: embeddedAgentId, chatId: initialChatId } : pageRoute)
 
   // Talking to an agent: its chat with the visitor, the latest one unless
   // the address names another, and a box to write in at the foot.
@@ -226,7 +231,7 @@
   const currentChat = $derived(chats.find((c) => c.id === chatId))
 
   // What is written is kept for each chat until it is sent.
-  const draftKey = () => (agent ? `fansbbs.agent-draft:${agent.id}:${chatId ?? 'new'}` : '')
+  const draftKey = () => (agent ? `fansbbs.agent-draft:${agent.id}:${chatId ?? (embedded ? 'writing' : 'new')}` : '')
   function restoreDraft() {
     try {
       text = localStorage.getItem(draftKey()) ?? ''
@@ -332,7 +337,7 @@
     if (cachedAgent) {
       agent = cachedAgent.agent
       chats = cachedAgent.chats
-      const want = route.chatId ?? chats[0]?.id ?? null
+      const want = route.chatId ?? (embedded ? null : chats[0]?.id) ?? null
       if (want) openChat(want)
       else { restoreDraft(); focusBox() }
       const metadataGen = generation
@@ -366,7 +371,7 @@
       agent = a
       chats = list.items
       rememberAgent()
-      const want = route.chatId ?? chats[0]?.id ?? null
+      const want = route.chatId ?? (embedded ? null : chats[0]?.id) ?? null
       if (want) await openChat(want, want === requestedChat ? firstPage : null)
       else {
         restoreDraft()
@@ -496,12 +501,14 @@
     dropPending()
     historyOpen = false
     thinking = {}
-    navigate(`/agents/${agent.id}`)
+    if (!embedded) navigate(`/agents/${agent.id}`)
+    else onWritingChat?.(null)
     restoreDraft()
     focusBox()
   }
 
   function focusBox() {
+    if (embedded) return
     tick().then(() => {
       if (matchMedia('(pointer: fine)').matches) box?.focus()
     })
@@ -675,7 +682,12 @@
   }
 
   function onEvent(type, data) {
-    if (type === 'delta') {
+    if (type === 'editor_draft' && embedded) {
+      const target = activeWritingTarget
+      activeWritingTarget = null
+      if (target && typeof data.body === 'string') onWritingApply?.(data.body, target)
+      else onWritingDraft?.(data)
+    } else if (type === 'delta') {
       if (data.reasoning && !thinking[data.id]) thinking[data.id] = { start: Date.now(), end: 0 }
       if (data.content && thinking[data.id] && !thinking[data.id].end) thinking[data.id].end = Date.now()
       const d = pending.get(data.id) ?? { content: '', reasoning: '' }
@@ -684,6 +696,7 @@
       pending.set(data.id, d)
       frame ||= requestAnimationFrame(step)
     } else if (type === 'message') {
+      if (data.role === 'assistant') latestWritingAnswer = data
       // What the person said is in, in place of what was shown at once.
       if (data.role === 'user') msgs = msgs.filter((m) => !m.local)
       if (pending.has(data.id)) {
@@ -696,13 +709,22 @@
     }
   }
 
+  let activeWritingTarget = null
+  let latestWritingAnswer = null
+
   async function run(path, body) {
+    latestWritingAnswer = null
     streaming = true
     const answering = agent.id
     agents.answering[answering] = true
     const mineGen = generation
     try {
-      await streamAgent(path, body, (type, data) => mineGen === generation && onEvent(type, data))
+      await streamAgent(embedded ? `${path}${path.includes('?') ? '&' : '?'}editor=1` : path, body, (type, data) => mineGen === generation && onEvent(type, data))
+      if (mineGen === generation && activeWritingTarget && latestWritingAnswer?.status === 'done' && latestWritingAnswer.body?.trim() && !latestWritingAnswer.tool_calls?.length) {
+        const target = activeWritingTarget
+        activeWritingTarget = null
+        onWritingApply?.(latestWritingAnswer.body, target)
+      }
       return true
     } catch (err) {
       toast(err.message)
@@ -721,8 +743,18 @@
   async function send(words = text) {
     words = words.trim()
     if (imageMode) return sendImage(words)
-    const attached = files.map(({ name, text }) => ({ name, text }))
+    const originalFiles = files.map(({ name, text }) => ({ name, text }))
+    const attached = [...originalFiles]
     if ((!words && !attached.length) || streaming || running || imageSubmitting) return
+    if (getWritingContext) {
+      const context = getWritingContext()
+      if (attached.length >= maxAttachments || byteLength(context) + attached.reduce((n, f) => n + byteLength(f.text), 0) > maxAttachmentBytes) {
+        toast('草稿和附件过大，请缩短内容或减少附件后再发送')
+        return
+      }
+      attached.push({ name: '当前文章草稿.md', text: context })
+    }
+    const selectedTarget = writingSelection ? structuredClone($state.snapshot(writingSelection)) : null
     const fresh = !msgs.some((m) => m.role === 'user')
     text = ''
     files = []
@@ -737,11 +769,12 @@
         if (chatModel) chat = await api('PUT', `/api/v1/agent-chats/${chat.id}/model`, { body: { model_id: chatModel } })
         chats = [chat, ...chats]
         chatId = adopted = chat.id
-        navigate(`/agents/${agent.id}/c/${chat.id}`, { replace: true })
+        if (!embedded) navigate(`/agents/${agent.id}/c/${chat.id}`, { replace: true })
+        else onWritingChat?.(chat.id)
       }
     } catch (err) {
       text = words
-      files = attached
+      files = originalFiles
       toast(err.message)
       return
     }
@@ -749,10 +782,11 @@
     msgs.push({ id: -Date.now(), local: true, role: 'user', body: words, attachments: attached, status: 'done', created_at: new Date().toISOString() })
     await tick()
     toBottom()
+    activeWritingTarget = selectedTarget
     const ok = await run(`/api/v1/agent-chats/${chatId}/messages`, { body: words, attachments: attached })
     if (!ok && !msgs.some((m) => m.role === 'user' && m.body === words)) {
       text = words
-      files = attached
+      files = originalFiles
     }
     const chat = chats.find((c) => c.id === chatId)
     if (chat && !chat.title) chat.title = (words || attached[0]?.name || '').slice(0, 40)
@@ -767,7 +801,8 @@
       if (chatModel) chat = await api('PUT', `/api/v1/agent-chats/${chat.id}/model`, { body: { model_id: chatModel } })
       chats = [chat, ...chats]
       chatId = adopted = chat.id
-      navigate(`/agents/${agent.id}/c/${chat.id}`, { replace: true })
+      if (!embedded) navigate(`/agents/${agent.id}/c/${chat.id}`, { replace: true })
+      else onWritingChat?.(chat.id)
     }
     return chatId
   }
@@ -943,6 +978,7 @@
 
   // Typing anywhere writes in the box; Escape stops an answer.
   function windowKeys(event) {
+    if (embedded) return
     if (!agent || route.agentEdit || (route.agentTasks || route.agentLogs) || document.querySelector('dialog[open]')) return
     if (event.key === 'Escape' && (streaming || running) && !editing.id) {
       stop()
@@ -964,6 +1000,7 @@
   }
 
   function regenerate() {
+    if (embedded) getWritingContext?.()
     run(`/api/v1/agent-chats/${chatId}/regenerate`)
   }
 
@@ -977,6 +1014,7 @@
   }
   function confirm(message, approve, ids) {
     if (streaming) return
+    if (embedded) getWritingContext?.()
     const body = { message_id: message.id }
     if (ids !== undefined) body.tool_call_ids = ids
     run(`/api/v1/agent-chats/${chatId}/${approve ? 'approve' : 'decline'}`, body)
@@ -1184,7 +1222,7 @@
 <svelte:window onkeydown={windowKeys} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<section class="pane" class:blank aria-label="和 Agent 聊天" ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}>
+<section class="pane" class:embedded class:blank aria-label="和 Agent 聊天" ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}>
   {#if route.agentEdit}
     {#key route.agentId}
       <AgentEditor agentId={route.agentId} siteAgent={route.siteAgent} />
@@ -1215,11 +1253,11 @@
   {:else if error}
     <div class="guide state">
       <p>{error.status === 404 ? '这个 Agent 不存在，或者没有公开。' : error.message}</p>
-      <a class="btn plain" href="/agents" onclick={link}>返回</a>
+      {#if !embedded}<a class="btn plain" href="/agents" onclick={link}>返回</a>{/if}
     </div>
   {:else if !agent}
     <div class="bar">
-      <a class="icon-btn" href="/agents" aria-label="返回 Agent 列表" title="关闭" onclick={link}><X size={20} /></a>
+      {#if !embedded}<a class="icon-btn" href="/agents" aria-label="返回 Agent 列表" title="关闭" onclick={link}><X size={20} /></a>{/if}
     </div>
     <div class="scroll" aria-busy="true" aria-label="加载中">
       <div class="content loading">
@@ -1230,6 +1268,7 @@
     </div>
   {:else}
     <div class="chat-layout" class:history-resizing={!!historyDrag} style:--history-width="{historyShownWidth}px" use:measureHistory>
+      {#if !embedded}
       <aside id="agent-chat-history" class="history-sidebar" aria-label="历史话题">
         <div class="history-heading">
           <h2>历史话题</h2>
@@ -1243,7 +1282,7 @@
           {@render historyItems()}
         </nav>
       </aside>
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions (Focusable separators support keyboard resizing.) -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Focusable separators support keyboard resizing.) -->
       <div class="history-resizer" role="separator" tabindex="0" aria-label="调整历史话题宽度"
         aria-orientation="vertical" aria-controls="agent-chat-history" aria-valuemin={historyMinimum}
         aria-valuemax={historyLimit} aria-valuenow={historyShownWidth} aria-valuetext={`${historyShownWidth} 像素`}
@@ -1251,7 +1290,9 @@
         onpointerdown={startHistoryResize} onpointermove={moveHistoryResize}
         onpointerup={finishHistoryResize} onpointercancel={finishHistoryResize} onlostpointercapture={finishHistoryResize}
         onkeydown={historyResizeKey} ondblclick={() => sizeHistory(historyDefault)}></div>
+      {/if}
       <div class="chat-main">
+    {#if !embedded}
     <div class="bar">
       <a class="icon-btn" href="/agents" aria-label="返回 Agent 列表" title="关闭" onclick={link}><X size={20} /></a>
       <div class="who">
@@ -1303,6 +1344,8 @@
       {/if}
     </div>
 
+    {/if}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Keyboard scrolling region.) -->
     <div class="scroll" bind:this={scroller} onscroll={scrolled}
       onwheel={(event) => { if (event.deltaY < 0) pauseFollowing() }}
       ontouchstart={(event) => touchY = event.touches[0]?.clientY ?? null}
@@ -1413,19 +1456,19 @@
                     </div>
                   {/if}
                   {#each turn.calls as call (call.id)}
-                    {@const label = toolLabel(call.function.name, call.function.arguments)}
+                    {@const label = embedded && ['create_post', 'update_post'].includes(call.function.name) ? { words: '填入编辑器', detail: '' } : toolLabel(call.function.name, call.function.arguments)}
                     {@const result = turn.results[call.id]}
                     {@const a = args(call)}
                     {#if m.status === 'awaiting' && !result && waits(call.function.name)}
                       {@const name = call.function.name}
-                      {@const ask = askFor(name)}
+                      {@const ask = embedded && ['create_post', 'update_post'].includes(name) ? { what: '填入文章编辑器', button: '填入编辑器', danger: false } : askFor(name)}
                       <div class="confirm" class:danger={ask.danger}>
                         {#if turn.pending.length > 1}
                           <label class="ask"><input type="checkbox" checked={selectedActions(turn).includes(call.id)} disabled={streaming}
                             onchange={(event) => selectAction(turn, call.id, event.currentTarget.checked)} />
-                            <span>{agent.name} 想以你的名义{ask.what}{name === 'create_post' || name === 'create_comment' ? '，内容会标注为 Agent 发布' : ''}：</span></label>
+                            <span>{agent.name} 想以你的名义{ask.what}{!embedded && (name === 'create_post' || name === 'create_comment') ? '，内容会标注为 Agent 发布' : ''}：</span></label>
                         {:else}
-                          <p class="ask">{agent.name} 想以你的名义{ask.what}{name === 'create_post' || name === 'create_comment' ? '，内容会标注为 Agent 发布' : ''}：</p>
+                          <p class="ask">{agent.name} 想以你的名义{ask.what}{!embedded && (name === 'create_post' || name === 'create_comment') ? '，内容会标注为 Agent 发布' : ''}：</p>
                         {/if}
                         <div class="draft">
                           {#if name === 'create_post'}
@@ -1526,6 +1569,9 @@
                       <button class="icon-btn row" title={copied === m.id ? '已复制' : '复制'} aria-label="复制" onclick={() => copy(m)}>
                         {#if copied === m.id}<Check size={14} />{:else}<Copy size={14} />{/if}
                       </button>
+                      {#if onAppend && !m.image_generated}
+                        <button class="btn plain small" disabled={appendDisabled} onclick={() => onAppend(m.body)}>追加到正文</button>
+                      {/if}
                       {#if m.id === lastAgentId && !running && !agent.disabled && !m.image_generated}
                         <button class="icon-btn row" title="重新回答" aria-label="重新回答" onclick={regenerate}><RefreshCw size={14} /></button>
                       {/if}
@@ -1548,6 +1594,12 @@
           <span>这个对话已经很长，较早的内容已整理成摘要。开个新对话，回答更准，也更省额度。</span>
           <button type="button" class="btn small" onclick={newChat}>新对话</button>
           <button type="button" class="icon-btn" aria-label="不再提示" title="不再提示" onclick={putLongAway}><X size={14} /></button>
+        </div>
+      {/if}
+      {#if writingSelection}
+        <div class="writing-selection" role="status">
+          <span>已选择 {writingSelection.chars} 字{#if writingSelection.images} / {writingSelection.images} 张图片{/if} · 回复后自动修改</span>
+          <button type="button" class="icon-btn" aria-label="清除文章选区" onclick={onClearWritingSelection}><X size={14} /></button>
         </div>
       {/if}
       <div class="field">
@@ -1662,6 +1714,12 @@
 </Dialog>
 
 <style>
+  .writing-selection { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; padding: 4px 10px; border-radius: 8px; background: var(--agent-soft); color: var(--agent); font-size: 12px; }
+  .pane.embedded { flex: 1; }
+  .embedded .content { padding-left: 16px; padding-right: 16px; }
+  .embedded .compose { padding-left: 12px; padding-right: 12px; }
+  .embedded .intro { padding-top: 16px; }
+
   .pane {
     container: agent-pane / inline-size;
     position: relative;
