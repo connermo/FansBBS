@@ -113,7 +113,13 @@
     color: var(--text);
   }
 
-  @media (hover: none) {
+  /* Touch screens cannot reveal controls on hover. Reserve a toolbar row
+     so the always available copy button never covers the first code line. */
+  @media (hover: none), (max-width: 767px) {
+    .markdown :global(pre:has(> .code-copy)) {
+      padding-top: 42px;
+    }
+
     .markdown :global(.code-copy) {
       opacity: 1;
     }
