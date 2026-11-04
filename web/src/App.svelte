@@ -25,12 +25,12 @@
   import { route, link, navigate, nav } from './lib/router.svelte.js'
   import { session, restoreSession, openAuth } from './lib/session.svelte.js'
   import { loadSite, site } from './lib/site.svelte.js'
-  import { ui, composer, dismissToast, placeSide } from './lib/ui.svelte.js'
+  import { ui, composer, suspendComposer, dismissToast, placeSide } from './lib/ui.svelte.js'
 
-  // Going anywhere else puts the editor away. A new post's draft is kept.
+  // Navigation puts the editor away after saving either kind of draft.
   $effect(() => {
-    route.page, route.kind, route.forumId, route.postId, route.username, route.tag, route.q, route.conversationId, route.agentId
-    untrack(() => (composer.open = false))
+    nav.navigation, route.page, route.kind, route.forumId, route.postId, route.username, route.tag, route.q, route.conversationId, route.agentId
+    untrack(suspendComposer)
   })
 
   // The admin pages fold the forum column to its icons.
@@ -204,7 +204,7 @@
     <!-- The post stays loaded underneath while it is being edited. -->
     <PostPane hidden={composer.open} />
     {#if composer.open}
-      {#key composer.post?.id}
+      {#key composer.generation}
         <Composer />
       {/key}
     {/if}

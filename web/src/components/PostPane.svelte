@@ -21,7 +21,8 @@
   import ThumbsUp from '@lucide/svelte/icons/thumbs-up'
   import Trash from '@lucide/svelte/icons/trash'
   import X from '@lucide/svelte/icons/x'
-  import { untrack } from 'svelte'
+  import { untrack, onDestroy } from 'svelte'
+  import { postMemory } from '../lib/postMemory.js'
   import Avatar from './Avatar.svelte'
   import Select from './Select.svelte'
   import WatchMenu from './WatchMenu.svelte'
@@ -106,60 +107,58 @@
   // Bumped when another post is opened, so late responses for the previous
   // one are dropped.
   let generation = 0
+  let memoryRevision = postMemory.revision
+  function remember() {
+    if (post && memoryRevision === postMemory.revision) postMemory.set($state.snapshot(post))
+  }
+  onDestroy(() => { remember(); generation++ })
 
   $effect(() => {
     const id = route.postId
     untrack(() => open(id))
   })
 
-  // Logging in or out changes what the visitor has liked, bookmarked and
-  // read. The post is refreshed in place, so that the replies under it and
-  // one being written are left alone.
+  // Account changes must reload details using the new permissions.
   let viewerId = session.user?.id
   $effect(() => {
     const id = session.user?.id
     if (id === viewerId) return
     viewerId = id
-    untrack(refreshViewer)
+    untrack(() => open(route.postId))
   })
 
   async function open(id) {
+    remember()
     const mine = ++generation
-    post = null
+    memoryRevision = postMemory.revision
+    const revision = memoryRevision
+    post = postMemory.get(id)
+    likers = []
+    scroller?.scrollTo(0, 0)
     postError = null
     menu = false
     if (id === null) return
     try {
       const loaded = await api('GET', `/api/v1/posts/${id}`)
-      if (mine !== generation) return
+      if (mine !== generation || revision !== postMemory.revision) return
+      const wasCached = !!post
       post = loaded
+      remember()
       // A link with the wrong forum still opens the post, under its real one.
       if (route.kind === 'forum' && route.forumId !== loaded.forum_id) {
         navigate(`/f/${loaded.forum_id}/p/${loaded.id}`, { replace: true })
       }
-      scroller?.scrollTo(0, 0)
+      if (!wasCached) scroller?.scrollTo(0, 0)
       likers = []
       loadLikers(loaded)
       markRead(post)
     } catch (err) {
-      if (mine === generation) postError = err
-    }
-  }
-
-  async function refreshViewer() {
-    if (!post) return
-    const mine = generation
-    if (!session.user) {
-      post.viewer = undefined
-      return
-    }
-    try {
-      const loaded = await api('GET', `/api/v1/posts/${post.id}`)
-      if (mine !== generation) return
-      post.viewer = loaded.viewer
-      markRead(post)
-    } catch {
-      // The buttons then start from "not liked", which the server corrects.
+      if (mine !== generation || revision !== postMemory.revision) return
+      if ([401, 403, 404].includes(err.status)) {
+        postMemory.remove(id)
+        post = null
+      }
+      if (!post) postError = err
     }
   }
 

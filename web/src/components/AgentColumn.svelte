@@ -6,6 +6,7 @@
   import { untrack, tick, onDestroy } from 'svelte'
   import AgentAvatar from './AgentAvatar.svelte'
   import { api } from '../lib/api.js'
+  import { loadUnread } from '../lib/feed.svelte.js'
   import { agentMemory } from '../lib/agentMemory.js'
   import { agents, agentStatus, loadUsage, loadSiteModels, plainText, tokenWords } from '../lib/agents.svelte.js'
   import { route, link, navigate } from '../lib/router.svelte.js'
@@ -93,6 +94,7 @@
       if (mine !== generation) return
       list = { items: page.items, cursor: page.next_cursor ?? '', done: !page.next_cursor, loading: false, error: null }
       rememberList()
+      loadUnread()
     } catch {
       // What was shown stays.
     }
@@ -110,6 +112,7 @@
     try {
       const page = await api('GET', '/api/v1/agents', { query: { scope: tab, q: tab === 'public' ? query : '', cursor: list.cursor, limit: 30 } })
       if (mine !== generation) return
+      loadUnread()
       list.items.push(...page.items)
       list.cursor = page.next_cursor ?? ''
       list.done = !page.next_cursor
@@ -130,6 +133,7 @@
       try {
         const page = await api('GET', '/api/v1/agents', { query: { scope: tab, q: tab === 'public' ? q.trim() : '', limit: 30 } })
         if (mine !== generation) return
+        loadUnread()
         for (const fresh of page.items) {
           const at = list.items.findIndex((a) => a.id === fresh.id)
           if (at >= 0) list.items[at] = fresh
@@ -209,24 +213,28 @@
                 <AgentAvatar {agent} size={40} />
                 <span class="text">
                   <span class="title">
-                    <span class="name">{agent.name}</span>
+                    <span class="name">{#if (!mine || tab === 'public') && !agent.site}{agent.owner.username} · {/if}{agent.name}</span>
+                    {#if agent.awaiting_chats > 0}
+                      <span class="pending-badge" aria-label="{agent.awaiting_chats} 个话题待确认" title="{agent.awaiting_chats} 个话题有操作等待确认">待确认 {agent.awaiting_chats > 99 ? '99+' : agent.awaiting_chats}</span>
+                    {/if}
                     <span class="dot {st.tone}" role="img" aria-label={st.words} title={st.words}></span>
                     {#if mine && agent.visibility === 'public'}<span class="tag" title="所有人都可以和它聊天"><Globe size={11} />公开</span>{/if}
-                    {#if agent.last_at}
+                    {#if tab === 'public'}
+                      <span class="chat-users">{agent.chat_users ?? 0} 人聊过</span>
+                    {:else if agent.last_at}
                       <time datetime={agent.last_at} title={fullTime(agent.last_at)}>{relativeTime(agent.last_at)}</time>
                     {/if}
                   </span>
                   {#if tab === 'site' && st.status === 'idle' && !agent.last_excerpt}
                     <span class="excerpt">{agent.settings?.forum_ids?.length ? `分管 ${agent.settings.forum_ids.length} 个版块` : '没有分管版块'}{agent.description ? ' · ' + agent.description : ''}</span>
                   {:else if tab === 'public'}
-                    <span class="by">@{agent.owner.username} · {agent.chat_users} 人聊过</span>
                     {#if st.status !== 'idle'}<span class="excerpt {st.tone}">{st.line}</span>
                     {:else if agent.description}<span class="desc">{agent.description}</span>{/if}
                   {:else if st.status !== 'idle'}
                     <span class="excerpt {st.tone}">{st.line}</span>
-                  {:else if agent.last_excerpt || !mine || agent.description}
+                  {:else if agent.last_excerpt || agent.description}
                     <span class="excerpt">
-                      {#if agent.last_excerpt}{plainText(agent.last_excerpt)}{:else if !mine}@{agent.owner.username} 的 Agent{:else}{agent.description}{/if}
+                      {#if agent.last_excerpt}{plainText(agent.last_excerpt)}{:else}{agent.description}{/if}
                     </span>
                   {/if}
                 </span>
@@ -426,6 +434,19 @@
     min-width: 0;
   }
 
+  .pending-badge {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: 9px;
+    background: var(--warning-soft);
+    color: var(--warning);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .chat-users { margin-left: auto; flex: none; color: var(--muted); font-size: 11px; white-space: nowrap; }
+
   .name {
     overflow: hidden;
     color: var(--text);
@@ -515,7 +536,7 @@
   .desc {
     display: -webkit-box;
     overflow: hidden;
-    color: var(--text);
+    color: var(--muted);
     font-size: 12.5px;
     line-height: 1.5;
     -webkit-box-orient: vertical;

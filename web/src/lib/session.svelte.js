@@ -1,3 +1,4 @@
+import { postMemory } from './postMemory.js'
 import { api, setToken, handleSessionLost } from './api.js'
 import { forums, clearFeedCache } from './feed.svelte.js'
 import { forgetLinkPreviews } from './linkcards.js'
@@ -16,6 +17,7 @@ function save(token, user) {
   if (session.user?.id !== user.id || session.user?.role !== user.role) {
     clearFeedCache()
     clearAgentMemory()
+    postMemory.clear()
   }
   setToken(token)
   forgetLinkPreviews()
@@ -31,6 +33,7 @@ function save(token, user) {
 function clear() {
   clearFeedCache()
   clearAgentMemory()
+  postMemory.clear()
   setToken(null)
   forgetLinkPreviews()
   session.user = null
@@ -51,7 +54,7 @@ window.addEventListener('storage', (event) => {
   try {
     const stored = JSON.parse(event.newValue)
     if (stored?.user?.id === session.user.id) {
-      if (stored.user.role !== session.user.role) { clearFeedCache(); clearAgentMemory() }
+      if (stored.user.role !== session.user.role) { clearFeedCache(); clearAgentMemory(); postMemory.clear() }
       session.user = stored.user
     }
   } catch {
@@ -168,6 +171,7 @@ export function updateUser(user) {
   if (session.user?.id !== user.id || session.user?.role !== user.role) {
     clearFeedCache()
     clearAgentMemory()
+    postMemory.clear()
   }
   session.user = user
   try {

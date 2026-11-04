@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM node:24-alpine AS web
 WORKDIR /web
 RUN corepack enable
@@ -13,10 +14,10 @@ FROM golang:1.26.10 AS build
 ARG GOPROXY=https://proxy.golang.org,direct
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 COPY --from=web /web/dist ./web/dist
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /fansbbs ./cmd/fansbbs
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /fansbbs ./cmd/fansbbs
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /fansbbs /usr/local/bin/fansbbs

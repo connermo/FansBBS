@@ -39,7 +39,7 @@
   import { agents, agentsChanged, askFor, loadSiteModels, loadUsage, moderationWords, shortLink, toolLabel, waits, watchWords } from '../lib/agents.svelte.js'
   import Select from './Select.svelte'
   import { copyText, randomId } from '../lib/browser.js'
-  import { forums, loadUnread, unread } from '../lib/feed.svelte.js'
+  import { forums } from '../lib/feed.svelte.js'
   import { route as pageRoute, link, navigate } from '../lib/router.svelte.js'
   import { session, isAdmin } from '../lib/session.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
@@ -58,7 +58,7 @@
   } from '../lib/agentchat.js'
 
   // Embedded chats own their selection and never change the forum route.
-  let { embeddedAgentId = null, initialChatId = null, getWritingContext, onWritingChat, onAppend, appendDisabled = false, writingSelection = null, onClearWritingSelection, onWritingApply, onWritingDraft } = $props()
+  let { embeddedAgentId = null, writingDraftId = 'standalone', initialChatId = null, getWritingContext, onWritingChat, onAppend, appendDisabled = false, writingSelection = null, onClearWritingSelection, onWritingApply, onWritingDraft } = $props()
   const embedded = $derived(embeddedAgentId !== null)
   const route = $derived(embedded ? { agentId: embeddedAgentId, chatId: initialChatId } : pageRoute)
 
@@ -78,6 +78,7 @@
   let scroller = $state()
   let historyOpen = $state(false)
   let menuOpen = $state(false)
+  let memoryOpen = $state(false)
   let deleting = $state({ open: false, busy: false })
   // The site model this chat talks to instead of the agent's own; 0 for its
   // own. Chosen before the first message, it is kept for the chat made then.
@@ -231,7 +232,7 @@
   const currentChat = $derived(chats.find((c) => c.id === chatId))
 
   // What is written is kept for each chat until it is sent.
-  const draftKey = () => (agent ? `fansbbs.agent-draft:${agent.id}:${chatId ?? (embedded ? 'writing' : 'new')}` : '')
+  const draftKey = () => (agent ? `fansbbs.agent-draft:${agent.id}:${chatId ?? (embedded ? `writing:${writingDraftId}` : 'new')}` : '')
   function restoreDraft() {
     try {
       text = localStorage.getItem(draftKey()) ?? ''
@@ -735,8 +736,6 @@
       msgs = msgs.filter((m) => !m.local)
       loadUsage()
       agentsChanged()
-      // A confirmed action may be what the Agent badge counted.
-      if (unread.agents > 0) loadUnread()
     }
   }
 
@@ -1296,7 +1295,7 @@
     <div class="bar">
       <a class="icon-btn" href="/agents" aria-label="返回 Agent 列表" title="关闭" onclick={link}><X size={20} /></a>
       <div class="who">
-        <AgentAvatar {agent} size={28} />
+        {#if agent.profile_url}<a href={agent.profile_url} onclick={link} aria-label="查看 {agent.name} 的主页" title="查看 Agent 主页"><AgentAvatar {agent} size={28} /></a>{:else}<AgentAvatar {agent} size={28} />{/if}
         <span class="names">
           <strong>{agent.name}</strong>
           <span class="sub">{currentChat?.title || modelName}{#if !mine && !currentChat?.title} · @{agent.owner.username}{/if}</span>
@@ -1318,11 +1317,12 @@
           </div>
         {/if}
       </div>
-      {#if chatId || mine}
+      {#if agent}
         <div class="menu-wrap" use:outside={() => (menuOpen = false)}>
           <button class="icon-btn" aria-label="更多" title="更多" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}><Ellipsis size={19} /></button>
           {#if menuOpen}
             <div class="menu" role="menu">
+              <button role="menuitem" onclick={() => { menuOpen = false; memoryOpen = true }}><Brain size={15} />跨对话记忆</button>
               {#if currentChat}
                 <button role="menuitem" onclick={() => openRename(currentChat)}><Pencil size={15} />重命名对话</button>
                 <button role="menuitem" onclick={exportChat} disabled={!msgs.length}><Download size={15} />导出为 Markdown</button>
@@ -1434,7 +1434,7 @@
               {:else}
                 <li class="agent" class:follow={!turn.first} data-mid={m.id > 0 ? m.id : undefined}>
                   {#if turn.first}
-                    <span class="face" title={agent.name}><AgentAvatar {agent} size={44} /></span>
+                    <a class="face" href={agent.profile_url || "/agents"} onclick={link} title="查看 {agent.name} 的主页" aria-label="查看 {agent.name} 的主页"><AgentAvatar {agent} size={44} /></a>
                   {/if}
                   {#if hasReasoning}
                     <details class="thinking">
@@ -1672,6 +1672,16 @@
     </div>
   {/if}
 </section>
+
+{#if agent}
+  {#key agent.id}
+    <Dialog bind:open={memoryOpen} title="跨对话记忆" wide>
+      {#await import('./AgentMemory.svelte') then { default: AgentMemory }}
+        <AgentMemory agentId={agent.id} />
+      {/await}
+    </Dialog>
+  {/key}
+{/if}
 
 <Dialog bind:open={moving.open} title="转为站点 Agent">
   <p>「{agent?.name}」将属于站点自己，不再属于你：之后以「站务」的名义发帖，所有管理员都能修改它、和它对话，它的定时任务也会交给管理员们共同查看。</p>

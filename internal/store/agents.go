@@ -190,6 +190,7 @@ func (s *Store) DeleteLLMModel(ctx context.Context, id int64) (removed bool, err
 
 // Agent is an agent the site runs.
 type Agent struct {
+	ProfileURL  string   `json:"profile_url"`
 	ID          int64    `json:"id"`
 	Owner       Author   `json:"owner"`
 	Name        string   `json:"name"`
@@ -208,7 +209,8 @@ type Agent struct {
 	// now), awaiting (a write waits for them to confirm), error (its last
 	// answer failed), unavailable (its model is gone, or not offered to the
 	// viewer's groups) or disabled.
-	Status string `json:"status" enum:"idle,running,awaiting,error,unavailable,disabled"`
+	AwaitingChats int    `json:"awaiting_chats" doc:"Number of conversations with actions awaiting this viewer’s confirmation."`
+	Status        string `json:"status" enum:"idle,running,awaiting,error,unavailable,disabled"`
 	// What the viewer said or was told last, if they talked to it.
 	LastExcerpt string     `json:"last_excerpt,omitempty"`
 	LastAt      *time.Time `json:"last_at,omitempty"`
@@ -251,11 +253,11 @@ func agentSelect(viewer string) string {
 	             WHEN a.model_id IS NOT NULL AND NOT COALESCE(m.enabled, false) THEN 'unavailable'
 	             WHEN a.model_id IS NOT NULL AND NOT ` + modelOpenTo("m", viewer) + ` THEN 'unavailable'
 	             WHEN ls.running THEN 'running'
-	             WHEN ls.status = 'awaiting' THEN 'awaiting'
+	             WHEN pending.n > 0 THEN 'awaiting'
 	             WHEN ls.status IN ('error', 'streaming') THEN 'error'
 	             ELSE 'idle' END,
 	        a.system_prompt, a.model_id, a.custom_base_url, a.custom_model, a.custom_key_hint, a.temperature, a.tools, a.public_daily_limit,
-	        a.token_id, a.custom_key_enc, o.system, a.forum_ids
+	        a.token_id, a.custom_key_enc, o.system, a.forum_ids, pending.n
 	 FROM agents a JOIN users o ON o.id = a.owner_id LEFT JOIN llm_models m ON m.id = a.model_id
 	 LEFT JOIN LATERAL (SELECT left(am.body_md, 160) AS body_md, am.created_at FROM agent_messages am JOIN agent_chats c ON c.id = am.chat_id
 	                    WHERE c.agent_id = a.id AND ` + chatOf + ` AND c.deleted_at IS NULL AND am.role <> 'tool' AND am.body_md <> ''
@@ -263,7 +265,10 @@ func agentSelect(viewer string) string {
 	 LEFT JOIN LATERAL (SELECT am.status, COALESCE(c.running_since > now() - interval '` + agentRunLease + `', false) AS running
 	                    FROM agent_messages am JOIN agent_chats c ON c.id = am.chat_id
 	                    WHERE c.agent_id = a.id AND ` + chatOf + ` AND c.deleted_at IS NULL AND am.role = 'assistant'
-	                    ORDER BY am.id DESC LIMIT 1) ls ON true`
+	                    ORDER BY am.id DESC LIMIT 1) ls ON true
+ LEFT JOIN LATERAL (SELECT count(*) AS n FROM agent_chats c
+                    WHERE c.agent_id = a.id AND ` + chatOf + ` AND c.deleted_at IS NULL
+                    AND (SELECT am.status FROM agent_messages am WHERE am.chat_id = c.id AND am.role = 'assistant' ORDER BY am.id DESC LIMIT 1) = 'awaiting') pending ON true`
 }
 
 func scanAgent(row pgx.Row) (*Agent, error) {
@@ -273,7 +278,7 @@ func scanAgent(row pgx.Row) (*Agent, error) {
 	err := row.Scan(&a.ID, &a.Owner.ID, &a.Owner.Username, &a.Owner.DisplayName, &a.Owner.AvatarURL, &a.Name, &a.AvatarEmoji, &a.AvatarColor, &a.AvatarURL, &a.Description, &a.Starters,
 		&a.ModelName, &a.Visibility, &a.Disabled, &a.ChatUsers, &excerpt, &a.LastAt, &a.CreatedAt, &a.UpdatedAt, &a.Status,
 		&set.SystemPrompt, &set.ModelID, &set.CustomBaseURL, &set.CustomModel, &set.CustomKeyHint, &set.Temperature, &set.Tools, &set.PublicDailyLimit,
-		&a.TokenID, &a.CustomKeyEnc, &a.Site, &set.ForumIDs)
+		&a.TokenID, &a.CustomKeyEnc, &a.Site, &set.ForumIDs, &a.AwaitingChats)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -283,6 +288,7 @@ func scanAgent(row pgx.Row) (*Agent, error) {
 	if excerpt != nil {
 		a.LastExcerpt = *excerpt
 	}
+	a.ProfileURL = "/a/" + strconv.FormatInt(a.TokenID, 10)
 	a.ModelID = set.ModelID
 	a.Settings = &set
 	return &a, nil
@@ -774,7 +780,7 @@ func ParseOffset(cursor string) int {
 
 // agentRunLease is how long a claim on a chat holds if whoever made it
 // went away without letting go.
-const agentRunLease = "5 minutes"
+const agentRunLease = "12 minutes"
 
 // ClaimAgentChat marks a chat as being answered, unless it is already.
 func (s *Store) ClaimAgentChat(ctx context.Context, id int64) (bool, error) {

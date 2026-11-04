@@ -1,3 +1,4 @@
+import { postMemory } from './postMemory.js'
 import { api } from './api.js'
 import { route } from './router.svelte.js'
 
@@ -284,6 +285,7 @@ export function postAdded(post) {
 
 // Applies changed fields to the post if it is in the list.
 export function postChanged(post) {
+  postMemory.patch($state.snapshot(post))
   revision++
   snapshots.clear()
   const i = feed.items.findIndex((p) => p.id === post.id)
@@ -296,6 +298,7 @@ export function postChanged(post) {
 }
 
 export function postRemoved(id) {
+  postMemory.remove(id)
   revision++
   snapshots.clear()
   const i = feed.items.findIndex((p) => p.id === id)

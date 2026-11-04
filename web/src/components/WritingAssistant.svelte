@@ -6,7 +6,7 @@
   import { api } from '../lib/api.js'
   import { session } from '../lib/session.svelte.js'
 
-  let { open, onclose, onavailable, chats = {}, onchat, getContext, onappend, disabled = false, availableWidth = 1200, selection = null, onclearselection, onapply, ondraft } = $props()
+  let { draftId = 'standalone', open, onclose, onavailable, chats = {}, onchat, getContext, onappend, disabled = false, availableWidth = 1200, selection = null, onclearselection, onapply, ondraft } = $props()
   let items = $state([])
   let selected = $state(null)
   let visited = $state([])
@@ -99,13 +99,15 @@
       <button type="button" class="icon-btn" aria-label="收起写作助手" title="返回编辑器" onclick={onclose}><X size={18} /></button>
     </header>
     <p class="hint">每次发送会附上当前标题、正文和标签；回答可追加到正文。</p>
+    {#key draftId}
     {#each visited as id (id)}
       <div class="chat" class:closed={selected !== id}>
-        <AgentPane embeddedAgentId={id} initialChatId={chats[id] ?? null} getWritingContext={getContext}
+        <AgentPane embeddedAgentId={id} writingDraftId={draftId} initialChatId={chats[id] ?? null} getWritingContext={getContext}
           onWritingChat={(chatId) => onchat(id, chatId)} onAppend={onappend} appendDisabled={disabled}
           writingSelection={selection} onClearWritingSelection={onclearselection} onWritingApply={onapply} onWritingDraft={ondraft} />
       </div>
     {/each}
+    {/key}
   </aside>
 {/if}
 

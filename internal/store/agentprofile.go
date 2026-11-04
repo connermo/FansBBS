@@ -83,6 +83,9 @@ func (s *Store) AgentProfileOf(ctx context.Context, viewer, tokenID int64) (*Age
 		return nil, err
 	}
 	if hostedID != nil {
+		if !h.Public && viewer != a.Owner.ID {
+			a.Description = ""
+		}
 		h.ID = *hostedID
 		a.Hosted = &h
 		a.Revoked = a.Revoked || !h.Open

@@ -135,3 +135,10 @@ it('explicit sidebar navigation refreshes an unchanged list, but modified clicks
   link({ ...event, defaultPrevented: false, ctrlKey: true }, { refresh: true })
   expect(nav.refresh).toBe(before + 1)
 })
+
+it('records navigation even when opening the current URL to leave an editor', () => {
+  navigate('/p/7')
+  const before = nav.navigation
+  navigate('/p/7')
+  expect(nav.navigation).toBe(before + 1)
+})

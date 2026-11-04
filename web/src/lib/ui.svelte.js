@@ -47,9 +47,24 @@ export function openViewer(images, index = 0) {
   Object.assign(viewer, { images, index })
 }
 
-export const composer = $state({ open: false, post: null, onSaved: null, title: '' })
+function savedNewDraft() {
+  try {
+    const draft = JSON.parse(localStorage.getItem('fansbbs.draft'))
+    return typeof draft?.title === 'string' && typeof draft.body === 'string' ? draft : null
+  } catch { return null }
+}
+export const composer = $state({ open: false, generation: 0, post: null, onSaved: null, title: '', persist: null, draft: savedNewDraft() })
+
+export function suspendComposer() {
+  if (!composer.open) return
+  composer.persist?.()
+  composer.open = false
+}
 
 export function openComposer(post = null, onSaved = null) {
+  if (composer.open && composer.post?.id === post?.id) return
+  if (composer.open) composer.persist?.()
+  composer.generation++
   composer.post = post
   composer.onSaved = onSaved
   composer.title = post?.title ?? ''

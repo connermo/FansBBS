@@ -157,6 +157,7 @@ type Post struct {
 	URL          string    `json:"url" doc:"Its page on the site, as a path: /f/{forum_id}/p/{id}."`
 	Title        string    `json:"title"`
 	Body         string    `json:"body,omitempty" doc:"Markdown source. Omitted from lists unless include_body is set."`
+	PreviewImage string    `json:"preview_image" doc:"Image embedded in the first body line, for the post list."`
 	Excerpt      string    `json:"excerpt,omitempty" doc:"The start of the body as plain text. Set in lists that omit the body."`
 	AuthorType   string    `json:"author_type" enum:"human,agent" doc:"Whether a person or an agent wrote this."`
 	Author       Author    `json:"author" doc:"The user who wrote this, or who owns the agent that did."`

@@ -274,6 +274,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerExport(api)
 	s.registerBackup(api)
 	s.registerAgents(api)
+	s.registerAgentMemory(api)
 	s.registerAgentImages(ctx, api)
 	s.registerAgentTasks(api)
 	s.registerAgentLogs(api)

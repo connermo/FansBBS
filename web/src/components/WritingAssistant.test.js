@@ -110,3 +110,26 @@ it('routes post tool output into the editor instead of asking to publish', async
   expect(streamAgent.mock.calls[0][0]).toBe('/api/v1/agent-chats/42/messages?editor=1')
   expect(screen.queryByRole('button', { name: '发布', exact: true })).toBeNull()
 })
+
+it('resets visible chat history when the article changes even if the sidebar is reused', async () => {
+  const original = api.getMockImplementation()
+  api.mockImplementation(async (method, path, options) => {
+    if (path === '/api/v1/agent-chats/42/messages') return { items: [{ id: 2, role: 'assistant', body: '上一篇的聊天记录', status: 'done' }], more: false, running: false }
+    return original(method, path, options)
+  })
+  const props = { open: true, draftId: 'article-one', chats: { 7: 42 }, onclose: vi.fn(), onavailable: vi.fn(), onchat: vi.fn(), getContext: () => '', onappend: vi.fn() }
+  const view = render(WritingAssistant, props)
+  await screen.findByText('上一篇的聊天记录')
+  await view.rerender({ ...props, draftId: 'article-two', chats: {} })
+  await screen.findByRole('textbox', { name: '给 写作伙伴 发消息' })
+  expect(screen.queryByText('上一篇的聊天记录')).toBeNull()
+})
+
+it('keeps unsent writing input scoped to the article', async () => {
+  localStorage.setItem('fansbbs.agent-draft:7:writing:article-one', '第一篇未发送的想法')
+  const props = { open: true, draftId: 'article-one', onclose: vi.fn(), onavailable: vi.fn(), onchat: vi.fn(), getContext: () => '', onappend: vi.fn() }
+  const view = render(WritingAssistant, props)
+  expect((await screen.findByRole('textbox', { name: '给 写作伙伴 发消息' })).value).toBe('第一篇未发送的想法')
+  await view.rerender({ ...props, draftId: 'article-two' })
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '给 写作伙伴 发消息' }).value).toBe(''))
+})

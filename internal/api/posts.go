@@ -234,6 +234,9 @@ func (s *Server) listPosts(ctx context.Context, q postListQuery, page PageInput,
 		posts = posts[:page.Limit]
 		out.NextCursor = encodePostCursor(q, posts[len(posts)-1], offset+len(posts))
 	}
+	for i := range posts {
+		posts[i].PreviewImage = postImage(posts[i].Body)
+	}
 	if !includeBody {
 		for i := range posts {
 			posts[i].Excerpt = excerptOf(posts[i].Body)
@@ -250,6 +253,11 @@ func (s *Server) listPosts(ctx context.Context, q postListQuery, page PageInput,
 // fillPostViewer adds the caller's own state to the posts, if there is a
 // caller.
 func (s *Server) fillPostViewer(ctx context.Context, posts []store.Post) error {
+	for i := range posts {
+		if posts[i].Body != "" {
+			posts[i].PreviewImage = postImage(posts[i].Body)
+		}
+	}
 	p := currentPrincipal(ctx)
 	if p == nil {
 		return nil

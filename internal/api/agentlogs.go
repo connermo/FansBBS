@@ -122,6 +122,9 @@ func (s *Server) logAnswer(ctx context.Context, t *agentTurn, code string, attrs
 			l.Error = m.Error
 		}
 	}
+	if logSource(t) == "public" && l.Error != "" {
+		l.Error = "此用户的对话发生错误，详细信息仅对话本人可见"
+	}
 	s.addAgentLog(ctx, t, l)
 }
 
@@ -139,6 +142,9 @@ func (s *Server) logTool(ctx context.Context, t *agentTurn, name, args, result s
 	}
 	if u, ok := out["url"].(string); ok && strings.HasPrefix(u, "/") && agentToolKinds[name].confirm {
 		l.URL = u
+	}
+	if logSource(t) == "public" && l.Error != "" {
+		l.Error = "此用户的对话发生错误，详细信息仅对话本人可见"
 	}
 	s.addAgentLog(ctx, t, l)
 }

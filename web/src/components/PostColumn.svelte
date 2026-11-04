@@ -15,6 +15,7 @@
   import { fade } from 'svelte/transition'
   import { flip } from 'svelte/animate'
   import Avatar from './Avatar.svelte'
+  import PostPicture from './PostPicture.svelte'
   import Byline from './Byline.svelte'
   import WatchMenu from './WatchMenu.svelte'
   import ActivityList from './ActivityList.svelte'
@@ -154,6 +155,7 @@
   const hasHome = $derived(route.kind === 'user' || route.kind === 'forum' || route.kind === 'all')
   // A new post being written is shown at the top of the list.
   const drafting = $derived(composer.open && !composer.post)
+  const hasDraft = $derived(drafting || !!composer.draft)
   const needsLogin = $derived((route.kind === 'bookmarks' || route.kind === 'following') && !session.user)
   const missing = $derived(feed.error?.status === 404 || (route.kind === 'user' && profile.missing))
   const unreadHere = $derived(
@@ -436,25 +438,25 @@
           />
         {/key}
       {:else}
-        {#if feed.items.length > 0 || drafting}
+        {#if feed.items.length > 0 || hasDraft}
           {#key feed.key}
           <ul data-feed-key={feed.key}>
-            {#if drafting}
+            {#if hasDraft}
               <li>
-                <div class="card current draft" aria-current="page">
+                <button class="card draft" class:current={drafting} aria-current={drafting ? 'page' : undefined} onclick={() => openComposer()}>
                   {#if session.user}<Avatar user={session.user} size={40} />{/if}
                   <span class="text">
                     <span class="meta">
                       <span class="author">{session.user?.display_name}</span>
-                      <span>正在撰写</span>
+                      <span>{drafting ? '正在撰写' : '继续草稿'}</span>
                     </span>
                     <span class="words">
-                      <span class="title" class:untitled={!composer.title.trim()}>
-                        <span class="tag">草稿</span>{composer.title.trim() || '无标题'}
+                      <span class="title" class:untitled={!(drafting ? composer.title : composer.draft?.title ?? '').trim()}>
+                        <span class="tag">草稿</span>{(drafting ? composer.title : composer.draft?.title ?? '').trim() || '无标题'}
                       </span>
                     </span>
                   </span>
-                </div>
+                </button>
               </li>
             {/if}
             {#each feed.items as post (post.id)}
@@ -467,7 +469,7 @@
                   aria-current={route.postId === post.id ? 'page' : undefined}
                   onclick={link}
                 >
-                  <Avatar item={post} size={40} />
+                  <PostPicture {post} />
                   <span class="text">
                     <span class="meta">
                       <span class="author">
@@ -526,7 +528,7 @@
             <p>{feed.error.message}</p>
             <button class="btn" onclick={loadMore}>重试</button>
           </div>
-        {:else if feed.items.length === 0 && !drafting}
+        {:else if feed.items.length === 0 && !hasDraft}
           <div class="state">
             {#if route.kind === 'search'}
               <p>{route.q ? '没有找到相关的帖子，换个说法试试。' : '输入关键词或一句话来搜索。'}</p>
@@ -821,8 +823,10 @@
     box-shadow: inset 0 1px 0 var(--row-highlight);
   }
 
-  li a,
+  button.card { width: 100%; border: 0; background: none; text-align: left; font: inherit; cursor: pointer; }
+
   /* The avatar in the middle of its row, however many lines beside it. */
+  li a,
   .card {
     display: flex;
     align-items: center;

@@ -18,7 +18,8 @@
   import { composer, toast } from '../lib/ui.svelte.js'
   import { tags, loadTags } from '../lib/tags.svelte.js'
   import { forumTree, forumLabel } from '../lib/forums.js'
-  import { forumAccess } from '../lib/session.svelte.js'
+  import { session, forumAccess } from '../lib/session.svelte.js'
+  import { readPostDraft, writePostDraft, removePostDraft } from '../lib/postDrafts.js'
   import { randomId } from '../lib/browser.js'
   import EmojiPicker from './EmojiPicker.svelte'
   import { insertAtCaret } from '../lib/emoji.js'
@@ -34,13 +35,17 @@
   // The forums the visitor may publish in.
   const postable = () => forums.items.filter((f) => forumAccess(f.id).post)
 
-  const blank = () => ({ forumId: null, title: '', body: '', tags: [], key: randomId() })
+  const blank = () => ({ forumId: null, title: '', body: '', tags: [], key: randomId(), writingId: randomId(), writingChats: {} })
 
   function storedDraft() {
     try {
       const saved = JSON.parse(localStorage.getItem(draftKey))
       if (typeof saved?.title === 'string' && typeof saved.body === 'string') {
-        return { ...blank(), ...saved, tags: Array.isArray(saved.tags) ? saved.tags : [] }
+        const restored = { ...blank(), ...saved, tags: Array.isArray(saved.tags) ? saved.tags : [] }
+        // Older drafts did not record which article owned their conversation.
+        // Keep the article, but only resume chats explicitly bound to its identity.
+        if (!saved.writingId || saved.writingChatOwner !== saved.writingId) restored.writingChats = {}
+        return restored
       }
     } catch {
       // No usable draft.
@@ -61,6 +66,7 @@
   // This component is made anew each time the editor opens, so what is being
   // edited does not change under it.
   const post = composer.post
+  const draftOwner = session.user?.id
   let writingOpen = $state(false)
   let editorWidth = $state(0)
   let hasWritingAgent = $state(false)
@@ -180,11 +186,17 @@
 
   function saveDraft() {
     clearTimeout(saveTimer)
-    if (post) return
+    if (post) {
+      if (published || discarded || !dirty) removePostDraft(draftOwner, post.id)
+      else writePostDraft(draftOwner, post.id, { title: editing.title, body: editing.body, tags: [...editing.tags], base: post.updated_at })
+      return
+    }
     try {
       if (!published && !discarded && (draft.title || draft.body || draft.tags.length || Object.values(draft.writingChats ?? {}).some(Boolean))) {
-        localStorage.setItem(draftKey, JSON.stringify({ forumId: draft.forumId, title: draft.title, body: draft.body, tags: draft.tags, key: draft.key, writingChats: draft.writingChats }))
+        composer.draft = { title: draft.title, body: draft.body }
+        localStorage.setItem(draftKey, JSON.stringify({ forumId: draft.forumId, title: draft.title, body: draft.body, tags: draft.tags, key: draft.key, writingId: draft.writingId, writingChatOwner: draft.writingId, writingChats: draft.writingChats }))
       } else {
+        composer.draft = null
         localStorage.removeItem(draftKey)
       }
     } catch {
@@ -194,14 +206,27 @@
 
   $effect(() => {
     draft.forumId, draft.title, draft.body, draft.tags.length, draft.key, JSON.stringify(draft.writingChats)
+    editing.title, editing.body, JSON.stringify(editing.tags)
     clearTimeout(saveTimer)
     saveTimer = setTimeout(saveDraft, 500)
   })
 
   // Closing the editor keeps what was typed in the last moment, and clears
   // the stored draft once it has been published.
+  $effect(() => {
+    composer.persist = saveDraft
+    return () => { if (composer.persist === saveDraft) composer.persist = null }
+  })
   onDestroy(saveDraft)
-  let editing = $state({ title: post?.title ?? '', body: post?.body ?? '', tags: [...(post?.tags ?? [])] })
+  function openedEdit() {
+    const saved = post && readPostDraft(draftOwner, post.id)
+    if (saved) {
+      if (saved.base !== post.updated_at) toast('已恢复本机修改草稿；线上帖子有更新，保存前请核对')
+      return { title: saved.title, body: saved.body, tags: [...saved.tags] }
+    }
+    return { title: post?.title ?? '', body: post?.body ?? '', tags: [...(post?.tags ?? [])] }
+  }
+  let editing = $state(openedEdit())
 
   const modeKey = 'fansbbs.editor'
 
@@ -265,7 +290,11 @@
       closingDraft = true
       return
     }
-    if (dirty && !window.confirm('放弃对这篇帖子的修改？')) return
+    if (dirty) {
+      if (!window.confirm('放弃对这篇帖子的修改？')) return
+      discarded = true
+      saveDraft()
+    }
     composer.open = false
   }
 
@@ -393,6 +422,8 @@
       const fields = { title: form.title.trim(), body: form.body, tags: form.tags }
       if (post) {
         const saved = await api('PATCH', `/api/v1/posts/${post.id}`, { body: fields })
+        published = true
+        saveDraft()
         postChanged(saved)
         composer.onSaved?.(saved)
         composer.open = false
@@ -409,6 +440,7 @@
           saved = await create()
         }
         published = true
+        draft.writingChats = {}
         saveDraft()
         postAdded(saved)
         composer.open = false
@@ -425,7 +457,7 @@
   }
 </script>
 
-<svelte:window onkeydown={undoWritingChange} />
+<svelte:window onkeydown={undoWritingChange} onpagehide={saveDraft} />
 
 <section class="pane editor" bind:clientWidth={editorWidth} aria-label={post ? '编辑帖子' : '发帖'}>
   <div class="writing-layout" class:writing-open={writingOpen && hasWritingAgent}>
@@ -484,7 +516,7 @@
       <div class="content">
         <p class="dateline">
           {#if post}
-            正在编辑
+            正在编辑 · 修改草稿自动保存在本机
           {:else if postable().length === 0}
             还没有可以发帖的版块
           {:else}
@@ -567,7 +599,7 @@
     </div>
   </form>
   {#if !post}
-    <WritingAssistant open={writingOpen} onclose={() => writingOpen = false}
+    <WritingAssistant draftId={draft.writingId} open={writingOpen} onclose={() => writingOpen = false}
       availableWidth={editorWidth}
       onavailable={(available) => hasWritingAgent = available}
       ondraft={fillWritingDraft}

@@ -97,6 +97,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `data: {"choices":[{"index":0,"delta":{"content":"测试摘要：用户在讨论内核。"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
 		return
 	}
+	// Memory extraction is a background request, like titling a chat.
+	if len(req.Messages) > 1 && strings.HasPrefix(req.Messages[0].Content, "你整理跨对话记忆。") {
+		content := `{"short":"","long":[]}`
+		if strings.Contains(req.Messages[1].Content, "记忆测试偏好") {
+			content = `{"short":"正在研究内核调度","long":[{"key":"回答风格","text":"用户偏好简洁的中文回答"}]}`
+		}
+		data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": map[string]any{"content": content}, "finish_reason": "stop"}}})
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", data)
+		return
+	}
 	s.mu.Lock()
 	s.requests = append(s.requests, req)
 	s.mu.Unlock()

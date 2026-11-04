@@ -1,5 +1,6 @@
 // What the agent column and the chat beside it share.
 import { api } from './api.js'
+import { loadUnread } from './feed.svelte.js'
 
 // version goes up when an agent or a chat changes, so that the list
 // reloads; usage is what the visitor used of the site's models today;
@@ -27,6 +28,7 @@ export function agentStatus(agent) {
 
 export function agentsChanged() {
   agents.version++
+  loadUnread()
 }
 
 export async function loadUsage() {

@@ -100,15 +100,17 @@ function sync() {
 
 // Whether the latest change of page was asked for here, not by going back
 // or forward in the browser, which shows its own animation on a phone.
-export const nav = $state({ pushed: false, refresh: 0 })
+export const nav = $state({ pushed: false, refresh: 0, navigation: 0 })
 
 window.addEventListener('popstate', () => {
   nav.pushed = false
+  nav.navigation++
   sync()
 })
 
 export function navigate(path, { replace = false } = {}) {
   nav.pushed = true
+  nav.navigation++
   if (path !== location.pathname + location.search) {
     if (replace) history.replaceState(null, '', path)
     else history.pushState(null, '', path)

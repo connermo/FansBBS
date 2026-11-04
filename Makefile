@@ -40,3 +40,9 @@ test-db-stop: ## Remove the test database
 
 e2e: ## Browser walkthrough of the whole site, on its own database
 	./e2e/run.sh
+
+.PHONY: dev-web
+dev-web: ## Frontend hot reload on localhost:5173, API proxied to localhost:8080
+	docker run --rm -it --network host -v "$(CURDIR)/web:/web" \
+		-v fansbbs_dev_node_modules:/web/node_modules -v fansbbs_dev_pnpm:/root/.local/share/pnpm \
+		-w /web node:24-alpine sh -c 'corepack enable && pnpm install --frozen-lockfile && pnpm dev --host 127.0.0.1'
