@@ -5,7 +5,7 @@
   import DataTable from './DataTable.svelte'
   import Dialog from './Dialog.svelte'
   import Select from './Select.svelte'
-  import { api, download } from '../lib/api.js'
+  import { api, download, uploadImage } from '../lib/api.js'
   import { site } from '../lib/site.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
   import { fullTime, relativeTime } from '../lib/time.js'
@@ -26,6 +26,14 @@
     }
   }
 
+  async function setAccess(value) {
+    try {
+      await api('PUT', '/api/v1/admin/settings/login_required', { body: { value } })
+      site.login_required = value === 'true'
+      toast('访问设置已保存')
+    } catch (err) { toast(err.message) }
+  }
+
   const reviews = [
     { value: 'off', label: '直接发布' },
     { value: 'new_users', label: '新用户（信任等级 0）先审后发' },
@@ -42,6 +50,26 @@
     error: '',
   })
   let notice = $state({ text: site.notice ?? '', busy: false })
+  let logoBusy = $state(false)
+  async function saveLogo(file) {
+    if (!file || logoBusy) return
+    logoBusy = true
+    try {
+      const uploaded = await uploadImage(file)
+      Object.assign(site, await api('PATCH', '/api/v1/site', { body: { logo: uploaded.path } }))
+      toast('Logo 已更新')
+    } catch (err) { toast(err.message) }
+    finally { logoBusy = false }
+  }
+  async function resetLogo() {
+    logoBusy = true
+    try {
+      Object.assign(site, await api('PATCH', '/api/v1/site', { body: { logo: '' } }))
+      site.logo = ''
+      toast('已恢复默认 Logo')
+    } catch (err) { toast(err.message) }
+    finally { logoBusy = false }
+  }
 
   async function saveInfo(event) {
     event.preventDefault()
@@ -280,6 +308,15 @@
 </form>
 
 <section>
+  <AdminToolbar title="论坛 Logo" description="上传 PNG、JPEG、GIF 或 WebP 图片，最大 5 MB。建议使用方形图片；Logo 会显示在论坛和登录页。" />
+  <div class="logo-settings">
+    {#if site.logo}<img class="logo-preview" src={site.logo} alt="当前论坛 Logo" />{:else}<span class="logo-default">默认 Logo</span>{/if}
+    <label class="btn logo-upload" class:busy={logoBusy}> {logoBusy ? '处理中…' : '上传 Logo'}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" disabled={logoBusy} onchange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; saveLogo(file) }} /></label>
+    {#if site.logo}<button type="button" class="btn" disabled={logoBusy} onclick={resetLogo}>恢复默认</button>{/if}
+  </div>
+</section>
+
+<section>
   <AdminToolbar title="公告" description="发布后显示在每个页面顶部，访客可以关掉，改动后会再次出现；清空即撤下。" />
   <textarea class="input notice" rows="3" bind:value={notice.text} maxlength="2000" aria-label="公告内容" placeholder="例如：本周六凌晨 2 点到 4 点停机维护。"></textarea>
   <div class="actions">
@@ -293,6 +330,13 @@
 <section>
 <AdminToolbar title="站点设置" description="改动立即生效。" />
 <div class="settings">
+  <div class="setting">
+    <div class="text">
+      <h3>访问权限</h3>
+      <p class="muted">内部论坛要求登录才能查看内容。可配合邀请注册限制新账号。</p>
+    </div>
+    <Select label="访问权限" value={site.login_required ? 'true' : 'false'} options={[{ value: 'false', label: '所有人可访问' }, { value: 'true', label: '登录后访问' }]} onchange={setAccess} />
+  </div>
   <div class="setting">
     <div class="text">
       <h3>注册方式</h3>
@@ -454,6 +498,12 @@
 </Dialog>
 
 <style>
+  .logo-settings { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+  .logo-preview { width: 56px; height: 56px; object-fit: contain; border-radius: 8px; background: var(--tint); }
+  .logo-default { display: grid; place-items: center; width: 72px; height: 56px; border-radius: 8px; background: var(--tint); color: var(--muted); font-size: 12px; }
+  .logo-upload { cursor: pointer; }
+  .logo-upload.busy { opacity: .6; cursor: wait; }
+  .logo-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .settings {
     border: 1px solid var(--border);
     border-radius: var(--radius);

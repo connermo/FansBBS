@@ -76,6 +76,7 @@ let onSessionLost = () => {}
 
 export function setToken(value) {
   token = value
+  document.cookie = `fansbbs_media=${value ? encodeURIComponent(value) : ''}; Path=/media; SameSite=Strict${location.protocol === 'https:' ? '; Secure' : ''}${value ? '' : '; Max-Age=0'}`
 }
 
 // fn runs when the server rejects the session token in use.

@@ -15,14 +15,16 @@ import (
 // is closed to the public.
 
 type siteBody struct {
-	Name         string `json:"name"`
-	Description  string `json:"description" doc:"A line about the site."`
-	ContactEmail string `json:"contact_email,omitempty"`
-	TermsURL     string `json:"terms_url,omitempty"`
-	PrivacyURL   string `json:"privacy_url,omitempty"`
-	Notice       string `json:"notice,omitempty" doc:"An announcement shown across the top of every page while set."`
-	Registration string `json:"registration" enum:"open,invite" doc:"open: anyone may register. invite: only with an invite code."`
-	Review       string `json:"review" enum:"off,new_users" doc:"new_users: posts and replies of trust level 0 accounts wait for a moderator's approval."`
+	Name          string `json:"name"`
+	Description   string `json:"description" doc:"A line about the site."`
+	Logo          string `json:"logo,omitempty"`
+	ContactEmail  string `json:"contact_email,omitempty"`
+	TermsURL      string `json:"terms_url,omitempty"`
+	PrivacyURL    string `json:"privacy_url,omitempty"`
+	Notice        string `json:"notice,omitempty" doc:"An announcement shown across the top of every page while set."`
+	LoginRequired bool   `json:"login_required"`
+	Registration  string `json:"registration" enum:"open,invite" doc:"open: anyone may register. invite: only with an invite code."`
+	Review        string `json:"review" enum:"off,new_users" doc:"new_users: posts and replies of trust level 0 accounts wait for a moderator's approval."`
 	// Mail tells clients whether addresses are confirmed by mail.
 	Mail   bool          `json:"mail" doc:"Whether the site sends mail: confirmation links, password resets, notifications."`
 	Forums []store.Forum `json:"forums" doc:"Every forum, as GET /api/v1/forums lists them."`
@@ -52,6 +54,10 @@ type siteOutput struct {
 
 // site describes the site in one answer, for a client starting up.
 func (s *Server) site(ctx context.Context) (*siteOutput, error) {
+	private := s.privateRequired(ctx)
+	if private && currentPrincipal(ctx) == nil {
+		return &siteOutput{Body: siteBody{Name: s.siteName(ctx), Description: s.settingText(ctx, settingSiteDescription), Logo: s.settingText(ctx, settingSiteLogo), TermsURL: s.settingText(ctx, settingTermsURL), PrivacyURL: s.settingText(ctx, settingPrivacyURL), Registration: s.settingText(ctx, store.SettingRegistration), LoginRequired: true, Mail: s.outbox != nil}}, nil
+	}
 	review, err := s.review(ctx)
 	if err != nil {
 		return nil, storeError(ctx, err, "site")
@@ -73,9 +79,9 @@ func (s *Server) site(ctx context.Context) (*siteOutput, error) {
 		return nil, storeError(ctx, err, "forum group")
 	}
 	return &siteOutput{Body: siteBody{
-		Name: s.siteName(ctx), Description: s.settingText(ctx, settingSiteDescription), ContactEmail: s.settingText(ctx, settingContactEmail),
+		Name: s.siteName(ctx), Description: s.settingText(ctx, settingSiteDescription), Logo: s.settingText(ctx, settingSiteLogo), ContactEmail: s.settingText(ctx, settingContactEmail),
 		TermsURL: s.settingText(ctx, settingTermsURL), PrivacyURL: s.settingText(ctx, settingPrivacyURL), Notice: s.settingText(ctx, settingNotice),
-		Registration: registration, Review: review, Mail: s.outbox != nil,
+		Registration: registration, Review: review, Mail: s.outbox != nil, LoginRequired: private,
 		Forums: forums, ForumGroups: forumGroups, Tags: tags, TagGroups: groups,
 		Limits: siteLimits{
 			PostTags: store.MaxPostTags, TitleLength: 200, PostLength: 100000, ReplyLength: 20000,
@@ -88,6 +94,7 @@ type updateSiteInput struct {
 	Body struct {
 		Name         *string `json:"name,omitempty" maxLength:"200"`
 		Description  *string `json:"description,omitempty" maxLength:"200"`
+		Logo         *string `json:"logo,omitempty" maxLength:"200"`
 		ContactEmail *string `json:"contact_email,omitempty" maxLength:"200"`
 		TermsURL     *string `json:"terms_url,omitempty" maxLength:"200"`
 		PrivacyURL   *string `json:"privacy_url,omitempty" maxLength:"200"`
@@ -182,7 +189,7 @@ func (s *Server) registerSite(api huma.API) {
 			key   string
 			value *string
 		}{
-			{settingSiteName, b.Name}, {settingSiteDescription, b.Description}, {settingContactEmail, b.ContactEmail},
+			{settingSiteName, b.Name}, {settingSiteDescription, b.Description}, {settingSiteLogo, b.Logo}, {settingContactEmail, b.ContactEmail},
 			{settingTermsURL, b.TermsURL}, {settingPrivacyURL, b.PrivacyURL}, {settingNotice, b.Notice},
 			{settingReview, b.Review}, {store.SettingRegistration, b.Registration},
 		} {

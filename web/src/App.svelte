@@ -33,7 +33,7 @@
     untrack(() => (composer.open = false))
   })
 
-  // The admin pages fold the forum column to its icons.
+  // Preserve the reader's chosen forum column state on every page.
   $effect(() => {
     route.page
     untrack(placeSide)
@@ -162,6 +162,7 @@
   const userId = $derived(session.user?.id)
   $effect(() => {
     userId
+    if (userId) untrack(loadSite)
     untrack(loadForums)
     if (userId) {
       loadUnread()
@@ -170,6 +171,20 @@
   })
 </script>
 
+{#if !site.loaded}
+  <div class="private-loading" role="status">正在连接…</div>
+{:else if site.login_required && !session.user && route.page !== 'verify' && route.page !== 'reset'}
+  <main class="private-welcome">
+    <div class="private-layout">
+    <div class="private-card">
+      <div class="private-brand">{#if site.logo}<img class="private-logo" src={site.logo} alt="" />{:else}<span class="private-dots">● ● ●</span>{/if} {site.name || 'LinuxFans'} <span class="private-community">/ COMMUNITY</span></div>
+      <div class="private-copy"><p class="private-kicker">A PLACE TO THINK TOGETHER</p><h1>好想法，<br />从这里开始。</h1><p>{site.description || '分享经验，展开对话，让每一次交流都有所收获。'}</p></div>
+      <div class="private-footer">一个属于彼此交流的空间 <span> /  {site.name || 'LinuxFans'}</span></div>
+    </div>
+    <div class="private-form"><AuthDialog inline /></div>
+    </div>
+  </main>
+{:else}
 <div class="shell">
 {#if session.user && !session.user.email_verified && route.page !== 'verify'}
   <EmailBanner />
@@ -257,11 +272,16 @@
   {/if}
 </div>
 </div>
+{/if}
 
-<AuthDialog />
+{#if site.loaded && !(site.login_required && !session.user && route.page !== 'verify' && route.page !== 'reset')}
+  <AuthDialog />
+{/if}
 <ReportDialog />
 <MessageDialog />
 <ImageViewer />
+
+
 
 {#if ui.toast}
   <div class="toast" role="status">
@@ -279,6 +299,24 @@
 {/if}
 
 <style>
+  .private-loading { min-height: 100dvh; display: grid; place-items: center; color: var(--muted); }
+  .private-welcome { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: #e9ede6; color: #f6f6ed; }
+  .private-layout { display: grid; grid-template-columns: 1.1fr .9fr; width: min(1100px, 100%); min-height: min(680px, calc(100dvh - 48px)); overflow: hidden; border-radius: 22px; background: var(--surface); box-shadow: 0 28px 80px rgb(26 48 35 / 20%); }
+  .private-card { position: relative; overflow: hidden; padding: clamp(28px, 5vw, 64px); display: flex; flex-direction: column; justify-content: space-between; background: radial-gradient(circle at 82% 30%, #4b705c, transparent 35%), linear-gradient(135deg, #152b28, #263f36 70%, #344d3b); }
+  .private-card::after { content: ''; position: absolute; width: 450px; height: 450px; right: -120px; top: 8%; border: 1px solid #bcd7ae40; border-radius: 50%; box-shadow: 0 0 0 55px #bcd7ae0a, 0 0 0 110px #bcd7ae08; pointer-events: none; }
+  .private-brand, .private-copy, .private-footer { position: relative; z-index: 1; }
+  .private-brand { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+  .private-logo { width: 32px; height: 32px; margin-right: 10px; vertical-align: middle; object-fit: contain; border-radius: 4px; }
+  .private-dots { color: #b8d797; font-size: 9px; letter-spacing: .12em; margin-right: 12px; }
+  .private-community, .private-kicker { color: #b7cdb5; font-size: 11px; letter-spacing: .14em; }
+  .private-copy { padding: 70px 0 45px; }
+  .private-copy h1 { margin: 20px 0; font-size: clamp(42px, 7vw, 76px); line-height: 1.15; letter-spacing: -.05em; }
+  .private-copy > p:last-child { max-width: 440px; color: #d5e1d2; line-height: 1.8; }
+  .private-footer { padding-top: 22px; border-top: 1px solid #ffffff40; color: #d5e1d2; font-size: 13px; }
+  .private-footer span { color: #a8bda6; }
+  .private-form { display: flex; align-items: center; justify-content: center; padding: clamp(32px, 5vw, 64px); color: var(--text); }
+  @media (max-width: 700px) { .private-welcome { display: block; padding: 0; background: var(--surface); } .private-layout { display: block; min-height: 100dvh; border-radius: 0; box-shadow: none; } .private-card { min-height: 270px; } .private-card::after { width: 260px; height: 260px; right: -120px; top: 14%; } .private-copy { padding: 42px 0 32px; } .private-copy h1 { font-size: 42px; } .private-form { padding: 40px 28px 56px; } }
+
   /* The banner, when there is one, takes its height from the columns. */
   .shell {
     display: flex;

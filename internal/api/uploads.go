@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"git.cocotask.com/connermo/fansbbs/internal/logx"
+	"io"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -347,6 +348,25 @@ func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request) {
 			writeError(w, newError(http.StatusServiceUnavailable, "", "the file is in object storage, which this server is not set up for"))
 			return
 		}
+		if s.settingBool(r.Context(), settingLoginRequired) {
+			obj, err := s.blobs.Open(r.Context(), upload.SHA256)
+			if err != nil {
+				writeError(w, newError(http.StatusBadGateway, "", "object storage did not answer"))
+				return
+			}
+			defer obj.Close()
+			h.Set("Cache-Control", "private, no-store")
+			h.Set("Content-Type", upload.ContentType)
+			if attachment {
+				h.Set("Content-Disposition", disposition(upload.Filename))
+			}
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+			if r.Method != http.MethodHead {
+				io.Copy(w, obj)
+			}
+			return
+		}
 		d := ""
 		if attachment {
 			d = disposition(upload.Filename)
@@ -363,6 +383,9 @@ func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	etag := `"` + m[1] + `"`
 	h.Set("Cache-Control", "public, max-age=31536000, immutable")
+	if s.settingBool(r.Context(), settingLoginRequired) {
+		h.Set("Cache-Control", "private, no-store")
+	}
 	h.Set("ETag", etag)
 	if r.Header.Get("If-None-Match") == etag {
 		w.WriteHeader(http.StatusNotModified)

@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { createScrollFollow } from './chatScroll.js'
 
 describe('streaming chat scroll following', () => {
+  it('keeps following when a tool result shrinks the content at the bottom', () => {
+    const follow = createScrollFollow()
+    follow.reset(500)
+    const ticket = follow.ticket()
+    follow.scrolled(420, 0)
+    expect(follow.allows(ticket)).toBe(true)
+  })
   it('keeps following when content grows without a reader gesture', () => {
     const follow = createScrollFollow()
     follow.reset(500)

@@ -217,6 +217,9 @@ func (s *Server) serveLinkImage(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Length", strconv.Itoa(len(data)))
 	// The address changes when the image does.
 	h.Set("Cache-Control", "public, max-age=604800")
+	if s.settingBool(r.Context(), settingLoginRequired) {
+		h.Set("Cache-Control", "private, no-store")
+	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	if r.Method != http.MethodHead {

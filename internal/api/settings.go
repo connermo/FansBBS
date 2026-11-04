@@ -50,10 +50,12 @@ type settingItem struct {
 const (
 	settingSiteName        = "site_name"
 	settingSiteDescription = "site_description"
+	settingSiteLogo        = "site_logo"
 	settingContactEmail    = "contact_email"
 	settingTermsURL        = "terms_url"
 	settingPrivacyURL      = "privacy_url"
 	settingNotice          = "notice"
+	settingLoginRequired   = "login_required"
 	settingReview          = "review"
 	settingHideAfter       = "hide_after_reports"
 	settingMuteAfter       = "mute_after_reports"
@@ -67,6 +69,12 @@ const (
 
 func boolString(b bool) string { return strconv.FormatBool(b) }
 
+// If settings are unavailable, do not expose a potentially private site.
+func (s *Server) privateRequired(ctx context.Context) bool {
+	values, err := s.settings(ctx)
+	return err != nil || values[settingLoginRequired] == "true"
+}
+
 // defineSettings lists every setting with its default under cfg.
 func defineSettings(cfg Config) []settingDef {
 	n := func(key, group string, def, max int) settingDef {
@@ -78,10 +86,12 @@ func defineSettings(cfg Config) []settingDef {
 	return []settingDef{
 		text(settingSiteName, siteName),
 		text(settingSiteDescription, ""),
+		text(settingSiteLogo, ""),
 		text(settingContactEmail, ""),
 		text(settingTermsURL, ""),
 		text(settingPrivacyURL, ""),
 		{Key: settingNotice, Group: "site", Kind: "text", Long: true},
+		{Key: settingLoginRequired, Group: "site", Kind: "bool", Default: "false"},
 		{Key: settingLinkPreviews, Group: "links", Kind: "bool", Default: "true"},
 
 		{Key: store.SettingRegistration, Group: "registration", Kind: "choice", Default: store.RegistrationOpen, Choices: []string{store.RegistrationOpen, store.RegistrationInvite}},
@@ -275,6 +285,16 @@ func (s *Server) setSetting(ctx context.Context, key string, value *string) (*se
 		}
 		if err := s.checkSetting(d, v); err != nil {
 			return nil, err
+		}
+		if key == settingSiteLogo && v != "" {
+			m := mediaPath.FindStringSubmatch(v)
+			if m == nil {
+				return nil, newError(http.StatusUnprocessableEntity, "invalid_setting", "logo must be an uploaded image")
+			}
+			upload, err := s.store.GetUpload(ctx, m[1])
+			if err != nil || upload.Filename != "" || extOf(upload) != m[2] || !strings.HasPrefix(upload.ContentType, "image/") {
+				return nil, newError(http.StatusUnprocessableEntity, "invalid_setting", "logo must be an uploaded image")
+			}
 		}
 		if err := s.store.SetSetting(ctx, key, v); err != nil {
 			return nil, storeError(ctx, err, "setting")
