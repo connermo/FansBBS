@@ -2827,7 +2827,7 @@
     .files.sent { max-width: 100%; }
 
     .compose {
-      padding: 4px 12px 10px;
+      padding: 4px 12px max(4px, env(safe-area-inset-bottom, 0px));
     }
 
     .history {
