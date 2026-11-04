@@ -1,6 +1,7 @@
 <script>
   import { tick, untrack } from 'svelte'
   import AuthDialog from './components/AuthDialog.svelte'
+  import defaultWordmark from './assets/wordmark.png'
   import Composer from './components/Composer.svelte'
   import EmailBanner from './components/EmailBanner.svelte'
   import NoticeBanner from './components/NoticeBanner.svelte'
@@ -177,7 +178,7 @@
   <main class="private-welcome">
     <div class="private-layout">
     <div class="private-card">
-      <div class="private-brand">{#if site.wordmark}<img class="private-wordmark" src={site.wordmark} alt={site.name || 'LinuxFans'} />{:else}{#if site.logo}<img class="private-logo" src={site.logo} alt="" />{:else}<span class="private-dots">● ● ●</span>{/if} {site.name || 'LinuxFans'} <span class="private-community">/ COMMUNITY</span>{/if}</div>
+      <div class="private-brand"><img class="private-wordmark" src={site.wordmark || defaultWordmark} alt={site.name || 'LinuxFans'} /></div>
       <div class="private-copy"><p class="private-kicker">A PLACE TO THINK TOGETHER</p><h1>好想法，<br />从这里开始。</h1><p>{site.description || '分享经验，展开对话，让每一次交流都有所收获。'}</p></div>
       <div class="private-footer">一个属于彼此交流的空间 <span> /  {site.name || 'LinuxFans'}</span></div>
     </div>

@@ -12,6 +12,7 @@
   import { copyText } from '../lib/browser.js'
   import { formatBytes } from '../lib/format.js'
   import defaultLogo from '../assets/logo.png'
+  import defaultWordmark from '../assets/wordmark.png'
 
   const registrations = [
     { value: 'open', label: '任何人都可以注册' },
@@ -312,10 +313,10 @@
 
 <section>
   <AdminToolbar title="论坛 Logo" description="横版标志用于展开的侧栏和登录页，方形图标用于收起的侧栏。支持 PNG、JPEG、GIF、WebP，每张最大 5 MB，推荐透明背景 PNG。" />
-  {#each [{ key: 'wordmark', title: '横版标志', hint: '建议比例约 3:1，推荐 600×200 像素。', fallback: defaultLogo }, { key: 'logo', title: '方形图标', hint: '建议比例 1:1，推荐 256×256 像素。', fallback: defaultLogo }] as item}
+  {#each [{ key: 'wordmark', title: '横版标志', hint: '建议比例约 3:1，推荐 600×200 像素。', fallback: defaultWordmark }, { key: 'logo', title: '方形图标', hint: '建议比例 1:1，推荐 256×256 像素。', fallback: defaultLogo }] as item}
     <p><strong>{item.title}</strong> <span class="logo-caption">{item.hint}</span></p>
     <div class="logo-settings">
-      {#if item.key === 'wordmark' && !site.wordmark}<div class="logo-fallback"><img src={site.logo || defaultLogo} alt="" /><span>{site.name || 'LinuxFans'}</span></div>{:else}<img class="logo-preview" class:wide-logo={item.key === 'wordmark'} src={site[item.key] || item.fallback} alt="当前{item.title}" />{/if}
+      <img class="logo-preview" class:wide-logo={item.key === 'wordmark'} src={site[item.key] || item.fallback} alt="当前{item.title}" />
       <span class="logo-caption">当前{item.title}{site[item.key] ? '' : '（默认）'}</span>
       <label class="btn logo-upload" class:busy={logoBusy}>{logoBusy ? '处理中…' : '上传' + item.title}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" disabled={logoBusy} onchange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; saveLogo(file, item.key) }} /></label>
       {#if site[item.key]}<button type="button" class="btn" disabled={logoBusy} onclick={() => resetLogo(item.key)}>恢复默认</button>{/if}

@@ -28,6 +28,7 @@
   // wordmark.png is made from; neither is part of the page.
   import logo from '../assets/logo.png'
   import logo2x from '../assets/logo@2x.png'
+  import defaultWordmark from '../assets/wordmark.png'
   import { site } from '../lib/site.svelte.js'
   import { forums, loadForums, unread, setFilter } from '../lib/feed.svelte.js'
   import { route, link, navigate, forumPath, userPath } from '../lib/router.svelte.js'
@@ -94,7 +95,7 @@
 
 <aside class:open={ui.drawer} class:collapsed={ui.sideCollapsed} aria-label="版块">
   <div class="brand-row">
-    <a class="brand" href="/" title={tip(site.name || 'LinuxFans')} onclick={go}><img class="brand-logo" class:has-wordmark={!!site.wordmark} src={site.logo || logo} srcset={site.logo ? undefined : `${logo} 1x, ${logo2x} 2x`} alt="" width="30" height="30" />{#if site.wordmark}<img class="brand-wordmark" src={site.wordmark} alt={site.name || 'LinuxFans'} />{:else}<span class="brand-name">{site.name || 'LinuxFans'}</span>{/if}</a>
+    <a class="brand" href="/" title={tip(site.name || 'LinuxFans')} onclick={go}><img class="brand-logo" class:has-wordmark={true} src={site.logo || logo} srcset={site.logo ? undefined : `${logo} 1x, ${logo2x} 2x`} alt="" width="30" height="30" /><img class="brand-wordmark" src={site.wordmark || defaultWordmark} alt={site.name || 'LinuxFans'} /></a>
     <div class="appearance">
       <Select
         value={theme.preference}
