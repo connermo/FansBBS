@@ -32,6 +32,52 @@
     }
   }
 
+  // Delegate the gesture so streamed Markdown and newly rendered blocks work too.
+  function codeCopyGesture(node) {
+    let timer
+    let start
+    let active
+    const touchLayout = () => matchMedia('(hover: none), (max-width: 767px)').matches
+    const cancel = () => { clearTimeout(timer); start = null }
+    const hide = () => { active?.classList.remove('copy-visible'); active = null }
+    const reveal = (pre) => { hide(); active = pre; pre.classList.add('copy-visible') }
+    const down = (event) => {
+      cancel()
+      if (!active?.contains(event.target)) hide()
+      const pre = event.target.closest?.('pre:has(> .code-copy)')
+      if (!touchLayout() || !pre || !node.contains(pre) || event.target.closest('.code-copy')) return
+      start = { x: event.clientX, y: event.clientY }
+      timer = setTimeout(() => { reveal(pre); start = null }, 500)
+    }
+    const move = (event) => {
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancel()
+    }
+    const menu = (event) => {
+      const pre = event.target.closest?.('pre:has(> .code-copy)')
+      if (touchLayout() && pre && node.contains(pre)) {
+        event.preventDefault()
+        cancel()
+        reveal(pre)
+      }
+    }
+    const scroll = () => { cancel(); hide() }
+    document.addEventListener('pointerdown', down)
+    document.addEventListener('pointermove', move, { passive: true })
+    document.addEventListener('pointerup', cancel)
+    document.addEventListener('pointercancel', cancel)
+    document.addEventListener('scroll', scroll, true)
+    node.addEventListener('contextmenu', menu)
+    return { destroy() {
+      cancel(); hide()
+      document.removeEventListener('pointerdown', down)
+      document.removeEventListener('pointermove', move)
+      document.removeEventListener('pointerup', cancel)
+      document.removeEventListener('pointercancel', cancel)
+      document.removeEventListener('scroll', scroll, true)
+      node.removeEventListener('contextmenu', menu)
+    } }
+  }
+
   async function copyCode(button) {
     const code = button.closest('pre')?.querySelector('code')
     if (!code) return
@@ -48,6 +94,7 @@
 <div
   class="markdown"
   bind:this={root}
+  use:codeCopyGesture
   onclick={(event) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const copy = event.target.closest?.('[data-code-copy]')
@@ -104,7 +151,12 @@
     transition: opacity 0.12s;
   }
 
-  .markdown :global(pre:hover > .code-copy),
+  @media (hover: hover) and (min-width: 768px) {
+    .markdown :global(pre:hover > .code-copy) {
+      opacity: 1;
+    }
+  }
+
   .markdown :global(.code-copy:focus-visible) {
     opacity: 1;
   }
@@ -113,14 +165,19 @@
     color: var(--text);
   }
 
-  /* Touch screens cannot reveal controls on hover. Reserve a toolbar row
-     so the always available copy button never covers the first code line. */
   @media (hover: none), (max-width: 767px) {
     .markdown :global(pre:has(> .code-copy)) {
-      padding-top: 42px;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
     }
-
     .markdown :global(.code-copy) {
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .markdown :global(pre.copy-visible > .code-copy) {
+      visibility: visible;
+      pointer-events: auto;
       opacity: 1;
     }
   }
