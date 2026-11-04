@@ -684,8 +684,8 @@
 
   .publish {
     justify-self: end;
-    min-width: 64px;
-    height: 36px;
+    min-width: 60px;
+    height: 28px;
     padding: 0 16px;
     font-size: var(--font-size-secondary, 14px);
     font-weight: 600;
