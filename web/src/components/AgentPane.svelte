@@ -2796,8 +2796,24 @@
 
   @media (max-width: 767px) {
     .content {
-      padding: 4px 16px 20px;
+      padding: 4px 12px 20px;
     }
+
+    li.user { padding-right: 36px; }
+    li.agent { padding-left: 36px; }
+
+    .face :global(.avatar) {
+      max-width: 28px;
+      max-height: 28px;
+    }
+
+    .bubble {
+      max-width: 100%;
+      padding-left: 12px;
+      padding-right: 12px;
+    }
+
+    .files.sent { max-width: 100%; }
 
     .compose {
       padding: 4px 12px 10px;
