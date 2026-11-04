@@ -118,3 +118,50 @@ func TestMakeOrientation(t *testing.T) {
 		t.Errorf("exifOrientation without EXIF = %d", o)
 	}
 }
+
+func TestSquare(t *testing.T) {
+	for _, size := range []image.Point{{2000, 300}, {300, 2000}, {20, 10}} {
+		src := image.NewRGBA(image.Rect(0, 0, size.X, size.Y))
+		// A red center square surrounded by blue must survive centered cropping.
+		for y := 0; y < size.Y; y++ {
+			for x := 0; x < size.X; x++ {
+				src.Set(x, y, color.RGBA{B: 255, A: 255})
+			}
+		}
+		side := min(size.X, size.Y)
+		x0, y0 := (size.X-side)/2, (size.Y-side)/2
+		for y := y0; y < y0+side; y++ {
+			for x := x0; x < x0+side; x++ {
+				src.Set(x, y, color.RGBA{R: 255, A: 255})
+			}
+		}
+		var input bytes.Buffer
+		if err := png.Encode(&input, src); err != nil {
+			t.Fatal(err)
+		}
+		out, kind, err := Square(input.Bytes(), 120)
+		if err != nil || kind != "image/jpeg" {
+			t.Fatalf("square: %s %v", kind, err)
+		}
+		img := decode(t, out)
+		if img.Bounds().Dx() != min(side, 120) || img.Bounds().Dy() != min(side, 120) {
+			t.Fatal(img.Bounds())
+		}
+		r, _, b, _ := img.At(0, 0).RGBA()
+		if r < 0xc000 || b > 0x4000 {
+			t.Fatal("not a centered crop")
+		}
+	}
+	var animation bytes.Buffer
+	frame := image.NewPaletted(image.Rect(0, 0, 200, 100), color.Palette{color.White, color.Black})
+	if err := gif.EncodeAll(&animation, &gif.GIF{Image: []*image.Paletted{frame, frame}, Delay: []int{10, 10}}); err != nil {
+		t.Fatal(err)
+	}
+	out, kind, err := Square(animation.Bytes(), 120)
+	if err != nil || kind != "image/jpeg" || decode(t, out).Bounds().Dx() != 100 {
+		t.Fatalf("static GIF thumbnail: %s %v", kind, err)
+	}
+	if out, _, _ := Square([]byte("invalid"), 120); out != nil {
+		t.Fatal("invalid image accepted")
+	}
+}

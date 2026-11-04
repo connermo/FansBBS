@@ -18,6 +18,7 @@ import (
 // /media/<hash>.<ext>?w=1600: no larger than that on a side, made the first
 // time it is asked for and kept. An original small enough is shown as it is.
 const previewSide = 1600
+const listPreviewSide = 120
 
 // previewSlots bounds how many copies are made at once: decoding a large
 // photo takes a lot of memory for a moment.
@@ -28,8 +29,8 @@ const previewSourceBytes = 64 << 20
 
 // preview returns the copy of an uploaded image to show, or nil to show
 // the original.
-func (s *Server) preview(ctx context.Context, upload *store.Upload) *store.Preview {
-	p, err := s.store.GetPreview(ctx, upload.SHA256, previewSide)
+func (s *Server) preview(ctx context.Context, upload *store.Upload, side int) *store.Preview {
+	p, err := s.store.GetPreview(ctx, upload.SHA256, side)
 	if err == nil {
 		return p
 	}
@@ -37,7 +38,7 @@ func (s *Server) preview(ctx context.Context, upload *store.Upload) *store.Previ
 		slog.WarnContext(ctx, "preview: look up", "err", err)
 		return nil
 	}
-	made, _, _ := s.counting.Do("preview:"+upload.SHA256, func() (any, error) {
+	made, _, _ := s.counting.Do("preview:"+upload.SHA256+":"+strconv.Itoa(side), func() (any, error) {
 		// Made for whoever asks next, even if this request goes away.
 		ctx := context.WithoutCancel(ctx)
 		data := upload.Data
@@ -51,14 +52,18 @@ func (s *Server) preview(ctx context.Context, upload *store.Upload) *store.Previ
 			}
 		}
 		previewSlots <- struct{}{}
-		out, kind, err := thumb.Make(data, previewSide)
+		makePreview := thumb.Make
+		if side == listPreviewSide {
+			makePreview = thumb.Square
+		}
+		out, kind, err := makePreview(data, side)
 		<-previewSlots
 		if err != nil {
 			slog.WarnContext(ctx, "preview: make", "sha256", upload.SHA256, "err", err)
 			out = nil
 		}
 		p := &store.Preview{ContentType: kind, Data: out}
-		if err := s.store.SavePreview(ctx, upload.SHA256, previewSide, *p); err != nil {
+		if err := s.store.SavePreview(ctx, upload.SHA256, side, *p); err != nil {
 			slog.WarnContext(ctx, "preview: save", "err", err)
 		}
 		return p, nil
@@ -69,15 +74,20 @@ func (s *Server) preview(ctx context.Context, upload *store.Upload) *store.Previ
 // servePreview answers a request for the smaller copy of an image, and
 // reports false when the original is to be served instead.
 func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, upload *store.Upload) bool {
-	if r.URL.Query().Get("w") != strconv.Itoa(previewSide) || upload.Filename != "" || !strings.HasPrefix(upload.ContentType, "image/") {
+	side, _ := strconv.Atoi(r.URL.Query().Get("w"))
+	if (side != previewSide && side != listPreviewSide) || upload.Filename != "" || !strings.HasPrefix(upload.ContentType, "image/") {
 		return false
 	}
-	p := s.preview(r.Context(), upload)
+	p := s.preview(r.Context(), upload, side)
 	if p == nil || p.Data == nil {
+		if side == listPreviewSide {
+			http.NotFound(w, r)
+			return true
+		}
 		return false
 	}
 	h := w.Header()
-	etag := `"` + upload.SHA256 + "-" + strconv.Itoa(previewSide) + `"`
+	etag := `"` + upload.SHA256 + "-" + strconv.Itoa(side) + `"`
 	h.Set("Cache-Control", "public, max-age=31536000, immutable")
 	if s.settingBool(r.Context(), settingLoginRequired) {
 		h.Set("Cache-Control", "private, no-store")

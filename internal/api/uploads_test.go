@@ -198,6 +198,22 @@ func TestPreviews(t *testing.T) {
 			t.Errorf("conditional preview GET: %d", resp.StatusCode)
 		}
 	}
+	for range 2 {
+		resp, body := anon.send("GET", path+"?w=120", nil)
+		if resp.StatusCode != 200 || len(body) >= photo.Len() {
+			t.Fatalf("list thumbnail: %d, %d bytes", resp.StatusCode, len(body))
+		}
+		img, _, err := image.Decode(bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if img.Bounds().Dx() != 120 || img.Bounds().Dy() != 120 {
+			t.Fatal(img.Bounds())
+		}
+		if resp, _ := anon.send("GET", path+"?w=120", nil, "If-None-Match", resp.Header.Get("ETag")); resp.StatusCode != 304 {
+			t.Fatal("thumbnail cache validator", resp.StatusCode)
+		}
+	}
 	// Any other width is the original.
 	if _, body := anon.send("GET", path+"?w=800", nil); !bytes.Equal(body, photo.Bytes()) {
 		t.Error("an unknown width was not the original")

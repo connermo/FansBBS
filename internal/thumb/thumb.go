@@ -157,3 +157,32 @@ func tiffOrientation(t []byte) int {
 	}
 	return 1
 }
+
+// Square makes a static, centered list thumbnail, including the first frame
+// of GIFs. Unlike Make it never asks the caller to serve the original.
+func Square(data []byte, side int) ([]byte, string, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxPixels || side <= 0 {
+		return nil, "", nil
+	}
+	src, format, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, "", nil
+	}
+	bounds := src.Bounds()
+	size := min(bounds.Dx(), bounds.Dy())
+	x, y := bounds.Min.X+(bounds.Dx()-size)/2, bounds.Min.Y+(bounds.Dy()-size)/2
+	side = min(side, size)
+	small := image.NewRGBA(image.Rect(0, 0, side, side))
+	draw.BiLinear.Scale(small, small.Bounds(), src, image.Rect(x, y, x+size, y+size), draw.Src, nil)
+	if format == "jpeg" {
+		small = orient(small, exifOrientation(data))
+	}
+	var buf bytes.Buffer
+	if small.Opaque() {
+		err = jpeg.Encode(&buf, small, &jpeg.Options{Quality: 82})
+		return buf.Bytes(), "image/jpeg", err
+	}
+	err = png.Encode(&buf, small)
+	return buf.Bytes(), "image/png", err
+}
