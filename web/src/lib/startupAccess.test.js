@@ -3,6 +3,7 @@ import { flushSync } from 'svelte'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import App from '../App.svelte'
 import { site } from './site.svelte.js'
+import { api } from './api.js'
 import { session } from './session.svelte.js'
 import { loadForums, loadUnread, loadWatches } from './feed.svelte.js'
 
@@ -27,6 +28,7 @@ it('waits for site discovery and never loads forums for a private anonymous land
   expect(loadForums).not.toHaveBeenCalled()
   expect(loadUnread).not.toHaveBeenCalled()
   expect(loadWatches).not.toHaveBeenCalled()
+  expect(api).toHaveBeenCalledTimes(1)
 })
 it('loads forums when a private visitor signs in', async () => {
   const mounted = render(App)

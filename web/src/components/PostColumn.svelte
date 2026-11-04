@@ -12,6 +12,7 @@
   import ThumbsUp from '@lucide/svelte/icons/thumbs-up'
   import X from '@lucide/svelte/icons/x'
   import { untrack, tick, onMount } from 'svelte'
+  import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import { fade } from 'svelte/transition'
   import { flip } from 'svelte/animate'
   import Avatar from './Avatar.svelte'
@@ -53,6 +54,7 @@
   import { ui, composer, openComposer, openMessage, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
+  const loadingIndicator = delayedLoading(() => feed.loading, () => feed.key)
   let scroller = $state()
   // Scroll events already supply the user's position. Reading scrollTop in
   // a pre-effect would force layout even on the untouched initial page.
@@ -529,6 +531,7 @@
           <div class="refresh-note" role="status">更新失败，正在显示之前的内容。<button class="btn small" onclick={refreshFeed}>重试更新</button></div>
         {/if}
         {#if feed.loading}
+          {#if loadingIndicator.visible}
           <div aria-busy="true" aria-label="加载中">
             {#each { length: feed.items.length ? 2 : 8 } as _}
               <div class="placeholder">
@@ -537,6 +540,7 @@
               </div>
             {/each}
           </div>
+          {/if}
         {:else if feed.error}
           <div class="state">
             <p>{feed.error.message}</p>

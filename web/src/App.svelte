@@ -9,7 +9,10 @@
   import { route, link, navigate, nav } from './lib/router.svelte.js'
   import { session, restoreSession, openAuth } from './lib/session.svelte.js'
   import { loadSite, site } from './lib/site.svelte.js'
+  import { delayedLoading } from './lib/delayedLoading.svelte.js'
   import { ui, composer, reporting, messaging, viewer, suspendComposer, dismissToast, placeSide } from './lib/ui.svelte.js'
+
+  const connecting = delayedLoading(() => !site.loaded)
 
   // Navigation puts the editor away after saving either kind of draft.
   $effect(() => {
@@ -163,7 +166,7 @@
 </script>
 
 {#if !site.loaded}
-  <div class="private-loading" role="status">正在连接…</div>
+  <div class="private-loading" aria-busy="true">{#if connecting.visible}<span role="status">正在连接…</span>{/if}</div>
 {:else if site.login_required && !session.user && route.page !== 'verify' && route.page !== 'reset'}
   <main class="private-welcome">
     <div class="private-layout">

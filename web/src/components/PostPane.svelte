@@ -22,6 +22,7 @@
   import Trash from '@lucide/svelte/icons/trash'
   import X from '@lucide/svelte/icons/x'
   import { untrack, onDestroy } from 'svelte'
+  import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import { postMemory } from '../lib/postMemory.js'
   import Avatar from './Avatar.svelte'
   import Select from './Select.svelte'
@@ -72,6 +73,7 @@
     }
   }
   let postError = $state(null)
+  const loadingIndicator = delayedLoading(() => route.postId !== null && !post && !postError, () => route.postId)
   let confirm = $state({ open: false, busy: false, error: '' })
   let moving = $state({ open: false, forumId: null, busy: false, error: '' })
   // Pinning asks where and for how long; a timed close, after how long.
@@ -357,6 +359,7 @@
       <a class="icon-btn" href={listHref()} aria-label="返回列表" title="关闭" onclick={link}><X size={20} /></a>
     </div>
     <div class="scroll" aria-busy="true" aria-label="加载中">
+      {#if loadingIndicator.visible}
       <div class="content loading">
         <span class="skeleton title"></span>
         <span class="skeleton who"></span>
@@ -364,6 +367,7 @@
           <span class="skeleton line" style:width="{width}%"></span>
         {/each}
       </div>
+      {/if}
     </div>
   {:else}
     {#snippet step(target, label, Icon)}
