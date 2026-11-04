@@ -119,6 +119,14 @@
     box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
   }
 
+  /* Touch browsers own the selection menu. Keep native text selection and
+     avoid placing a second toolbar above the same selection handles. */
+  @media (hover: none), (max-width: 767px) {
+    .quote-menu {
+      display: none;
+    }
+  }
+
   button {
     display: inline-flex;
     align-items: center;
