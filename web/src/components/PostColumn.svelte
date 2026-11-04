@@ -54,6 +54,17 @@
   import { relativeTime, fullTime } from '../lib/time.js'
 
   let scroller = $state()
+  // Scroll events already supply the user's position. Reading scrollTop in
+  // a pre-effect would force layout even on the untouched initial page.
+  let observedScroll = 0
+  let observedKey = null
+  function listScrolled() {
+    const key = scroller?.querySelector('ul[data-feed-key]')?.dataset.feedKey
+    if (key !== String(feed.key)) return
+    observedKey = feed.key
+    observedScroll = scroller.scrollTop
+    setFeedScroll(observedScroll)
+  }
   let reducedMotion = $state(true)
   onMount(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)')
@@ -71,7 +82,7 @@
     feed.items.map((p) => p.id).join(',')
     const current = feed.key
     untrack(() => {
-      if (!scroller || scroller.scrollTop < 1 || scroller.querySelector('ul[data-feed-key]')?.dataset.feedKey !== String(current)) return
+      if (!scroller || observedKey !== current || observedScroll < 1 || scroller.querySelector('ul[data-feed-key]')?.dataset.feedKey !== String(current)) return
       const top = scroller.getBoundingClientRect().top
       const row = [...scroller.querySelectorAll('[data-post-id]')].find((el) => el.getBoundingClientRect().bottom > top)
       if (!row) return
@@ -200,7 +211,10 @@
       })
       const top = feed.scrollTop
       const current = key
-      tick().then(() => { if (feed.key === current) scroller?.scrollTo(0, top) })
+      tick().then(() => {
+        // A no-op initial scroll still forces the browser to lay out the page.
+        if (feed.key === current && (top > 0 || observedScroll > 0)) scroller?.scrollTo(0, top)
+      })
     })
   })
 
@@ -368,7 +382,7 @@
     </p>
   </div>
 
-  <div class="list" bind:this={scroller} onscroll={() => { if (scroller.querySelector('ul[data-feed-key]')?.dataset.feedKey === String(feed.key)) setFeedScroll(scroller.scrollTop) }}>
+  <div class="list" bind:this={scroller} onscroll={listScrolled}>
     {#if needsLogin}
       <div class="state">
         <p>{route.kind === 'following' ? '登录后可以查看你关注的人的帖子。' : '登录后可以查看收藏的帖子。'}</p>

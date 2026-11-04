@@ -3,31 +3,16 @@
   import AuthDialog from './components/AuthDialog.svelte'
   import defaultWordmark from './assets/wordmark.png'
   import defaultWordmark2x from './assets/wordmark@2x.png'
-  import Composer from './components/Composer.svelte'
   import EmailBanner from './components/EmailBanner.svelte'
   import NoticeBanner from './components/NoticeBanner.svelte'
   import ForumColumn from './components/ForumColumn.svelte'
-  import NotificationColumn from './components/NotificationColumn.svelte'
-  import AgentPageColumn from './components/AgentPageColumn.svelte'
-  import MessageColumn from './components/MessageColumn.svelte'
-  import ConversationPane from './components/ConversationPane.svelte'
-  import MessageDialog from './components/MessageDialog.svelte'
-  import AgentColumn from './components/AgentColumn.svelte'
-  import AgentPane from './components/AgentPane.svelte'
   import PostColumn from './components/PostColumn.svelte'
   import PostPane from './components/PostPane.svelte'
-  import ProfilePage from './components/ProfilePage.svelte'
-  import ReportDialog from './components/ReportDialog.svelte'
-  import ImageViewer from './components/ImageViewer.svelte'
-  import TokensPage from './components/TokensPage.svelte'
-  import VerifyEmailPage from './components/VerifyEmailPage.svelte'
-  import ResetPasswordPage from './components/ResetPasswordPage.svelte'
-  import WebhooksPage from './components/WebhooksPage.svelte'
   import { loadForums, loadUnread, loadWatches, clearUnread } from './lib/feed.svelte.js'
   import { route, link, navigate, nav } from './lib/router.svelte.js'
   import { session, restoreSession, openAuth } from './lib/session.svelte.js'
   import { loadSite, site } from './lib/site.svelte.js'
-  import { ui, composer, suspendComposer, dismissToast, placeSide } from './lib/ui.svelte.js'
+  import { ui, composer, reporting, messaging, viewer, suspendComposer, dismissToast, placeSide } from './lib/ui.svelte.js'
 
   // Navigation puts the editor away after saving either kind of draft.
   $effect(() => {
@@ -205,16 +190,16 @@
 >
   <ForumColumn />
   {#if route.page === 'forum' && route.kind === 'messages'}
-    <MessageColumn />
-    <ConversationPane />
+    {#await import('./components/MessageColumn.svelte') then { default: MessageColumn }}<MessageColumn />{/await}
+    {#await import('./components/ConversationPane.svelte') then { default: ConversationPane }}<ConversationPane />{/await}
   {:else if route.page === 'forum' && route.kind === 'agents'}
-    <AgentColumn />
-    <AgentPane />
+    {#await import('./components/AgentColumn.svelte') then { default: AgentColumn }}<AgentColumn />{/await}
+    {#await import('./components/AgentPane.svelte') then { default: AgentPane }}<AgentPane />{/await}
   {:else if route.page === 'forum'}
     {#if route.kind === 'notifications'}
-      <NotificationColumn />
+      {#await import('./components/NotificationColumn.svelte') then { default: NotificationColumn }}<NotificationColumn />{/await}
     {:else if route.kind === 'agent'}
-      <AgentPageColumn />
+      {#await import('./components/AgentPageColumn.svelte') then { default: AgentPageColumn }}<AgentPageColumn />{/await}
     {:else}
       <PostColumn />
     {/if}
@@ -222,23 +207,23 @@
     <PostPane hidden={composer.open} />
     {#if composer.open}
       {#key composer.generation}
-        <Composer />
+        {#await import('./components/Composer.svelte') then { default: Composer }}<Composer />{/await}
       {/key}
     {/if}
   {:else if route.page === 'tokens'}
-    <TokensPage />
+    {#await import('./components/TokensPage.svelte') then { default: TokensPage }}<TokensPage />{/await}
   {:else if route.page === 'webhooks'}
-    <WebhooksPage />
+    {#await import('./components/WebhooksPage.svelte') then { default: WebhooksPage }}<WebhooksPage />{/await}
   {:else if route.page === 'profile'}
-    <ProfilePage />
+    {#await import('./components/ProfilePage.svelte') then { default: ProfilePage }}<ProfilePage />{/await}
   {:else if route.page === 'admin'}
     {#await adminModule then module}
       {#if module}<module.default />{/if}
     {/await}
   {:else if route.page === 'verify'}
-    <VerifyEmailPage />
+    {#await import('./components/VerifyEmailPage.svelte') then { default: VerifyEmailPage }}<VerifyEmailPage />{/await}
   {:else if route.page === 'reset'}
-    <ResetPasswordPage />
+    {#await import('./components/ResetPasswordPage.svelte') then { default: ResetPasswordPage }}<ResetPasswordPage />{/await}
   {:else}
     <div class="state missing">
       <p>页面不存在。</p>
@@ -279,9 +264,9 @@
 {#if site.loaded && !(site.login_required && !session.user && route.page !== 'verify' && route.page !== 'reset')}
   <AuthDialog />
 {/if}
-<ReportDialog />
-<MessageDialog />
-<ImageViewer />
+{#if reporting.open}{#await import('./components/ReportDialog.svelte') then { default: ReportDialog }}<ReportDialog />{/await}{/if}
+{#if messaging.open}{#await import('./components/MessageDialog.svelte') then { default: MessageDialog }}<MessageDialog />{/await}{/if}
+{#if viewer.images.length}{#await import('./components/ImageViewer.svelte') then { default: ImageViewer }}<ImageViewer />{/await}{/if}
 
 
 

@@ -13,6 +13,7 @@ import (
 	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"log/slog"
 	"net/http"
+	"net/http/pprof"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -297,6 +298,21 @@ func serve(ctx context.Context, st *store.Store) error {
 	handler := api.New(ctx, st, kbService, cfg)
 	go kbService.Run(ctx)
 
+	// Optional diagnostics use a separate listener, never the public router.
+	if addr := os.Getenv("FANSBBS_PPROF_ADDR"); addr != "" {
+		mux := http.NewServeMux()
+		mux.HandleFunc("/debug/pprof/", pprof.Index)
+		mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+		mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+		mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+		diagnostic := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+		defer diagnostic.Close()
+		go func() {
+			if err := diagnostic.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				slog.Warn("diagnostic listener", "err", err)
+			}
+		}()
+	}
 	srv := &http.Server{
 		Addr:              envString("FANSBBS_ADDR", ":8080"),
 		Handler:           handler,

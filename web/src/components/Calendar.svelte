@@ -12,11 +12,8 @@
   const gap = 3
   const weekdays = ['一', '', '三', '', '五', '', '']
 
-  // Where the calendar is wider than the room for it, today is in sight.
-  function latest(node) {
-    node.scrollLeft = node.scrollWidth
-  }
-
+  // Start at the latest dates with native RTL overflow positioning. The SVG
+  // remains LTR, so its dates and labels keep their normal orientation.
   // The day under the pointer, told above its square.
   let tip = $state(null)
   const weekdayNames = ['日', '一', '二', '三', '四', '五', '六']
@@ -42,7 +39,7 @@
   <h2 id="calendar-heading">过去一年 <span class="muted">{calendar.total} 篇帖子和回复</span></h2>
   <!-- The counts are also in the image's label; the tip is for the pointer. -->
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_mouse_events_have_key_events -->
-  <div class="calendar" use:latest onmouseover={point} onmouseleave={() => (tip = null)} onscroll={() => (tip = null)}>
+  <div class="calendar" onmouseover={point} onmouseleave={() => (tip = null)} onscroll={() => (tip = null)}>
     <svg viewBox="0 0 {20 + calendar.weeks.length * (cell + gap)} {16 + 7 * (cell + gap)}" role="img" aria-label="过去一年每天发帖和回复的数量">
       {#each calendar.months as m (m.week)}
         <text x={20 + m.week * (cell + gap)} y="10" class="label">{m.month}月</text>
@@ -86,10 +83,12 @@
   }
 
   .calendar {
+    direction: rtl;
     overflow-x: auto;
   }
 
   svg {
+    direction: ltr;
     display: block;
     width: 100%;
     max-width: 760px;

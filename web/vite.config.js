@@ -18,7 +18,15 @@ export default defineConfig({
   // svelteTesting only acts under Vitest: it picks Svelte's browser build and
   // unmounts components between tests.
   plugins: [svelte(), svelteTesting(), keepDist],
-  build: { target: 'es2022' },
+  build: {
+    target: 'es2022',
+    rollupOptions: { output: { manualChunks(id) {
+      // Keep startup-shared modules together instead of one request per helper.
+      if (/node_modules\/(?:\.pnpm\/)?(?:svelte|@sveltejs|@lucide|marked)[^/]*\//.test(id) ||
+          /\/src\/lib\/(?:api|router\.svelte|session\.svelte|embeds|linkcards)\.js$/.test(id) ||
+          id.endsWith('/components/AgentAvatar.svelte')) return 'core'
+    } } },
+  },
   test: { environment: 'jsdom', include: ['src/**/*.test.js'], restoreMocks: true },
   server: {
     proxy: { '/api': backend, '/mcp': backend, '/openapi.json': backend, '/docs': backend },

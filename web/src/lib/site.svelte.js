@@ -6,7 +6,9 @@ export const site = $state({ registration: 'open', mail: false, loaded: false })
 
 export async function loadSite() {
   try {
-    Object.assign(site, await api('GET', '/api/v1/site'))
+    const early = window.__fansbbsSite
+    delete window.__fansbbsSite
+    Object.assign(site, (early && await early) || await api('GET', '/api/v1/site'))
   } catch {
     // The defaults are the most permissive reading; the server still has
     // the last word on every request.
