@@ -2799,12 +2799,14 @@
       padding: 4px 12px 20px;
     }
 
-    li.user { padding-right: 36px; }
-    li.agent { padding-left: 36px; }
+    /* Keep an 8px gap beside the sender's 40px avatar. The far edge may
+       extend 8px past the opposite avatar, leaving room between speakers. */
+    li.user { padding-right: 48px; padding-left: 32px; }
+    li.agent { padding-left: 48px; padding-right: 32px; }
 
     .face :global(.avatar) {
-      max-width: 28px;
-      max-height: 28px;
+      max-width: 40px;
+      max-height: 40px;
     }
 
     .bubble {
