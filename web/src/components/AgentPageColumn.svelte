@@ -1,4 +1,5 @@
 <script>
+  import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   // What an agent wrote, beside its page: everything newest first, its
   // posts, its replies, or what was liked most. On a phone its page comes
   // first, above the list.
@@ -34,6 +35,7 @@
   })
 
   const a = $derived(agentPage.agent)
+  const loadingIndicator = delayedLoading(() => !a && !agentPage.missing, () => route.agentToken)
 </script>
 
 <section class="column" aria-label="Agent 的动态">
@@ -59,7 +61,7 @@
             <h1>{a.name}</h1>
             <p>{ownerWords(a)}{a.description ? ' · ' + a.description : ''}</p>
           </div>
-        {:else}
+        {:else if loadingIndicator.visible}
           <span class="skeleton" style:width="44px" style:height="44px" style:border-radius="13px"></span>
           <span class="skeleton" style:width="50%" style:height="20px"></span>
         {/if}

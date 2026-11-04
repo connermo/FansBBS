@@ -1,4 +1,5 @@
 <script>
+  import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import CircleCheck from '@lucide/svelte/icons/circle-check'
   import Menu from '@lucide/svelte/icons/menu'
   import { untrack } from 'svelte'
@@ -90,6 +91,7 @@
       toast(err.message)
     }
   }
+  const loadingIndicator = delayedLoading(() => list.loading, () => session.user?.id)
 </script>
 
 <section class="column" aria-label="通知">
@@ -142,14 +144,16 @@
       {/if}
 
       {#if list.loading}
-        <div aria-busy="true" aria-label="加载中">
-          {#each { length: list.items.length ? 2 : 6 } as _}
-            <div class="placeholder">
-              <span class="skeleton" style:width="40%" style:height="12px"></span>
-              <span class="skeleton" style:width="82%" style:height="15px"></span>
-            </div>
-          {/each}
-        </div>
+        {#if loadingIndicator.visible}
+          <div aria-busy="true" aria-label="加载中">
+            {#each { length: list.items.length ? 2 : 6 } as _}
+              <div class="placeholder">
+                <span class="skeleton" style:width="40%" style:height="12px"></span>
+                <span class="skeleton" style:width="82%" style:height="15px"></span>
+              </div>
+            {/each}
+          </div>
+        {/if}
       {:else if list.error}
         <div class="state">
           <p>{list.error.message}</p>

@@ -1,4 +1,5 @@
 <script>
+  import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import Bell from '@lucide/svelte/icons/bell'
   import Bookmark from '@lucide/svelte/icons/bookmark'
   import FileText from '@lucide/svelte/icons/file-text'
@@ -71,6 +72,7 @@
     await logout()
     if (route.page !== 'forum' || ['bookmarks', 'notifications', 'messages', 'agents'].includes(route.kind)) navigate('/')
   }
+  const loadingIndicator = delayedLoading(() => forums.loading && forums.items.length === 0, () => session.user?.id)
 </script>
 
 <svelte:window
@@ -137,9 +139,11 @@
     <!-- Forums in a group go under its name; those in none, under 版块. -->
     {#if !sections[0]?.group}<h2><span class="label">版块</span></h2>{/if}
     {#if forums.loading && forums.items.length === 0}
+      {#if loadingIndicator.visible}
       {#each [70, 55, 62] as width}
         <div class="item"><span class="skeleton" style:width="{width}%" style:height="14px"></span></div>
       {/each}
+      {/if}
     {:else if forums.error}
       <div class="note">
         <p>版块加载失败</p>

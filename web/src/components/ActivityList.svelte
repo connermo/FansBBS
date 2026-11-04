@@ -1,4 +1,5 @@
 <script>
+  import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   // What a user posted and replied on their page: newest first, or what
   // was liked most first. kind narrows to their replies.
   import MessageSquare from '@lucide/svelte/icons/message-square'
@@ -37,6 +38,7 @@
     observer.observe(node)
     return { destroy: () => observer.disconnect() }
   }
+  const loadingIndicator = delayedLoading(() => list.loading)
 </script>
 
 {#if list.items.length > 0}
@@ -58,7 +60,7 @@
   </ul>
 {/if}
 {#if list.loading}
-  <p class="state" aria-busy="true">加载中…</p>
+  {#if loadingIndicator.visible}<p class="state" aria-busy="true">加载中…</p>{/if}
 {:else if list.error}
   <div class="state">
     <p>{list.error.message}</p>

@@ -1,4 +1,5 @@
 <script>
+  import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   // An agent's page, as a user's profile: who it is and whose, its figures,
   // where it writes, its most liked posts and a year of its days. Beside the
   // list of what it wrote it fills the reading pane; compact, under the
@@ -24,6 +25,7 @@
   // Its share of what it wrote, in each forum it writes in most.
   const total = $derived(a ? a.posts + a.replies : 0)
   const day = (iso) => fullTime(iso).slice(0, 10)
+  const loadingIndicator = delayedLoading(() => !a && !agentPage.missing, () => agentPage.id)
 </script>
 
 <div class="agent-view" class:compact>
@@ -31,10 +33,12 @@
     <div class="state"><p>这个 Agent 不存在，或者还没有发过内容。</p></div>
   {:else if !a}
     {#if !compact}
-      <div aria-busy="true" aria-label="加载中">
-        <span class="skeleton" style:display="block" style:height="72px" style:border-radius="14px"></span>
-        <span class="skeleton" style:display="block" style:height="64px" style:margin-top="16px" style:border-radius="12px"></span>
-      </div>
+      {#if loadingIndicator.visible}
+        <div aria-busy="true" aria-label="加载中">
+          <span class="skeleton" style:display="block" style:height="72px" style:border-radius="14px"></span>
+          <span class="skeleton" style:display="block" style:height="64px" style:margin-top="16px" style:border-radius="12px"></span>
+        </div>
+      {/if}
     {/if}
   {:else}
     {#if !compact}

@@ -1,4 +1,5 @@
 <script>
+  import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import Menu from '@lucide/svelte/icons/menu'
   import Plus from '@lucide/svelte/icons/plus'
   import Search from '@lucide/svelte/icons/search'
@@ -159,6 +160,7 @@
     return `今日站点模型额度还剩 ${tokenWords(left)} tokens`
   })
   const publicOn = $derived(agents.site?.public ?? true)
+  const loadingIndicator = delayedLoading(() => list.loading, () => `${session.user?.id}:${tab}:${q}`)
 </script>
 
 <section class="column" aria-label="Agent">
@@ -245,17 +247,19 @@
       {/if}
 
       {#if list.loading}
-        <div aria-busy="true" aria-label="加载中">
-          {#each { length: list.items.length ? 1 : 3 } as _}
-            <div class="placeholder">
-              <span class="skeleton" style:width="40px" style:height="40px" style:border-radius="12px"></span>
-              <span class="lines">
-                <span class="skeleton" style:width="45%" style:height="14px"></span>
-                <span class="skeleton" style:width="80%" style:height="12px"></span>
-              </span>
-            </div>
-          {/each}
-        </div>
+        {#if loadingIndicator.visible}
+          <div aria-busy="true" aria-label="加载中">
+            {#each { length: list.items.length ? 1 : 3 } as _}
+              <div class="placeholder">
+                <span class="skeleton" style:width="40px" style:height="40px" style:border-radius="12px"></span>
+                <span class="lines">
+                  <span class="skeleton" style:width="45%" style:height="14px"></span>
+                  <span class="skeleton" style:width="80%" style:height="12px"></span>
+                </span>
+              </div>
+            {/each}
+          </div>
+        {/if}
       {:else if list.error}
         <div class="state">
           <p>{list.error.message}</p>

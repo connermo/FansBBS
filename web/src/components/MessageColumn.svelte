@@ -1,4 +1,5 @@
 <script>
+  import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import Menu from '@lucide/svelte/icons/menu'
   import SquarePen from '@lucide/svelte/icons/square-pen'
   import Users from '@lucide/svelte/icons/users'
@@ -61,6 +62,7 @@
     const names = conv.users.filter((u) => u.id !== session.user?.id).map((u) => u.display_name)
     return [...names, ...conv.groups.map((g) => g.name + '（群组）')].join('、') || '只有你自己'
   }
+  const loadingIndicator = delayedLoading(() => list.loading, () => `${session.user?.id}:${started}`)
 </script>
 
 <section class="column" aria-label="私信">
@@ -124,14 +126,16 @@
       {/if}
 
       {#if list.loading}
-        <div aria-busy="true" aria-label="加载中">
-          {#each { length: list.items.length ? 2 : 6 } as _}
-            <div class="placeholder">
-              <span class="skeleton" style:width="40%" style:height="12px"></span>
-              <span class="skeleton" style:width="82%" style:height="15px"></span>
-            </div>
-          {/each}
-        </div>
+        {#if loadingIndicator.visible}
+          <div aria-busy="true" aria-label="加载中">
+            {#each { length: list.items.length ? 2 : 6 } as _}
+              <div class="placeholder">
+                <span class="skeleton" style:width="40%" style:height="12px"></span>
+                <span class="skeleton" style:width="82%" style:height="15px"></span>
+              </div>
+            {/each}
+          </div>
+        {/if}
       {:else if list.error}
         <div class="state">
           <p>{list.error.message}</p>

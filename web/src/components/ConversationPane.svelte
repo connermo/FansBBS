@@ -1,4 +1,5 @@
 <script>
+  import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import LogOut from '@lucide/svelte/icons/log-out'
   import Send from '@lucide/svelte/icons/send'
   import Trash from '@lucide/svelte/icons/trash'
@@ -151,6 +152,8 @@
   }
 
   const named = $derived(conv?.users.some((u) => u.id === session.user?.id))
+  const initialLoading = delayedLoading(() => !!route.conversationId && !conv && !error, () => route.conversationId)
+  const messagesLoading = delayedLoading(() => msgs.loading, () => route.conversationId)
 </script>
 
 <script module>
@@ -183,13 +186,15 @@
       <a class="icon-btn" href="/messages" aria-label="返回私信" title="关闭" onclick={link}><X size={20} /></a>
     </div>
     <div class="scroll" aria-busy="true" aria-label="加载中">
-      <div class="content loading">
-        <span class="skeleton title"></span>
-        <span class="skeleton people-line"></span>
-        {#each [3, 2, 3] as lines}
-          <span class="skeleton message" style:height="{56 + lines * 14}px"></span>
-        {/each}
-      </div>
+      {#if initialLoading.visible}
+        <div class="content loading">
+          <span class="skeleton title"></span>
+          <span class="skeleton people-line"></span>
+          {#each [3, 2, 3] as lines}
+            <span class="skeleton message" style:height="{56 + lines * 14}px"></span>
+          {/each}
+        </div>
+      {/if}
     </div>
   {:else}
     <div class="bar">
@@ -228,7 +233,7 @@
           {/each}
         </ol>
         {#if msgs.loading}
-          <p class="muted" aria-busy="true">加载中…</p>
+          {#if messagesLoading.visible}<p class="muted" aria-busy="true">加载中…</p>{/if}
         {:else if !msgs.done}
           <button class="btn small" onclick={() => loadMore()}>加载更多</button>
         {/if}

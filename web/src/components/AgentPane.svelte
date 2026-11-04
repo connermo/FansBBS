@@ -1,4 +1,5 @@
 <script>
+  import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import X from '@lucide/svelte/icons/x'
   import NotebookText from '@lucide/svelte/icons/notebook-text'
   import Plus from '@lucide/svelte/icons/plus'
@@ -1193,6 +1194,8 @@
     if (t?.end) return `已思考 ${thoughtWords(t.end - t.start)}`
     return '思考过程'
   }
+  const initialLoading = delayedLoading(() => !!route.agentId && !agent && !error, () => route.agentId)
+  const messagesLoading = delayedLoading(() => loading, () => `${route.agentId}:${chatId}`)
 </script>
 
 {#snippet historyItems(menu = false)}
@@ -1259,11 +1262,13 @@
       {#if !embedded}<a class="icon-btn" href="/agents" aria-label="返回 Agent 列表" title="关闭" onclick={link}><X size={20} /></a>{/if}
     </div>
     <div class="scroll" aria-busy="true" aria-label="加载中">
-      <div class="content loading">
-        <span class="skeleton" style:width="64px" style:height="64px" style:border-radius="20px" style:margin="40px auto 16px"></span>
-        <span class="skeleton" style:width="40%" style:height="20px" style:margin="0 auto 10px"></span>
-        <span class="skeleton" style:width="60%" style:height="14px" style:margin="0 auto"></span>
-      </div>
+      {#if initialLoading.visible}
+        <div class="content loading">
+          <span class="skeleton" style:width="64px" style:height="64px" style:border-radius="20px" style:margin="40px auto 16px"></span>
+          <span class="skeleton" style:width="40%" style:height="20px" style:margin="0 auto 10px"></span>
+          <span class="skeleton" style:width="60%" style:height="14px" style:margin="0 auto"></span>
+        </div>
+      {/if}
     </div>
   {:else}
     <div class="chat-layout" class:history-resizing={!!historyDrag} style:--history-width="{historyShownWidth}px" use:measureHistory>
@@ -1356,11 +1361,13 @@
           <p class="notice">这个 Agent 已被管理员停用，不能再聊天。</p>
         {/if}
         {#if loading}
-          <div class="loading" aria-busy="true" aria-label="加载中">
-            {#each [1, 3, 1, 4] as lines, i}
-              <span class="skeleton" class:right={i % 2 === 0} style:height="{24 + lines * 16}px"></span>
-            {/each}
-          </div>
+          {#if messagesLoading.visible}
+            <div class="loading" aria-busy="true" aria-label="加载中">
+              {#each [1, 3, 1, 4] as lines, i}
+                <span class="skeleton" class:right={i % 2 === 0} style:height="{24 + lines * 16}px"></span>
+              {/each}
+            </div>
+          {/if}
         {:else if shown.length === 0}
           <div class="intro">
             <AgentAvatar {agent} size={68} />
