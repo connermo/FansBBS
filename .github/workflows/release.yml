@@ -87,6 +87,8 @@ jobs:
       packages: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Configure SSH
         env:
           DEPLOY_KEY: ${{ secrets.FANSBBS_DEPLOY_KEY }}
@@ -96,6 +98,14 @@ jobs:
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Transfer release source
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]
+          git bundle create /tmp/fansbbs-release.bundle "refs/tags/$RELEASE_TAG"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes connermo@199.102.216.212 'mkdir -p /home/connermo/fansbbs-release'
+          scp -o BatchMode=yes -o StrictHostKeyChecking=yes /tmp/fansbbs-release.bundle connermo@199.102.216.212:/home/connermo/fansbbs-release/source.bundle
       - name: Authorize temporary image download
         env:
           GH_TOKEN: ${{ github.token }}

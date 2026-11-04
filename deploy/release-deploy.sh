@@ -10,7 +10,7 @@ flock -n 9
 registry_config=/home/connermo/.config/fansbbs-release-docker
 trap 'rm -f "$registry_config/config.json"; rmdir "$registry_config" 2>/dev/null || true' EXIT
 [[ -z $(git status --porcelain) ]] || { echo 'Deployment checkout has local changes; refusing to overwrite them.'; exit 1; }
-git fetch origin "refs/tags/$release_tag:refs/tags/$release_tag"
+git fetch /home/connermo/fansbbs-release/source.bundle "refs/tags/$release_tag:refs/tags/$release_tag"
 release_commit=$(git rev-parse "$release_tag^{commit}")
 git merge-base --is-ancestor HEAD "$release_commit" || { echo 'Release must descend from the deployed source.'; exit 1; }
 image="ghcr.io/connermo/fansbbs@$image_digest"
