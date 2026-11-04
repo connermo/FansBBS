@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte'
   import AuthDialog from './components/AuthDialog.svelte'
   import defaultWordmark from './assets/wordmark.png'
+  import defaultWordmark2x from './assets/wordmark@2x.png'
   import Composer from './components/Composer.svelte'
   import EmailBanner from './components/EmailBanner.svelte'
   import NoticeBanner from './components/NoticeBanner.svelte'
@@ -178,7 +179,7 @@
   <main class="private-welcome">
     <div class="private-layout">
     <div class="private-card">
-      <div class="private-brand"><img class="private-wordmark" src={site.wordmark || defaultWordmark} alt={site.name || 'LinuxFans'} /></div>
+      <div class="private-brand"><img class="private-wordmark" class:default-wordmark={!site.wordmark} src={site.wordmark || defaultWordmark} srcset={site.wordmark ? undefined : `${defaultWordmark} 1x, ${defaultWordmark2x} 2x`} alt={site.name || 'LinuxFans'} /></div>
       <div class="private-copy"><p class="private-kicker">A PLACE TO THINK TOGETHER</p><h1>好想法，<br />从这里开始。</h1><p>{site.description || '分享经验，展开对话，让每一次交流都有所收获。'}</p></div>
       <div class="private-footer">一个属于彼此交流的空间 <span> /  {site.name || 'LinuxFans'}</span></div>
     </div>
@@ -308,6 +309,7 @@
   .private-brand, .private-copy, .private-footer { position: relative; z-index: 1; }
   .private-brand { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
   .private-wordmark { width: 200px; max-width: 100%; height: 64px; object-fit: contain; object-position: left center; }
+  .private-wordmark.default-wordmark { width: 106px; height: 40px; }
   .private-logo { width: 32px; height: 32px; margin-right: 10px; vertical-align: middle; object-fit: contain; border-radius: 4px; }
   .private-dots { color: #b8d797; font-size: 9px; letter-spacing: .12em; margin-right: 12px; }
   .private-community, .private-kicker { color: #b7cdb5; font-size: 11px; letter-spacing: .14em; }

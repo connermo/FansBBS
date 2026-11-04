@@ -29,6 +29,7 @@
   import logo from '../assets/logo.png'
   import logo2x from '../assets/logo@2x.png'
   import defaultWordmark from '../assets/wordmark.png'
+  import defaultWordmark2x from '../assets/wordmark@2x.png'
   import { site } from '../lib/site.svelte.js'
   import { forums, loadForums, unread, setFilter } from '../lib/feed.svelte.js'
   import { route, link, navigate, forumPath, userPath } from '../lib/router.svelte.js'
@@ -95,7 +96,7 @@
 
 <aside class:open={ui.drawer} class:collapsed={ui.sideCollapsed} aria-label="版块">
   <div class="brand-row">
-    <a class="brand" href="/" title={tip(site.name || 'LinuxFans')} onclick={go}><img class="brand-logo" class:has-wordmark={true} src={site.logo || logo} srcset={site.logo ? undefined : `${logo} 1x, ${logo2x} 2x`} alt="" width="30" height="30" /><img class="brand-wordmark" src={site.wordmark || defaultWordmark} alt={site.name || 'LinuxFans'} /></a>
+    <a class="brand" href="/" title={tip(site.name || 'LinuxFans')} onclick={go}><img class="brand-logo" class:has-wordmark={true} src={site.logo || logo} srcset={site.logo ? undefined : `${logo} 1x, ${logo2x} 2x`} alt="" width="30" height="30" /><img class="brand-wordmark" class:default-wordmark={!site.wordmark} src={site.wordmark || defaultWordmark} srcset={site.wordmark ? undefined : `${defaultWordmark} 1x, ${defaultWordmark2x} 2x`} alt={site.name || 'LinuxFans'} /></a>
     <div class="appearance">
       <Select
         value={theme.preference}
@@ -260,6 +261,7 @@
   }
 
   .brand-wordmark { width: 100%; max-width: 150px; max-height: 40px; object-fit: contain; object-position: left center; }
+  .brand-wordmark.default-wordmark { width: 106px; height: 40px; }
   .brand-logo.has-wordmark { display: none; }
   .brand-logo { flex: none; object-fit: contain; border-radius: 4px; }
   .brand-name { overflow: hidden; margin-left: 8px; font-size: 16px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }

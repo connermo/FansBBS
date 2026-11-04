@@ -13,6 +13,7 @@
   import { formatBytes } from '../lib/format.js'
   import defaultLogo from '../assets/logo.png'
   import defaultWordmark from '../assets/wordmark.png'
+  import defaultWordmark2x from '../assets/wordmark@2x.png'
 
   const registrations = [
     { value: 'open', label: '任何人都可以注册' },
@@ -316,7 +317,7 @@
   {#each [{ key: 'wordmark', title: '横版标志', hint: '建议比例约 3:1，推荐 600×200 像素。', fallback: defaultWordmark }, { key: 'logo', title: '方形图标', hint: '建议比例 1:1，推荐 256×256 像素。', fallback: defaultLogo }] as item}
     <p><strong>{item.title}</strong> <span class="logo-caption">{item.hint}</span></p>
     <div class="logo-settings">
-      <img class="logo-preview" class:wide-logo={item.key === 'wordmark'} src={site[item.key] || item.fallback} alt="当前{item.title}" />
+      <img class="logo-preview" class:wide-logo={item.key === 'wordmark'} src={site[item.key] || item.fallback} srcset={!site[item.key] && item.key === 'wordmark' ? `${defaultWordmark} 1x, ${defaultWordmark2x} 2x` : undefined} alt="当前{item.title}" />
       <span class="logo-caption">当前{item.title}{site[item.key] ? '' : '（默认）'}</span>
       <label class="btn logo-upload" class:busy={logoBusy}>{logoBusy ? '处理中…' : '上传' + item.title}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" disabled={logoBusy} onchange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; saveLogo(file, item.key) }} /></label>
       {#if site[item.key]}<button type="button" class="btn" disabled={logoBusy} onclick={() => resetLogo(item.key)}>恢复默认</button>{/if}
@@ -511,7 +512,7 @@
   .logo-fallback { display: flex; align-items: center; gap: 8px; width: 168px; min-height: 56px; }
   .logo-fallback img { width: 30px; height: 30px; object-fit: contain; }
   .logo-fallback span { overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
-  .logo-preview.wide-logo { width: 168px; }
+  .logo-preview.wide-logo { width: 106px; }
   .logo-caption { color: var(--muted); font-size: 12px; }
   .logo-upload { cursor: pointer; }
   .logo-upload.busy { opacity: .6; cursor: wait; }
