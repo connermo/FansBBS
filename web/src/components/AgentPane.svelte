@@ -2795,6 +2795,19 @@
   }
 
   @media (max-width: 767px) {
+    .names strong { font-size: 16px; }
+    .sub { font-size: 13px; }
+    .menu > a, .menu > button { min-height: 36px; font-size: 14px; }
+    .find input { height: 36px; font-size: 16px; }
+    .history .title { font-size: 15px; }
+    .history time, .group, .tool .tag, .fsize { font-size: 12px; }
+    .history .none, .intro .by, summary, .note, .sources,
+    .where, button.file, .file .open { font-size: 14px; }
+    .thought { font-size: 15px; }
+    pre, .draft pre { font-size: 14px; }
+    .sources .host, .sources .none, .edit-actions,
+    .writing-selection, .batch-footer p { font-size: 13px; }
+
     .content {
       padding: 4px 18px 20px;
     }
