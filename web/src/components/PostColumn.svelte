@@ -258,6 +258,9 @@
   function search(event) {
     event.preventDefault()
     const q = query.trim()
+    if (q && matchMedia('(max-width: 767px), (pointer: coarse)').matches) {
+      event.currentTarget.querySelector('input[type="search"]')?.blur()
+    }
     if (!q) return
     if (route.kind !== 'search') beforeSearch = location.pathname.replace(/\/p\/\d+$/, '') || '/'
     // A search within a forum stays in it.
@@ -302,7 +305,7 @@
     <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={19} /></button>
     <form role="search" onsubmit={search}>
       <Search size={15} />
-      <input class="input" type="search" placeholder="搜索帖子" aria-label="搜索帖子" maxlength="200" bind:value={query} />
+      <input class="input" type="search" enterkeyhint="search" placeholder="搜索帖子" aria-label="搜索帖子" maxlength="200" bind:value={query} />
     </form>
     {#if route.kind === 'search'}
       <a class="icon-btn" href={route.forumId ? forumPath(route.forumId) : beforeSearch} aria-label="清除" title="清除搜索" onclick={link}><X size={19} /></a>

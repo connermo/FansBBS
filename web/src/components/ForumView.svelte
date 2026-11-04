@@ -58,6 +58,9 @@
   function search(event) {
     event.preventDefault()
     const q = query.trim()
+    if (q && matchMedia('(max-width: 767px), (pointer: coarse)').matches) {
+      event.currentTarget.querySelector('input[type="search"]')?.blur()
+    }
     if (q) navigate(searchPath(q, home.forumId || null))
   }
 
@@ -115,6 +118,7 @@
       <input
         class="input"
         type="search"
+        enterkeyhint="search"
         placeholder={forum ? `在「${forum.name}」里搜索帖子和知识库` : '搜索全站的帖子和知识库'}
         aria-label="搜索"
         maxlength="200"
