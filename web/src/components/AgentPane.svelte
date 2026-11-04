@@ -2830,6 +2830,8 @@
       padding: 4px 12px max(4px, env(safe-area-inset-bottom, 0px));
     }
 
+    .compose .field { margin-bottom: 0; }
+
     .history {
       width: min(290px, calc(100vw - 32px));
     }
