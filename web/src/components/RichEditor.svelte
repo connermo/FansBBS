@@ -15,6 +15,7 @@
   import CodeBlock from '@lucide/svelte/icons/square-code'
   import Table from '@lucide/svelte/icons/table'
   import Minus from '@lucide/svelte/icons/minus'
+  import Paperclip from '@lucide/svelte/icons/paperclip'
   import ImagePlus from '@lucide/svelte/icons/image-plus'
   import LinkIcon from '@lucide/svelte/icons/link'
   import Video from '@lucide/svelte/icons/square-play'
@@ -37,7 +38,7 @@
 
   // onfiles receives images that were pasted or dropped in; onpick opens the
   // file chooser. uploading is how many images are still on their way.
-  let { value = $bindable(''), placeholder = '', onfiles, onpick, uploading = 0, onselection } = $props()
+  let { value = $bindable(''), placeholder = '', onfiles, onpick, onattach, uploading = 0, onselection } = $props()
 
   let host
   let editor
@@ -333,6 +334,7 @@
     [
       { label: '链接', icon: LinkIcon, on: 'link', act: openLink },
       { label: '插入图片', icon: ImagePlus, image: true, act: () => onpick?.() },
+      { label: '添加附件', icon: Paperclip, attachment: true, act: () => onattach?.() },
       { label: '插入视频', icon: Video, act: () => openDialog('video') },
       { label: '表格', icon: Table, on: 'table', act: run('insertTable', { rows: 3, cols: 3, withHeaderRow: true }) },
       { label: '分隔线', icon: Minus, act: run('setHorizontalRule') },
@@ -344,14 +346,14 @@
   ]
 
   const active = (item) => tick >= 0 && !!editor && !!item.on && editor.isActive(...[item.on].flat())
-  const blocked = (item) => (item.image && uploading > 0) || (tick >= 0 && !!editor && !!item.can && !editor.can()[item.can]())
+  const blocked = (item) => ((item.image || item.attachment) && uploading > 0) || (tick >= 0 && !!editor && !!item.can && !editor.can()[item.can]())
 </script>
 
 <div class="rich">
   <div class="tools" role="toolbar" aria-label="格式">
     {#each groups as group, i (i)}
       {#if i > 0}<span class="sep"></span>{/if}
-      {#each group as item (item.label)}
+      {#each group.filter((item) => !item.attachment || onattach) as item (item.label)}
         <button
           type="button"
           class:on={active(item)}
@@ -376,7 +378,7 @@
         <button type="button" class="text" class:on={imageSize === null} aria-pressed={imageSize === null} title="按图片本身的大小显示" onmousedown={(event) => event.preventDefault()} onclick={() => setSize(null)}>原始</button>
       </span>
     {/if}
-    {#if uploading > 0}<span class="busy" role="status">图片上传中…</span>{/if}
+    {#if uploading > 0}<span class="busy" role="status">文件上传中…</span>{/if}
   </div>
   <div class="page" bind:this={host}></div>
 </div>

@@ -472,19 +472,6 @@
         <button type="button" role="tab" aria-selected={mode === 'rich'} class:on={mode === 'rich'} onclick={() => setMode('rich')}>所见即所得</button>
         <button type="button" role="tab" aria-selected={mode === 'markdown'} class:on={mode === 'markdown'} onclick={() => setMode('markdown')}>Markdown</button>
       </div>
-      {#if mode === 'markdown'}
-        <EmojiPicker class="icon-btn" size={19} onpick={(char) => insertAtCaret(bodyBox, char)} />
-      {/if}
-      {#if mode === 'markdown' && canUpload}
-        <button class="icon-btn" type="button" aria-label="插入图片" title={uploading ? '上传中…' : '插入图片，也可以直接粘贴或拖入'} aria-disabled={uploading > 0} onclick={() => uploading || picker.click()}>
-          <ImagePlus size={19} />
-        </button>
-      {/if}
-      {#if canUpload}
-        <button class="icon-btn" type="button" aria-label="添加附件" title={uploading ? '上传中…' : '添加附件：文档、压缩包、日志、补丁等'} aria-disabled={uploading > 0} onclick={() => uploading || filePicker.click()}>
-          <Paperclip size={19} />
-        </button>
-      {/if}
       <input
         type="file"
         multiple
@@ -564,6 +551,7 @@
                 bind:value={form.body}
                 onselection={selectedWriting}
                 onfiles={insertImages}
+                onattach={canUpload ? () => filePicker.click() : undefined}
                 onpick={() => (canUpload ? picker.click() : (error = noUploads))}
                 {uploading}
                 placeholder="正文。长文可以用工具栏的 H2、H3 分出小标题。"
@@ -581,6 +569,19 @@
             </div>
           {/await}
         {:else}
+          <div class="markdown-tools" role="toolbar" aria-label="Markdown 编辑工具">
+      <EmojiPicker class="icon-btn" size={19} onpick={(char) => insertAtCaret(bodyBox, char)} />
+      {#if canUpload}
+        <button class="icon-btn" type="button" aria-label="插入图片" title={uploading ? '上传中…' : '插入图片，也可以直接粘贴或拖入'} aria-disabled={uploading > 0} onclick={() => uploading || picker.click()}>
+          <ImagePlus size={19} />
+        </button>
+      {/if}
+      {#if canUpload}
+        <button class="icon-btn" type="button" aria-label="添加附件" title={uploading ? '上传中…' : '添加附件：文档、压缩包、日志、补丁等'} aria-disabled={uploading > 0} onclick={() => uploading || filePicker.click()}>
+          <Paperclip size={19} />
+        </button>
+      {/if}
+          </div>
           <textarea
             class="source"
             aria-label="正文"
@@ -629,6 +630,7 @@
 </Dialog>
 
 <style>
+  .markdown-tools { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
   .switch-track { display: inline-flex; align-items: center; width: 26px; height: 16px; padding: 2px; border-radius: 999px; background: var(--border); }
   .switch-track::after { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); transition: transform 0.15s; }
   .switch-track.on { background: var(--accent-fill); }
