@@ -68,6 +68,7 @@
 {:else if !data}
   <p class="state" aria-busy="true">加载中…</p>
 {:else}
+  <p class="software-version">论坛软件版本：<code>{data.version || '开发版本'}</code></p>
   <div class="pending" aria-label="待处理">
     <a class="card" class:hot={data.pending.reports > 0} href="/admin/reports" onclick={link}>
       <span class="n">{data.pending.reports}</span><span class="what">举报待处理</span>
@@ -133,6 +134,8 @@
 {/if}
 
 <style>
+  .software-version { margin: 0 0 20px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .software-version code { color: var(--text); font-family: var(--mono); }
   .state {
     display: flex;
     align-items: center;

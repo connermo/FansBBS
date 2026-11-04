@@ -16,8 +16,13 @@ type overviewInput struct {
 	TZ string `query:"tz" maxLength:"64" doc:"The time zone days are cut at midnight in, as an IANA name such as Asia/Shanghai. UTC when left out."`
 }
 
+type overviewBody struct {
+	store.Overview
+	Version string `json:"version"`
+}
+
 type overviewOutput struct {
-	Body store.Overview
+	Body overviewBody
 }
 
 func (s *Server) registerOverview(api huma.API) {
@@ -46,7 +51,7 @@ func (s *Server) registerOverview(api huma.API) {
 		if raw, ok, err := s.cache.Get(ctx, key); err == nil && ok {
 			var o store.Overview
 			if json.Unmarshal(raw, &o) == nil {
-				return &overviewOutput{Body: o}, nil
+				return &overviewOutput{Body: overviewBody{Overview: o, Version: s.cfg.Version}}, nil
 			}
 		}
 		v, err, _ := s.counting.Do(key, func() (any, error) {
@@ -64,6 +69,6 @@ func (s *Server) registerOverview(api huma.API) {
 		if err != nil {
 			return nil, storeError(ctx, err, "overview")
 		}
-		return &overviewOutput{Body: *v.(*store.Overview)}, nil
+		return &overviewOutput{Body: overviewBody{Overview: *v.(*store.Overview), Version: s.cfg.Version}}, nil
 	})
 }

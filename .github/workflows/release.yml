@@ -67,6 +67,9 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            REVISION=${{ github.sha }}
           push: true
           platforms: linux/amd64
           tags: ghcr.io/connermo/fansbbs:${{ github.ref_name }}

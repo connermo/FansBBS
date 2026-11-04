@@ -357,8 +357,16 @@ func envInt(name string, fallback int) int {
 	return n
 }
 
+var releaseVersion, releaseRevision string
+
 // buildVersion is the commit the binary was built from, when known.
 func buildVersion() string {
+	if releaseVersion != "" {
+		if releaseRevision != "" {
+			return releaseVersion + " (" + releaseRevision + ")"
+		}
+		return releaseVersion
+	}
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		return ""
