@@ -63,6 +63,8 @@ curl http://localhost:8080/healthz
 
 ## 自动发布与服务器更新
 
+小变更只提交、同步和按需部署，不单独打版本标签；累积到正式版本后再发版。
+
 推送 `vMAJOR.MINOR.PATCH` 标签会触发 `.github/workflows/release.yml`：运行前后端测试、发布 amd64 镜像到 GHCR、创建 GitHub Release，再部署到 `199.102.216.212`。服务器按镜像摘要拉取，使用 `/home/connermo/work/fansbbs` 下的标准与 HTTPS Compose 配置；现有数据卷和密钥保留。
 
 日常发版（示例版本号每次递增）：

@@ -19,7 +19,7 @@ release_state=/home/connermo/fansbbs-release
 mkdir -p "$release_state" /home/connermo/fansbbs-backups
 umask 077
 backup_stamp=$(date -u +%Y%m%dT%H%M%SZ)
-docker compose -f docker-compose.yml -f docker-compose.public.yml exec -T db pg_dump -U fansbbs -d fansbbs -Fc > "/home/connermo/fansbbs-backups/$backup_stamp-before-$release_tag.dump"
+docker compose -f docker-compose.yml -f docker-compose.public.yml exec -T db pg_dump -U fansbbs -d fansbbs -Fc </dev/null > "/home/connermo/fansbbs-backups/$backup_stamp-before-$release_tag.dump"
 if [[ -f .env ]]; then cp .env "/home/connermo/fansbbs-backups/$backup_stamp.env"; fi
 if [[ -f "$release_state/compose.yml" ]]; then cp "$release_state/compose.yml" "$release_state/previous-compose.yml"; fi
 git merge --ff-only "$release_commit"
