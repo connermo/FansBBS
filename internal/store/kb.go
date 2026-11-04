@@ -359,7 +359,7 @@ var (
 	kbVectorSearch = fmt.Sprintf(kbSearchSelect,
 		kbVectorScore, "c.embedding IS NOT NULL", kbVectorScore, "c.embedding <=> $1::vector")
 	kbKeywordSearch = fmt.Sprintf(kbSearchSelect,
-		kbKeywordScore, "c.tsv @@ $1::tsquery", kbKeywordScore, "score DESC, c.id")
+		kbKeywordScore, "c.tsv @@ $1::tsquery", kbKeywordScore, "score DESC, p.created_at DESC, p.id DESC, c.id")
 )
 
 func kbSearch(ctx context.Context, tx pgx.Tx, sql, query string, f KBFilter, limit int, minScore float64) ([]KBHit, error) {
@@ -427,6 +427,22 @@ func (s *Store) SearchKBKeyword(ctx context.Context, tsquery string, f KBFilter,
 	}
 	defer tx.Rollback(ctx)
 	hits, err := kbSearch(ctx, tx, kbKeywordSearch, tsquery, f, limit, 0)
+	if err != nil {
+		return nil, err
+	}
+	return hits, tx.Commit(ctx)
+}
+
+// SearchKBTitle finds literal title matches before relevance candidate limits.
+// One source fragment per post keeps long posts from consuming the result limit.
+func (s *Store) SearchKBTitle(ctx context.Context, query string, f KBFilter, limit int) ([]KBHit, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	sql := fmt.Sprintf(kbSearchSelect, "1.0", "p.title ILIKE $1 AND c.id = (SELECT min(first.id) FROM kb_chunks first WHERE first.post_id = p.id AND first.comment_id IS NULL)", "1.0", "p.created_at DESC, p.id DESC")
+	hits, err := kbSearch(ctx, tx, sql, "%"+likeEscape(query)+"%", f, limit, 0)
 	if err != nil {
 		return nil, err
 	}

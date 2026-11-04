@@ -265,6 +265,9 @@ func (s *Service) Search(ctx context.Context, query string, filter store.KBFilte
 	query = strings.TrimSpace(query)
 	candidates := max(limit*candidateFactor, minCandidates)
 	result := &SearchResult{Mode: ModeKeyword}
+	if query == "" {
+		return result, nil
+	}
 	var lists [][]store.KBHit
 
 	if tsquery := TSQuery(query); tsquery != "" {
@@ -293,7 +296,15 @@ func (s *Service) Search(ctx context.Context, query string, filter store.KBFilte
 		}
 	}
 
-	result.Hits = fuse(lists, limit)
+	if filter.All {
+		titles, err := s.store.SearchKBTitle(ctx, query, filter, limit)
+		if err != nil {
+			return nil, err
+		}
+		result.Hits = siteSearchOrder(titles, fuse(lists, candidates*len(lists)), limit)
+	} else {
+		result.Hits = fuse(lists, limit)
+	}
 	return result, nil
 }
 
@@ -357,4 +368,38 @@ func (s *Service) Embed(ctx context.Context, text string) ([]float32, error) {
 		return nil, err
 	}
 	return vectors[0], nil
+}
+
+// Site search lists posts rather than fragments: title matches by publication
+// time, then each remaining post's best fragment by relevance and publication time.
+func siteSearchOrder(titles, content []store.KBHit, limit int) []store.KBHit {
+	sort.SliceStable(titles, func(i, j int) bool {
+		if !titles[i].Post.CreatedAt.Equal(titles[j].Post.CreatedAt) {
+			return titles[i].Post.CreatedAt.After(titles[j].Post.CreatedAt)
+		}
+		return titles[i].Post.ID > titles[j].Post.ID
+	})
+	sort.SliceStable(content, func(i, j int) bool {
+		if content[i].Score != content[j].Score {
+			return content[i].Score > content[j].Score
+		}
+		if !content[i].Post.CreatedAt.Equal(content[j].Post.CreatedAt) {
+			return content[i].Post.CreatedAt.After(content[j].Post.CreatedAt)
+		}
+		return content[i].Post.ID > content[j].Post.ID
+	})
+	hits := make([]store.KBHit, 0, limit)
+	seen := map[int64]bool{}
+	for _, list := range [][]store.KBHit{titles, content} {
+		for _, hit := range list {
+			if len(hits) >= limit {
+				return hits
+			}
+			if !seen[hit.Post.ID] {
+				hits = append(hits, hit)
+				seen[hit.Post.ID] = true
+			}
+		}
+	}
+	return hits
 }

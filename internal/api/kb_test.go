@@ -291,3 +291,30 @@ func TestKnowledgeBaseKeywordOnly(t *testing.T) {
 		t.Errorf("url = %q, want %q", res.Items[0].Post.URL, want)
 	}
 }
+
+func TestSiteSearchTitlePriority(t *testing.T) {
+	srv, st := newTestServerWith(t, api.Config{}, nil)
+	anon := client{t: t, base: srv.URL}
+	alice := anon.as(register(t, anon, "alice"))
+	if _, err := st.SetUserRole(context.Background(), "alice", store.RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	forum := alice.do("POST", "/api/v1/forums", map[string]any{"slug": "search", "name": "搜索"}).want(t, 201, "").id()
+	create := func(title, body string) int64 {
+		id := alice.do("POST", "/api/v1/posts", map[string]any{"forum_id": forum, "title": title, "body": body}).want(t, 201, "").id()
+		waitKBStatus(t, anon, id, "indexed")
+		return id
+	}
+	older := create("needle 标题一", "说明正文。")
+	newer := create("needle 标题二", "另一篇正文。")
+	body := create("正文匹配", "needle 正文中的关键词。")
+	result := search(t, anon, map[string]any{"query": "needle", "all": true, "limit": 3})
+	ids := result.postIDs()
+	if len(ids) != 3 || ids[0] != newer || ids[1] != older || ids[2] != body {
+		t.Fatalf("site search order = %v", ids)
+	}
+	result = search(t, anon, map[string]any{"query": "needle", "all": true, "limit": 1})
+	if len(result.Items) != 1 || result.Items[0].Post.ID != newer {
+		t.Fatalf("title priority before limit = %v", result.postIDs())
+	}
+}

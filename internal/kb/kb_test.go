@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"git.cocotask.com/connermo/fansbbs/internal/store"
@@ -209,5 +210,29 @@ func TestFuseWeighsQuality(t *testing.T) {
 	want := []int64{5, 3, 2, 1, 4}
 	if !reflect.DeepEqual(ids, want) {
 		t.Fatalf("order = %v, want %v", ids, want)
+	}
+}
+
+func TestSiteSearchOrder(t *testing.T) {
+	hit := func(id int64, day int, score float64) store.KBHit {
+		return store.KBHit{Post: store.Post{ID: id, CreatedAt: time.Date(2026, 11, day, 0, 0, 0, 0, time.UTC)}, Score: score}
+	}
+	// Older title beats a highly relevant recent body; title scores do not
+	// affect chronology. Duplicate fragments must not consume a result slot.
+	titles := []store.KBHit{hit(1, 1, 100), hit(2, 3, 0)}
+	content := []store.KBHit{hit(3, 4, 10), hit(2, 3, 20), hit(3, 4, 9), hit(4, 2, 10), hit(5, 5, 1)}
+	got := siteSearchOrder(titles, content, 4)
+	var ids []int64
+	for _, h := range got {
+		ids = append(ids, h.Post.ID)
+	}
+	if !reflect.DeepEqual(ids, []int64{2, 1, 3, 4}) {
+		t.Fatalf("order = %v", ids)
+	}
+	if got := siteSearchOrder(titles, content, 1); len(got) != 1 || got[0].Post.ID != 2 {
+		t.Fatalf("title limit = %v", got)
+	}
+	if got := siteSearchOrder(nil, nil, 4); len(got) != 0 {
+		t.Fatal(got)
 	}
 }
