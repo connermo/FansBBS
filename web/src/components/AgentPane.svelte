@@ -2802,6 +2802,7 @@
     /* Match the mobile post margins; alignment and bubble colour identify
        the speaker without reserving a separate avatar column. */
     li.user, li.agent { padding-left: 0; padding-right: 0; }
+    li.user { padding-left: 16px; }
 
     .face { display: none; }
 
