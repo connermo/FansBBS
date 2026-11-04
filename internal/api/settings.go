@@ -51,6 +51,7 @@ const (
 	settingSiteName        = "site_name"
 	settingSiteDescription = "site_description"
 	settingSiteLogo        = "site_logo"
+	settingSiteWordmark    = "site_wordmark"
 	settingContactEmail    = "contact_email"
 	settingTermsURL        = "terms_url"
 	settingPrivacyURL      = "privacy_url"
@@ -87,6 +88,7 @@ func defineSettings(cfg Config) []settingDef {
 		text(settingSiteName, siteName),
 		text(settingSiteDescription, ""),
 		text(settingSiteLogo, ""),
+		text(settingSiteWordmark, ""),
 		text(settingContactEmail, ""),
 		text(settingTermsURL, ""),
 		text(settingPrivacyURL, ""),
@@ -288,7 +290,7 @@ func (s *Server) setSetting(ctx context.Context, key string, value *string) (*se
 		if err := s.checkSetting(d, v); err != nil {
 			return nil, err
 		}
-		if key == settingSiteLogo && v != "" {
+		if (key == settingSiteLogo || key == settingSiteWordmark) && v != "" {
 			m := mediaPath.FindStringSubmatch(v)
 			if m == nil {
 				return nil, newError(http.StatusUnprocessableEntity, "invalid_setting", "logo must be an uploaded image")

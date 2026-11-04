@@ -18,6 +18,7 @@ type siteBody struct {
 	Name          string `json:"name"`
 	Description   string `json:"description" doc:"A line about the site."`
 	Logo          string `json:"logo,omitempty"`
+	Wordmark      string `json:"wordmark,omitempty"`
 	ContactEmail  string `json:"contact_email,omitempty"`
 	TermsURL      string `json:"terms_url,omitempty"`
 	PrivacyURL    string `json:"privacy_url,omitempty"`
@@ -56,7 +57,7 @@ type siteOutput struct {
 func (s *Server) site(ctx context.Context) (*siteOutput, error) {
 	private := s.privateRequired(ctx)
 	if private && currentPrincipal(ctx) == nil {
-		return &siteOutput{Body: siteBody{Name: s.siteName(ctx), Description: s.settingText(ctx, settingSiteDescription), Logo: s.settingText(ctx, settingSiteLogo), TermsURL: s.settingText(ctx, settingTermsURL), PrivacyURL: s.settingText(ctx, settingPrivacyURL), Registration: s.settingText(ctx, store.SettingRegistration), LoginRequired: true, Mail: s.outbox != nil}}, nil
+		return &siteOutput{Body: siteBody{Name: s.siteName(ctx), Description: s.settingText(ctx, settingSiteDescription), Logo: s.settingText(ctx, settingSiteLogo), Wordmark: s.settingText(ctx, settingSiteWordmark), TermsURL: s.settingText(ctx, settingTermsURL), PrivacyURL: s.settingText(ctx, settingPrivacyURL), Registration: s.settingText(ctx, store.SettingRegistration), LoginRequired: true, Mail: s.outbox != nil}}, nil
 	}
 	review, err := s.review(ctx)
 	if err != nil {
@@ -79,7 +80,7 @@ func (s *Server) site(ctx context.Context) (*siteOutput, error) {
 		return nil, storeError(ctx, err, "forum group")
 	}
 	return &siteOutput{Body: siteBody{
-		Name: s.siteName(ctx), Description: s.settingText(ctx, settingSiteDescription), Logo: s.settingText(ctx, settingSiteLogo), ContactEmail: s.settingText(ctx, settingContactEmail),
+		Name: s.siteName(ctx), Description: s.settingText(ctx, settingSiteDescription), Logo: s.settingText(ctx, settingSiteLogo), Wordmark: s.settingText(ctx, settingSiteWordmark), ContactEmail: s.settingText(ctx, settingContactEmail),
 		TermsURL: s.settingText(ctx, settingTermsURL), PrivacyURL: s.settingText(ctx, settingPrivacyURL), Notice: s.settingText(ctx, settingNotice),
 		Registration: registration, Review: review, Mail: s.outbox != nil, LoginRequired: private,
 		Forums: forums, ForumGroups: forumGroups, Tags: tags, TagGroups: groups,
@@ -95,6 +96,7 @@ type updateSiteInput struct {
 		Name         *string `json:"name,omitempty" maxLength:"200"`
 		Description  *string `json:"description,omitempty" maxLength:"200"`
 		Logo         *string `json:"logo,omitempty" maxLength:"200"`
+		Wordmark     *string `json:"wordmark,omitempty" maxLength:"200"`
 		ContactEmail *string `json:"contact_email,omitempty" maxLength:"200"`
 		TermsURL     *string `json:"terms_url,omitempty" maxLength:"200"`
 		PrivacyURL   *string `json:"privacy_url,omitempty" maxLength:"200"`
@@ -189,7 +191,7 @@ func (s *Server) registerSite(api huma.API) {
 			key   string
 			value *string
 		}{
-			{settingSiteName, b.Name}, {settingSiteDescription, b.Description}, {settingSiteLogo, b.Logo}, {settingContactEmail, b.ContactEmail},
+			{settingSiteName, b.Name}, {settingSiteDescription, b.Description}, {settingSiteLogo, b.Logo}, {settingSiteWordmark, b.Wordmark}, {settingContactEmail, b.ContactEmail},
 			{settingTermsURL, b.TermsURL}, {settingPrivacyURL, b.PrivacyURL}, {settingNotice, b.Notice},
 			{settingReview, b.Review}, {store.SettingRegistration, b.Registration},
 		} {

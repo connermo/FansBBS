@@ -51,6 +51,11 @@ func TestSiteLogo(t *testing.T) {
 		t.Fatalf("public logo: %d", resp.StatusCode)
 	}
 	s.admin.do("PATCH", "/api/v1/site", map[string]any{"logo": ""}).want(t, 200, "")
+	s.admin.do("PATCH", "/api/v1/site", map[string]any{"wordmark": uploaded.Path}).want(t, 200, "")
+	if resp, _ := s.anon.send("GET", uploaded.Path, nil); resp.StatusCode != 200 {
+		t.Fatalf("public wordmark: %d", resp.StatusCode)
+	}
+	s.admin.do("PATCH", "/api/v1/site", map[string]any{"wordmark": ""}).want(t, 200, "")
 	if resp, _ := s.anon.send("GET", uploaded.Path, nil); resp.StatusCode != 401 {
 		t.Fatalf("old logo: %d", resp.StatusCode)
 	}

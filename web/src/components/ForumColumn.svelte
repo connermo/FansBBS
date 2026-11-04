@@ -94,7 +94,7 @@
 
 <aside class:open={ui.drawer} class:collapsed={ui.sideCollapsed} aria-label="版块">
   <div class="brand-row">
-    <a class="brand" href="/" title={tip(site.name || 'LinuxFans')} onclick={go}><img class="brand-logo" src={site.logo || logo} srcset={site.logo ? undefined : `${logo} 1x, ${logo2x} 2x`} alt="" width="30" height="30" /><span class="brand-name">{site.name || 'LinuxFans'}</span></a>
+    <a class="brand" href="/" title={tip(site.name || 'LinuxFans')} onclick={go}><img class="brand-logo" class:has-wordmark={!!site.wordmark} src={site.logo || logo} srcset={site.logo ? undefined : `${logo} 1x, ${logo2x} 2x`} alt="" width="30" height="30" />{#if site.wordmark}<img class="brand-wordmark" src={site.wordmark} alt={site.name || 'LinuxFans'} />{:else}<span class="brand-name">{site.name || 'LinuxFans'}</span>{/if}</a>
     <div class="appearance">
       <Select
         value={theme.preference}
@@ -258,6 +258,8 @@
     min-width: 0;
   }
 
+  .brand-wordmark { width: 100%; max-width: 150px; max-height: 40px; object-fit: contain; object-position: left center; }
+  .brand-logo.has-wordmark { display: none; }
   .brand-logo { flex: none; object-fit: contain; border-radius: 4px; }
   .brand-name { overflow: hidden; margin-left: 8px; font-size: 16px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -554,7 +556,8 @@
       justify-content: center;
     }
 
-    .collapsed .brand .brand-name {
+    .collapsed .brand .brand-logo { display: block; }
+    .collapsed .brand .brand-wordmark, .collapsed .brand .brand-name {
       display: none;
     }
 

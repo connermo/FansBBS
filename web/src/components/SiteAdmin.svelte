@@ -52,21 +52,21 @@
   })
   let notice = $state({ text: site.notice ?? '', busy: false })
   let logoBusy = $state(false)
-  async function saveLogo(file) {
+  async function saveLogo(file, key = 'logo') {
     if (!file || logoBusy) return
     logoBusy = true
     try {
       const uploaded = await uploadImage(file)
-      Object.assign(site, await api('PATCH', '/api/v1/site', { body: { logo: uploaded.path } }))
+      Object.assign(site, await api('PATCH', '/api/v1/site', { body: { [key]: uploaded.path } }))
       toast('Logo 已更新')
     } catch (err) { toast(err.message) }
     finally { logoBusy = false }
   }
-  async function resetLogo() {
+  async function resetLogo(key = 'logo') {
     logoBusy = true
     try {
-      Object.assign(site, await api('PATCH', '/api/v1/site', { body: { logo: '' } }))
-      site.logo = ''
+      Object.assign(site, await api('PATCH', '/api/v1/site', { body: { [key]: '' } }))
+      site[key] = ''
       toast('已恢复默认 Logo')
     } catch (err) { toast(err.message) }
     finally { logoBusy = false }
@@ -311,13 +311,16 @@
 </form>
 
 <section>
-  <AdminToolbar title="论坛 Logo" description="此处设置独立图标，论坛名称以文字单独显示。建议使用 1:1 方形图片，推荐 256×256 像素或更大；横版图片也可上传，会等比缩放但显示较小。支持 PNG、JPEG、GIF、WebP，最大 5 MB，推荐透明背景 PNG。" />
-  <div class="logo-settings">
-    <img class="logo-preview" src={site.logo || defaultLogo} alt="当前论坛 Logo" />
-    <span class="logo-caption">当前 Logo{site.logo ? '' : '（默认）'}</span>
-    <label class="btn logo-upload" class:busy={logoBusy}> {logoBusy ? '处理中…' : '上传 Logo'}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" disabled={logoBusy} onchange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; saveLogo(file) }} /></label>
-    {#if site.logo}<button type="button" class="btn" disabled={logoBusy} onclick={resetLogo}>恢复默认</button>{/if}
-  </div>
+  <AdminToolbar title="论坛 Logo" description="横版标志用于展开的侧栏和登录页，方形图标用于收起的侧栏。支持 PNG、JPEG、GIF、WebP，每张最大 5 MB，推荐透明背景 PNG。" />
+  {#each [{ key: 'wordmark', title: '横版标志', hint: '建议比例约 3:1，推荐 600×200 像素。', fallback: defaultLogo }, { key: 'logo', title: '方形图标', hint: '建议比例 1:1，推荐 256×256 像素。', fallback: defaultLogo }] as item}
+    <p><strong>{item.title}</strong> <span class="logo-caption">{item.hint}</span></p>
+    <div class="logo-settings">
+      {#if item.key === 'wordmark' && !site.wordmark}<div class="logo-fallback"><img src={site.logo || defaultLogo} alt="" /><span>{site.name || 'LinuxFans'}</span></div>{:else}<img class="logo-preview" class:wide-logo={item.key === 'wordmark'} src={site[item.key] || item.fallback} alt="当前{item.title}" />{/if}
+      <span class="logo-caption">当前{item.title}{site[item.key] ? '' : '（默认）'}</span>
+      <label class="btn logo-upload" class:busy={logoBusy}>{logoBusy ? '处理中…' : '上传' + item.title}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" disabled={logoBusy} onchange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; saveLogo(file, item.key) }} /></label>
+      {#if site[item.key]}<button type="button" class="btn" disabled={logoBusy} onclick={() => resetLogo(item.key)}>恢复默认</button>{/if}
+    </div>
+  {/each}
 </section>
 
 <section>
@@ -504,6 +507,10 @@
 <style>
   .logo-settings { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
   .logo-preview { width: 56px; height: 56px; object-fit: contain; border-radius: 8px; background: var(--tint); }
+  .logo-fallback { display: flex; align-items: center; gap: 8px; width: 168px; min-height: 56px; }
+  .logo-fallback img { width: 30px; height: 30px; object-fit: contain; }
+  .logo-fallback span { overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+  .logo-preview.wide-logo { width: 168px; }
   .logo-caption { color: var(--muted); font-size: 12px; }
   .logo-upload { cursor: pointer; }
   .logo-upload.busy { opacity: .6; cursor: wait; }

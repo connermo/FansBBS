@@ -342,7 +342,7 @@ func publicWhenPrivate(action string) bool {
 // path-scoped session cookie for media only; it is never accepted for writes.
 func (s *Server) privateMedia(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.privateRequired(r.Context()) && (s.settingText(r.Context(), settingSiteLogo) == "" || r.URL.Path != s.settingText(r.Context(), settingSiteLogo)) {
+		if s.privateRequired(r.Context()) && !s.publicBrandMedia(r) {
 			auth := r.Header.Get("Authorization")
 			if auth == "" {
 				if c, err := r.Cookie("fansbbs_media"); err == nil {
@@ -406,4 +406,13 @@ func (s *Server) allow(ctx context.Context, key string, limit int) (remaining in
 		return limit, time.Now().Add(rateWindowLength), true
 	}
 	return max(0, limit-int(n)), time.Now().Add(left), n <= int64(limit)
+}
+
+func (s *Server) publicBrandMedia(r *http.Request) bool {
+	for _, key := range []string{settingSiteLogo, settingSiteWordmark} {
+		if path := s.settingText(r.Context(), key); path != "" && r.URL.Path == path {
+			return true
+		}
+	}
+	return false
 }

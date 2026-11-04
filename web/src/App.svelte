@@ -177,7 +177,7 @@
   <main class="private-welcome">
     <div class="private-layout">
     <div class="private-card">
-      <div class="private-brand">{#if site.logo}<img class="private-logo" src={site.logo} alt="" />{:else}<span class="private-dots">● ● ●</span>{/if} {site.name || 'LinuxFans'} <span class="private-community">/ COMMUNITY</span></div>
+      <div class="private-brand">{#if site.wordmark}<img class="private-wordmark" src={site.wordmark} alt={site.name || 'LinuxFans'} />{:else}{#if site.logo}<img class="private-logo" src={site.logo} alt="" />{:else}<span class="private-dots">● ● ●</span>{/if} {site.name || 'LinuxFans'} <span class="private-community">/ COMMUNITY</span>{/if}</div>
       <div class="private-copy"><p class="private-kicker">A PLACE TO THINK TOGETHER</p><h1>好想法，<br />从这里开始。</h1><p>{site.description || '分享经验，展开对话，让每一次交流都有所收获。'}</p></div>
       <div class="private-footer">一个属于彼此交流的空间 <span> /  {site.name || 'LinuxFans'}</span></div>
     </div>
@@ -306,6 +306,7 @@
   .private-card::after { content: ''; position: absolute; width: 450px; height: 450px; right: -120px; top: 8%; border: 1px solid #bcd7ae40; border-radius: 50%; box-shadow: 0 0 0 55px #bcd7ae0a, 0 0 0 110px #bcd7ae08; pointer-events: none; }
   .private-brand, .private-copy, .private-footer { position: relative; z-index: 1; }
   .private-brand { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+  .private-wordmark { width: 200px; max-width: 100%; height: 64px; object-fit: contain; object-position: left center; }
   .private-logo { width: 32px; height: 32px; margin-right: 10px; vertical-align: middle; object-fit: contain; border-radius: 4px; }
   .private-dots { color: #b8d797; font-size: 9px; letter-spacing: .12em; margin-right: 12px; }
   .private-community, .private-kicker { color: #b7cdb5; font-size: 11px; letter-spacing: .14em; }
