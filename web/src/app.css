@@ -786,3 +786,22 @@ textarea.input {
   font-size: var(--font-size-secondary, 12px);
   color: #a1a1aa;
 }
+
+/* Mobile reading uses app controls instead of the native long-press menu.
+   Keep native selection and clipboard actions available wherever users type. */
+@media (max-width: 767px) {
+  body {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable]:not([contenteditable='false']),
+  [contenteditable]:not([contenteditable='false']) * {
+    -webkit-touch-callout: default;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
