@@ -465,7 +465,7 @@
     <div class="bar">
       <button class="icon-btn" type="button" aria-label="取消" title={post ? '取消编辑' : '关闭发帖'} disabled={busy || uploading > 0} onclick={close}><X size={20} /></button>
       {#if !post && hasWritingAgent}
-        <button type="button" class="btn plain small writing-toggle" role="switch" aria-checked={writingOpen} aria-expanded={writingOpen} onclick={() => writingOpen = !writingOpen}><Sparkles size={15} />写作助手<span class="switch-track" class:on={writingOpen} aria-hidden="true"></span></button>
+        <button type="button" class="btn plain small writing-toggle" role="switch" aria-label="写作助手" title={writingOpen ? '关闭写作助手' : '开启写作助手'} aria-checked={writingOpen} aria-expanded={writingOpen} onclick={() => writingOpen = !writingOpen}><Sparkles size={15} /><span class="writing-label">写作助手</span><span class="switch-track" class:on={writingOpen} aria-hidden="true"></span></button>
       {/if}
       <span class="spacer"></span>
       <div class="modes" role="tablist" aria-label="编辑方式">
@@ -805,6 +805,23 @@
   }
 
   @media (max-width: 767px) {
+    .writing-toggle {
+      flex: none;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+    }
+
+    .writing-toggle .writing-label,
+    .writing-toggle .switch-track {
+      display: none;
+    }
+
+    .writing-toggle[aria-checked='true'] {
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+
     .content {
       padding-right: 20px;
       padding-left: 20px;
