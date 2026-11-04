@@ -579,4 +579,18 @@
       display: inline-flex;
     }
   }
+
+  @media (max-width: 767px) {
+    .heading { padding-left: 16px; padding-right: 16px; }
+    .heading p { font-size: 13px; line-height: 1.5; }
+    .boxes button { min-height: 36px; padding: 6px 12px; font-size: 14px; }
+    .search input { height: 36px; font-size: 16px; }
+    li a { padding-left: 16px; padding-right: 16px; }
+    .name { font-size: 16px; }
+    .excerpt, .by, .desc { font-size: 14px; line-height: 1.5; }
+    time, .chat-users, .pending-badge { font-size: 12px; }
+    .tag { font-size: 11px; }
+    .placeholder { padding-left: 16px; padding-right: 16px; }
+    .state { font-size: 14px; }
+  }
 </style>
