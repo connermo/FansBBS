@@ -463,11 +463,12 @@
   <div class="writing-layout" class:writing-open={writingOpen && hasWritingAgent}>
   <form onsubmit={submit}>
     <div class="bar">
+      <div class="bar-start">
       <button class="icon-btn" type="button" aria-label="取消" title={post ? '取消编辑' : '关闭发帖'} disabled={busy || uploading > 0} onclick={close}><X size={20} /></button>
       {#if !post && hasWritingAgent}
         <button type="button" class="btn plain small writing-toggle" role="switch" aria-label="写作助手" title={writingOpen ? '关闭写作助手' : '开启写作助手'} aria-checked={writingOpen} aria-expanded={writingOpen} onclick={() => writingOpen = !writingOpen}><Sparkles size={15} /><span class="writing-label">写作助手</span><span class="switch-track" class:on={writingOpen} aria-hidden="true"></span></button>
       {/if}
-      <span class="spacer"></span>
+      </div>
       <div class="modes" role="tablist" aria-label="编辑方式">
         <button type="button" role="tab" aria-selected={mode === 'rich'} class:on={mode === 'rich'} onclick={() => setMode('rich')}>所见即所得</button>
         <button type="button" role="tab" aria-selected={mode === 'markdown'} class:on={mode === 'markdown'} onclick={() => setMode('markdown')}>Markdown</button>
@@ -494,7 +495,7 @@
           event.currentTarget.value = ''
         }}
       />
-      <button class="btn primary small" disabled={busy || uploading > 0 || !form.title.trim() || !form.body.trim() || (!post && draft.forumId === null)}>
+      <button class="btn primary publish" disabled={busy || uploading > 0 || !form.title.trim() || !form.body.trim() || (!post && draft.forumId === null)}>
         {busy ? '提交中…' : uploading ? '上传中…' : post ? '保存' : '发布'}
       </button>
     </div>
@@ -639,7 +640,13 @@
   .writing-layout { display: flex; flex: 1; min-height: 0; min-width: 0; }
   .writing-layout > form { min-width: 0; container: writing-form / inline-size; }
   @container writing-form (max-width: 599px) {
-    .writing-layout .bar { height: auto; min-height: 56px; flex-wrap: wrap; padding: 8px 12px; }
+    .writing-layout .bar { height: auto; min-height: 56px; padding: 8px 12px; }
+    .writing-toggle { width: 32px; height: 32px; padding: 0; flex: none; }
+    .writing-toggle .writing-label, .writing-toggle .switch-track { display: none; }
+  }
+  @container writing-form (max-width: 359px) {
+    .modes { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
+    .publish { grid-row: 1; grid-column: 3; }
   }
   @container writing-editor (max-width: 899px) {
     .writing-open > form { display: none; }
@@ -664,16 +671,25 @@
   }
 
   .bar {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     flex: none;
     align-items: center;
     gap: 6px;
     height: 56px;
-    padding: 0 16px 0 12px;
+    padding: 0 12px;
   }
 
-  .spacer {
-    flex: 1;
+  .bar-start { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+  .publish {
+    justify-self: end;
+    min-width: 64px;
+    height: 36px;
+    padding: 0 16px;
+    font-size: var(--font-size-secondary, 14px);
+    font-weight: 600;
+    box-shadow: 0 2px 5px rgb(0 0 0 / 12%);
   }
 
   .modes {
