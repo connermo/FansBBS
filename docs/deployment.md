@@ -60,3 +60,24 @@ curl http://localhost:8080/healthz
 ### 内部论坛
 
 管理员可在「站点设置 → 访问权限」选择「登录后访问」。未登录访客只看到登录入口；论坛 API 和附件需要认证。若只允许受邀人员加入，请同时将注册方式设为邀请注册。切换前已发出的对象存储签名链接在过期前仍可使用，默认有效期最长一小时；此前被浏览器或代理缓存的公开文件也可能保留。
+
+## 自动发布与服务器更新
+
+推送 `vMAJOR.MINOR.PATCH` 标签会触发 `.github/workflows/release.yml`：运行前后端测试、发布 amd64 镜像到 GHCR、创建 GitHub Release，再部署到 `199.102.216.212`。服务器按镜像摘要拉取，使用 `/home/connermo/work/fansbbs` 下的标准与 HTTPS Compose 配置；现有数据卷和密钥保留。
+
+日常发版（示例版本号每次递增）：
+
+```sh
+git push github master
+git tag -a v0.1.1 -m 'Release v0.1.1'
+git push github v0.1.1
+git push origin master --tags
+gh run list --workflow release.yml
+gh run watch
+```
+
+在 GitHub Actions 的 Release 工作流中，`deploy` 成功才代表服务器更新完成。Release 页面创建成功只代表构建发布完成。失败后修复原因并重跑失败任务；不要覆盖已有版本标签。
+
+部署前数据库和 `.env` 备份保存在服务器 `/home/connermo/fansbbs-backups/`。当前成功版本记录在 `/home/connermo/fansbbs-release/current`，固定镜像覆盖配置为 `/home/connermo/fansbbs-release/compose.yml`。手动维护应用时也需加上这个 Compose 文件，避免切回本地构建镜像。
+
+仓库 Secrets 使用现有 SSH 私钥 `FANSBBS_DEPLOY_KEY` 和已验证主机记录 `FANSBBS_KNOWN_HOSTS`。GHCR 下载用工作流临时 Token，部署结束清理。服务器工作区有未提交改动、版本不是当前源码的后继，或健康检查失败时，自动部署会失败并保留日志。数据库迁移不能假定可回退，回滚前需检查迁移并使用部署前备份。
