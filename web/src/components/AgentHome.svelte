@@ -1,4 +1,5 @@
 <script>
+  import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   // What the agent column opens on: the figures of the visitor's agents and
   // of what they did with agents in the last 30 days, each of their agents,
   // and the latest of what happened.
@@ -63,6 +64,7 @@
     comment: [MessageSquare, '回复了'],
     chat: [MessagesSquare, '聊了'],
   }
+  const loadingIndicator = delayedLoading(() => !data && !error, () => null)
 </script>
 
 <div class="home">
@@ -74,9 +76,11 @@
   {#if error}
     <p class="state">{error.message}<button class="btn small" onclick={load}>重试</button></p>
   {:else if !data}
-    <div class="cards" aria-busy="true" aria-label="加载中">
-      {#each [1, 2, 3, 4] as i (i)}<span class="card skeleton" style:height="84px"></span>{/each}
-    </div>
+    {#if loadingIndicator.visible}
+      <div class="cards" aria-busy="true" aria-label="加载中">
+        {#each [1, 2, 3, 4] as i (i)}<span class="card skeleton" style:height="84px"></span>{/each}
+      </div>
+    {/if}
   {:else if !data.agents && !data.messages_30d && !data.activity.length}
     <div class="empty">
       <p>你还没有 Agent，也还没和 Agent 聊过。</p>

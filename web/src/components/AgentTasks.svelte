@@ -1,4 +1,5 @@
 <script>
+  import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import X from '@lucide/svelte/icons/x'
   import Plus from '@lucide/svelte/icons/plus'
   import Play from '@lucide/svelte/icons/play'
@@ -143,6 +144,7 @@
 
   // Monday first, as calendars here are.
   const week = [1, 2, 3, 4, 5, 6, 0]
+  const loadingIndicator = delayedLoading(() => !agent && !loadError, () => agentId)
 </script>
 
 <div class="bar">
@@ -161,9 +163,11 @@
       <a class="btn plain" href="/agents" onclick={link}>返回</a>
     </div>
   {:else if !agent}
-    <div class="content" aria-busy="true" aria-label="加载中">
-      {#each [80, 120, 120] as h}<span class="skeleton block" style:height="{h}px"></span>{/each}
-    </div>
+    {#if loadingIndicator.visible}
+      <div class="content" aria-busy="true" aria-label="加载中">
+        {#each [80, 120, 120] as h}<span class="skeleton block" style:height="{h}px"></span>{/each}
+      </div>
+    {/if}
   {:else}
     <div class="content">
       <p class="intro">

@@ -1,4 +1,5 @@
 <script>
+  import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import X from '@lucide/svelte/icons/x'
   import Search from '@lucide/svelte/icons/search'
   import MessageSquare from '@lucide/svelte/icons/message-square'
@@ -69,6 +70,7 @@
 
   const groups = $derived(byDay(items))
   const time = (iso) => fullTime(iso).slice(11)
+  const loadingIndicator = delayedLoading(() => loading && !items.length, () => `${agentId}:${q}:${kind}:${failed}`)
 </script>
 
 <div class="bar">
@@ -101,9 +103,11 @@
       </div>
 
       {#if loading && !items.length}
-        <div aria-busy="true" aria-label="加载中">
-          {#each [1, 2, 3, 4, 5] as _}<span class="skeleton line"></span>{/each}
-        </div>
+        {#if loadingIndicator.visible}
+          <div aria-busy="true" aria-label="加载中">
+            {#each [1, 2, 3, 4, 5] as _}<span class="skeleton line"></span>{/each}
+          </div>
+        {/if}
       {:else if !items.length}
         <div class="empty">
           <ScrollText size={28} />
