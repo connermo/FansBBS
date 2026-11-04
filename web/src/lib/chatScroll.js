@@ -19,7 +19,8 @@ export function createScrollFollow() {
       epoch++
     },
     scrolled(top, remaining) {
-      if (top < lastTop - 0.5) this.pause(top)
+      // Collapsing content can clamp scrollTop upward while still at the bottom.
+      if (top < lastTop - 0.5 && remaining > chatBottomMargin) this.pause(top)
       else if (!following && top > lastTop + 0.5 && remaining <= chatBottomMargin) this.reset(top)
       lastTop = top
       return following

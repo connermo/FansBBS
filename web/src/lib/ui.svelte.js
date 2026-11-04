@@ -1,16 +1,11 @@
 // State shared by components that are far apart in the tree.
-import { route } from './router.svelte.js'
-
 // toastAction, when set, is a button in the toast: { label, run }.
-export const ui = $state({ drawer: false, toast: '', toastAction: null, sideCollapsed: storedCollapsed(), sideChosen: storedCollapsed(), adminSideOpen: false })
+export const ui = $state({ drawer: false, toast: '', toastAction: null, sideCollapsed: storedCollapsed(), sideChosen: storedCollapsed() })
 
 // The forum column can shrink to its icons on a wide screen; the choice is
-// kept for the next visit. The admin pages have a column of their own, so
-// there it shrinks by itself, and opening it again lasts only until one
-// leaves them.
+// kept for the next visit, including on administration pages.
 export function placeSide() {
-  ui.sideCollapsed = route.page === 'admin' ? !ui.adminSideOpen : ui.sideChosen
-  if (route.page !== 'admin') ui.adminSideOpen = false
+  ui.sideCollapsed = ui.sideChosen
 }
 
 function storedCollapsed() {
@@ -22,11 +17,6 @@ function storedCollapsed() {
 }
 
 export function toggleSide() {
-  if (route.page === 'admin') {
-    ui.adminSideOpen = !ui.adminSideOpen
-    placeSide()
-    return
-  }
   ui.sideChosen = !ui.sideChosen
   placeSide()
   try {

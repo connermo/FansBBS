@@ -79,6 +79,9 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, upload *st
 	h := w.Header()
 	etag := `"` + upload.SHA256 + "-" + strconv.Itoa(previewSide) + `"`
 	h.Set("Cache-Control", "public, max-age=31536000, immutable")
+	if s.settingBool(r.Context(), settingLoginRequired) {
+		h.Set("Cache-Control", "private, no-store")
+	}
 	h.Set("ETag", etag)
 	if r.Header.Get("If-None-Match") == etag {
 		w.WriteHeader(http.StatusNotModified)

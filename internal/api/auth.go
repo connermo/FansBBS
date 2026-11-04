@@ -310,9 +310,15 @@ func (s *Server) authMiddleware(api huma.API) func(huma.Context, func(huma.Conte
 			s.audit.record(adm.principal, action, adm.err.Status)
 			return
 		}
+		if adm.principal == nil && s.privateRequired(ctx.Context()) && !publicWhenPrivate(action) {
+			ctx.SetStatus(http.StatusUnauthorized)
+			ctx.SetHeader("Content-Type", "application/json")
+			json.NewEncoder(ctx.BodyWriter()).Encode(newError(http.StatusUnauthorized, "session_required", "sign in to access this site"))
+			return
+		}
 		if adm.principal != nil {
 			ctx = huma.WithValue(ctx, principalKey{}, adm.principal)
-		} else if s.serveCached(ctx, next) {
+		} else if action != "get-site" && s.serveCached(ctx, next) {
 			return
 		}
 		next(ctx)
@@ -322,6 +328,39 @@ func (s *Server) authMiddleware(api huma.API) func(huma.Context, func(huma.Conte
 		}
 		s.audit.record(adm.principal, action, ctx.Status())
 	}
+}
+
+func publicWhenPrivate(action string) bool {
+	switch action {
+	case "get-site", "login", "register", "signup-challenge", "check-invite", "request-password-reset", "confirm-password-reset", "verify-email":
+		return true
+	}
+	return false
+}
+
+// Images cannot supply the API's Authorization header. The browser sends a
+// path-scoped session cookie for media only; it is never accepted for writes.
+func (s *Server) privateMedia(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.privateRequired(r.Context()) && (s.settingText(r.Context(), settingSiteLogo) == "" || r.URL.Path != s.settingText(r.Context(), settingSiteLogo)) {
+			auth := r.Header.Get("Authorization")
+			if auth == "" {
+				if c, err := r.Cookie("fansbbs_media"); err == nil {
+					auth = "Bearer " + c.Value
+				}
+			}
+			adm := s.admit(r.Context(), auth, requestIP(r.Context()))
+			if adm.err != nil {
+				writeError(w, adm.err)
+				return
+			}
+			if adm.principal == nil || !adm.principal.can(ScopeRead) {
+				writeError(w, newError(http.StatusUnauthorized, "session_required", "sign in to access this site"))
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // admitHTTP does the same for plain handlers such as the MCP endpoint. A
@@ -338,6 +377,10 @@ func (s *Server) admitHTTP(action string, next http.Handler) http.Handler {
 			if action != "" {
 				s.audit.record(adm.principal, action, adm.err.Status)
 			}
+			return
+		}
+		if adm.principal == nil && s.privateRequired(r.Context()) {
+			writeError(w, newError(http.StatusUnauthorized, "session_required", "sign in to access this site"))
 			return
 		}
 		if adm.principal != nil {

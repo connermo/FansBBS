@@ -74,6 +74,34 @@
   ]
   const current = $derived(sections.flatMap((s) => s.tabs).find((t) => t.tab === route.tab))
   const may = (t) => (t.admin ? isAdmin() : t.staff ? isStaff() : true)
+
+  const minNav = 150, maxNav = 320, defaultNav = 184
+  function savedNavWidth() {
+    try {
+      const value = Number(localStorage.getItem('fansbbs.adminNavWidth'))
+      return value >= minNav && value <= maxNav ? value : defaultNav
+    } catch { return defaultNav }
+  }
+  let navWidth = $state(savedNavWidth())
+  let dragStart = null
+  function setNavWidth(value) {
+    navWidth = Math.round(Math.max(minNav, Math.min(maxNav, value)))
+    try { localStorage.setItem('fansbbs.adminNavWidth', String(navWidth)) } catch { /* Keep it for this visit. */ }
+  }
+  function startResize(event) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    dragStart = { x: event.clientX, width: navWidth }
+  }
+  function resize(event) {
+    if (dragStart) setNavWidth(dragStart.width + event.clientX - dragStart.x)
+  }
+  function resizeKey(event) {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    setNavWidth(navWidth + (event.key === 'ArrowLeft' ? -16 : 16))
+  }
 </script>
 
 <Page title="管理后台" wide>
@@ -85,7 +113,7 @@
   {:else if !moderatesAny()}
     <div class="state"><p>只有管理员和版主可以进入管理后台。</p></div>
   {:else}
-    <div class="console">
+    <div class="console" style:--admin-nav-width="{navWidth}px">
       <nav aria-label="管理后台">
         {#each sections as section (section.title)}
           {#if section.tabs.some(may)}
@@ -102,6 +130,8 @@
           {/if}
         {/each}
       </nav>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <div class="nav-divider" role="separator" aria-label="调整管理菜单宽度" aria-orientation="vertical" aria-valuenow={navWidth} aria-valuemin={minNav} aria-valuemax={maxNav} tabindex="0" title="拖动调整宽度，双击恢复默认" onpointerdown={startResize} onpointermove={resize} onpointerup={() => dragStart = null} onpointercancel={() => dragStart = null} ondblclick={() => setNavWidth(defaultNav)} onkeydown={resizeKey}></div>
       <div class="content">
         {#if current?.admin && !isAdmin()}
           <div class="state"><p>这一页只有管理员可以使用。</p></div>
@@ -148,16 +178,31 @@
 <style>
   .console {
     display: flex;
-    min-height: 100%;
+    height: 100%;
+    min-height: 0;
   }
 
   nav {
     flex: none;
-    width: 184px;
+    width: var(--admin-nav-width);
+    overflow-y: auto;
     padding: 16px 10px;
     border-right: 1px solid var(--border);
     background: var(--bg);
   }
+
+  .nav-divider {
+    flex: none;
+    width: 8px;
+    margin-left: -4px;
+    margin-right: -4px;
+    position: relative;
+    z-index: 1;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .nav-divider::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; }
+  .nav-divider:hover::after, .nav-divider:focus-visible::after { background: var(--accent); opacity: .6; }
 
   nav h2 {
     margin: 14px 10px 6px;
@@ -214,12 +259,15 @@
   .content {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     max-width: 1024px;
     margin: 0 auto;
     padding: 24px 32px 48px;
+    overflow-y: auto;
   }
 
   @media (max-width: 767px) {
+    .nav-divider { display: none; }
     .console {
       flex-direction: column;
     }
@@ -230,6 +278,7 @@
       gap: 4px;
       padding: 8px;
       overflow-x: auto;
+      overflow-y: hidden;
       border-right: 0;
       border-bottom: 1px solid var(--border);
     }
@@ -243,6 +292,7 @@
     }
 
     .content {
+      width: 100%;
       padding: 16px;
     }
   }

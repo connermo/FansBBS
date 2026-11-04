@@ -6,6 +6,8 @@
   import { authDialog, login, register, requestPasswordReset } from '../lib/session.svelte.js'
   import { site } from '../lib/site.svelte.js'
 
+  let { inline = false } = $props()
+
   // trap is a field people do not see: a script filling in every field
   // fills it in too, and the server turns the registration away.
   let fields = $state({ login: '', username: '', email: '', displayName: '', password: '', trap: '' })
@@ -21,7 +23,7 @@
   const needsInvite = $derived(registering && site.registration === 'invite' && !authDialog.invite)
 
   $effect(() => {
-    if (!authDialog.open) {
+    if (!inline && !authDialog.open) {
       fields.password = ''
       error = ''
       sent = false
@@ -47,7 +49,7 @@
   }
 
   $effect(() => {
-    const wanted = authDialog.open && registering && !needsInvite
+    const wanted = (inline || authDialog.open) && registering && !needsInvite
     untrack(() => {
       if (wanted && !proof) prepareProof()
       else if (!wanted && proof) {
@@ -55,6 +57,7 @@
         proof = null
       }
     })
+    return () => { proof?.stop.abort(); proof = null }
   })
 
   async function solved() {
@@ -110,7 +113,21 @@
   }
 </script>
 
-<Dialog bind:open={authDialog.open} large title={forgot ? '找回密码' : registering ? '注册' : '登录'}>
+{#snippet authContent()}
+  {#if inline}
+    <div class="inline-heading">
+      <p>WELCOME BACK</p>
+      <h1>{forgot ? '找回密码' : registering ? '创建账号' : '登录账号'}</h1>
+      <span>{forgot ? '输入账号信息以重设密码。' : registering ? '加入这里，开始交流。' : '欢迎回来，请输入账号信息。'}</span>
+    </div>
+  {:else}
+  <div class="auth-intro">
+    <div class="auth-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="auth-kicker">{site.name || 'LinuxFans'} <span> / COMMUNITY</span></div>
+    <h1>{forgot ? '找回你的账号。' : registering ? '加入对话。' : '欢迎回来。'}</h1>
+    <p>{forgot ? '我们会帮你重新连接到这里。' : registering ? '从一次交流开始，发现更多可能。' : '好想法，值得继续交流。'}</p>
+  </div>
+  {/if}
   <form onsubmit={submit}>
     {#if forgot}
       {#if sent}
@@ -207,9 +224,54 @@
       <button type="button" onclick={() => switchMode('forgot')}>忘记密码？</button>
     {/if}
   </p>
-</Dialog>
+{/snippet}
+
+{#if inline}
+  <div class="inline-auth">{@render authContent()}</div>
+{:else}
+  <Dialog bind:open={authDialog.open} large title={forgot ? '找回密码' : registering ? '注册' : '登录'}>
+    {@render authContent()}
+  </Dialog>
+{/if}
 
 <style>
+  .inline-auth { width: 100%; max-width: 360px; }
+  .inline-heading { margin-bottom: 32px; }
+  .inline-heading p { margin: 0 0 12px; color: #63806e; font-size: 11px; font-weight: 700; letter-spacing: .16em; }
+  .inline-heading h1 { margin: 0 0 8px; color: var(--text); font-size: 30px; letter-spacing: -.03em; }
+  .inline-heading span { color: var(--muted); font-size: 14px; }
+  .auth-intro {
+    position: relative;
+    overflow: hidden;
+    margin: -4px 0 24px;
+    padding: 24px;
+    border-radius: 12px;
+    color: #f7f5ee;
+    background: radial-gradient(circle at 88% 15%, #436c5e 0, transparent 38%), linear-gradient(135deg, #172c2a, #213f37 70%, #314c3c);
+  }
+
+  .auth-intro::after {
+    content: '';
+    position: absolute;
+    right: -22px;
+    bottom: -78px;
+    width: 180px;
+    height: 180px;
+    border: 1px solid rgb(220 244 218 / 20%);
+    border-radius: 50%;
+    box-shadow: 0 0 0 24px rgb(220 244 218 / 5%), 0 0 0 48px rgb(220 244 218 / 4%);
+    pointer-events: none;
+  }
+
+  .auth-mark { display: flex; gap: 4px; margin-bottom: 22px; }
+  .auth-mark span { width: 7px; height: 7px; border-radius: 50%; background: #c4de9d; }
+  .auth-mark span:nth-child(2) { opacity: .65; }
+  .auth-mark span:nth-child(3) { opacity: .35; }
+  .auth-kicker { position: relative; z-index: 1; font-size: 11px; font-weight: 700; letter-spacing: .12em; }
+  .auth-kicker span { color: #b4ccad; font-weight: 500; }
+  .auth-intro h1 { position: relative; z-index: 1; margin: 12px 0 5px; font-size: 28px; line-height: 1.25; letter-spacing: -.04em; }
+  .auth-intro p { position: relative; z-index: 1; margin: 0; color: #d3e0d2; font-size: 14px; }
+
   /* Larger than the other dialogs: on a phone it is the page signed in on,
      and inputs under 16px make iOS zoom in on them. */
   .field {
@@ -225,6 +287,7 @@
     height: 46px;
     padding: 0 14px;
     font-size: 16px;
+    border-radius: 9px;
   }
 
   /* Out of sight and out of reach, but in the form for a script to find. */
@@ -242,6 +305,7 @@
     margin-top: 8px;
     font-size: 16px;
     font-weight: 600;
+    border-radius: 9px;
   }
 
   .error-text {

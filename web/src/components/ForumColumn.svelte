@@ -28,8 +28,7 @@
   // wordmark.png is made from; neither is part of the page.
   import logo from '../assets/logo.png'
   import logo2x from '../assets/logo@2x.png'
-  import wordmark from '../assets/wordmark.png'
-  import wordmark2x from '../assets/wordmark@2x.png'
+  import { site } from '../lib/site.svelte.js'
   import { forums, loadForums, unread, setFilter } from '../lib/feed.svelte.js'
   import { route, link, navigate, forumPath, userPath } from '../lib/router.svelte.js'
   import { session, openAuth, logout, isAdmin, isStaff, moderatesAny } from '../lib/session.svelte.js'
@@ -95,7 +94,7 @@
 
 <aside class:open={ui.drawer} class:collapsed={ui.sideCollapsed} aria-label="版块">
   <div class="brand-row">
-    <a class="brand" href="/" title={tip('LinuxFans')} onclick={go}><img class="wordmark" src={wordmark} srcset="{wordmark} 1x, {wordmark2x} 2x" alt="LinuxFans" width="106" height="40" /><img class="penguin" src={logo} srcset="{logo} 1x, {logo2x} 2x" alt="LinuxFans" width="30" height="30" /></a>
+    <a class="brand" href="/" title={tip(site.name || 'LinuxFans')} onclick={go}><img class="brand-logo" src={site.logo || logo} srcset={site.logo ? undefined : `${logo} 1x, ${logo2x} 2x`} alt="" width="30" height="30" /><span class="brand-name">{site.name || 'LinuxFans'}</span></a>
     <div class="appearance">
       <Select
         value={theme.preference}
@@ -259,16 +258,8 @@
     min-width: 0;
   }
 
-  /* Room above the penguin's head. */
-  .brand .wordmark {
-    box-sizing: content-box;
-    padding-top: 4px;
-  }
-
-  /* The penguin alone stands in for the logo when the column is shrunk. */
-  .brand .penguin {
-    display: none;
-  }
+  .brand-logo { flex: none; object-fit: contain; border-radius: 4px; }
+  .brand-name { overflow: hidden; margin-left: 8px; font-size: 16px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 
   nav {
     flex: 1;
@@ -563,12 +554,8 @@
       justify-content: center;
     }
 
-    .collapsed .brand .wordmark {
+    .collapsed .brand .brand-name {
       display: none;
-    }
-
-    .collapsed .brand .penguin {
-      display: block;
     }
 
     .collapsed nav {

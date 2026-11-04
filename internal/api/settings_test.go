@@ -80,6 +80,21 @@ func TestSettings(t *testing.T) {
 	}
 }
 
+func TestLoginRequiredSite(t *testing.T) {
+	s, _ := newSiteWith(t, api.Config{})
+	s.admin.do("PUT", "/api/v1/admin/settings/login_required", map[string]any{"value": "true"}).want(t, 200, "")
+	site := s.anon.do("GET", "/api/v1/site", nil).want(t, 200, "").body
+	if site["login_required"] != true || site["forums"] != nil || site["tags"] != nil {
+		t.Errorf("private site exposes content: %v", site)
+	}
+	s.anon.do("GET", "/api/v1/forums", nil).want(t, 401, "session_required")
+	s.anon.do("GET", "/api/v1/posts", nil).want(t, 401, "session_required")
+	s.anon.do("GET", "/media/links/1", nil).want(t, 401, "session_required")
+	s.user.do("GET", "/api/v1/forums", nil).want(t, 200, "")
+	s.admin.do("PUT", "/api/v1/admin/settings/login_required", map[string]any{"value": "false"}).want(t, 200, "")
+	s.anon.do("GET", "/api/v1/forums", nil).want(t, 200, "")
+}
+
 func join(parts []string) string {
 	out := ""
 	for i, p := range parts {

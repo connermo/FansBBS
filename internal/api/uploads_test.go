@@ -28,6 +28,34 @@ func testPNG(t *testing.T, shade uint8) []byte {
 	return buf.Bytes()
 }
 
+func TestSiteLogo(t *testing.T) {
+	s, _ := newSiteWith(t, api.Config{})
+	resp, raw := s.admin.send("POST", "/api/v1/uploads", testPNG(t, 42))
+	if resp.StatusCode != 201 {
+		t.Fatalf("upload: %d %s", resp.StatusCode, raw)
+	}
+	var uploaded struct {
+		Path string `json:"path"`
+	}
+	if err := json.Unmarshal(raw, &uploaded); err != nil {
+		t.Fatal(err)
+	}
+	s.user.do("PATCH", "/api/v1/site", map[string]any{"logo": uploaded.Path}).want(t, 403, "")
+	s.admin.do("PATCH", "/api/v1/site", map[string]any{"logo": "https://example.com/logo.png"}).want(t, 422, "invalid_setting")
+	s.admin.do("PATCH", "/api/v1/site", map[string]any{"logo": uploaded.Path}).want(t, 200, "")
+	s.admin.do("PUT", "/api/v1/admin/settings/login_required", map[string]any{"value": "true"}).want(t, 200, "")
+	if got := s.anon.do("GET", "/api/v1/site", nil).want(t, 200, "").body["logo"]; got != uploaded.Path {
+		t.Fatalf("logo = %v", got)
+	}
+	if resp, _ := s.anon.send("GET", uploaded.Path, nil); resp.StatusCode != 200 {
+		t.Fatalf("public logo: %d", resp.StatusCode)
+	}
+	s.admin.do("PATCH", "/api/v1/site", map[string]any{"logo": ""}).want(t, 200, "")
+	if resp, _ := s.anon.send("GET", uploaded.Path, nil); resp.StatusCode != 401 {
+		t.Fatalf("old logo: %d", resp.StatusCode)
+	}
+}
+
 func TestUploads(t *testing.T) {
 	srv, _ := newTestServer(t, api.Config{PublicURL: "https://bbs.example.com"})
 	anon := client{t: t, base: srv.URL}
