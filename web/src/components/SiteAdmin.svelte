@@ -11,6 +11,7 @@
   import { fullTime, relativeTime } from '../lib/time.js'
   import { copyText } from '../lib/browser.js'
   import { formatBytes } from '../lib/format.js'
+  import defaultLogo from '../assets/logo.png'
 
   const registrations = [
     { value: 'open', label: '任何人都可以注册' },
@@ -310,9 +311,10 @@
 </form>
 
 <section>
-  <AdminToolbar title="论坛 Logo" description="上传 PNG、JPEG、GIF 或 WebP 图片，最大 5 MB。建议使用方形图片；Logo 会显示在论坛和登录页。" />
+  <AdminToolbar title="论坛 Logo" description="此处设置独立图标，论坛名称以文字单独显示。建议使用 1:1 方形图片，推荐 256×256 像素或更大；横版图片也可上传，会等比缩放但显示较小。支持 PNG、JPEG、GIF、WebP，最大 5 MB，推荐透明背景 PNG。" />
   <div class="logo-settings">
-    {#if site.logo}<img class="logo-preview" src={site.logo} alt="当前论坛 Logo" />{:else}<span class="logo-default">默认 Logo</span>{/if}
+    <img class="logo-preview" src={site.logo || defaultLogo} alt="当前论坛 Logo" />
+    <span class="logo-caption">当前 Logo{site.logo ? '' : '（默认）'}</span>
     <label class="btn logo-upload" class:busy={logoBusy}> {logoBusy ? '处理中…' : '上传 Logo'}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" disabled={logoBusy} onchange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; saveLogo(file) }} /></label>
     {#if site.logo}<button type="button" class="btn" disabled={logoBusy} onclick={resetLogo}>恢复默认</button>{/if}
   </div>
@@ -502,7 +504,7 @@
 <style>
   .logo-settings { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
   .logo-preview { width: 56px; height: 56px; object-fit: contain; border-radius: 8px; background: var(--tint); }
-  .logo-default { display: grid; place-items: center; width: 72px; height: 56px; border-radius: 8px; background: var(--tint); color: var(--muted); font-size: 12px; }
+  .logo-caption { color: var(--muted); font-size: 12px; }
   .logo-upload { cursor: pointer; }
   .logo-upload.busy { opacity: .6; cursor: wait; }
   .logo-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
