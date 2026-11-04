@@ -635,7 +635,7 @@
 
   .content :global(.markdown) {
     color: var(--text-body);
-    font-size: 16px;
+    font-size: var(--font-size-body, 16px);
     line-height: 1.7;
   }
 
@@ -680,7 +680,7 @@
     border-radius: 4px;
     background: var(--accent-soft);
     color: var(--accent-strong);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
     letter-spacing: 0;
     line-height: 18px;
@@ -713,7 +713,7 @@
     border-radius: 999px;
     background: var(--tint);
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     text-decoration: none;
   }
 
@@ -739,7 +739,7 @@
     min-width: 0;
     margin: 12px 0 28px;
     color: var(--accent);
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
     font-weight: 700;
     letter-spacing: 0.02em;
   }
@@ -754,7 +754,7 @@
   .when {
     overflow: hidden;
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     font-weight: 400;
     text-overflow: ellipsis;
     white-space: nowrap;

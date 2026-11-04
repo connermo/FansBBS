@@ -72,13 +72,13 @@
 
   h2 {
     margin-bottom: 8px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     font-weight: 700;
   }
 
   h2 .muted {
     margin-left: 6px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     font-weight: 400;
   }
 
@@ -134,7 +134,7 @@
     border-radius: 6px;
     background: #24292f;
     color: #fff;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     line-height: 1.4;
     white-space: nowrap;
     pointer-events: none;

@@ -165,7 +165,7 @@
 
   .why {
     display: block;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     overflow-wrap: anywhere;
   }
 </style>

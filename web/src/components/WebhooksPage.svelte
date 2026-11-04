@@ -246,7 +246,7 @@
 
   h2 {
     margin: 28px 0 12px;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
   }
 
   .secret {
@@ -296,7 +296,7 @@
     margin-bottom: 4px;
     padding: 0;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   ul {
@@ -316,7 +316,7 @@
   .main {
     flex: 1;
     min-width: 0;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   li.inactive .url {
@@ -343,7 +343,7 @@
     border-radius: 4px;
     background: var(--accent-soft);
     color: var(--accent-strong);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
     line-height: 20px;
   }

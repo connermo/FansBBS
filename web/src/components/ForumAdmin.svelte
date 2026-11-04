@@ -551,7 +551,7 @@
   .hint {
     max-width: 760px;
     margin: -4px 0 14px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .hint :global(svg) {
@@ -603,7 +603,7 @@
     flex: 1 1 0;
     min-width: 0;
     overflow: hidden;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -615,7 +615,7 @@
     gap: 10px;
     width: 200px;
     overflow: hidden;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     white-space: nowrap;
   }
 
@@ -623,7 +623,7 @@
     flex: none;
     width: 120px;
     overflow: hidden;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -664,7 +664,7 @@
   .draft .input {
     height: 32px;
     padding: 0 8px;
-    font-size: 13px;
+    font-size: var(--font-size-input, 13px);
   }
 
   .draft .name,
@@ -738,13 +738,13 @@
 
   code {
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .agent-hint {
     display: block;
     margin-top: 4px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .check {

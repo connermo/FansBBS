@@ -33,7 +33,7 @@
     padding: 6px 8px 6px 16px;
     border-bottom: 1px solid var(--border);
     background: var(--accent-soft);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .banner :global(svg:first-child) {

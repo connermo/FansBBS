@@ -237,9 +237,9 @@
 <style>
   .inline-auth { width: 100%; max-width: 360px; }
   .inline-heading { margin-bottom: 32px; }
-  .inline-heading p { margin: 0 0 12px; color: #63806e; font-size: 11px; font-weight: 700; letter-spacing: .16em; }
+  .inline-heading p { margin: 0 0 12px; color: #63806e; font-size: var(--font-size-caption, 11px); font-weight: 700; letter-spacing: .16em; }
   .inline-heading h1 { margin: 0 0 8px; color: var(--text); font-size: 30px; letter-spacing: -.03em; }
-  .inline-heading span { color: var(--muted); font-size: 14px; }
+  .inline-heading span { color: var(--muted); font-size: var(--font-size-body, 14px); }
   .auth-intro {
     position: relative;
     overflow: hidden;
@@ -267,10 +267,10 @@
   .auth-mark span { width: 7px; height: 7px; border-radius: 50%; background: #c4de9d; }
   .auth-mark span:nth-child(2) { opacity: .65; }
   .auth-mark span:nth-child(3) { opacity: .35; }
-  .auth-kicker { position: relative; z-index: 1; font-size: 11px; font-weight: 700; letter-spacing: .12em; }
+  .auth-kicker { position: relative; z-index: 1; font-size: var(--font-size-caption, 11px); font-weight: 700; letter-spacing: .12em; }
   .auth-kicker span { color: #b4ccad; font-weight: 500; }
   .auth-intro h1 { position: relative; z-index: 1; margin: 12px 0 5px; font-size: 28px; line-height: 1.25; letter-spacing: -.04em; }
-  .auth-intro p { position: relative; z-index: 1; margin: 0; color: #d3e0d2; font-size: 14px; }
+  .auth-intro p { position: relative; z-index: 1; margin: 0; color: #d3e0d2; font-size: var(--font-size-body, 14px); }
 
   /* Larger than the other dialogs: on a phone it is the page signed in on,
      and inputs under 16px make iOS zoom in on them. */
@@ -280,13 +280,13 @@
 
   .field > span {
     margin-bottom: 6px;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
   }
 
   .input {
     height: 46px;
     padding: 0 14px;
-    font-size: 16px;
+    font-size: var(--font-size-input, 16px);
     border-radius: 9px;
   }
 
@@ -303,30 +303,30 @@
     width: 100%;
     height: 46px;
     margin-top: 8px;
-    font-size: 16px;
+    font-size: var(--font-size-body, 16px);
     font-weight: 600;
     border-radius: 9px;
   }
 
   .error-text {
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
   }
 
   .switch {
     margin-top: 18px;
     text-align: center;
     color: var(--muted);
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
   }
 
   .hint {
     margin-bottom: 14px;
-    font-size: 14px;
+    font-size: var(--font-size-secondary, 14px);
   }
 
   .sent {
     margin: 4px 0 8px;
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
     line-height: 1.6;
   }
 

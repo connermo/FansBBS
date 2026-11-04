@@ -219,7 +219,7 @@
 
   h2 {
     margin: 0 0 10px;
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
   }
 
   section {
@@ -262,7 +262,7 @@
 
   .what {
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .n {
@@ -274,19 +274,19 @@
 
   .sub {
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     line-height: 1.5;
   }
 
   .none,
   .note {
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .note {
     margin-top: 8px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .chart {
@@ -310,7 +310,7 @@
 
   .tick {
     fill: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .hit {
@@ -339,7 +339,7 @@
     gap: 6px 16px;
     margin-top: 6px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .key {
@@ -394,7 +394,7 @@
 
   .who strong {
     overflow: hidden;
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -407,13 +407,13 @@
     border-radius: 999px;
     background: var(--accent-soft);
     color: var(--accent);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .when {
     flex-basis: 100%;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .figs {
@@ -423,12 +423,12 @@
     gap: 2px 14px;
     max-width: 55%;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .figs b {
     color: var(--text);
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     font-variant-numeric: tabular-nums;
   }
 
@@ -457,7 +457,7 @@
     gap: 12px;
     min-width: 0;
     color: var(--text);
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     line-height: 1.6;
     text-decoration: none;
   }
@@ -479,7 +479,7 @@
   .feed time {
     flex: none;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-label, 12px);
   }
 
   @media (max-width: 900px) {

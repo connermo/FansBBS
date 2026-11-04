@@ -145,7 +145,7 @@
     overflow: hidden;
     margin-top: 3px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
@@ -169,7 +169,7 @@
     color: var(--muted);
     cursor: pointer;
     font: inherit;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .tabs button.on {

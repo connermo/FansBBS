@@ -352,12 +352,12 @@
   }
 
   .card .what {
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .card .sub {
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-secondary, 11px);
   }
 
   .standouts {
@@ -370,13 +370,13 @@
   .standouts h3,
   .sub-head {
     margin-bottom: 6px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     font-weight: 600;
   }
 
   .standouts ol {
     padding-left: 18px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .standouts li .muted {
@@ -425,7 +425,7 @@
   .code-line,
   .attrs {
     display: block;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     overflow-wrap: anywhere;
   }
 
@@ -436,7 +436,7 @@
     padding: 0 4px;
     border-radius: 4px;
     background: var(--tint);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     text-align: center;
   }
 
@@ -451,7 +451,7 @@
 
   .code {
     margin-left: 4px;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .target {
@@ -481,7 +481,7 @@
     grid-template-columns: max-content 1fr;
     gap: 4px 12px;
     margin-bottom: 14px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .fields dt {
@@ -495,7 +495,7 @@
   .event {
     padding: 8px 0;
     border-top: 1px solid var(--border);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .event p {
@@ -509,7 +509,7 @@
     overflow-x: auto;
     border-radius: 6px;
     background: var(--tint);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }

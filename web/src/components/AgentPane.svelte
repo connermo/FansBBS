@@ -1731,7 +1731,7 @@
 </Dialog>
 
 <style>
-  .writing-selection { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; padding: 4px 10px; border-radius: 8px; background: var(--agent-soft); color: var(--agent); font-size: 12px; }
+  .writing-selection { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; padding: 4px 10px; border-radius: 8px; background: var(--agent-soft); color: var(--agent); font-size: var(--font-size-secondary, 12px); }
   .pane.embedded { flex: 1; }
   .embedded .content { padding-left: 16px; padding-right: 16px; }
   .embedded .compose { padding-left: 12px; padding-right: 12px; }
@@ -1755,7 +1755,7 @@
   .history-resizer:hover::after, .history-resizer:focus-visible::after, .history-resizing .history-resizer::after { background: var(--accent); }
   .history-resizing { cursor: col-resize; user-select: none; }
   .history-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; padding: 0 12px; }
-  .history-heading h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .history-heading h2 { margin: 0; font-size: var(--font-size-secondary, 13px); font-weight: 600; }
   .history-sidebar .sidebar-search { margin: 0 12px 8px; }
   .history-sidebar .history-list { flex: 1; width: auto; max-height: none; min-height: 0; padding: 0 8px 12px; overflow-y: auto; }
   .history-sidebar .history-list .row.current { background: var(--selected); }
@@ -1805,7 +1805,7 @@
 
   .names strong {
     overflow: hidden;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -1813,7 +1813,7 @@
   .sub {
     overflow: hidden;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-secondary, 11px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -1851,7 +1851,7 @@
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     text-decoration: none;
     cursor: pointer;
   }
@@ -1891,13 +1891,13 @@
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--font-size-input, 13px);
   }
 
   .group {
     padding: 8px 8px 3px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
   }
 
@@ -1935,7 +1935,7 @@
   .history .none {
     padding: 10px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .history .row {
@@ -1962,14 +1962,14 @@
 
   .history .title {
     overflow: hidden;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .history time {
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .scroll {
@@ -2008,7 +2008,7 @@
     border-radius: var(--radius);
     background: var(--danger-soft);
     color: var(--danger);
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
   }
 
   .intro {
@@ -2031,14 +2031,14 @@
     gap: 3px;
     margin-top: 4px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .intro .desc {
     max-width: 460px;
     margin-top: 12px;
     color: var(--text);
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
     line-height: 1.7;
   }
 
@@ -2058,7 +2058,7 @@
     background: var(--surface);
     color: var(--text);
     font: inherit;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     line-height: 1.5;
     text-align: left;
     cursor: pointer;
@@ -2157,7 +2157,7 @@
   .edit-actions .note {
     flex: 1;
     margin: 0;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .files {
@@ -2195,7 +2195,7 @@
     background: none;
     color: inherit;
     font: inherit;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     text-align: left;
     cursor: pointer;
   }
@@ -2219,7 +2219,7 @@
   .fsize {
     flex: none;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .file .remove {
@@ -2257,7 +2257,7 @@
     background: var(--surface);
     color: var(--accent);
     font: inherit;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     font-weight: 650;
     white-space: nowrap;
     box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
@@ -2296,7 +2296,7 @@
     border-radius: 16px;
     background: color-mix(in srgb, var(--bg) 88%, transparent);
     color: var(--accent);
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     font-weight: 600;
     pointer-events: none;
   }
@@ -2305,7 +2305,7 @@
     max-height: 62vh;
     margin: 0;
     color: var(--text);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   summary .live {
@@ -2337,7 +2337,7 @@
     padding: 9px 16px;
     border-radius: 18px 18px 4px 18px;
     background: var(--accent-soft);
-    font-size: 16px;
+    font-size: var(--font-size-body, 16px);
     line-height: 26px;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
@@ -2357,7 +2357,7 @@
   /* An answer reads as a post does. */
   .answer :global(.markdown) {
     color: var(--text-body);
-    font-size: 16px;
+    font-size: var(--font-size-body, 16px);
     line-height: 1.7;
     overflow-wrap: anywhere;
   }
@@ -2376,7 +2376,7 @@
     border-radius: 12px;
     background: var(--surface);
     color: var(--muted);
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     line-height: 1.7;
     text-align: left;
   }
@@ -2390,7 +2390,7 @@
     border-radius: 12px;
     background: var(--surface);
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     line-height: 1.5;
   }
 
@@ -2430,7 +2430,7 @@
     padding: 8px 0;
   }
 
-  .image-status { padding: 8px 0; color: var(--muted); font-size: 14px; }
+  .image-status { padding: 8px 0; color: var(--muted); font-size: var(--font-size-body, 14px); }
 
   .dots span {
     width: 7px;
@@ -2469,7 +2469,7 @@
     border-radius: 999px;
     background: var(--tint);
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     cursor: pointer;
     list-style: none;
     user-select: none;
@@ -2494,7 +2494,7 @@
     padding: 2px 0 2px 12px;
     border-left: 2px solid var(--border);
     color: var(--muted);
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     line-height: 1.7;
     white-space: pre-wrap;
   }
@@ -2507,7 +2507,7 @@
     padding: 0 5px;
     border-radius: 4px;
     background: var(--selected);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   pre {
@@ -2519,7 +2519,7 @@
     background: var(--surface);
     color: var(--muted);
     font-family: var(--mono);
-    font-size: 12.5px;
+    font-size: var(--font-size-secondary, 12.5px);
     line-height: 1.55;
     white-space: pre-wrap;
     word-break: break-all;
@@ -2536,7 +2536,7 @@
     border-radius: 8px;
     background: var(--surface);
     list-style: none;
-    font-size: 13.5px;
+    font-size: var(--font-size-secondary, 13.5px);
   }
 
   .sources li {
@@ -2559,7 +2559,7 @@
   .sources .host,
   .sources .none {
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-label, 12px);
   }
 
   pre.result {
@@ -2582,11 +2582,11 @@
     }
   }
 
-  .batch-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 8px; font-size: 14px; }
+  .batch-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 8px; font-size: var(--font-size-body, 14px); }
   .batch-heading label, label.ask { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
   .batch-heading input, .ask input { flex: none; margin-top: 3px; accent-color: var(--agent); }
   .batch-footer { margin: 12px 0 16px; }
-  .batch-footer p { color: var(--muted); font-size: 12px; }
+  .batch-footer p { color: var(--muted); font-size: var(--font-size-secondary, 12px); }
   .batch-footer .actions { flex-wrap: wrap; margin-top: 10px; }
 
   .confirm {
@@ -2600,7 +2600,7 @@
 
   .ask {
     color: var(--agent);
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     font-weight: 600;
   }
 
@@ -2615,7 +2615,7 @@
 
   .where {
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: var(--font-size-secondary, 12.5px);
   }
 
   .draft h3 {
@@ -2641,13 +2641,13 @@
 
   .draft > p:not(.where) {
     margin: 4px 0 0;
-    font-size: 14px;
+    font-size: var(--font-size-secondary, 14px);
   }
 
   .draft pre {
     margin: 4px 0 0;
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     white-space: pre-wrap;
   }
 
@@ -2657,13 +2657,13 @@
     gap: 8px;
     margin: 6px 0;
     color: var(--danger);
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
   }
 
   .note {
     margin: 4px 0;
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .tools-row {
@@ -2711,7 +2711,7 @@
     border-radius: 999px;
     background: none;
     color: var(--text);
-    font-size: 14px;
+    font-size: var(--font-size-input, 14px);
     transition: background 0.12s;
   }
 
@@ -2758,7 +2758,7 @@
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 16px;
+    font-size: var(--font-size-input, 16px);
     line-height: 1.6;
     resize: none;
   }
@@ -2795,18 +2795,18 @@
   }
 
   @media (max-width: 767px) {
-    .names strong { font-size: 16px; }
-    .sub { font-size: 13px; }
-    .menu > a, .menu > button { min-height: 36px; font-size: 14px; }
-    .find input { height: 36px; font-size: 16px; }
-    .history .title { font-size: 15px; }
-    .history time, .group, .tool .tag, .fsize { font-size: 12px; }
+    .names strong { font-size: var(--font-size-body, 16px); }
+    .sub { font-size: var(--font-size-secondary, 13px); }
+    .menu > a, .menu > button { min-height: 36px; font-size: var(--font-size-body, 14px); }
+    .find input { height: 36px; font-size: var(--font-size-input, 16px); }
+    .history .title { font-size: var(--font-size-body, 15px); }
+    .history time, .group, .tool .tag, .fsize { font-size: var(--font-size-label, 12px); }
     .history .none, .intro .by, summary, .note, .sources,
-    .where, button.file, .file .open { font-size: 14px; }
-    .thought { font-size: 15px; }
-    pre, .draft pre { font-size: 14px; }
+    .where, button.file, .file .open { font-size: var(--font-size-secondary, 14px); }
+    .thought { font-size: var(--font-size-body, 15px); }
+    pre, .draft pre { font-size: var(--font-size-secondary, 14px); }
     .sources .host, .sources .none, .edit-actions,
-    .writing-selection, .batch-footer p { font-size: 13px; }
+    .writing-selection, .batch-footer p { font-size: var(--font-size-label, 13px); }
 
     .content {
       padding: 4px 18px 20px;

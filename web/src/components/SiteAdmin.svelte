@@ -513,7 +513,7 @@
   .logo-fallback img { width: 30px; height: 30px; object-fit: contain; }
   .logo-fallback span { overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
   .logo-preview.wide-logo { width: 106px; }
-  .logo-caption { color: var(--muted); font-size: 12px; }
+  .logo-caption { color: var(--muted); font-size: var(--font-size-label, 12px); }
   .logo-upload { cursor: pointer; }
   .logo-upload.busy { opacity: .6; cursor: wait; }
   .logo-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -536,13 +536,13 @@
   }
 
   .setting h3 {
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .setting p {
     max-width: 560px;
     margin-top: 2px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .setting :global(.select) {
@@ -597,7 +597,7 @@
 
   .group {
     margin: 18px 0 6px;
-    font-size: 13px;
+    font-size: var(--font-size-label, 13px);
   }
 
   .limits {
@@ -605,7 +605,7 @@
     border-collapse: collapse;
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .limits th,
@@ -632,7 +632,7 @@
   .limits .help {
     display: block;
     margin-top: 1px;
-    font-size: 11px;
+    font-size: var(--font-size-secondary, 11px);
   }
 
   .limits .value {
@@ -647,12 +647,12 @@
     width: 120px;
     height: 32px;
     padding: 0 8px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .limits .default {
     width: 180px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     white-space: nowrap;
   }
 
@@ -685,7 +685,7 @@
 
   code {
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .tag {
@@ -693,7 +693,7 @@
     border-radius: 4px;
     background: var(--tint);
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
   }
 

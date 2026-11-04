@@ -39,7 +39,7 @@
     border-bottom: 1px solid var(--warning-border);
     background: var(--warning-soft);
     color: var(--warning);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .banner > :global(svg) {

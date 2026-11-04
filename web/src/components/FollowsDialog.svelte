@@ -95,7 +95,7 @@
   }
 
   .who .muted {
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .more {

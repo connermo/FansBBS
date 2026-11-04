@@ -627,7 +627,7 @@
 
   .count {
     color: rgb(255 255 255 / 70%);
-    font-size: 14px;
+    font-size: var(--font-size-secondary, 14px);
     font-variant-numeric: tabular-nums;
   }
 
@@ -661,7 +661,7 @@
   .tools .actual {
     width: auto;
     padding: 0 10px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }

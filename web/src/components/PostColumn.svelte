@@ -575,7 +575,7 @@
 </section>
 
 <style>
-  .refresh-note { padding: 12px; color: var(--muted); font-size: 12px; }
+  .refresh-note { padding: 12px; color: var(--muted); font-size: var(--font-size-secondary, 12px); }
 
   .column {
     position: relative;
@@ -623,7 +623,7 @@
     padding: 0 10px 0 30px;
     border-color: transparent;
     background: var(--tint);
-    font-size: 12px;
+    font-size: var(--font-size-input, 12px);
   }
 
   /* Focused, it turns white with a thin border, so its edge stays sharp
@@ -691,7 +691,7 @@
     background: var(--accent-soft);
     color: var(--accent-strong);
     font: inherit;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     line-height: 18px;
     cursor: pointer;
   }
@@ -741,7 +741,7 @@
     margin-top: 3px;
     overflow: hidden;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -756,11 +756,11 @@
     display: flex;
     gap: 12px;
     padding: 6px 24px 14px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .profile .name {
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     font-weight: 600;
   }
 
@@ -803,7 +803,7 @@
     gap: 3px;
     padding: 1px 8px;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
   }
 
@@ -883,7 +883,7 @@
   }
 
   .title {
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     line-height: 20px;
   }
 
@@ -904,7 +904,7 @@
     border-radius: 4px;
     background: var(--accent-soft);
     color: var(--accent-strong);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
     line-height: 18px;
     vertical-align: 1px;
@@ -916,7 +916,7 @@
     gap: 2px 8px;
     margin-top: 2px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .tabs {
@@ -933,7 +933,7 @@
     color: var(--muted);
     cursor: pointer;
     font: inherit;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .tabs button.on {
@@ -960,7 +960,7 @@
   .excerpt {
     margin-top: 2px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     line-height: 18px;
   }
 
@@ -970,12 +970,12 @@
     gap: 8px;
     margin-bottom: 1px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   /* Quieter than the title, which is what the eye should land on. */
   .meta .author {
-    font-size: 12px;
+    font-size: var(--font-size-label, 12px);
   }
 
   .author {
@@ -1012,7 +1012,7 @@
   .end {
     padding: 16px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     text-align: center;
   }
 
@@ -1026,28 +1026,28 @@
      which iOS zooms the page into it. */
   @media (max-width: 767px) {
     .title {
-      font-size: 16px;
+      font-size: var(--font-size-body, 16px);
     }
 
     .excerpt {
-      font-size: 14px;
+      font-size: var(--font-size-secondary, 14px);
     }
 
     .meta {
-      font-size: 13px;
+      font-size: var(--font-size-label, 13px);
     }
 
     .meta .author {
-      font-size: 14px;
+      font-size: var(--font-size-secondary, 14px);
     }
 
     .tag,
     .tags {
-      font-size: 12px;
+      font-size: var(--font-size-label, 12px);
     }
 
     .tabs button {
-      font-size: 14px;
+      font-size: var(--font-size-body, 14px);
     }
 
     h1 {
@@ -1056,13 +1056,13 @@
 
     .heading p {
       margin-top: 4px;
-      font-size: 14px;
+      font-size: var(--font-size-body, 14px);
     }
 
     form .input {
       height: 36px;
       padding-left: 32px;
-      font-size: 16px;
+      font-size: var(--font-size-input, 16px);
     }
 
     form :global(svg) {

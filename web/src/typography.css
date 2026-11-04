@@ -1,0 +1,12 @@
+/* Shared mobile typography. Component fallbacks keep existing desktop sizes.
+   New styles should choose a role instead of adding a mobile-only pixel override.
+   Avatar glyphs, chart geometry and large headings retain their own sizing. */
+@media (max-width: 767px) {
+  :root {
+    --font-size-caption: 12px;
+    --font-size-label: 13px;
+    --font-size-secondary: 14px;
+    --font-size-body: 16px;
+    --font-size-input: 16px;
+  }
+}

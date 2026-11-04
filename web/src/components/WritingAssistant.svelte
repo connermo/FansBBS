@@ -118,9 +118,9 @@
   .resizer:hover::after, .resizer:focus-visible::after, .resizing .resizer::after { background: var(--accent); }
   .resizing { user-select: none; }
   header { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 12px; }
-  header strong { white-space: nowrap; font-size: 14px; }
+  header strong { white-space: nowrap; font-size: var(--font-size-body, 14px); }
   header :global(.select) { flex: 1; min-width: 0; }
-  .hint { margin: 0; padding: 0 14px 10px; font-size: 12px; color: var(--muted); }
+  .hint { margin: 0; padding: 0 14px 10px; font-size: var(--font-size-secondary, 12px); color: var(--muted); }
   .chat { display: flex; flex: 1; min-height: 0; min-width: 0; }
   .closed { display: none; }
   @container writing-editor (max-width: 899px) {

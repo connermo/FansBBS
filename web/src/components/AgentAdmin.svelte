@@ -643,7 +643,7 @@
     border-radius: var(--radius);
     background: var(--danger-soft);
     color: var(--danger);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .gap {
@@ -655,12 +655,12 @@
   }
 
   .url {
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     word-break: break-all;
   }
 
   .small {
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .clip {
@@ -675,7 +675,7 @@
     border-radius: 4px;
     background: var(--tint);
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .tag.group {
@@ -691,7 +691,7 @@
 
   .groups legend {
     margin-bottom: 6px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     font-weight: 600;
   }
 
@@ -708,7 +708,7 @@
 
   .who .label {
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .trust {
@@ -719,7 +719,7 @@
   .amount > label {
     display: block;
     margin-bottom: 4px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     font-weight: 600;
   }
 
@@ -745,7 +745,7 @@
   .kind {
     margin-right: 8px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .agent {
@@ -772,7 +772,7 @@
   .model label > span {
     display: block;
     margin-bottom: 4px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     font-weight: 600;
   }
 
@@ -793,7 +793,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .actions {

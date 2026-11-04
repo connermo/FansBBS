@@ -204,7 +204,7 @@
 
   .desc {
     margin-top: 2px;
-    font-size: 11px;
+    font-size: var(--font-size-secondary, 11px);
   }
 
   .groups {
@@ -219,7 +219,7 @@
   }
 
   h3 {
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     font-weight: 700;
   }
 

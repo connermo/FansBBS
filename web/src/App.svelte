@@ -299,16 +299,16 @@
   .private-card { position: relative; overflow: hidden; padding: clamp(28px, 5vw, 64px); display: flex; flex-direction: column; justify-content: space-between; background: radial-gradient(circle at 82% 30%, #4b705c, transparent 35%), linear-gradient(135deg, #152b28, #263f36 70%, #344d3b); }
   .private-card::after { content: ''; position: absolute; width: 450px; height: 450px; right: -120px; top: 8%; border: 1px solid #bcd7ae40; border-radius: 50%; box-shadow: 0 0 0 55px #bcd7ae0a, 0 0 0 110px #bcd7ae08; pointer-events: none; }
   .private-brand, .private-copy, .private-footer { position: relative; z-index: 1; }
-  .private-brand { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+  .private-brand { font-size: var(--font-size-secondary, 13px); font-weight: 700; letter-spacing: .08em; }
   .private-wordmark { width: 200px; max-width: 100%; height: 64px; object-fit: contain; object-position: left center; }
   .private-wordmark.default-wordmark { width: 106px; height: 40px; }
   .private-logo { width: 32px; height: 32px; margin-right: 10px; vertical-align: middle; object-fit: contain; border-radius: 4px; }
   .private-dots { color: #b8d797; font-size: 9px; letter-spacing: .12em; margin-right: 12px; }
-  .private-community, .private-kicker { color: #b7cdb5; font-size: 11px; letter-spacing: .14em; }
+  .private-community, .private-kicker { color: #b7cdb5; font-size: var(--font-size-caption, 11px); letter-spacing: .14em; }
   .private-copy { padding: 70px 0 45px; }
   .private-copy h1 { margin: 20px 0; font-size: clamp(42px, 7vw, 76px); line-height: 1.15; letter-spacing: -.05em; }
   .private-copy > p:last-child { max-width: 440px; color: #d5e1d2; line-height: 1.8; }
-  .private-footer { padding-top: 22px; border-top: 1px solid #ffffff40; color: #d5e1d2; font-size: 13px; }
+  .private-footer { padding-top: 22px; border-top: 1px solid #ffffff40; color: #d5e1d2; font-size: var(--font-size-secondary, 13px); }
   .private-footer span { color: #a8bda6; }
   .private-form { display: flex; align-items: center; justify-content: center; padding: clamp(32px, 5vw, 64px); color: var(--text); }
   @media (max-width: 700px) { .private-welcome { display: block; padding: 0; background: var(--surface); } .private-layout { display: block; min-height: 100dvh; border-radius: 0; box-shadow: none; } .private-card { min-height: 270px; } .private-card::after { width: 260px; height: 260px; right: -120px; top: 14%; } .private-copy { padding: 42px 0 32px; } .private-copy h1 { font-size: 42px; } .private-form { padding: 40px 28px 56px; } }

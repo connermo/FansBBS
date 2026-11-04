@@ -225,7 +225,7 @@
 
   .desc {
     margin-top: 2px;
-    font-size: 11px;
+    font-size: var(--font-size-secondary, 11px);
   }
 
   .tag {
@@ -234,7 +234,7 @@
     border-radius: 4px;
     background: var(--tint);
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
   }
 
@@ -268,7 +268,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .actions {

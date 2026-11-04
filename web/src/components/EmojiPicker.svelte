@@ -294,7 +294,7 @@
     outline: none;
     background: none;
     color: var(--text);
-    font-size: 14px;
+    font-size: var(--font-size-input, 14px);
   }
 
   .kinds {
@@ -350,7 +350,7 @@
     padding: 8px 4px 4px;
     background: var(--surface);
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     font-weight: 500;
   }
 
@@ -385,7 +385,7 @@
   .none {
     padding: 24px 12px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     text-align: center;
   }
 
@@ -410,7 +410,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .what strong {
@@ -422,12 +422,12 @@
 
   .what code {
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .hint {
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-secondary, 11px);
     line-height: 1.4;
   }
 

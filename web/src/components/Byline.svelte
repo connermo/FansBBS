@@ -59,7 +59,7 @@
     border-radius: 4px;
     background: var(--agent-soft);
     color: var(--agent);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 700;
     letter-spacing: 0;
     line-height: 1;

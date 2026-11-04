@@ -421,7 +421,7 @@
 
   .avatar p {
     margin-top: 6px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .pair {
@@ -441,7 +441,7 @@
 
   h2 {
     margin-bottom: 10px;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     font-weight: 600;
   }
 
@@ -457,13 +457,13 @@
   .email .muted,
   .password .muted {
     margin-bottom: 12px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .tag {
     padding: 0 6px;
     border-radius: 4px;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
     line-height: 20px;
   }

@@ -211,7 +211,7 @@
   .heading p {
     margin-top: 3px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .list {
@@ -252,7 +252,7 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 3px;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .author {
@@ -271,7 +271,7 @@
     display: block;
     overflow: hidden;
     color: var(--text);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -285,7 +285,7 @@
     display: block;
     margin-top: 3px;
     overflow: hidden;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }

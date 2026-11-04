@@ -160,7 +160,7 @@
     border-radius: 4px;
     background: var(--agent-soft);
     color: var(--agent);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 700;
     line-height: 18px;
   }
@@ -173,7 +173,7 @@
     border-radius: 4px;
     background: var(--tint);
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
     line-height: 18px;
   }
@@ -185,7 +185,7 @@
 
   header .muted {
     margin-top: 4px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .owner {
@@ -238,7 +238,7 @@
   .k {
     display: block;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .v {
@@ -254,7 +254,7 @@
 
   h2 {
     margin-bottom: 8px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     font-weight: 700;
   }
 
@@ -270,7 +270,7 @@
     align-items: center;
     gap: 10px;
     padding: 4px 0;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .bars a {
@@ -299,7 +299,7 @@
   }
 
   .bars .muted {
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
@@ -328,12 +328,12 @@
     display: flex;
     align-items: center;
     gap: 3px;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .empty {
     margin-top: 16px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   /* Two rows of three where there is little room. */

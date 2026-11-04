@@ -286,13 +286,13 @@
 
   h1 {
     flex: 1;
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
   }
 
   .drawer {
     display: none;
     margin-left: -8px;
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
   }
 
   .scroll {
@@ -313,7 +313,7 @@
 
   h2 {
     margin: 28px 0 12px;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
   }
 
   .secret {
@@ -363,7 +363,7 @@
     margin-bottom: 4px;
     padding: 0;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   ul {
@@ -399,7 +399,7 @@
     border-radius: 4px;
     background: var(--danger-soft);
     color: var(--danger);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 400;
   }
 
@@ -408,7 +408,7 @@
     flex-wrap: wrap;
     gap: 2px 14px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .detail code {
@@ -419,7 +419,7 @@
     display: block;
     padding: 0 0 14px;
     border-top: 0;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   table {

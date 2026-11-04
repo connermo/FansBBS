@@ -64,7 +64,7 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   th {
@@ -74,7 +74,7 @@
     border-bottom: 1px solid var(--border);
     background: var(--bg);
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
     text-align: left;
     white-space: nowrap;
@@ -129,7 +129,7 @@
     gap: 8px;
     padding: 28px 16px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .foot {
@@ -168,7 +168,7 @@
       flex: none;
       width: 72px;
       color: var(--muted);
-      font-size: 11px;
+      font-size: var(--font-size-caption, 11px);
       content: attr(data-label);
     }
 

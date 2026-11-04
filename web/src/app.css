@@ -1,3 +1,5 @@
+@import './typography.css';
+
 :root {
   color-scheme: light;
   /* What a box to type in looks like when focused: lifted by a shadow, its
@@ -208,7 +210,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.5 var(--font);
+  font: var(--font-size-body, 14px)/1.5 var(--font);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -286,7 +288,7 @@ textarea {
 .btn.small {
   height: 28px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: var(--font-size-secondary, 12px);
 }
 
 .btn.plain {
@@ -354,7 +356,7 @@ textarea {
 .field > span {
   display: block;
   margin-bottom: 4px;
-  font-size: 12px;
+  font-size: var(--font-size-secondary, 12px);
   color: var(--muted);
 }
 
@@ -380,7 +382,7 @@ textarea.input {
 
 .error-text {
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--font-size-secondary, 12px);
 }
 
 .muted {
@@ -421,7 +423,7 @@ textarea.input {
 /* Rendered Markdown. The markup comes from user content, so it cannot carry
    component-scoped classes and is styled from here. */
 .markdown {
-  font-size: 14px;
+  font-size: var(--font-size-body, 14px);
   line-height: 1.75;
   overflow-wrap: anywhere;
 }
@@ -502,7 +504,7 @@ textarea.input {
 .markdown pre code {
   padding: 0;
   background: none;
-  font-size: 12px;
+  font-size: var(--font-size-secondary, 12px);
   overflow-wrap: normal;
 }
 
@@ -596,7 +598,7 @@ textarea.input {
 .markdown [data-card-site] {
   overflow: hidden;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-size-secondary, 12px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -615,7 +617,7 @@ textarea.input {
 
 .markdown [data-card-desc] {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--font-size-secondary, 13px);
 }
 
 .markdown [data-card-meta] {
@@ -625,7 +627,7 @@ textarea.input {
   align-items: center;
   margin-top: 2px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-size-secondary, 12px);
 }
 
 .markdown [data-card-state],
@@ -743,7 +745,7 @@ textarea.input {
 .markdown [data-video-dressed] [data-video-label] {
   max-width: 85%;
   padding: 0 12px;
-  font-size: 15px;
+  font-size: var(--font-size-body, 15px);
   line-height: 1.4;
   text-align: center;
   text-shadow: 0 1px 3px rgb(0 0 0 / 60%);
@@ -781,6 +783,6 @@ textarea.input {
 }
 
 .markdown [data-video-note] {
-  font-size: 12px;
+  font-size: var(--font-size-secondary, 12px);
   color: #a1a1aa;
 }

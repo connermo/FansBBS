@@ -415,7 +415,7 @@
     border-radius: 4px;
     background: var(--warning-soft);
     color: var(--warning);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
   }
 
@@ -470,17 +470,17 @@
 
   .head .names {
     flex: 1;
-    font-size: 16px;
+    font-size: var(--font-size-body, 16px);
   }
 
   .head time {
     flex: none;
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-label, 13px);
   }
 
   .thread-item .head .names {
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
   }
 
   /* The mark stays inside the reply, clear of the lines between replies. */
@@ -525,7 +525,7 @@
     flex: 1;
     min-width: 0;
     color: var(--muted);
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
   }
 
   .quote-head .icon-btn {
@@ -543,7 +543,7 @@
   .comment :global(.markdown),
   .quote-text {
     color: var(--text-body);
-    font-size: 16px;
+    font-size: var(--font-size-body, 16px);
     line-height: 1.7;
   }
 
@@ -579,7 +579,7 @@
     border-radius: 0 6px 6px 0;
     background: var(--tint);
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     overflow-wrap: anywhere;
   }
 
@@ -598,7 +598,7 @@
     background: none;
     color: var(--muted);
     cursor: pointer;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .text:hover {
@@ -613,7 +613,7 @@
   .note {
     padding: 12px 0;
     color: var(--muted);
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
   }
 
   .reply {
@@ -626,13 +626,13 @@
     border-radius: var(--radius);
     background: var(--tint);
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .closed.note {
     padding: 0;
     background: none;
-    font-size: 11px;
+    font-size: var(--font-size-secondary, 11px);
   }
 
   /* Written at the size it will read at. */
@@ -640,7 +640,7 @@
     min-height: 48px;
     max-height: 50vh;
     padding: 10px 14px;
-    font-size: 16px;
+    font-size: var(--font-size-input, 16px);
     line-height: 1.7;
     border-color: transparent;
     background: var(--tint);
@@ -665,7 +665,7 @@
     justify-content: flex-end;
     gap: 12px;
     margin-top: 10px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .reply.open .send {
@@ -686,7 +686,7 @@
     border-left: 3px solid var(--accent);
     background: var(--tint);
     color: var(--muted);
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
   }
 
   .quoting span {

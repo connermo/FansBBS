@@ -445,7 +445,7 @@
   .tools button.text {
     width: auto;
     padding: 0 7px;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .tools button.on {
@@ -462,7 +462,7 @@
     margin-left: auto;
     padding-right: 6px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .sep {
@@ -545,7 +545,7 @@
     border-radius: 6px;
     background: none;
     color: var(--text);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     text-align: left;
     cursor: pointer;
   }
@@ -563,7 +563,7 @@
     min-width: 0;
     overflow: hidden;
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -574,7 +574,7 @@
     margin-left: auto;
     overflow: hidden;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-body, 12px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -584,7 +584,7 @@
     border-top: 1px solid var(--border);
     margin-top: 4px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   /* The emoji button sits with the toolbar's own. */
@@ -614,7 +614,7 @@
     max-width: 640px;
     overflow: hidden;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }

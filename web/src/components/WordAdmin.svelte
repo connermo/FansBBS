@@ -157,7 +157,7 @@
 
   h3 {
     margin: 0 0 10px;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
   }
 
   textarea {
@@ -174,12 +174,12 @@
 
   .panel .muted {
     margin: 8px 0 0;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .verdict {
     margin-top: 10px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .verdict p {
@@ -203,7 +203,7 @@
     border-radius: 4px;
     background: var(--tint);
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
   }
 

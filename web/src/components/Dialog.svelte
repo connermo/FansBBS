@@ -146,7 +146,7 @@
   }
 
   h2 {
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
   }
 
   .large h2 {

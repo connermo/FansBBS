@@ -360,7 +360,7 @@
   }
 
   .group h3 {
-    font-size: 14px;
+    font-size: var(--font-size-secondary, 14px);
     font-weight: 700;
   }
 
@@ -370,7 +370,7 @@
   }
 
   .group .count {
-    font-size: 12px;
+    font-size: var(--font-size-label, 12px);
   }
 
   .tools {
@@ -431,7 +431,7 @@
     margin: 0;
     padding: 12px 16px 12px 40px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   /* Where a dragged forum would land. */
@@ -471,7 +471,7 @@
     min-height: 34px;
     padding: 0 10px 0 6px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .ghost {
@@ -484,7 +484,7 @@
     border-radius: var(--radius);
     background: var(--text);
     color: #fff;
-    font-size: 13px;
+    font-size: var(--font-size-label, 13px);
     font-weight: 600;
     pointer-events: none;
     box-shadow: 0 6px 20px rgb(0 0 0 / 20%);

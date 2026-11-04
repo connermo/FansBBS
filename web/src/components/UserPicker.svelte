@@ -157,7 +157,7 @@
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     text-align: left;
     cursor: pointer;
   }
@@ -175,6 +175,6 @@
 
   .muted {
     flex: none;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 </style>

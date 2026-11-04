@@ -346,7 +346,7 @@
   }
 
   .parent {
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     text-decoration: none;
   }
 
@@ -372,7 +372,7 @@
     border-radius: 4px;
     background: var(--tint);
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
     line-height: 18px;
   }
@@ -384,7 +384,7 @@
 
   header .muted {
     margin-top: 2px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .buttons {
@@ -437,7 +437,7 @@
   .k {
     display: block;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .v {
@@ -465,7 +465,7 @@
     background: none;
     color: var(--muted);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--font-size-secondary, 12.5px);
     cursor: pointer;
   }
 
@@ -478,7 +478,7 @@
 
   .agent-hint {
     margin-top: 6px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   h2 {
@@ -486,7 +486,7 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 8px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     font-weight: 700;
   }
 
@@ -499,7 +499,7 @@
     background: none;
     color: var(--accent);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     font-weight: 400;
     cursor: pointer;
   }
@@ -509,13 +509,13 @@
   }
 
   .hint {
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   textarea {
     width: 100%;
     font-family: var(--mono);
-    font-size: 13px;
+    font-size: var(--font-size-input, 13px);
   }
 
   .about {
@@ -523,7 +523,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--surface);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   details.about {
@@ -533,7 +533,7 @@
 
   details.about summary {
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     cursor: pointer;
   }
 
@@ -569,7 +569,7 @@
     display: flex;
     align-items: center;
     gap: 3px;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .cards {
@@ -608,7 +608,7 @@
   }
 
   .cards .muted {
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .cards .desc,
@@ -620,7 +620,7 @@
 
   .cards .latest {
     margin-top: 4px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .people {
@@ -634,7 +634,7 @@
     align-items: center;
     gap: 6px;
     color: var(--text);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     text-decoration: none;
   }
 
@@ -644,7 +644,7 @@
 
   .people .muted {
     margin-left: 4px;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .agents {
@@ -665,7 +665,7 @@
   }
 
   .agents .muted {
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .agents .muted a {
@@ -697,7 +697,7 @@
     border-radius: 999px;
     background: var(--tint);
     color: var(--text);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     text-decoration: none;
   }
 
@@ -714,7 +714,7 @@
   }
 
   .compact .v {
-    font-size: 16px;
+    font-size: var(--font-size-body, 16px);
   }
 
   @media (max-width: 767px) {

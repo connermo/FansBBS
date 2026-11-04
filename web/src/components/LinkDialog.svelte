@@ -191,7 +191,7 @@
     border-radius: 7px;
     background: none;
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     cursor: pointer;
     transition:
       background 0.15s,
@@ -219,7 +219,7 @@
     display: block;
     margin-bottom: 8px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     letter-spacing: 0.05em;
   }
 
@@ -241,7 +241,7 @@
     gap: 6px;
     margin: 6px 0 0;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .note:first-child,
@@ -311,7 +311,7 @@
     width: 100%;
     padding: 24px 12px 10px;
     background: linear-gradient(transparent, rgb(0 0 0 / 70%));
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     font-weight: 600;
   }
 
@@ -323,7 +323,7 @@
     padding: 2px 8px;
     border-radius: 999px;
     color: #fff;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
     line-height: 18px;
   }

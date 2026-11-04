@@ -476,7 +476,7 @@
   }
 
   .bar strong {
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
   }
 
   .scroll {
@@ -502,7 +502,7 @@
     padding: 12px 16px;
     border-radius: 12px;
     background: var(--accent-soft);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     line-height: 1.6;
   }
 
@@ -514,7 +514,7 @@
 
   .forum-picks small {
     display: block;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   section {
@@ -527,7 +527,7 @@
 
   h2 {
     margin-bottom: 14px;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     font-weight: 750;
   }
 
@@ -540,7 +540,7 @@
 
   .look p {
     margin-top: 6px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .buttons {
@@ -558,13 +558,13 @@
     align-items: baseline;
     gap: 8px;
     margin-bottom: 5px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     font-weight: 600;
   }
 
   .field em {
     color: var(--muted);
-    font-size: 11.5px;
+    font-size: var(--font-size-caption, 11.5px);
     font-style: normal;
     font-weight: 400;
   }
@@ -577,12 +577,12 @@
     display: block;
     margin-top: 4px;
     color: var(--muted);
-    font-size: 11.5px;
+    font-size: var(--font-size-caption, 11.5px);
   }
 
   .mono {
     font-family: var(--mono);
-    font-size: 12.5px;
+    font-size: var(--font-size-secondary, 12.5px);
   }
 
   .starter {
@@ -609,7 +609,7 @@
     background: none;
     color: var(--muted);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--font-size-secondary, 12.5px);
     cursor: pointer;
   }
 
@@ -665,12 +665,12 @@
   }
 
   .choice strong {
-    font-size: 13.5px;
+    font-size: var(--font-size-secondary, 13.5px);
   }
 
   .choice span {
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .presets {
@@ -687,7 +687,7 @@
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     cursor: pointer;
   }
 
@@ -703,7 +703,7 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 14px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .test small {
@@ -733,14 +733,14 @@
 
   .check span {
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: var(--font-size-secondary, 12.5px);
     line-height: 1.6;
   }
 
   .check strong {
     display: block;
     color: var(--text);
-    font-size: 13.5px;
+    font-size: var(--font-size-secondary, 13.5px);
   }
 
   .hint {
@@ -748,7 +748,7 @@
     padding-top: 14px;
     border-top: 1px solid var(--border);
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: var(--font-size-secondary, 12.5px);
   }
 
   .narrow {
@@ -757,7 +757,7 @@
 
   .small {
     margin-bottom: 14px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .content {
@@ -782,7 +782,7 @@
 
   .foot .error-text {
     margin-right: auto;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   @media (max-width: 767px) {

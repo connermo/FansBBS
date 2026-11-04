@@ -241,7 +241,7 @@
     width: auto;
     gap: 6px;
     padding: 0 10px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .actions {

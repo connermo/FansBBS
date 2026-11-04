@@ -203,7 +203,7 @@
     display: -webkit-box;
     overflow: hidden;
     max-width: 90%;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     line-height: 1.4;
     text-shadow: 0 1px 3px rgb(0 0 0 / 60%);
     -webkit-box-orient: vertical;
@@ -212,7 +212,7 @@
 
   .over small {
     color: #d4d4d8;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
   }
 
@@ -245,7 +245,7 @@
   .site code {
     overflow: hidden;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -255,7 +255,7 @@
     padding: 2px 8px;
     border-radius: 999px;
     color: #fff;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
     line-height: 18px;
   }
@@ -275,7 +275,7 @@
     min-height: 20px;
     margin: 10px 0 0;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .hint.bad {

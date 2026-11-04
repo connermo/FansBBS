@@ -162,7 +162,7 @@
 
   .bar strong {
     overflow: hidden;
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -212,7 +212,7 @@
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 13.5px;
+    font-size: var(--font-size-input, 13.5px);
   }
 
   .row {
@@ -237,7 +237,7 @@
     background: none;
     color: var(--muted);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--font-size-secondary, 12.5px);
     cursor: pointer;
   }
 
@@ -252,7 +252,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     cursor: pointer;
   }
 
@@ -262,7 +262,7 @@
 
   .note {
     margin-top: 10px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .skeleton.line {
@@ -279,14 +279,14 @@
     gap: 8px;
     padding: 48px 16px;
     color: var(--muted);
-    font-size: 13.5px;
+    font-size: var(--font-size-secondary, 13.5px);
     text-align: center;
   }
 
   h2 {
     margin: 20px 0 6px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     font-weight: 700;
   }
 
@@ -304,7 +304,7 @@
     grid-template-columns: 44px 18px 1fr;
     gap: 8px;
     padding: 10px 14px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     line-height: 1.55;
   }
 
@@ -314,7 +314,7 @@
 
   time {
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-label, 12px);
     font-variant-numeric: tabular-nums;
     line-height: 20px;
   }
@@ -345,7 +345,7 @@
     border-radius: 999px;
     background: var(--tint);
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     line-height: 18px;
     vertical-align: 1px;
   }
@@ -362,19 +362,19 @@
 
   .error-text {
     margin-top: 2px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     overflow-wrap: anywhere;
   }
 
   .cost {
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .links {
     display: flex;
     gap: 12px;
     margin-top: 2px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .links a {

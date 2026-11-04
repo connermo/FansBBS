@@ -134,7 +134,7 @@
 {/if}
 
 <style>
-  .software-version { margin: 0 0 20px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .software-version { margin: 0 0 20px; color: var(--muted); font-size: var(--font-size-secondary, 13px); overflow-wrap: anywhere; }
   .software-version code { color: var(--text); font-family: var(--mono); }
   .state {
     display: flex;
@@ -182,7 +182,7 @@
 
   .what {
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .grid {
@@ -196,7 +196,7 @@
   .metrics {
     width: 100%;
     border-collapse: collapse;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
   }
 
   .metrics th,
@@ -214,7 +214,7 @@
 
   .metrics thead th {
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     font-weight: 600;
   }
 
@@ -243,7 +243,7 @@
 
   .tick {
     fill: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   figcaption {
@@ -251,7 +251,7 @@
     gap: 16px;
     margin-top: 6px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .key {
@@ -271,7 +271,7 @@
     flex-wrap: wrap;
     gap: 8px 32px;
     margin: 0;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
   }
 
   .totals div {

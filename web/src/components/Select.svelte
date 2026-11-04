@@ -240,7 +240,7 @@
     background: var(--surface);
     box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
     color: var(--text);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     font-weight: 400;
     letter-spacing: 0;
   }

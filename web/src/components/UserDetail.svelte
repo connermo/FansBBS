@@ -127,7 +127,7 @@
 <style>
   .back {
     margin-bottom: 12px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .back a {
@@ -169,7 +169,7 @@
 
   .titles p {
     margin-top: 2px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .titles a {
@@ -194,14 +194,14 @@
 
   h3 {
     margin-bottom: 8px;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
   }
 
   dl {
     margin: 0;
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   dl div {
@@ -234,7 +234,7 @@
     margin: 0 0 8px;
     padding: 0;
     list-style: none;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .record li {
@@ -260,7 +260,7 @@
     border-radius: 4px;
     background: var(--tint);
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
     white-space: nowrap;
   }

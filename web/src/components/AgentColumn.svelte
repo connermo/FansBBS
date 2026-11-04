@@ -335,7 +335,7 @@
   .heading p {
     margin-top: 3px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .boxes {
@@ -351,7 +351,7 @@
     background: none;
     color: var(--muted);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     cursor: pointer;
   }
 
@@ -386,7 +386,7 @@
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--font-size-input, 13px);
   }
 
   .list {
@@ -444,17 +444,17 @@
     border-radius: 9px;
     background: var(--warning-soft);
     color: var(--warning);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
     white-space: nowrap;
   }
 
-  .chat-users { margin-left: auto; flex: none; color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .chat-users { margin-left: auto; flex: none; color: var(--muted); font-size: var(--font-size-caption, 11px); white-space: nowrap; }
 
   .name {
     overflow: hidden;
     color: var(--text);
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     font-weight: 650;
     line-height: 1.4;
     text-overflow: ellipsis;
@@ -470,14 +470,14 @@
     border-radius: 999px;
     background: var(--accent-soft);
     color: var(--accent);
-    font-size: 10.5px;
+    font-size: var(--font-size-caption, 10.5px);
     line-height: 17px;
   }
 
   time {
     flex: none;
     margin-left: auto;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .dot {
@@ -532,7 +532,7 @@
   .excerpt,
   .by {
     overflow: hidden;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -541,7 +541,7 @@
     display: -webkit-box;
     overflow: hidden;
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: var(--font-size-secondary, 12.5px);
     line-height: 1.5;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -569,7 +569,7 @@
     gap: 10px;
     padding: 40px 28px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     line-height: 1.6;
     text-align: center;
   }
@@ -582,15 +582,15 @@
 
   @media (max-width: 767px) {
     .heading { padding-left: 16px; padding-right: 16px; }
-    .heading p { font-size: 13px; line-height: 1.5; }
-    .boxes button { min-height: 36px; padding: 6px 12px; font-size: 14px; }
-    .search input { height: 36px; font-size: 16px; }
+    .heading p { font-size: var(--font-size-secondary, 13px); line-height: 1.5; }
+    .boxes button { min-height: 36px; padding: 6px 12px; font-size: var(--font-size-body, 14px); }
+    .search input { height: 36px; font-size: var(--font-size-input, 16px); }
     li a { padding-left: 16px; padding-right: 16px; }
-    .name { font-size: 16px; }
-    .excerpt, .by, .desc { font-size: 14px; line-height: 1.5; }
-    time, .chat-users, .pending-badge { font-size: 12px; }
-    .tag { font-size: 11px; }
+    .name { font-size: var(--font-size-body, 16px); }
+    .excerpt, .by, .desc { font-size: var(--font-size-secondary, 14px); line-height: 1.5; }
+    time, .chat-users, .pending-badge { font-size: var(--font-size-label, 12px); }
+    .tag { font-size: var(--font-size-caption, 11px); }
     .placeholder { padding-left: 16px; padding-right: 16px; }
-    .state { font-size: 14px; }
+    .state { font-size: var(--font-size-body, 14px); }
   }
 </style>

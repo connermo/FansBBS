@@ -404,7 +404,7 @@
     gap: 6px;
     margin: 8px 0 28px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .group {
@@ -435,12 +435,12 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 6px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .head time {
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .text {
@@ -453,7 +453,7 @@
     background: none;
     color: var(--muted);
     font: inherit;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     cursor: pointer;
   }
 
@@ -481,7 +481,7 @@
     justify-content: space-between;
     gap: 12px;
     margin-top: 8px;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   /* The emoji button at the start of the row, the rest at its end. */
@@ -503,7 +503,7 @@
     padding: 1px 4px 1px 10px;
     border-radius: 999px;
     background: var(--tint);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .chip button {

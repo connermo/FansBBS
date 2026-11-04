@@ -69,7 +69,7 @@
   .text p {
     max-width: 680px;
     margin-top: 4px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .acts {
@@ -116,7 +116,7 @@
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--font-size-input, 13px);
   }
 
   .filters {

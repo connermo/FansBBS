@@ -294,7 +294,7 @@
 
   .bar strong {
     overflow: hidden;
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -329,7 +329,7 @@
   .intro {
     margin-bottom: 14px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     line-height: 1.6;
   }
 
@@ -338,7 +338,7 @@
     padding: 10px 14px;
     border-radius: 10px;
     background: var(--tint);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .card {
@@ -351,7 +351,7 @@
 
   h2 {
     margin-bottom: 14px;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     font-weight: 750;
   }
 
@@ -365,13 +365,13 @@
     align-items: baseline;
     gap: 8px;
     margin-bottom: 5px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     font-weight: 600;
   }
 
   .field em {
     color: var(--muted);
-    font-size: 11.5px;
+    font-size: var(--font-size-caption, 11.5px);
     font-style: normal;
     font-weight: 400;
   }
@@ -380,7 +380,7 @@
     display: block;
     margin-top: 6px;
     color: var(--muted);
-    font-size: 11.5px;
+    font-size: var(--font-size-caption, 11.5px);
   }
 
   .seg {
@@ -397,7 +397,7 @@
     background: none;
     color: var(--muted);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--font-size-secondary, 12.5px);
     cursor: pointer;
   }
 
@@ -429,7 +429,7 @@
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--font-size-secondary, 12.5px);
     cursor: pointer;
   }
 
@@ -452,7 +452,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .check {
@@ -470,14 +470,14 @@
 
   .check span {
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: var(--font-size-secondary, 12.5px);
     line-height: 1.6;
   }
 
   .check strong {
     display: block;
     color: var(--text);
-    font-size: 13.5px;
+    font-size: var(--font-size-secondary, 13.5px);
   }
 
   .actions {
@@ -490,7 +490,7 @@
 
   .actions .error-text {
     margin-right: auto;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .empty {
@@ -504,7 +504,7 @@
   }
 
   .empty p {
-    font-size: 13.5px;
+    font-size: var(--font-size-secondary, 13.5px);
   }
 
   .empty p:first-of-type {
@@ -533,12 +533,12 @@
   }
 
   .title strong {
-    font-size: 14.5px;
+    font-size: var(--font-size-body, 14.5px);
   }
 
   .sub {
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: var(--font-size-secondary, 12.5px);
   }
 
   .switch input {
@@ -554,7 +554,7 @@
     overflow: hidden;
     margin: 8px 0;
     color: var(--text);
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     line-height: 1.6;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
@@ -568,7 +568,7 @@
     align-items: center;
     gap: 4px 12px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .tag {
@@ -576,7 +576,7 @@
     border-radius: 999px;
     background: var(--tint);
     color: var(--text);
-    font-size: 11.5px;
+    font-size: var(--font-size-label, 11.5px);
   }
 
   .tag.running,
@@ -592,7 +592,7 @@
 
   .error-text.small {
     margin-top: 6px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .buttons {

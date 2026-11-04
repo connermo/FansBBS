@@ -183,7 +183,7 @@
     max-width: 100%;
     overflow: hidden;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-body, 11px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -191,6 +191,6 @@
   .more,
   .note {
     margin-top: 10px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 </style>

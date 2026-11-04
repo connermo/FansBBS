@@ -268,7 +268,7 @@
   .brand-wordmark.default-wordmark { width: 106px; height: 40px; }
   .brand-logo.has-wordmark { display: none; }
   .brand-logo { flex: none; object-fit: contain; border-radius: 4px; }
-  .brand-name { overflow: hidden; margin-left: 8px; font-size: 16px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+  .brand-name { overflow: hidden; margin-left: 8px; font-size: var(--font-size-body, 16px); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 
   nav {
     flex: 1;
@@ -279,7 +279,7 @@
 
   h2 {
     margin: 18px 10px 4px;
-    font-size: 14px;
+    font-size: var(--font-size-body, 14px);
     font-weight: 700;
   }
 
@@ -329,14 +329,14 @@
     border-radius: 6px;
     background: var(--tint);
     color: var(--forum-color, var(--muted));
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     font-weight: 600;
   }
 
   .initial.sub {
     width: 18px;
     height: 18px;
-    font-size: 11px;
+    font-size: var(--font-size-secondary, 11px);
   }
 
   :global(:root[data-theme='dark']) .initial {
@@ -346,7 +346,7 @@
 
   .item.sub {
     padding-left: 26px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .private {
@@ -361,7 +361,7 @@
     border-radius: 10px;
     background: var(--accent-fill);
     color: #fff;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     line-height: 20px;
@@ -389,7 +389,7 @@
 
   .manage {
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     font-weight: 400;
     text-decoration: none;
   }
@@ -409,7 +409,7 @@
 
   .more {
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   button.item:hover {
@@ -419,7 +419,7 @@
   .note {
     padding: 8px 10px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .note .btn {
@@ -477,7 +477,7 @@
 
   .guest .btn {
     height: 38px;
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
     font-weight: 600;
   }
 
@@ -681,7 +681,7 @@
   @media (max-width: 767px) {
     aside {
       width: 280px;
-      font-size: 16px;
+      font-size: var(--font-size-body, 16px);
     }
 
     .appearance :global(.icon-btn) {
@@ -691,12 +691,12 @@
 
     .appearance :global(.menu button) {
       min-height: 44px;
-      font-size: 15px;
+      font-size: var(--font-size-body, 15px);
     }
 
     h2 {
       margin: 20px 12px 6px;
-      font-size: 15px;
+      font-size: var(--font-size-body, 15px);
     }
 
     .item {
@@ -716,36 +716,36 @@
     .initial {
       width: 26px;
       height: 26px;
-      font-size: 14px;
+      font-size: var(--font-size-body, 14px);
     }
 
     .initial.sub {
       width: 22px;
       height: 22px;
-      font-size: 13px;
+      font-size: var(--font-size-secondary, 13px);
     }
 
     .item.sub {
       padding-left: 30px;
-      font-size: 15px;
+      font-size: var(--font-size-body, 15px);
     }
 
     .count {
       min-width: 22px;
-      font-size: 12px;
+      font-size: var(--font-size-label, 12px);
       line-height: 22px;
     }
 
     .manage,
     .more,
     .note {
-      font-size: 14px;
+      font-size: var(--font-size-secondary, 14px);
     }
 
     .menu a,
     .menu button {
       padding: 10px 12px;
-      font-size: 16px;
+      font-size: var(--font-size-body, 16px);
     }
 
     /* Taller under a finger. */
@@ -755,7 +755,7 @@
 
     .guest .btn {
       height: 46px;
-      font-size: 16px;
+      font-size: var(--font-size-body, 16px);
     }
   }
 

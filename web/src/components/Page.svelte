@@ -42,13 +42,13 @@
 
   h1 {
     flex: 1;
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
   }
 
   .drawer {
     display: none;
     margin-left: -8px;
-    font-size: 15px;
+    font-size: var(--font-size-body, 15px);
   }
 
   .scroll {

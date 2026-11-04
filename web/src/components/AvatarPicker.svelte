@@ -73,7 +73,7 @@
   .choices button:hover { background: var(--selected); }
   .choices button.selected { border-color: var(--accent); background: var(--selected); }
   .choices img { display: block; width: 100%; height: 100%; border-radius: 50%; }
-  .credit { margin: 12px 0 18px; font-size: 12px; color: var(--muted); }
+  .credit { margin: 12px 0 18px; font-size: var(--font-size-secondary, 12px); color: var(--muted); }
   .credit a { color: inherit; }
   .actions { display: flex; justify-content: space-between; gap: 10px; }
 </style>

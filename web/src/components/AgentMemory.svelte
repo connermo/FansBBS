@@ -85,28 +85,28 @@
   .intro-icon { display:flex; color:var(--agent); }
   .intro h3 { margin:0 0 5px; font-size:17px; }
   .intro p,.group-heading p { margin:0; }
-  .privacy { margin-left:auto; flex:none; font-size:11px; color:var(--muted); }
+  .privacy { margin-left:auto; flex:none; font-size: var(--font-size-caption, 11px); color:var(--muted); }
   .memory > .controls { padding:0 0 16px; border-bottom:1px solid var(--border); }
   [role="switch"][aria-checked="true"] { background:var(--agent-soft); color:var(--agent); border-color:transparent; }
   .memory-group { margin-top:24px; }
   .group-heading { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
   .group-heading h3 { margin:0 0 3px; }
   .group-icon { display:flex; padding:9px; border-radius:10px; background:var(--tint); color:var(--agent); }
-  .total { margin-left:auto; color:var(--muted); font-size:12px; background:var(--tint); border-radius:20px; padding:3px 9px; }
+  .total { margin-left:auto; color:var(--muted); font-size: var(--font-size-secondary, 12px); background:var(--tint); border-radius:20px; padding:3px 9px; }
   .empty { text-align:center; padding:24px; border:1px dashed var(--border); border-radius:12px; }
   form { margin-top:24px; padding:18px; border:1px solid var(--border); border-radius:12px; background:var(--tint); }
   form h3 { margin:0 0 14px; }
   select { padding:7px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); }
   textarea { margin-top:6px; padding:12px; border:1px solid var(--border); border-radius:9px; background:var(--surface); color:var(--text); font:inherit; line-height:1.6; }
   textarea:focus { outline:2px solid var(--agent); outline-offset:2px; }
-  details { margin-top:20px; font-size:13px; color:var(--muted); }
+  details { margin-top:20px; font-size: var(--font-size-secondary, 13px); color:var(--muted); }
   summary { cursor:pointer; }
   @media(max-width:480px) { .intro { padding:14px; } .privacy { display:none; } form { padding:14px; } }
 
-  .muted { font-size: 13px; line-height: 1.6; }
+  .muted { font-size: var(--font-size-secondary, 13px); line-height: 1.6; }
   .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .spacer { flex: 1; }
-  h3 { font-size: 15px; margin: 20px 0 10px; }
+  h3 { font-size: var(--font-size-body, 15px); margin: 20px 0 10px; }
   article { padding: 10px 12px; margin: 8px 0; border: 1px solid var(--border); border-radius: 8px; }
   .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 8px; }
   textarea { width: 100%; box-sizing: border-box; resize: vertical; }

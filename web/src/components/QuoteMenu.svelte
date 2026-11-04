@@ -130,7 +130,7 @@
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     text-decoration: none;
     cursor: pointer;
   }

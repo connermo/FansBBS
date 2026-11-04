@@ -225,12 +225,12 @@
 
   .desc {
     margin-top: 2px;
-    font-size: 11px;
+    font-size: var(--font-size-secondary, 11px);
   }
 
   h3 {
     margin: 16px 0 8px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .check {
@@ -238,7 +238,7 @@
     align-items: center;
     gap: 6px;
     margin: 4px 0 14px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
   }
 
   .members {

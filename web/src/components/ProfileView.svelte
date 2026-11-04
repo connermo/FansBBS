@@ -231,14 +231,14 @@
     border-radius: 4px;
     background: var(--tint);
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
     line-height: 18px;
   }
 
   header .muted {
     margin-top: 2px;
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .bio {
@@ -253,7 +253,7 @@
     margin: 8px 0 0;
     padding: 0;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     list-style: none;
   }
 
@@ -285,7 +285,7 @@
     gap: 3px;
     padding: 1px 8px;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     font-weight: 600;
   }
 
@@ -358,7 +358,7 @@
   .k {
     display: block;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .v {
@@ -374,7 +374,7 @@
 
   h2 {
     margin-bottom: 8px;
-    font-size: 13px;
+    font-size: var(--font-size-secondary, 13px);
     font-weight: 700;
   }
 
@@ -410,11 +410,11 @@
     display: flex;
     align-items: center;
     gap: 3px;
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .hint {
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .chips {
@@ -431,7 +431,7 @@
     border-radius: 999px;
     background: var(--tint);
     color: var(--text);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     text-decoration: none;
   }
 
@@ -462,7 +462,7 @@
   }
 
   .agents .muted {
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
   }
 
   .bot {

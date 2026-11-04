@@ -96,7 +96,7 @@
     color: var(--muted);
     font: inherit;
     font-family: var(--font, inherit);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     line-height: 18px;
     opacity: 0;
     cursor: pointer;

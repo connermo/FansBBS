@@ -688,7 +688,7 @@
     border-radius: 6px;
     background: none;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
     cursor: pointer;
   }
 
@@ -712,7 +712,7 @@
 
   .content :global(.markdown) {
     color: var(--text-body);
-    font-size: 16px;
+    font-size: var(--font-size-body, 16px);
     line-height: 1.8;
   }
 
@@ -727,7 +727,7 @@
     gap: 6px;
     margin-bottom: 8px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-size-caption, 11px);
     letter-spacing: 0.04em;
     line-height: 1.2;
   }
@@ -767,7 +767,7 @@
     border-radius: 999px;
     background: var(--tint);
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .chip button {
@@ -786,7 +786,7 @@
   }
 
   .add {
-    font-size: 12px;
+    font-size: var(--font-size-secondary, 12px);
   }
 
   .title::placeholder,
