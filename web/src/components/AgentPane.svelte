@@ -2815,6 +2815,18 @@
       padding-right: 12px;
     }
 
+    .answer {
+      width: fit-content;
+      max-width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 18px 18px 18px 4px;
+      background: var(--surface);
+    }
+
+    .answer :global(.markdown > :first-child) { margin-top: 0; }
+    .answer :global(.markdown > :last-child) { margin-bottom: 0; }
+
     .files.sent { max-width: 100%; }
 
     .compose {
