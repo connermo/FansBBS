@@ -312,7 +312,7 @@
   <ol>
     {#each comments.items as comment (comment.id)}
       <li id="comment-{comment.id}" class:flash={flash === comment.id}>
-        <Avatar item={comment} size={40} />
+        <div class="comment-face"><Avatar item={comment} size={40} /></div>
         <div class="comment">
           <div class="head">
             <span class="names"><Byline item={comment} linked /></span>
@@ -453,6 +453,12 @@
 
   li + li {
     border-top: 1px solid var(--border);
+  }
+
+  .comment-face {
+    flex: none;
+    width: 40px;
+    height: 40px;
   }
 
   .comment {
@@ -704,6 +710,24 @@
   }
 
   @media (max-width: 767px) {
+    li {
+      gap: 8px;
+    }
+
+    .comment-face {
+      width: 32px;
+      height: 32px;
+    }
+
+    .comment-face :global(.avatar) {
+      transform: scale(0.8);
+      transform-origin: top left;
+    }
+
+    .head {
+      min-height: 32px;
+    }
+
     .comments {
       padding: 16px 18px 20px;
     }
