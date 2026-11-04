@@ -22,7 +22,7 @@ export default defineConfig({
     target: 'es2022',
     rollupOptions: { output: { manualChunks(id) {
       // Keep startup-shared modules together instead of one request per helper.
-      if (/node_modules\/(?:\.pnpm\/)?(?:svelte|@sveltejs|@lucide|marked)[^/]*\//.test(id) ||
+      if (/node_modules\/(?:\.pnpm\/)?(?:svelte|@sveltejs|@lucide)[^/]*\//.test(id) ||
           /\/src\/lib\/(?:api|router\.svelte|session\.svelte|embeds|linkcards)\.js$/.test(id) ||
           id.endsWith('/components/AgentAvatar.svelte')) return 'core'
     } } },

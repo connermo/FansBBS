@@ -5,9 +5,6 @@
   import defaultWordmark2x from './assets/wordmark@2x.png'
   import EmailBanner from './components/EmailBanner.svelte'
   import NoticeBanner from './components/NoticeBanner.svelte'
-  import ForumColumn from './components/ForumColumn.svelte'
-  import PostColumn from './components/PostColumn.svelte'
-  import PostPane from './components/PostPane.svelte'
   import { loadForums, loadUnread, loadWatches, clearUnread } from './lib/feed.svelte.js'
   import { route, link, navigate, nav } from './lib/router.svelte.js'
   import { session, restoreSession, openAuth } from './lib/session.svelte.js'
@@ -149,12 +146,19 @@
   const userId = $derived(session.user?.id)
   $effect(() => {
     userId
-    if (userId) untrack(loadSite)
+    // The first discovery is already underway; refresh only on later account changes.
+    untrack(() => { if (site.loaded) loadSite() })
+  })
+  $effect(() => {
+    if (!site.loaded || (site.login_required && !userId)) return
+    userId
     untrack(loadForums)
+  })
+  $effect(() => {
     if (userId) {
-      loadUnread()
-      loadWatches()
-    } else clearUnread()
+      untrack(loadUnread)
+      untrack(loadWatches)
+    } else untrack(clearUnread)
   })
 </script>
 
@@ -188,7 +192,7 @@
   style:--side="{sideWidth}px"
   style:--list="{widths.list}px"
 >
-  <ForumColumn />
+  {#await import('./components/ForumColumn.svelte') then { default: ForumColumn }}<ForumColumn />{/await}
   {#if route.page === 'forum' && route.kind === 'messages'}
     {#await import('./components/MessageColumn.svelte') then { default: MessageColumn }}<MessageColumn />{/await}
     {#await import('./components/ConversationPane.svelte') then { default: ConversationPane }}<ConversationPane />{/await}
@@ -201,10 +205,10 @@
     {:else if route.kind === 'agent'}
       {#await import('./components/AgentPageColumn.svelte') then { default: AgentPageColumn }}<AgentPageColumn />{/await}
     {:else}
-      <PostColumn />
+      {#await import('./components/PostColumn.svelte') then { default: PostColumn }}<PostColumn />{/await}
     {/if}
     <!-- The post stays loaded underneath while it is being edited. -->
-    <PostPane hidden={composer.open} />
+    {#await import('./components/PostPane.svelte') then { default: PostPane }}<PostPane hidden={composer.open} />{/await}
     {#if composer.open}
       {#key composer.generation}
         {#await import('./components/Composer.svelte') then { default: Composer }}<Composer />{/await}
