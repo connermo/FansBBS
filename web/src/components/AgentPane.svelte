@@ -2796,18 +2796,14 @@
 
   @media (max-width: 767px) {
     .content {
-      padding: 4px 12px 20px;
+      padding: 4px 18px 20px;
     }
 
-    /* Keep an 8px gap beside the sender's 40px avatar. The far edge may
-       extend 8px past the opposite avatar, leaving room between speakers. */
-    li.user { padding-right: 48px; padding-left: 32px; }
-    li.agent { padding-left: 48px; padding-right: 32px; }
+    /* Match the mobile post margins; alignment and bubble colour identify
+       the speaker without reserving a separate avatar column. */
+    li.user, li.agent { padding-left: 0; padding-right: 0; }
 
-    .face :global(.avatar) {
-      max-width: 40px;
-      max-height: 40px;
-    }
+    .face { display: none; }
 
     .bubble {
       max-width: 100%;
