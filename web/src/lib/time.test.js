@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fullTime, relativeTime } from './time.js'
+import { fullTime, relativeTime, chatTime, showChatTime } from './time.js'
 
 describe('time', () => {
   const now = new Date(2026, 9, 13, 10, 30, 0)
@@ -30,5 +30,26 @@ describe('time', () => {
 
   it('falls back to the date after a month', () => {
     expect(relativeTime(ago(86400 * 30))).toBe('2026-09-13')
+  })
+})
+
+const at = (year, month, day, hour, minute) => new Date(year, month - 1, day, hour, minute).toISOString()
+
+describe('chat timestamps', () => {
+  it('shows the first message, five-minute gaps and calendar day changes', () => {
+    expect(showChatTime(at(2026, 11, 5, 10, 0))).toBe(true)
+    expect(showChatTime(at(2026, 11, 5, 10, 4), at(2026, 11, 5, 10, 0))).toBe(false)
+    expect(showChatTime(at(2026, 11, 5, 10, 5), at(2026, 11, 5, 10, 0))).toBe(true)
+    expect(showChatTime(at(2026, 11, 5, 0, 1), at(2026, 11, 4, 23, 59))).toBe(true)
+    expect(showChatTime('invalid')).toBe(false)
+  })
+  it('formats local dates with enough context for old messages', () => {
+    const now = new Date(2026, 10, 5, 12)
+    expect(chatTime(at(2026, 11, 5, 9, 3), now)).toBe('09:03')
+    expect(chatTime(at(2026, 11, 4, 9, 3), now)).toBe('昨天 09:03')
+    expect(chatTime(at(2026, 11, 3, 9, 3), now)).toBe('星期二 09:03')
+    expect(chatTime(at(2026, 10, 1, 9, 3), now)).toBe('10月1日 09:03')
+    expect(chatTime(at(2025, 10, 1, 9, 3), now)).toBe('2025年10月1日 09:03')
+    expect(chatTime('invalid', now)).toBe('')
   })
 })

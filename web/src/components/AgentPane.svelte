@@ -44,7 +44,7 @@
   import { route as pageRoute, link, navigate } from '../lib/router.svelte.js'
   import { session, isAdmin } from '../lib/session.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
-  import { relativeTime, fullTime } from '../lib/time.js'
+  import { relativeTime, fullTime, chatTime, showChatTime } from '../lib/time.js'
   import {
     attachmentName,
     byteLength,
@@ -1390,7 +1390,7 @@
             <button class="btn plain small earlier" onclick={loadEarlier}>加载更早的消息</button>
           {/if}
           <ol>
-            {#each shown as turn (turn.m.id)}
+            {#each shown as turn, index (turn.m.id)}
               {@const m = turn.m}
               {@const hasBody = !!m.body?.trim()}
               {@const hasReasoning = !!m.reasoning?.trim()}
@@ -1401,6 +1401,9 @@
                     <div class="summary-text"><Markdown source={currentChat.summary} /></div>
                   </details>
                 </li>
+              {/if}
+              {#if showChatTime(m.created_at, shown[index - 1]?.m.created_at)}
+                <li class="message-time"><time datetime={m.created_at} title={fullTime(m.created_at)}>{chatTime(m.created_at)}</time></li>
               {/if}
               {#if m.role === 'user'}
                 <li class="user" class:editing={editing.id === m.id} data-mid={m.id > 0 ? m.id : undefined}>
@@ -2360,6 +2363,16 @@
     font-size: var(--font-size-body, 16px);
     line-height: 1.7;
     overflow-wrap: anywhere;
+  }
+
+  li.message-time {
+    margin: 20px 0 12px;
+    padding: 0;
+    text-align: center;
+    color: var(--muted);
+    font-size: var(--font-size-caption, 12px);
+    line-height: 20px;
+    list-style: none;
   }
 
   li.summed {

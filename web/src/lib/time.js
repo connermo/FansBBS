@@ -13,3 +13,25 @@ export function relativeTime(iso) {
   if (seconds < 86400 * 30) return `${Math.floor(seconds / 86400)} 天前`
   return fullTime(iso).slice(0, 10)
 }
+
+// Chat timestamps use local calendar days, not elapsed 24-hour periods.
+const calendarDay = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000
+
+export function chatTime(iso, now = new Date()) {
+  const d = new Date(iso)
+  if (!Number.isFinite(d.getTime())) return ''
+  const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const days = calendarDay(now) - calendarDay(d)
+  if (days === 0) return clock
+  if (days === 1) return `昨天 ${clock}`
+  if (days > 1 && days < 7) return `星期${'日一二三四五六'[d.getDay()]} ${clock}`
+  const date = `${d.getMonth() + 1}月${d.getDate()}日`
+  return `${d.getFullYear() === now.getFullYear() ? '' : d.getFullYear() + '年'}${date} ${clock}`
+}
+
+export function showChatTime(current, previous) {
+  const at = new Date(current)
+  if (!Number.isFinite(at.getTime())) return false
+  const before = new Date(previous)
+  return !Number.isFinite(before.getTime()) || at - before >= 5 * 60000 || calendarDay(at) !== calendarDay(before)
+}
