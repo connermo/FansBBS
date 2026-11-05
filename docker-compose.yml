@@ -14,11 +14,15 @@ services:
     # The pgvector image is plain PostgreSQL plus the vector extension, which
     # the knowledge base will need.
     image: pgvector/pgvector:pg18
+    # Override the timezone of existing database clusters as well as new ones.
+    command: ["postgres", "-c", "timezone=${TZ:-Asia/Shanghai}", "-c", "log_timezone=${TZ:-Asia/Shanghai}"]
     environment:
+      TZ: ${TZ:-Asia/Shanghai}
       POSTGRES_USER: fansbbs
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fansbbs}
       POSTGRES_DB: fansbbs
     volumes:
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
       - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U fansbbs -d fansbbs"]
@@ -34,18 +38,23 @@ services:
     logging: *logging
     image: ollama/ollama
     environment:
+      TZ: ${TZ:-Asia/Shanghai}
       # Keep the model in memory instead of unloading it after a few idle minutes.
       OLLAMA_KEEP_ALIVE: "-1"
     volumes:
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
       - ollama:/root/.ollama
     restart: unless-stopped
 
   # Downloads the model (about 1.2 GB) on first start, then exits.
   ollama-pull:
+    volumes:
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
     profiles: [local-embeddings]
     logging: *logging
     image: ollama/ollama
     environment:
+      TZ: ${TZ:-Asia/Shanghai}
       OLLAMA_HOST: http://ollama:11434
     entrypoint: ["ollama", "pull", "bge-m3"]
     depends_on:
@@ -55,6 +64,10 @@ services:
   # Shared by the app instances: rate limits, the content version that
   # tells them when cached answers go stale, and costly results.
   redis:
+    volumes:
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
     logging: *logging
     image: redis:8-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
@@ -70,10 +83,13 @@ services:
   # The key in deploy/s3.json is for a local site; change it on a public one,
   # and set allowedOrigins to the site's address.
   s3:
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
     logging: *logging
     image: chrislusf/seaweedfs
     command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-s3.allowedOrigins=*"]
     volumes:
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
       - s3data:/data
       - ./deploy/s3.json:/etc/seaweedfs/s3.json:ro
     # Browsers fetch files, and send large ones, by links the app signs;
@@ -87,8 +103,10 @@ services:
     logging: *logging
     image: searxng/searxng:2026.10.24-ef0ec03da
     environment:
+      TZ: ${TZ:-Asia/Shanghai}
       SEARXNG_SECRET: ${SEARXNG_SECRET:-fansbbs-searxng}
     volumes:
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
       - ./deploy/searxng/settings.yml:/etc/searxng/settings.yml:ro
     restart: unless-stopped
 
@@ -96,12 +114,15 @@ services:
   # the database and Redis, and background work (indexing, mail, webhooks)
   # is claimed through the database so that each job runs once.
   app:
+    volumes:
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
     logging: *logging
     build:
       context: .
       args:
         GOPROXY: ${FANSBBS_GOPROXY:-https://proxy.golang.org,direct}
     environment:
+      TZ: ${TZ:-Asia/Shanghai}
       DATABASE_URL: postgres://fansbbs:${POSTGRES_PASSWORD:-fansbbs}@db:5432/fansbbs
       FANSBBS_REDIS_URL: redis://redis:6379/0
       FANSBBS_TRUST_PROXY: "true"
@@ -141,9 +162,12 @@ services:
     restart: unless-stopped
 
   proxy:
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
     logging: *logging
     image: nginx:alpine
     volumes:
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
       - ./deploy/nginx.conf:/etc/nginx/nginx.conf:ro
     ports:
       - "${FANSBBS_PORT:-8080}:8080"

@@ -7,6 +7,8 @@ services:
     ports: !override
       - "127.0.0.1:8080:8080"
   https:
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
     image: caddy:2-alpine
     restart: unless-stopped
     ports:
@@ -14,6 +16,7 @@ services:
       - "443:443"
       - "443:443/udp"
     volumes:
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
