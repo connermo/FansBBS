@@ -2,10 +2,12 @@ const pad = (n) => String(n).padStart(2, '0')
 
 export function fullTime(iso) {
   const d = new Date(iso)
+  if (iso == null || iso === '' || !Number.isFinite(d.getTime())) return ''
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 export function relativeTime(iso) {
+  if (iso == null || iso === '' || !Number.isFinite(new Date(iso).getTime())) return ''
   const seconds = (Date.now() - new Date(iso).getTime()) / 1000
   if (seconds < 60) return '刚刚'
   if (seconds < 3600) return `${Math.floor(seconds / 60)} 分钟前`
@@ -15,11 +17,11 @@ export function relativeTime(iso) {
 }
 
 // Chat timestamps use local calendar days, not elapsed 24-hour periods.
-const calendarDay = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000
+export const calendarDay = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000
 
 export function chatTime(iso, now = new Date()) {
   const d = new Date(iso)
-  if (!Number.isFinite(d.getTime())) return ''
+  if (iso == null || iso === '' || !Number.isFinite(d.getTime())) return ''
   const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`
   const days = calendarDay(now) - calendarDay(d)
   if (days === 0) return clock
@@ -31,7 +33,12 @@ export function chatTime(iso, now = new Date()) {
 
 export function showChatTime(current, previous) {
   const at = new Date(current)
-  if (!Number.isFinite(at.getTime())) return false
+  if (current == null || current === '' || !Number.isFinite(at.getTime())) return false
   const before = new Date(previous)
-  return !Number.isFinite(before.getTime()) || at - before >= 5 * 60000 || calendarDay(at) !== calendarDay(before)
+  return previous == null || previous === '' || !Number.isFinite(before.getTime()) || at - before >= 5 * 60000 || calendarDay(at) !== calendarDay(before)
+}
+
+// Human-facing download names use the same local clock as page timestamps.
+export function localStamp(now = new Date()) {
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
 }

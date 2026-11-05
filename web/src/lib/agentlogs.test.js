@@ -23,3 +23,13 @@ describe('agent logs', () => {
     expect(groups.map((g) => [g.label, g.items.length])).toEqual([['今天', 2], ['昨天', 1], ['10 月 20 日', 1]])
   })
 })
+
+describe('log calendar boundaries', () => {
+  it.each([[2026, 2, 9, 0, 30], [2026, 10, 1, 23, 30]])('groups yesterday by calendar date across DST', (...parts) => {
+    const now = new Date(...parts)
+    const yesterday = new Date(now)
+    yesterday.setDate(yesterday.getDate() - 1)
+    yesterday.setHours(20, 0, 0, 0)
+    expect(byDay([{ts:yesterday.toISOString()}], now)[0].label).toBe('昨天')
+  })
+})

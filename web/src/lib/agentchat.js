@@ -1,3 +1,5 @@
+import { calendarDay } from './time.js'
+
 // What the chat with an agent works out, apart from the page.
 
 // Text pasted longer than this becomes an attachment, as on claude.ai, so
@@ -33,13 +35,11 @@ export function attachmentName(file, i) {
 // Chats under the day they were last talked in: today, yesterday, this
 // week, or before. The list is kept in its order.
 export function groupChats(chats, now = new Date()) {
-  const start = new Date(now)
-  start.setHours(0, 0, 0, 0)
-  const day = 24 * 3600 * 1000
+  const today = calendarDay(now)
   const groups = []
   for (const chat of chats) {
-    const at = new Date(chat.last_message_at).getTime()
-    const label = at >= start.getTime() ? '今天' : at >= start.getTime() - day ? '昨天' : at >= start.getTime() - 6 * day ? '最近 7 天' : '更早'
+    const days = today - calendarDay(new Date(chat.last_message_at))
+    const label = days <= 0 ? '今天' : days === 1 ? '昨天' : days <= 6 ? '最近 7 天' : '更早'
     if (groups.at(-1)?.label !== label) groups.push({ label, chats: [] })
     groups.at(-1).chats.push(chat)
   }

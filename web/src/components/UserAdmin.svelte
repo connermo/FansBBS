@@ -54,7 +54,7 @@
   async function exportUsers() {
     exporting = true
     try {
-      await download('/api/v1/admin/users/export', `users-${new Date().toISOString().slice(0, 10)}.csv`)
+      await download('/api/v1/admin/users/export', `users-${fullTime(new Date()).slice(0, 10)}.csv`)
       toast('已导出')
     } catch (err) {
       toast(err.message)

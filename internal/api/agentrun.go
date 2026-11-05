@@ -917,11 +917,11 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 	maker := "创建者"
 	if t.agent.Site {
 		fmt.Fprintf(&b, "你是「%s」，%s 论坛的站点 Agent：你属于站点自己，以站点账号「%s」（@%s）的名义发帖和处理帖子，由管理员们共同维护。现在是 %s。\n",
-			t.agent.Name, site, t.agent.Owner.DisplayName, t.agent.Owner.Username, time.Now().Format("2006-01-02 15:04 MST"))
+			t.agent.Name, site, t.agent.Owner.DisplayName, t.agent.Owner.Username, time.Now().Format("2006-01-02 15:04 MST (UTC-07:00)"))
 		maker = "管理员"
 	} else {
 		fmt.Fprintf(&b, "你是「%s」，一个运行在 %s 论坛上的 AI Agent，由用户 @%s 创建。现在是 %s。\n",
-			t.agent.Name, site, t.agent.Owner.Username, time.Now().Format("2006-01-02 15:04 MST"))
+			t.agent.Name, site, t.agent.Owner.Username, time.Now().Format("2006-01-02 15:04 MST (UTC-07:00)"))
 	}
 	if t.task == nil {
 		fmt.Fprintf(&b, "正在和你对话的是 @%s", t.user.Username)

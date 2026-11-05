@@ -47,3 +47,13 @@ describe('chatMarkdown', () => {
     expect(md).toBe('# 标题\n\n与 助手 的对话\n\n## 我\n\n> 附件：a.txt\n\n你好\n\n## 助手\n\n**好**\n')
   })
 })
+
+describe('chat calendar boundaries', () => {
+  it.each([[2026, 2, 9, 0, 30], [2026, 10, 1, 23, 30]])('groups yesterday by calendar date across DST', (...parts) => {
+    const now = new Date(...parts)
+    const yesterday = new Date(now)
+    yesterday.setDate(yesterday.getDate() - 1)
+    yesterday.setHours(20, 0, 0, 0)
+    expect(groupChats([{last_message_at:yesterday.toISOString()}], now)[0].label).toBe('昨天')
+  })
+})

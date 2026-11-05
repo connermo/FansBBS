@@ -8,7 +8,7 @@
   import { api, download, uploadImage } from '../lib/api.js'
   import { site } from '../lib/site.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
-  import { fullTime, relativeTime } from '../lib/time.js'
+  import { fullTime, relativeTime, localStamp } from '../lib/time.js'
   import { copyText } from '../lib/browser.js'
   import { formatBytes } from '../lib/format.js'
   import defaultLogo from '../assets/logo.png'
@@ -288,7 +288,7 @@
   async function backup() {
     backingUp = true
     try {
-      const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
+      const stamp = localStamp()
       await download('/api/v1/admin/backup', `fansbbs-backup-${stamp}.zip`)
       toast('备份已下载')
       loadBackups()

@@ -38,7 +38,9 @@ const day = (iso) => {
 // Entries under the day they are from, in the order given.
 export function byDay(items, now = new Date()) {
   const today = day(now)
-  const yesterday = day(new Date(now.getTime() - 86400000))
+  const previous = new Date(now)
+  previous.setDate(previous.getDate() - 1)
+  const yesterday = day(previous)
   const groups = []
   for (const item of items) {
     const key = day(item.ts)

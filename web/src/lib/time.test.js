@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fullTime, relativeTime, chatTime, showChatTime } from './time.js'
+import { fullTime, relativeTime, chatTime, showChatTime, localStamp } from './time.js'
 
 describe('time', () => {
   const now = new Date(2026, 9, 13, 10, 30, 0)
@@ -51,5 +51,17 @@ describe('chat timestamps', () => {
     expect(chatTime(at(2026, 10, 1, 9, 3), now)).toBe('10月1日 09:03')
     expect(chatTime(at(2025, 10, 1, 9, 3), now)).toBe('2025年10月1日 09:03')
     expect(chatTime('invalid', now)).toBe('')
+  })
+})
+
+describe('invalid timestamps and local filenames', () => {
+  it.each([null, undefined, '', 'invalid'])('does not display an invalid timestamp %s', (value) => {
+    expect(fullTime(value)).toBe('')
+    expect(relativeTime(value)).toBe('')
+    expect(chatTime(value)).toBe('')
+    expect(showChatTime(value)).toBe(false)
+  })
+  it('uses the local calendar and clock for downloads near midnight', () => {
+    expect(localStamp(new Date(2026, 10, 5, 0, 3, 8))).toBe('20261105-000308')
   })
 })
