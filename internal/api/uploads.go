@@ -322,7 +322,7 @@ func disposition(filename string) string {
 
 // serveMedia serves an uploaded file. The address of what is kept here
 // contains the hash of the content, so a response never goes stale; what
-// is kept in object storage is a redirect to a link signed for a while.
+// is served at this stable address even when its bytes are in object storage.
 func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request) {
 	m := mediaPath.FindStringSubmatch(r.URL.Path)
 	if m == nil {
@@ -348,14 +348,24 @@ func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request) {
 			writeError(w, newError(http.StatusServiceUnavailable, "", "the file is in object storage, which this server is not set up for"))
 			return
 		}
-		if s.settingBool(r.Context(), settingLoginRequired) {
+		if !attachment || s.settingBool(r.Context(), settingLoginRequired) {
 			obj, err := s.blobs.Open(r.Context(), upload.SHA256)
 			if err != nil {
 				writeError(w, newError(http.StatusBadGateway, "", "object storage did not answer"))
 				return
 			}
 			defer obj.Close()
-			h.Set("Cache-Control", "private, no-store")
+			h.Set("Cache-Control", "public, max-age=31536000, immutable")
+			if s.settingBool(r.Context(), settingLoginRequired) {
+				h.Set("Cache-Control", "private, no-store")
+			}
+			etag := `"` + m[1] + `"`
+			h.Set("ETag", etag)
+			if r.Header.Get("If-None-Match") == etag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			h.Set("Content-Length", strconv.FormatInt(upload.Size, 10))
 			h.Set("Content-Type", upload.ContentType)
 			if attachment {
 				h.Set("Content-Disposition", disposition(upload.Filename))

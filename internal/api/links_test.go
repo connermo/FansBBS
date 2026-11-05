@@ -61,7 +61,7 @@ func TestLinkPreviews(t *testing.T) {
 
 	// The image comes from the site itself.
 	image := first["image_url"].(string)
-	if !strings.HasPrefix(image, "/media/links/") {
+	if !strings.HasPrefix(image, "/media/links/") || !strings.Contains(image, "/image.jpg?v=") {
 		t.Fatalf("image_url = %q", image)
 	}
 	resp, err := http.Get(strings.TrimSuffix(s.anon.base, "/") + image)
@@ -71,6 +71,20 @@ func TestLinkPreviews(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/png" || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "sandbox") {
 		t.Fatalf("image: %d %v", resp.StatusCode, resp.Header)
+	}
+
+	if resp.Header.Get("Cache-Control") != "public, max-age=604800" || resp.Header.Get("ETag") == "" {
+		t.Fatalf("link image missing caching headers: %v", resp.Header)
+	}
+	conditional, _ := http.NewRequest(http.MethodGet, strings.TrimSuffix(s.anon.base, "/")+image, nil)
+	conditional.Header.Set("If-None-Match", resp.Header.Get("ETag"))
+	cached, err := http.DefaultClient.Do(conditional)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cached.Body.Close()
+	if cached.StatusCode != http.StatusNotModified {
+		t.Fatalf("conditional link image: %d", cached.StatusCode)
 	}
 
 	// The fetches are in the log, with who caused them.

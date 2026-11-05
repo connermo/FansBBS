@@ -94,6 +94,24 @@ func TestObjectStorage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if first.StatusCode == http.StatusOK {
+			data, _ := io.ReadAll(first.Body)
+			first.Body.Close()
+			if first.Header.Get("Cache-Control") != "public, max-age=31536000, immutable" || first.Header.Get("ETag") == "" {
+				t.Fatalf("image missing immutable caching: %v", first.Header)
+			}
+			check, _ := http.NewRequest(http.MethodGet, s.anon.base+path, nil)
+			check.Header.Set("If-None-Match", first.Header.Get("ETag"))
+			cached, err := noRedirect.Do(check)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cached.Body.Close()
+			if cached.StatusCode != http.StatusNotModified {
+				t.Fatalf("conditional image: %d", cached.StatusCode)
+			}
+			return first, data
+		}
 		first.Body.Close()
 		if first.StatusCode != http.StatusFound {
 			t.Fatalf("%s: status %d, want a redirect", path, first.StatusCode)
@@ -167,4 +185,12 @@ func TestObjectStorage(t *testing.T) {
 	if _, data := follow("/media/" + strings.Repeat("a", 64) + ".gif"); !bytes.Equal(data, old) {
 		t.Fatalf("moved file: %q", data)
 	}
+	// Private sites must keep images behind authentication and out of shared caches.
+	s.admin.do("PUT", "/api/v1/admin/settings/login_required", map[string]any{"value": "true"}).want(t, 200, "")
+	s.anon.do("GET", body["path"].(string), nil).want(t, 401, "session_required")
+	private, _ := s.user.send("GET", body["path"].(string), nil)
+	if private.StatusCode != 200 || private.Header.Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("private image: %d %v", private.StatusCode, private.Header)
+	}
+
 }

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
@@ -127,7 +128,7 @@ func previewItem(raw string, p *store.LinkPreview) linkPreviewItem {
 	}
 	item.FetchedAt = p.FetchedAt
 	if p.HasImage && p.FetchedAt != nil {
-		item.ImageURL = fmt.Sprintf("/media/links/%d?v=%d", p.ID, p.FetchedAt.Unix())
+		item.ImageURL = fmt.Sprintf("/media/links/%d/image.jpg?v=%d", p.ID, p.FetchedAt.Unix())
 	}
 	return item
 }
@@ -219,6 +220,12 @@ func (s *Server) serveLinkImage(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "public, max-age=604800")
 	if s.settingBool(r.Context(), settingLoginRequired) {
 		h.Set("Cache-Control", "private, no-store")
+	}
+	etag := fmt.Sprintf(`"%x"`, sha256.Sum256(data))
+	h.Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
 	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")

@@ -293,6 +293,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 
 	mux.Handle("GET /media/{name}", s.privateMedia(http.HandlerFunc(s.serveMedia)))
 	mux.Handle("GET /media/links/{id}", s.privateMedia(http.HandlerFunc(s.serveLinkImage)))
+	mux.Handle("GET /media/links/{id}/image.jpg", s.privateMedia(http.HandlerFunc(s.serveLinkImage)))
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /llms.txt", llmsTxt)
 	if cfg.Web != nil {
