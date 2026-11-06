@@ -1,6 +1,7 @@
 <script>
   import { tick, untrack } from 'svelte'
   import AuthDialog from './components/AuthDialog.svelte'
+  import ComposerLoading from './components/ComposerLoading.svelte'
   import defaultWordmark from './assets/wordmark.png'
   import defaultWordmark2x from './assets/wordmark@2x.png'
   import EmailBanner from './components/EmailBanner.svelte'
@@ -37,7 +38,10 @@
     // Those signed in are likely to write: the editor is fetched while the
     // page is idle, so that it is there even if the site is updated before
     // they open it.
-    if (session.user) (window.requestIdleCallback ?? setTimeout)(() => import('./components/RichEditor.svelte').catch(() => {}))
+    if (session.user) (window.requestIdleCallback ?? setTimeout)(() => {
+      import('./components/Composer.svelte').catch(() => {})
+      import('./components/RichEditor.svelte').catch(() => {})
+    })
   })
   loadSite()
 
@@ -214,7 +218,13 @@
     {#await import('./components/PostPane.svelte') then { default: PostPane }}<PostPane hidden={composer.open} />{/await}
     {#if composer.open}
       {#key composer.generation}
-        {#await import('./components/Composer.svelte') then { default: Composer }}<Composer />{/await}
+        {#await import('./components/Composer.svelte')}
+          <ComposerLoading onclose={suspendComposer} />
+        {:then { default: Composer }}
+          <Composer />
+        {:catch}
+          <ComposerLoading failed onclose={suspendComposer} />
+        {/await}
       {/key}
     {/if}
   {:else if route.page === 'tokens'}
