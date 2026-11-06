@@ -1,3 +1,4 @@
+import { setCacheScope } from './contentCache.js'
 import { postMemory } from './postMemory.js'
 import { api, setToken, handleSessionLost } from './api.js'
 import { forums, clearFeedCache } from './feed.svelte.js'
@@ -5,6 +6,7 @@ import { forgetLinkPreviews } from './linkcards.js'
 import { clearAgentMemory } from './agentMemory.js'
 
 const storageKey = 'fansbbs.session'
+let sessionRevision = 0
 
 // pendingEmail is an address the user is changing to and has not confirmed.
 export const session = $state({ user: null, pendingEmail: '' })
@@ -14,11 +16,13 @@ export const session = $state({ user: null, pendingEmail: '' })
 export const authDialog = $state({ open: false, mode: 'login', then: null, invite: '' })
 
 function save(token, user) {
+  sessionRevision++
   if (session.user?.id !== user.id || session.user?.role !== user.role) {
     clearFeedCache()
     clearAgentMemory()
     postMemory.clear()
   }
+  setCacheScope(user)
   setToken(token)
   forgetLinkPreviews()
   session.user = user
@@ -31,9 +35,11 @@ function save(token, user) {
 }
 
 function clear() {
+  sessionRevision++
   clearFeedCache()
   clearAgentMemory()
   postMemory.clear()
+  setCacheScope(null)
   setToken(null)
   forgetLinkPreviews()
   session.user = null
@@ -55,6 +61,8 @@ window.addEventListener('storage', (event) => {
     const stored = JSON.parse(event.newValue)
     if (stored?.user?.id === session.user.id) {
       if (stored.user.role !== session.user.role) { clearFeedCache(); clearAgentMemory(); postMemory.clear() }
+      sessionRevision++
+      setCacheScope(stored.user)
       session.user = stored.user
     }
   } catch {
@@ -79,11 +87,14 @@ async function restore() {
     stored = null
   }
   if (!stored?.token || !stored.user) return
+  const revision = sessionRevision
+  setCacheScope(stored.user)
   setToken(stored.token)
   session.user = stored.user
   try {
     // Picks up role or name changes, and drops a session revoked elsewhere.
     const me = await api('GET', '/api/v1/me')
+    if (revision !== sessionRevision) return
     save(stored.token, me.user)
     session.pendingEmail = me.pending_email ?? ''
   } catch {
@@ -168,11 +179,13 @@ export function isAdmin() {
 
 // After the visitor changes their own profile.
 export function updateUser(user) {
+  sessionRevision++
   if (session.user?.id !== user.id || session.user?.role !== user.role) {
     clearFeedCache()
     clearAgentMemory()
     postMemory.clear()
   }
+  setCacheScope(user)
   session.user = user
   try {
     const stored = JSON.parse(localStorage.getItem(storageKey))

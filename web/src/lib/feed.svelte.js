@@ -1,3 +1,4 @@
+import { readContent, writeContent, removeContent, clearContentKind, contentCacheAvailable } from './contentCache.js'
 import { postMemory } from './postMemory.js'
 import { api } from './api.js'
 import { route } from './router.svelte.js'
@@ -13,13 +14,27 @@ export async function loadForums() {
   forums.loading = true
   forums.error = null
   try {
+    const saved = contentCacheAvailable() ? await readContent('forums', 'all', 10 * 60_000) : null
+    if (load !== forumLoads) return
+    if (saved && Array.isArray(saved.items)) {
+      forums.items = saved.items
+      forums.groups = saved.groups ?? []
+      forums.loading = false
+    }
     const { items, groups } = await api('GET', '/api/v1/forums')
     if (load === forumLoads) {
       forums.items = items
       forums.groups = groups ?? []
+      writeContent('forums', 'all', { items, groups: groups ?? [] })
     }
   } catch (err) {
-    if (load === forumLoads) forums.error = err
+    if (load === forumLoads) {
+      forums.error = err
+      if ([401, 403, 404].includes(err.status)) {
+        forums.items = []; forums.groups = []
+        removeContent('forums', 'all')
+      }
+    }
   } finally {
     if (load === forumLoads) forums.loading = false
   }
@@ -105,8 +120,8 @@ export const feed = $state({ key: undefined, source: null, items: [], cursor: ''
 // Only forum and all-posts lists can be sorted; the others have one order.
 export const sortable = (kind) => kind === 'all' || kind === 'forum' || kind === 'tag'
 
-// A bounded, memory-only cache. Account changes discard it and in-flight
-// responses, so private posts never cross sessions or survive a reload.
+// Bounded snapshots survive reloads in an account-scoped browser cache.
+// Account changes discard snapshots and any in-flight responses.
 export const feedCacheEpoch = $state({ value: 0 })
 const snapshots = new Map()
 const cacheLimit = 20
@@ -118,14 +133,19 @@ let revision = 0
 function rememberFeed() {
   if (!activeCacheKey || !feed.ready) return
   snapshots.delete(activeCacheKey)
-  snapshots.set(activeCacheKey, { ...$state.snapshot(feed), savedAt: feed.updatedAt })
+  const saved = { ...$state.snapshot(feed), savedAt: feed.updatedAt }
+  snapshots.set(activeCacheKey, saved)
+  writeContent('feed', activeCacheKey, saved)
   while (snapshots.size > cacheLimit) snapshots.delete(snapshots.keys().next().value)
 }
 
 export function clearFeedCache() {
+  forumLoads++
+  forums.items = []; forums.groups = []; forums.loading = true; forums.error = null
   generation++
   feedCacheEpoch.value++
   snapshots.clear()
+  clearContentKind('feed')
   activeCacheKey = null
   lastRead = null
   Object.assign(feed, { key: undefined, source: null, items: [], cursor: '', done: false,
@@ -134,12 +154,19 @@ export function clearFeedCache() {
 
 export function setFeedScroll(top) { feed.scrollTop = top }
 
-export function loadFeed(key, source) {
+export async function loadFeed(key, source) {
   rememberFeed()
   generation++
   activeCacheKey = JSON.stringify([key, source])
   const cached = snapshots.get(activeCacheKey)
-  const fresh = cached && Date.now() - cached.savedAt < cacheAge ? cached : null
+  let fresh = cached && Date.now() - cached.savedAt < cacheAge ? cached : null
+  const mine = generation
+  if (!fresh && contentCacheAvailable()) {
+    Object.assign(feed, { key, source, items: [], ready: false, loading: true, refreshing: false, error: null })
+    const saved = await readContent('feed', activeCacheKey, cacheAge)
+    if (mine !== generation) return
+    if (saved && Array.isArray(saved.items) && Date.now() - saved.savedAt < cacheAge) fresh = saved
+  }
   Object.assign(feed, { key, source, items: fresh?.items ?? [], cursor: fresh?.cursor ?? '', done: fresh?.done ?? false,
     loading: false, refreshing: false, refreshError: null, ready: !!fresh, updatedAt: fresh?.updatedAt ?? 0, scrollTop: fresh?.scrollTop ?? 0, added: [], error: null })
   return fresh ? refreshFeed() : loadMore()
@@ -191,6 +218,7 @@ export async function refreshFeed() {
     if (mine !== generation) return
     if ([401, 403, 404].includes(err.status)) {
       snapshots.delete(activeCacheKey)
+      removeContent('feed', activeCacheKey)
       feed.items = []
       feed.ready = false
       feed.cursor = ''
@@ -270,6 +298,7 @@ export async function loadMore() {
 export function postAdded(post) {
   revision++
   snapshots.clear()
+  clearContentKind('feed')
   const source = feed.source
   if (!source) return
   const fits =
@@ -281,6 +310,7 @@ export function postAdded(post) {
   // Below the pinned posts, which stay on top.
   const at = source.kind === 'forum' ? feed.items.findLastIndex((p) => p.pinned) + 1 : 0
   feed.items.splice(at, 0, { ...post, body: undefined })
+  rememberFeed()
 }
 
 // Applies changed fields to the post if it is in the list.
@@ -288,6 +318,7 @@ export function postChanged(post) {
   postMemory.patch($state.snapshot(post))
   revision++
   snapshots.clear()
+  clearContentKind('feed')
   const i = feed.items.findIndex((p) => p.id === post.id)
   if (i < 0) return
   if (feed.source.kind === 'forum' && post.forum_id !== undefined && post.forum_id !== feed.source.forumId) {
@@ -295,14 +326,17 @@ export function postChanged(post) {
     return
   }
   feed.items[i] = { ...feed.items[i], ...post, body: undefined }
+  rememberFeed()
 }
 
 export function postRemoved(id) {
   postMemory.remove(id)
   revision++
   snapshots.clear()
+  clearContentKind('feed')
   const i = feed.items.findIndex((p) => p.id === id)
   if (i >= 0) feed.items.splice(i, 1)
+  rememberFeed()
 }
 
 // Unread post counts per forum, for the logged-in visitor.
@@ -378,6 +412,7 @@ export async function markRead(post) {
   post.viewer.unread = false
   const listed = feed.items.find((p) => p.id === post.id)
   if (listed?.viewer) listed.viewer.unread = false
+  rememberFeed()
   if (unread.forums[post.forum_id] > 0) {
     unread.forums[post.forum_id]--
     unread.total--
@@ -411,6 +446,7 @@ export async function markAllRead(forumId) {
 export async function undoReadAll(done) {
   await api('POST', '/api/v1/me/read-all/undo', { body: done })
   snapshots.clear()
+  clearContentKind('feed')
   await loadUnread()
   // Which posts are unread again is the server's to say.
   if (feed.source) loadFeed(feed.key, feed.source)

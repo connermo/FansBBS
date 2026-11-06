@@ -87,6 +87,32 @@ describe('session', () => {
     expect(stored().user.role).toBe('moderator')
   })
 
+  it('does not restore a slow startup response after logout', async () => {
+    localStorage.setItem('fansbbs.session', JSON.stringify({ token: 't1', user: alice }))
+    let finish
+    api.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const pending = restoreSession()
+    await logout()
+    finish({ user: alice })
+    await pending
+    expect(session.user).toBeNull()
+    expect(stored()).toBeNull()
+  })
+
+  it('does not overwrite a new account with a slow startup response', async () => {
+    localStorage.setItem('fansbbs.session', JSON.stringify({ token: 't1', user: alice }))
+    let finish
+    api.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const pending = restoreSession()
+    const bob = { id: 2, username: 'bob', role: 'user' }
+    api.mockResolvedValueOnce({ token: 't2', user: bob })
+    await login('bob', 'pw')
+    finish({ user: alice })
+    await pending
+    expect(session.user).toEqual(bob)
+    expect(stored().token).toBe('t2')
+  })
+
   it('keeps the stored session while the server cannot be reached', async () => {
     localStorage.setItem('fansbbs.session', JSON.stringify({ token: 't1', user: alice }))
     api.mockRejectedValueOnce(new Error('offline'))

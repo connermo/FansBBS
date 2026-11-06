@@ -122,9 +122,9 @@
   })
 
   // Account changes must reload details using the new permissions.
-  let viewerId = session.user?.id
+  let viewerId = `${session.user?.id ?? 0}:${session.user?.role ?? ''}`
   $effect(() => {
-    const id = session.user?.id
+    const id = `${session.user?.id ?? 0}:${session.user?.role ?? ''}`
     if (id === viewerId) return
     viewerId = id
     untrack(() => open(route.postId))
@@ -142,6 +142,11 @@
     menu = false
     if (id === null) return
     try {
+      if (!post) {
+        const restored = await postMemory.restore(id)
+        if (mine !== generation || revision !== postMemory.revision) return
+        if (restored) post = restored
+      }
       const loaded = await revalidatePost(id, post)
       if (mine !== generation || revision !== postMemory.revision) return
       const wasCached = !!post

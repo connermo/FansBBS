@@ -151,9 +151,11 @@
   // Unread counts belong to whoever is logged in, and which forums they may
   // see and what they may do there too.
   const userId = $derived(session.user?.id)
+  let siteOwner = untrack(() => `${session.user?.id ?? 0}:${session.user?.role ?? ''}`)
   $effect(() => {
-    userId
-    // The first discovery is already underway; refresh only on later account changes.
+    const owner = `${session.user?.id ?? 0}:${session.user?.role ?? ''}`
+    if (owner === siteOwner) return
+    siteOwner = owner
     untrack(() => { if (site.loaded) loadSite() })
   })
   $effect(() => {
