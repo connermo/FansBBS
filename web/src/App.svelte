@@ -69,9 +69,9 @@
   const sideCollapsed = 60
   const sideWidth = $derived(ui.sideCollapsed ? sideCollapsed : widths.side)
 
-  function storedWidths() {
+  function storedWidths(key) {
     try {
-      const stored = JSON.parse(localStorage.getItem('fansbbs.columns'))
+      const stored = JSON.parse(localStorage.getItem(key))
       return { side: fit('side', stored.side), list: fit('list', stored.list) }
     } catch {
       return { ...defaults }
@@ -83,7 +83,10 @@
     return Number.isFinite(width) ? Math.round(Math.min(max, Math.max(min, width))) : defaults[column]
   }
 
-  let widths = $state(storedWidths())
+  const postWidths = $state(storedWidths('fansbbs.columns'))
+  const agentWidths = $state(storedWidths('fansbbs.agent-columns'))
+  const agentLayout = $derived(route.page === 'forum' && route.kind === 'agents')
+  const widths = $derived(agentLayout ? agentWidths : postWidths)
   let dragging = $state(null)
 
   function resize(column, width) {
@@ -94,7 +97,7 @@
       widths.list = fit('list', Math.min(widths.list, window.innerWidth - side - paneMin))
     }
     try {
-      localStorage.setItem('fansbbs.columns', JSON.stringify(widths))
+      localStorage.setItem(agentLayout ? 'fansbbs.agent-columns' : 'fansbbs.columns', JSON.stringify(widths))
     } catch {
       // The widths then last until the page is closed.
     }
@@ -274,7 +277,7 @@
     {@render divider('side', '调整版块栏宽度')}
   {/if}
   {#if route.page === 'forum'}
-    {@render divider('list', '调整帖子列表宽度')}
+    {@render divider('list', agentLayout ? '调整 Agent 列表宽度' : '调整帖子列表宽度')}
   {/if}
 </div>
 </div>
