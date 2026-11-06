@@ -441,6 +441,8 @@
         <!-- On a phone the reading pane is not there to show the rest. -->
         <div class="overview"><ProfileView compact /></div>
 
+      {/if}
+      {#if route.kind === 'user'}
         <div class="tabs" role="tablist" aria-label="内容">
           {#each userTabs as [key, label] (key)}
             <button role="tab" aria-selected={userTab === key} class:on={userTab === key} onclick={() => (userTab = key)}>{label}</button>
