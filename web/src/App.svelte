@@ -86,7 +86,12 @@
   const postWidths = $state(storedWidths('fansbbs.columns'))
   const agentWidths = $state(storedWidths('fansbbs.agent-columns'))
   const agentLayout = $derived(route.page === 'forum' && route.kind === 'agents')
-  const widths = $derived(agentLayout ? agentWidths : postWidths)
+  const widths = {
+    get side() { return postWidths.side },
+    set side(value) { postWidths.side = value },
+    get list() { return agentLayout ? agentWidths.list : postWidths.list },
+    set list(value) { if (agentLayout) agentWidths.list = value; else postWidths.list = value },
+  }
   let dragging = $state(null)
 
   function resize(column, width) {
@@ -97,7 +102,8 @@
       widths.list = fit('list', Math.min(widths.list, window.innerWidth - side - paneMin))
     }
     try {
-      localStorage.setItem(agentLayout ? 'fansbbs.agent-columns' : 'fansbbs.columns', JSON.stringify(widths))
+      localStorage.setItem('fansbbs.columns', JSON.stringify(postWidths))
+      if (agentLayout) localStorage.setItem('fansbbs.agent-columns', JSON.stringify(agentWidths))
     } catch {
       // The widths then last until the page is closed.
     }
