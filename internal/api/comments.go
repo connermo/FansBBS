@@ -16,7 +16,7 @@ func (s *Server) listComments(ctx context.Context, postID int64, page PageInput)
 	if err != nil {
 		return nil, err
 	}
-	post, err := s.readablePost(ctx, postID)
+	post, err := s.readablePostData(ctx, postID, true)
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +216,7 @@ func (s *Server) commentReplies(ctx context.Context, commentID int64, page PageI
 	if err != nil {
 		return nil, storeError(ctx, err, "comment")
 	}
-	if _, err := s.readablePost(ctx, comment.PostID); err != nil {
+	if _, err := s.readablePostData(ctx, comment.PostID, true); err != nil {
 		return nil, err
 	}
 	after, err := decodeCursor(page.Cursor)

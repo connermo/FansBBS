@@ -294,6 +294,11 @@ func requestIP(ctx context.Context) string {
 func (s *Server) authMiddleware(api huma.API) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		action := ctx.Operation().OperationID
+		// Post cache validation can fail before the handler (expired session
+		// or a private site). Never let a browser retain those error responses.
+		if action == "get-post" || action == "get-post-state" {
+			ctx.SetHeader("Cache-Control", "no-store")
+		}
 		if req := logx.RequestFrom(ctx.Context()); req != nil {
 			req.SetRoute(ctx.Operation().Path, action)
 		}

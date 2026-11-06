@@ -99,6 +99,22 @@ func (s *Store) GetPost(ctx context.Context, id int64) (*Post, error) {
 	return scanPost(s.pool.QueryRow(ctx, postSelect+` WHERE p.id = $1 AND p.deleted_at IS NULL`, id))
 }
 
+// GetPostMetadata avoids fetching/decompressing the potentially large Markdown
+// column when validating a reader's cached representation.
+func (s *Store) GetPostMetadata(ctx context.Context, id int64) (*Post, error) {
+	query := strings.Replace(postSelect, "p.body_md", "''::text", 1)
+	return scanPost(s.pool.QueryRow(ctx, query+` WHERE p.id = $1 AND p.deleted_at IS NULL`, id))
+}
+
+func (s *Store) PostBodyVersion(ctx context.Context, id int64, version time.Time) (string, error) {
+	var body string
+	err := s.pool.QueryRow(ctx, `SELECT body_md FROM posts WHERE id = $1 AND updated_at = $2 AND deleted_at IS NULL`, id, version).Scan(&body)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return body, err
+}
+
 func (s *Store) GetPostByExternalID(ctx context.Context, externalID string) (*Post, error) {
 	return scanPost(s.pool.QueryRow(ctx, postSelect+` WHERE p.external_id = $1 AND p.deleted_at IS NULL`, externalID))
 }

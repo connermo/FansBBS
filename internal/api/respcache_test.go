@@ -43,7 +43,7 @@ func TestResponseCache(t *testing.T) {
 	}
 	// Errors are not kept.
 	s.anon.do("GET", "/api/v1/posts/99999", nil).want(t, 404, "")
-	if r := s.anon.do("GET", "/api/v1/posts/99999", nil).want(t, 404, ""); r.header.Get("X-Cache") != "miss" {
+	if r := s.anon.do("GET", "/api/v1/posts/99999", nil).want(t, 404, ""); r.header.Get("X-Cache") == "hit" {
 		t.Fatalf("a 404 was kept: %q", r.header.Get("X-Cache"))
 	}
 

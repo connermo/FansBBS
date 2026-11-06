@@ -271,7 +271,15 @@ func (s *Server) fillPostViewer(ctx context.Context, posts []store.Post) error {
 // readablePost returns the post if the caller may open it: a hidden post
 // is not found but by its author and moderators.
 func (s *Server) readablePost(ctx context.Context, id int64) (*store.Post, error) {
-	post, err := s.store.GetPost(ctx, id)
+	return s.readablePostData(ctx, id, false)
+}
+
+func (s *Server) readablePostData(ctx context.Context, id int64, metadata bool) (*store.Post, error) {
+	get := s.store.GetPost
+	if metadata {
+		get = s.store.GetPostMetadata
+	}
+	post, err := get(ctx, id)
 	if err != nil {
 		return nil, storeError(ctx, err, "post")
 	}
@@ -446,12 +454,17 @@ func (s *Server) registerPosts(api huma.API) {
 		Path:        "/api/v1/posts/{id}",
 		Summary:     "Get a post with its Markdown body",
 		Tags:        []string{"posts"},
-	}, func(ctx context.Context, in *postIDInput) (*postOutput, error) {
-		post, err := s.getPost(ctx, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		return &postOutput{Body: *post}, nil
+	}, func(ctx context.Context, in *getPostInput) (*getPostOutput, error) {
+		return s.conditionalPost(ctx, in, false)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-post-state", Method: http.MethodGet, Path: "/api/v1/posts/{id}/state",
+		Summary:     "Validate a cached post without downloading its Markdown",
+		Description: "Returns current metadata and viewer state with an empty body. Compare updated_at with the cached post: when unchanged its body and preview_image can be reused; otherwise fetch GET /posts/{id}. Permissions are checked on every request. Supports If-None-Match.",
+		Tags:        []string{"posts"},
+	}, func(ctx context.Context, in *getPostInput) (*getPostOutput, error) {
+		return s.conditionalPost(ctx, in, true)
 	})
 
 	huma.Register(api, huma.Operation{

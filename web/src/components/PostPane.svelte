@@ -24,6 +24,7 @@
   import { untrack, onDestroy } from 'svelte'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import { postMemory } from '../lib/postMemory.js'
+  import { revalidatePost } from '../lib/postDetails.js'
   import Avatar from './Avatar.svelte'
   import Select from './Select.svelte'
   import WatchMenu from './WatchMenu.svelte'
@@ -141,10 +142,10 @@
     menu = false
     if (id === null) return
     try {
-      const loaded = await api('GET', `/api/v1/posts/${id}`)
+      const loaded = await revalidatePost(id, post)
       if (mine !== generation || revision !== postMemory.revision) return
       const wasCached = !!post
-      post = loaded
+      if (!wasCached || JSON.stringify(post) !== JSON.stringify(loaded)) post = loaded
       remember()
       // A link with the wrong forum still opens the post, under its real one.
       if (route.kind === 'forum' && route.forumId !== loaded.forum_id) {

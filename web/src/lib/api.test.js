@@ -40,6 +40,16 @@ describe('api', () => {
     expect(call.headers).toEqual({ Accept: 'application/json' })
   })
 
+  it('revalidates private post caches while keeping other API calls uncached', async () => {
+    fetchMock.mockImplementation(async () => reply(200, {}))
+    await api('GET', '/api/v1/posts/1')
+    await api('GET', '/api/v1/posts/1/state')
+    await api('GET', '/api/v1/posts/1/comments')
+    expect(sent(0).cache).toBe('no-cache')
+    expect(sent(1).cache).toBe('no-cache')
+    expect(sent(2).cache).toBe('no-store')
+  })
+
   it('leaves empty values out of the query', async () => {
     fetchMock.mockImplementation(async () => reply(200, {}))
     await api('GET', '/api/v1/posts', { query: { cursor: '', limit: 30, sort: 'hot', author: undefined, forum_id: null } })

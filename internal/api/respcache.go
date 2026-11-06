@@ -24,7 +24,7 @@ import (
 
 // cachedOperations are the reads whose answers are kept.
 var cachedOperations = map[string]bool{
-	"list-posts": true, "list-forum-posts": true, "get-post": true, "get-post-by-external-id": true,
+	"list-posts": true, "list-forum-posts": true, "get-post-by-external-id": true,
 	"list-comments": true, "list-latest-comments": true, "list-comment-replies": true,
 	"list-forums": true, "get-forum": true, "get-site": true, "list-tags": true, "list-groups": true, "get-group": true,
 	"get-profile": true, "user-activity": true, "user-directory": true, "list-badges": true, "user-badges": true,

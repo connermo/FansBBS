@@ -139,6 +139,9 @@ type Server struct {
 	cache     cache.Cache
 	blobs     *blob.Store    // nil when files are kept in the database
 	responses *responseCache // nil when answers are not kept
+
+	postBodies postBodyCache
+
 	// counting lets one count of a costly result run at a time.
 	counting singleflight.Group
 	events   *eventHub

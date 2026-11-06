@@ -103,7 +103,10 @@ async function send(method, url, headers, body, timeout = patience) {
   if (sent) headers.Authorization = 'Bearer ' + sent
   let res
   try {
-    res = await fetch(url, { method, headers, body, cache: 'no-store', signal: AbortSignal.timeout(timeout) })
+    // Only validated post representations use the browser's private HTTP
+    // cache. no-cache still contacts the server; a 304 reuses its stored body.
+    const cache = method === 'GET' && /^\/api\/v1\/posts\/\d+(?:\/state)?$/.test(url.split('?')[0]) ? 'no-cache' : 'no-store'
+    res = await fetch(url, { method, headers, body, cache, signal: AbortSignal.timeout(timeout) })
   } catch (err) {
     if (err?.name === 'TimeoutError') throw new ApiError(0, 'timeout', '服务器没有响应，请稍后重试')
     throw new ApiError(0, 'network', '无法连接服务器，请检查网络后重试')
