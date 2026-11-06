@@ -890,7 +890,7 @@
     line-height: 20px;
   }
 
-  /* Weight alone tells unread from read: the colour stays the same. */
+  /* The picture badge and title weight together identify unread posts. */
   .unread .title {
     font-weight: 600;
   }

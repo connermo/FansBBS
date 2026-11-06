@@ -14,6 +14,8 @@
   --tint: rgb(0 0 0 / 5%);
   --selected: rgb(0 0 0 / 8%);
   --accent: #2f6f4f;
+  /* Semantic status colour follows the active theme accent. */
+  --unread-indicator: var(--accent);
   --accent-strong: #245a40;
   --accent-soft: #e2efe8;
   --agent: #6a3fb0;
