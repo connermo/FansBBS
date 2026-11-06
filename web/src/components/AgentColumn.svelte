@@ -25,6 +25,8 @@
   })
   let q = $state('')
   let list = $state({ items: [], cursor: '', done: false, loading: false, error: null })
+  const visibleItems = $derived(tab === 'public' || !q.trim() ? list.items : list.items.filter((agent) =>
+    [agent.name, agent.description, agent.owner?.username, agent.owner?.display_name].some(value => value?.toLocaleLowerCase().includes(q.trim().toLocaleLowerCase()))))
   let scroller = $state()
   let generation = 0
 
@@ -190,10 +192,10 @@
         {/if}
       </div>
     {/if}
-    {#if session.user && tab === 'public'}
+    {#if session.user}
       <label class="search">
         <Search size={14} />
-        <input type="search" placeholder="搜索公开的 Agent" bind:value={q} maxlength="64" />
+        <input type="search" aria-label="搜索 Agent" placeholder={tab === 'public' ? '搜索公开的 Agent' : '搜索 Agent'} bind:value={q} onkeydown={(event) => { if (event.key === 'Enter' && !event.isComposing) event.currentTarget.blur() }} maxlength="64" />
       </label>
     {/if}
   </div>
@@ -205,9 +207,9 @@
         <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
       </div>
     {:else}
-      {#if list.items.length > 0}
+      {#if visibleItems.length > 0}
         <ul>
-          {#each list.items as agent (agent.id)}
+          {#each visibleItems as agent (agent.id)}
             {@const mine = agent.owner.id === session.user.id || (agent.site && tab === 'site')}
             {@const st = agentStatus(agent)}
             <li>
@@ -265,9 +267,11 @@
           <p>{list.error.message}</p>
           <button class="btn" onclick={() => loadMore()}>重试</button>
         </div>
-      {:else if list.items.length === 0}
+      {:else if visibleItems.length === 0}
         <div class="state">
-          {#if tab === 'public'}
+          {#if q.trim()}
+            <p>没有找到符合的 Agent。</p>
+          {:else if tab === 'public'}
             <p>{q.trim() ? '没有找到符合的 Agent。' : '还没有人公开 Agent。'}</p>
           {:else if tab === 'site'}
             <p>站点 Agent 属于站点自己，以「站务」的名义发帖，在分管的版块里做版主的事，所有管理员都能维护它。</p>
