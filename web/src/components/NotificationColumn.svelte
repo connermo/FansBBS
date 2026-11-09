@@ -1,4 +1,6 @@
 <script>
+  import { todoInbox } from '../lib/todos.svelte.js'
+  import TodoNotices from './TodoNotices.svelte'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import CircleCheck from '@lucide/svelte/icons/circle-check'
   import Menu from '@lucide/svelte/icons/menu'
@@ -81,9 +83,12 @@
     })
   }
 
+  const notificationCount = $derived(unread.notifications + todoInbox.items.filter((n) => !n.read).length)
+
   async function readAll() {
     try {
-      await api('POST', '/api/v1/me/notifications/read', { body: {} })
+      await Promise.all([api('POST', '/api/v1/me/notifications/read', { body: {} }), ...[...new Set(todoInbox.items.filter((n) => !n.read).map((n) => n.todo_id))].map((id) => api('POST', `/api/v1/todos/${id}/read`))])
+      for (const item of todoInbox.items) item.read = true
       for (const item of list.items) item.read = true
       unread.notifications = 0
       toast('已全部标为已读')
@@ -98,14 +103,15 @@
   <header>
     <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={19} /></button>
     <span class="spacer"></span>
-    {#if unread.notifications > 0}
+    {#if notificationCount > 0}
       <button class="icon-btn" aria-label="全部标为已读" title="全部标为已读" onclick={readAll}><CircleCheck size={19} /></button>
     {/if}
   </header>
 
+  <TodoNotices />
   <div class="heading">
     <h1>通知</h1>
-    <p>{unread.notifications > 0 ? `${unread.notifications} 条未读` : '回复你的帖子、引用你的回复'}</p>
+    <p>{notificationCount > 0 ? `${notificationCount} 条未读` : '回复你的帖子、引用你的回复'}</p>
   </div>
 
   <div class="list" bind:this={scroller}>

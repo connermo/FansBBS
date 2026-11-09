@@ -78,7 +78,7 @@ func TestTags(t *testing.T) {
 		m := item.(map[string]any)
 		counts[m["name"].(string)] = m["post_count"].(float64)
 	}
-	if counts["rust"] != 1 || counts["c++"] != 1 || counts["已解决"] != 0 || len(r.body["groups"].([]any)) != 1 {
+	if counts["rust"] != 1 || counts["c++"] != 1 || counts["已解决"] != 0 || len(r.body["groups"].([]any)) != 2 {
 		t.Fatalf("tags: %v", r.body)
 	}
 	s.mod.do("PATCH", fmt.Sprintf("/api/v1/tags/%d", rust), map[string]any{"name": "rust-lang"}).want(t, 200, "")

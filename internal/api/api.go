@@ -208,6 +208,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	}
 	go s.giveBadges(ctx)
 	go s.runAgentTasks(ctx)
+	go s.runTodoNotices(ctx)
 	if cfg.ResponseCacheTTL > 0 {
 		s.responses = newResponseCache(cfg.ResponseCacheTTL)
 	}
@@ -251,12 +252,14 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerSocial(api)
 	s.registerWatches(api)
 	s.registerTags(api)
+	s.registerTodoLabels(api)
 	s.registerGroups(api)
 	s.registerMessages(api)
 	s.registerDirectory(api)
 	s.registerProfiles(api)
 	s.registerForumHome(api)
 	s.registerReports(api)
+	s.registerTodos(api)
 	s.registerUserSearch(api)
 	s.registerUsers(api)
 	s.registerClosing(api)

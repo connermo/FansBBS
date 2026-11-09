@@ -433,8 +433,22 @@ func (s *Store) SearchKBKeyword(ctx context.Context, tsquery string, f KBFilter,
 	return hits, tx.Commit(ctx)
 }
 
-// SearchKBTitle finds literal title matches before relevance candidate limits.
-// One source fragment per post keeps long posts from consuming the result limit.
+// SearchKBMetadata matches current author names, usernames, agent names and tags.
+// One fragment per post avoids filling the result limit with a single post.
+func (s *Store) SearchKBMetadata(ctx context.Context, query string, f KBFilter, limit int) ([]KBHit, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	sql := fmt.Sprintf(kbSearchSelect, "1.0", `(p.title ILIKE $1 OR u.username ILIKE regexp_replace($1::text, '^%[@#]', '%') OR u.display_name ILIKE regexp_replace($1::text, '^%[@#]', '%') OR `+agentName("t")+` ILIKE regexp_replace($1::text, '^%[@#]', '%') OR EXISTS(SELECT 1 FROM post_tags pt JOIN tags tg ON tg.id=pt.tag_id WHERE pt.post_id=p.id AND (tg.name ILIKE regexp_replace($1::text, '^%[@#]', '%') OR tg.description ILIKE $1))) AND c.id = (SELECT min(first.id) FROM kb_chunks first WHERE first.post_id = p.id AND first.comment_id IS NULL)`, "1.0", "(p.title ILIKE $1) DESC, p.created_at DESC, p.id DESC")
+	hits, err := kbSearch(ctx, tx, sql, "%"+likeEscape(query)+"%", f, limit, 0)
+	if err != nil {
+		return nil, err
+	}
+	return hits, tx.Commit(ctx)
+}
+
 func (s *Store) SearchKBTitle(ctx context.Context, query string, f KBFilter, limit int) ([]KBHit, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	if err != nil {

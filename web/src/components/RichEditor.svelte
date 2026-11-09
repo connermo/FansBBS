@@ -353,7 +353,7 @@
   <div class="tools" role="toolbar" aria-label="格式">
     {#each groups as group, i (i)}
       {#if i > 0}<span class="sep"></span>{/if}
-      {#each group.filter((item) => !item.attachment || onattach) as item (item.label)}
+      {#each group.filter((item) => (!item.attachment || onattach) && (!item.image || onpick)) as item (item.label)}
         <button
           type="button"
           class:on={active(item)}

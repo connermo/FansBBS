@@ -268,6 +268,7 @@ func (s *Server) mcpHandler() http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: "fansbbs", Title: "LinuxFans", Version: "1.0.0"},
 		&mcp.ServerOptions{Instructions: mcpInstructions})
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
+	s.registerMCPTodos(server)
 
 	mcpTool(s, server, &mcp.Tool{
 		Name:        "search_knowledge",

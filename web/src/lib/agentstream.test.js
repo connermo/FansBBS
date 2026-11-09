@@ -22,7 +22,7 @@ describe('sseParser', () => {
   })
 })
 
-import { agents, agentStatus, askFor, moderationWords, plainText, toolLabel, waits } from './agents.svelte.js'
+import { agents, agentStatus, agentIndicator, askFor, moderationWords, plainText, toolLabel, waits } from './agents.svelte.js'
 
 describe('plainText', () => {
   it('takes the marks out of Markdown', () => {
@@ -63,9 +63,21 @@ describe('what waits to be confirmed', () => {
     expect(toolLabel('create_task', '{"name":"周报"}')).toEqual({ words: '新建定时任务', detail: '周报' })
     expect(waits('send_message')).toBe(true)
     expect(waits('read_messages')).toBe(false)
+    expect(askFor('delete_todo')).toEqual({what:'删除待办及其回复和处理记录',button:'删除',danger:true})
+    expect(waits('create_todo') && waits('update_todo') && waits('act_on_todo')).toBe(true)
+    expect(waits('list_todos') || waits('get_todo')).toBe(false)
   })
   it('puts a moderation in words', () => {
     expect(moderationWords({ id: 3, pinned: true, locked: false, forum_id: 2 }, (id) => `版块${id}`)).toEqual(['置顶', '移到「版块2」', '解除锁定'])
     expect(toolLabel('moderate_post', { id: 3 })).toEqual({ words: '处理帖子', detail: '#3' })
   })
+})
+
+describe('agent unread indicator', () => {
+ it('uses green only for unread messages', () => {
+  expect(agentIndicator({status:'idle',unread:false}).tone).toBe('idle')
+  expect(agentIndicator({status:'idle',unread:true})).toEqual({tone:'unread',words:'有未读消息'})
+  expect(agentIndicator({status:'running',unread:false}).tone).toBe('busy')
+  expect(agentIndicator({status:'running',unread:true}).tone).toBe('unread')
+ })
 })

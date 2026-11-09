@@ -24,6 +24,6 @@
 </span>
 <style>
   .post-picture { position: relative; display: inline-flex; flex: none; width: 40px; height: 40px; }
-  .unread-dot { position: absolute; top: -2px; right: -2px; width: 12px; height: 12px; border: 2px solid var(--bg); border-radius: 50%; background: var(--unread-indicator); pointer-events: none; }
+  .unread-dot { position: absolute; top: 50%; left: -16px; transform: translateY(-50%); width: 8px; height: 8px; border-radius: 50%; background: var(--unread-indicator); pointer-events: none; }
   .preview { width:40px; height:40px; flex:none; object-fit:cover; object-position:center; border-radius:9px; background:var(--tint); }
 </style>

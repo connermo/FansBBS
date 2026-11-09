@@ -264,6 +264,7 @@
 
   $effect(() => {
     composer.title = form.title
+    composer.body = form.body
   })
 
   const dirty = $derived(!!post && (editing.title !== post.title || editing.body !== post.body || editing.tags.join() !== (post.tags ?? []).join()))
@@ -274,6 +275,7 @@
     discarded = true
     saveDraft()
     composer.title = ''
+    composer.body = ''
     composer.open = false
     toast('草稿已丢弃')
   }

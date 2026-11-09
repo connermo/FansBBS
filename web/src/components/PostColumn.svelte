@@ -1,4 +1,6 @@
 <script>
+  import { plainText } from '../lib/agents.svelte.js'
+  import ForumListHeader from './ForumListHeader.svelte'
   import Award from '@lucide/svelte/icons/award'
   import Mail from '@lucide/svelte/icons/mail'
   import Check from '@lucide/svelte/icons/check'
@@ -300,16 +302,7 @@
 
 <svelte:window onclick={() => (sorting = false)} onkeydown={(event) => event.key === 'Escape' && (sorting = false)} />
 
-<section class="column" aria-label="帖子列表">
-  <header>
-    <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={19} /></button>
-    <form role="search" onsubmit={search}>
-      <Search size={15} />
-      <input class="input" type="search" enterkeyhint="search" placeholder="搜索帖子" aria-label="搜索帖子" maxlength="200" bind:value={query} />
-    </form>
-    {#if route.kind === 'search'}
-      <a class="icon-btn" href={route.forumId ? forumPath(route.forumId) : beforeSearch} aria-label="清除" title="清除搜索" onclick={link}><X size={19} /></a>
-    {:else if sortable(route.kind)}
+{#snippet sortControl()}
       <div class="sort">
         <button
           class="icon-btn"
@@ -348,10 +341,13 @@
                 </button>
               {/each}
             {/if}
+            {#if route.kind === 'forum' && unreadHere > 0}<div class="sep" role="separator"></div><button role="menuitem" onclick={readAll}><CircleCheck size={15} />全部标为已读</button>{/if}
           </div>
         {/if}
       </div>
-    {/if}
+{/snippet}
+
+{#snippet watchControl()}
     {#if route.kind === 'forum' && session.user && forum}
       <WatchMenu
         label="关注版块"
@@ -367,6 +363,27 @@
         }}
       />
     {/if}
+{/snippet}
+
+<section class="column" aria-label="帖子列表">
+  {#if route.kind === 'forum' && session.user}
+    <ForumListHeader forumId={route.forumId} bind:query onsearch={search} oncreate={() => requireLogin(() => openComposer())}>
+      {#snippet filters()}{@render sortControl()}{/snippet}
+      {#snippet settings()}{@render watchControl()}{/snippet}
+    </ForumListHeader>
+  {:else}
+  <header>
+    <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={19} /></button>
+    <form role="search" onsubmit={search}>
+      <Search size={15} />
+      <input class="input" type="search" enterkeyhint="search" placeholder="搜索帖子" aria-label="搜索帖子" maxlength="200" bind:value={query} />
+    </form>
+    {#if route.kind === 'search'}
+      <a class="icon-btn" href={route.forumId ? forumPath(route.forumId) : beforeSearch} aria-label="清除" title="清除搜索" onclick={link}><X size={19} /></a>
+    {:else if sortable(route.kind)}
+      {@render sortControl()}
+    {/if}
+    {@render watchControl()}
     {#if unreadHere > 0}
       <button class="icon-btn" aria-label="全部标为已读" title="全部标为已读" onclick={readAll}><CircleCheck size={19} /></button>
     {/if}
@@ -386,6 +403,8 @@
           >{/each}{/if}
     </p>
   </div>
+
+  {/if}
 
   <div class="list" bind:this={scroller} onscroll={listScrolled}>
     {#if needsLogin}
@@ -475,6 +494,7 @@
                       <span class="title" class:untitled={!(drafting ? composer.title : composer.draft?.title ?? '').trim()}>
                         <span class="tag">草稿</span>{(drafting ? composer.title : composer.draft?.title ?? '').trim() || '无标题'}
                       </span>
+                      <span class="excerpt">{plainText((drafting ? composer.body : composer.draft?.body ?? '').slice(0, 4096)) || '开始撰写正文…'}</span>
                     </span>
                   </span>
                 </button>
@@ -892,7 +912,7 @@
     line-height: 20px;
   }
 
-  /* The picture badge and title weight together identify unread posts. */
+  /* The leading dot and title weight together identify unread posts. */
   .unread .title {
     font-weight: 600;
   }

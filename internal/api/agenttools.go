@@ -27,6 +27,13 @@ type agentToolKind struct {
 // The kinds are what the agent's settings list: read, and for the owner's
 // own chats write, edit, moderate, messages and admin.
 var agentToolKinds = map[string]agentToolKind{
+	"list_todos":         {kinds: []string{"read"}},
+	"get_todo":           {kinds: []string{"read"}},
+	"list_todo_labels":   {kinds: []string{"read"}},
+	"create_todo":        {kinds: []string{"moderate"}, confirm: true},
+	"update_todo":        {kinds: []string{"moderate"}, confirm: true},
+	"delete_todo":        {kinds: []string{"moderate"}, confirm: true},
+	"act_on_todo":        {kinds: []string{"write", "moderate"}, confirm: true},
 	"search_knowledge":   {kinds: []string{"read"}},
 	"get_site_info":      {kinds: []string{"read"}},
 	"list_forums":        {kinds: []string{"read"}},

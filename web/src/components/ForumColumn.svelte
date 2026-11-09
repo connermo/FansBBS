@@ -1,5 +1,7 @@
 <script>
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
+  import ClipboardList from '@lucide/svelte/icons/clipboard-list'
+  import { todoInbox, startTodoInbox } from '../lib/todos.svelte.js'
   import Bell from '@lucide/svelte/icons/bell'
   import Bookmark from '@lucide/svelte/icons/bookmark'
   import FileText from '@lucide/svelte/icons/file-text'
@@ -38,6 +40,8 @@
   import { tags, loadTags, tagPath } from '../lib/tags.svelte.js'
   import { ui, toggleSide } from '../lib/ui.svelte.js'
   import { theme, setTheme } from '../lib/theme.svelte.js'
+
+  $effect(() => startTodoInbox(session.user?.id))
 
   const themeNames = { system: '跟随系统', dark: '暗色', light: '浅色' }
   const themeOptions = ['system', 'light', 'dark'].map((value) => ({ value, label: themeNames[value] }))
@@ -128,8 +132,11 @@
       <a href="/bookmarks" class="item" class:current={listing && route.kind === 'bookmarks'} title={tip('我的收藏')} onclick={go}
         ><Bookmark size={16} /><span class="label">我的收藏</span></a
       >
+      <a href="/todos" class="item" class:current={route.page === 'todos' && !route.forumId} title={tip('我的待办')} onclick={go}>
+        <ClipboardList size={16} /><span class="label">我的待办</span>{@render count(todoInbox.pending, '项', false)}
+      </a>
       <a href="/notifications" class="item" class:current={listing && route.kind === 'notifications'} title={tip('通知')} onclick={go}>
-        <Bell size={16} /><span class="label">通知</span>{@render count(unread.notifications, '条', false)}
+        <Bell size={16} /><span class="label">通知</span>{@render count(unread.notifications + todoInbox.items.filter((n) => !n.read).length, '条', false)}
       </a>
       <a href="/messages" class="item" class:current={listing && route.kind === 'messages'} title={tip('私信')} onclick={go}>
         <Mail size={16} /><span class="label">私信</span>{@render count(unread.messages, '个对话', false)}
@@ -161,7 +168,7 @@
             href={forumPath(forum.id)}
             class="item"
             class:sub={depth > 0}
-            class:current={listing && route.kind === 'forum' && route.forumId === forum.id}
+            class:current={((listing && route.kind === 'forum') || route.page === 'todos') && route.forumId === forum.id}
             title={ui.sideCollapsed ? [forum.name, forum.description].filter(Boolean).join('：') : forum.description}
             onclick={go}
           >

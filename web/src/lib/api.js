@@ -2,6 +2,9 @@
 // call here is one an agent could make too.
 
 const messages = {
+  todo_conflict: '任务已被更新，请刷新后再操作',
+  todo_assignee_forbidden: '负责人没有访问该板块的权限',
+  unknown_user: '该用户不存在或不可用',
   invalid_credentials: '用户名或密码不正确',
   username_taken: '这个用户名已被注册',
   email_taken: '这个邮箱已被注册',

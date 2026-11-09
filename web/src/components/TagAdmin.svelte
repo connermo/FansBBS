@@ -10,16 +10,21 @@
   import Select from './Select.svelte'
   import { api } from '../lib/api.js'
   import { link } from '../lib/router.svelte.js'
-  import { tags, loadTags, tagPath } from '../lib/tags.svelte.js'
+  import { tags as postTags, loadTags as loadPostTags, tagPath } from '../lib/tags.svelte.js'
+  import { tags as todoTags, loadTags as loadTodoTags } from '../lib/todo-tags.svelte.js'
   import { toast } from '../lib/ui.svelte.js'
 
+  let { todo = false } = $props()
+  const tags = $derived(todo ? todoTags : postTags)
+  const loadTags = (options) => (todo ? loadTodoTags : loadPostTags)(options)
+  const tagApi = (method, path, options) => api(method, todo ? path.replace('/api/v1/tag-groups','/api/v1/todo-label-groups').replace('/api/v1/tags','/api/v1/todo-labels') : path, options)
   loadTags({ again: true })
 
-  const tagColumns = [
+  const tagColumns = $derived([
     { key: 'name', label: '标签' },
     { key: 'group', label: '分组', width: '160px' },
-    { key: 'count', label: '帖子数', width: '88px', align: 'right' },
-  ]
+    { key: 'count', label: todo ? '待办数' : '帖子数', width: '88px', align: 'right' },
+  ])
   const groupColumns = [
     { key: 'name', label: '分组' },
     { key: 'rule', label: '选用规则', width: '220px' },
@@ -46,8 +51,8 @@
     editing.error = ''
     const body = { name: editing.name.trim(), description: editing.description.trim() }
     try {
-      if (editing.tag) await api('PATCH', `/api/v1/tags/${editing.tag.id}`, { body: { ...body, group_id: editing.groupId } })
-      else await api('POST', '/api/v1/tags', { body: { ...body, ...(editing.groupId ? { group_id: editing.groupId } : {}) } })
+      if (editing.tag) await tagApi('PATCH', `/api/v1/tags/${editing.tag.id}`, { body: { ...body, group_id: editing.groupId } })
+      else await tagApi('POST', '/api/v1/tags', { body: { ...body, ...(editing.groupId ? { group_id: editing.groupId } : {}) } })
       await loadTags({ again: true })
       editing.open = false
       toast(editing.tag ? '标签已修改' : '标签已添加')
@@ -59,9 +64,9 @@
   }
 
   async function removeTag(tag) {
-    if (!window.confirm(`删除标签「${tag.name}」？它会从所有帖子上去掉。`)) return
+    if (!window.confirm(`删除标签「${tag.name}」？它会从所有${todo ? '待办' : '帖子'}上去掉。`)) return
     try {
-      await api('DELETE', `/api/v1/tags/${tag.id}`)
+      await tagApi('DELETE', `/api/v1/tags/${tag.id}`)
       await loadTags({ again: true })
       editing.open = false
       toast('标签已删除')
@@ -76,8 +81,8 @@
     grouping.error = ''
     const body = { name: grouping.name.trim(), one_per_post: grouping.onePerPost }
     try {
-      if (grouping.group) await api('PATCH', `/api/v1/tag-groups/${grouping.group.id}`, { body })
-      else await api('POST', '/api/v1/tag-groups', { body })
+      if (grouping.group) await tagApi('PATCH', `/api/v1/tag-groups/${grouping.group.id}`, { body })
+      else await tagApi('POST', '/api/v1/tag-groups', { body })
       await loadTags({ again: true })
       grouping.open = false
       toast(grouping.group ? '分组已修改' : '分组已添加')
@@ -91,7 +96,7 @@
   async function removeGroup(group) {
     if (!window.confirm(`删除分组「${group.name}」？其中的标签会保留，改为不分组。`)) return
     try {
-      await api('DELETE', `/api/v1/tag-groups/${group.id}`)
+      await tagApi('DELETE', `/api/v1/tag-groups/${group.id}`)
       await loadTags({ again: true })
       grouping.open = false
       toast('分组已删除')
@@ -102,21 +107,21 @@
 </script>
 
 <AdminToolbar
-  title="标签"
-  description="作者发帖时从这里的标签里选用；读者在左侧栏按标签浏览帖子。分组用来归类标签，也可以限定每篇帖子只能选组里的一个，比如「已解决」「待解决」。"
+  title={todo ? "待办标签" : "帖子标签"}
+  description={todo ? "待办使用独立的分类、优先级和协作标签，与帖子标签分别管理。" : "作者发帖时从这里的标签里选用；读者在左侧栏按标签浏览帖子。分组用来归类标签，也可以限定每篇帖子只能选组里的一个，比如「已解决」「待解决」。"}
   create="新建标签"
   oncreate={() => editTag()}
 />
 
-<DataTable label="标签" columns={tagColumns} rows={tags.items} loading={!tags.loaded && !tags.error} error={tags.error} onretry={() => loadTags({ again: true })} empty="还没有标签。新建一个，作者发帖时就可以选用。">
+<DataTable label="标签" columns={tagColumns} rows={tags.items} loading={!tags.loaded && !tags.error} error={tags.error} onretry={() => loadTags({ again: true })} empty={todo ? "还没有待办标签。" : "还没有标签。新建一个，作者发帖时就可以选用。"}>
   {#snippet cell(tag, key)}
     {#if key === 'name'}
-      <a class="name" href={tagPath(tag.name)} onclick={link}>#{tag.name}</a>
+      {#if todo}<span class="name">#{tag.name}</span>{:else}<a class="name" href={tagPath(tag.name)} onclick={link}>#{tag.name}</a>{/if}
       {#if tag.description}<div class="muted desc">{tag.description}</div>{/if}
     {:else if key === 'group'}
       {groupName(tag.group_id) || '—'}
     {:else if key === 'count'}
-      {tag.post_count}
+      {todo ? (tag.todo_count || 0) : tag.post_count}
     {/if}
   {/snippet}
   {#snippet actions(tag)}
@@ -135,7 +140,7 @@
       {#if key === 'name'}
         <span class="name">{group.name}</span>
       {:else if key === 'rule'}
-        {group.one_per_post ? '每篇帖子只能选其中一个' : '可以选多个'}
+        {group.one_per_post ? `每${todo ? '个待办' : '篇帖子'}只能选其中一个` : '可以选多个'}
       {:else if key === 'count'}
         {tags.items.filter((t) => t.group_id === group.id).length}
       {/if}
@@ -179,7 +184,7 @@
     </label>
     <label class="check">
       <input type="checkbox" bind:checked={grouping.onePerPost} />
-      每篇帖子只能选这个分组里的一个标签
+      每{todo ? '个待办' : '篇帖子'}只能选这个分组里的一个标签
     </label>
     {#if grouping.error}
       <p class="error-text" role="alert">{grouping.error}</p>

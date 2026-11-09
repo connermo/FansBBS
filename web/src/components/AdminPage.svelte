@@ -26,7 +26,7 @@
   import ReportAdmin from './ReportAdmin.svelte'
   import ReviewAdmin from './ReviewAdmin.svelte'
   import SiteAdmin from './SiteAdmin.svelte'
-  import TagAdmin from './TagAdmin.svelte'
+  import TagManagement from './TagManagement.svelte'
   import TokenAdmin from './TokenAdmin.svelte'
   import UserAdmin from './UserAdmin.svelte'
   import UserDetail from './UserDetail.svelte'
@@ -150,7 +150,7 @@
         {:else if route.tab === 'badges'}
           <BadgeAdmin />
         {:else if route.tab === 'tags'}
-          <TagAdmin />
+          <TagManagement />
         {:else if route.tab === 'reports'}
           <ReportAdmin />
         {:else if route.tab === 'review'}

@@ -1,4 +1,5 @@
 <script>
+  import { todoView } from './lib/todos.svelte.js'
   import { tick, untrack } from 'svelte'
   import AuthDialog from './components/AuthDialog.svelte'
   import ComposerLoading from './components/ComposerLoading.svelte'
@@ -25,6 +26,13 @@
   $effect(() => {
     route.page
     untrack(placeSide)
+  })
+
+  let PostListComponent = $state(), TodoPageComponent = $state()
+  $effect(() => {
+    if (route.page !== 'todos' && !(route.page === 'forum' && route.kind === 'forum')) return
+    import('./components/PostColumn.svelte').then((m) => PostListComponent = m.default).catch(() => {})
+    import('./components/TodoPage.svelte').then((m) => TodoPageComponent = m.default).catch(() => {})
   })
 
   // The admin pages are for a few people; their code is fetched when one
@@ -98,7 +106,7 @@
     widths[column] = fit(column, width)
     // The forum column is a drawer on a medium screen and takes no room.
     const side = window.innerWidth >= 1200 ? sideWidth : 0
-    if (route.page === 'forum') {
+    if (route.page === 'forum' || route.page === 'todos') {
       widths.list = fit('list', Math.min(widths.list, window.innerWidth - side - paneMin))
     }
     try {
@@ -130,7 +138,7 @@
   // On a phone, a post or a conversation opened from its list slides in over
   // it, as in an app. Going back does not: the browser has its own animation
   // for that, and a back button just shows the list.
-  const opened = $derived(route.postId !== null || route.conversationId !== null || route.agentId !== null || route.agentEdit)
+  const opened = $derived(route.postId !== null || route.conversationId !== null || route.agentId !== null || route.agentEdit || (route.page === 'todos' && (route.todoId !== null || todoView.editing)))
   let app = $state()
   let sliding = $state(false)
   let wasOpen = untrack(() => opened)
@@ -223,7 +231,7 @@
     {:else if route.kind === 'agent'}
       {#await import('./components/AgentPageColumn.svelte') then { default: AgentPageColumn }}<AgentPageColumn />{/await}
     {:else}
-      {#await import('./components/PostColumn.svelte') then { default: PostColumn }}<PostColumn />{/await}
+      {#if PostListComponent}<PostListComponent />{:else}{#await import('./components/PostColumn.svelte') then { default: PostColumn }}<PostColumn />{/await}{/if}
     {/if}
     <!-- The post stays loaded underneath while it is being edited. -->
     {#await import('./components/PostPane.svelte') then { default: PostPane }}<PostPane hidden={composer.open} />{/await}
@@ -238,6 +246,8 @@
         {/await}
       {/key}
     {/if}
+  {:else if route.page === 'todos'}
+    {#if TodoPageComponent}<TodoPageComponent />{:else}{#await import('./components/TodoPage.svelte') then { default: TodoPage }}<TodoPage />{/await}{/if}
   {:else if route.page === 'tokens'}
     {#await import('./components/TokensPage.svelte') then { default: TokensPage }}<TokensPage />{/await}
   {:else if route.page === 'webhooks'}
@@ -282,8 +292,8 @@
   {#if !ui.sideCollapsed}
     {@render divider('side', '调整版块栏宽度')}
   {/if}
-  {#if route.page === 'forum'}
-    {@render divider('list', agentLayout ? '调整 Agent 列表宽度' : '调整帖子列表宽度')}
+  {#if route.page === 'forum' || route.page === 'todos'}
+    {@render divider('list', agentLayout ? '调整 Agent 列表宽度' : route.page === 'todos' ? '调整待办列表宽度' : '调整帖子列表宽度')}
   {/if}
 </div>
 </div>

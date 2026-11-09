@@ -43,7 +43,7 @@ function savedNewDraft() {
     return typeof draft?.title === 'string' && typeof draft.body === 'string' ? draft : null
   } catch { return null }
 }
-export const composer = $state({ open: false, generation: 0, post: null, onSaved: null, title: '', persist: null, draft: savedNewDraft() })
+export const composer = $state({ open: false, generation: 0, post: null, onSaved: null, title: '', body: '', persist: null, draft: savedNewDraft() })
 
 export function suspendComposer() {
   if (!composer.open) return
@@ -58,6 +58,7 @@ export function openComposer(post = null, onSaved = null) {
   composer.post = post
   composer.onSaved = onSaved
   composer.title = post?.title ?? ''
+  composer.body = post?.body ?? composer.draft?.body ?? ''
   composer.open = true
 }
 

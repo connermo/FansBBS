@@ -26,6 +26,13 @@ export function agentStatus(agent) {
   return { status, words, tone, line }
 }
 
+// Green means unread, independently of whether the agent is idle or busy.
+export function agentIndicator(agent) {
+ if (agent?.unread) return { tone: 'unread', words: '有未读消息' }
+ const { tone, words } = agentStatus(agent)
+ return { tone, words }
+}
+
 export function agentsChanged() {
   agents.version++
   loadUnread()
@@ -70,6 +77,13 @@ export function tokenWords(n) {
 
 // What each tool does, in a few words, and what it was asked.
 const toolWords = {
+ list_todos: ['查看待办', () => ''],
+ get_todo: ['阅读待办', (a) => `#${a.id}`],
+ list_todo_labels: ['查看待办标签', () => ''],
+ create_todo: ['创建待办', (a) => a.title],
+ update_todo: ['修改待办', (a) => `#${a.id}`],
+ delete_todo: ['删除待办', (a) => `#${a.id}`],
+ act_on_todo: ['处理或回复待办', (a) => `#${a.id}`],
   search_knowledge: ['搜索知识库', (a) => a.query],
   get_site_info: ['查看站点信息', () => ''],
   list_forums: ['查看版块列表', () => ''],
@@ -102,6 +116,10 @@ const toolWords = {
 // What the agent asks to do, for the card that waits on the person: what
 // it says, the button that does it, and whether that cannot be undone.
 const asks = {
+ create_todo: ['创建待办', '创建'],
+ update_todo: ['修改待办', '修改'],
+ delete_todo: ['删除待办及其回复和处理记录', '删除', true],
+ act_on_todo: ['处理或回复待办', '确认'],
   create_post: ['发布帖子', '发布'],
   create_comment: ['回复帖子', '回复'],
   watch: ['替你关注', '关注'],

@@ -27,6 +27,7 @@ func (e *TagError) Error() string {
 }
 
 type Tag struct {
+	TodoCount   int    `json:"todo_count,omitempty"`
 	ID          int64  `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -168,6 +169,15 @@ func (s *Store) DeleteTagGroup(ctx context.Context, id int64) error {
 // setPostTags replaces the post's tags with the named ones, which must
 // exist, and of a one-per-post group at most one each.
 func setPostTags(ctx context.Context, tx pgx.Tx, postID int64, names []string) error {
+	return setContentTags(ctx, tx, postID, names, "post_tags", "post_id")
+}
+
+// table and key are internal constants, never user input.
+func setContentTags(ctx context.Context, tx pgx.Tx, contentID int64, names []string, table, key string) error {
+	catalogue, groupTable := "tags", "tag_groups"
+	if table == "todo_tags" {
+		catalogue, groupTable = "todo_labels", "todo_label_groups"
+	}
 	ids := make([]int64, 0, len(names))
 	groups := map[int64]string{}
 	for _, name := range names {
@@ -176,7 +186,7 @@ func setPostTags(ctx context.Context, tx pgx.Tx, postID int64, names []string) e
 		var groupName *string
 		var one *bool
 		err := tx.QueryRow(ctx,
-			`SELECT t.id, t.group_id, g.name, g.one_per_post FROM tags t LEFT JOIN tag_groups g ON g.id = t.group_id
+			`SELECT t.id, t.group_id, g.name, g.one_per_post FROM `+catalogue+` t LEFT JOIN `+groupTable+` g ON g.id = t.group_id
 			 WHERE lower(t.name) = lower($1)`, strings.TrimSpace(name)).Scan(&id, &groupID, &groupName, &one)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return &TagError{Name: name, Reason: "unknown"}
@@ -192,9 +202,9 @@ func setPostTags(ctx context.Context, tx pgx.Tx, postID int64, names []string) e
 		}
 		ids = append(ids, id)
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM post_tags WHERE post_id = $1`, postID); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE `+key+` = $1`, contentID); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO post_tags (post_id, tag_id) SELECT $1, unnest($2::bigint[]) ON CONFLICT DO NOTHING`, postID, ids)
+	_, err := tx.Exec(ctx, `INSERT INTO `+table+` (`+key+`, tag_id) SELECT $1, unnest($2::bigint[]) ON CONFLICT DO NOTHING`, contentID, ids)
 	return err
 }

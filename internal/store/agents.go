@@ -190,6 +190,7 @@ func (s *Store) DeleteLLMModel(ctx context.Context, id int64) (removed bool, err
 
 // Agent is an agent the site runs.
 type Agent struct {
+	Unread      bool     `json:"unread" doc:"Whether this viewer has unread assistant messages in any accessible chat."`
 	ProfileURL  string   `json:"profile_url"`
 	ID          int64    `json:"id"`
 	Owner       Author   `json:"owner"`
@@ -257,7 +258,12 @@ func agentSelect(viewer string) string {
 	             WHEN ls.status IN ('error', 'streaming') THEN 'error'
 	             ELSE 'idle' END,
 	        a.system_prompt, a.model_id, a.custom_base_url, a.custom_model, a.custom_key_hint, a.temperature, a.tools, a.public_daily_limit,
-	        a.token_id, a.custom_key_enc, o.system, a.forum_ids, pending.n
+	        a.token_id, a.custom_key_enc, o.system, a.forum_ids, pending.n,
+        EXISTS(SELECT 1 FROM agent_chats c JOIN agent_messages am ON am.chat_id=c.id
+          LEFT JOIN agent_chat_reads r ON r.chat_id=c.id AND r.user_id=` + viewer + `
+          WHERE c.agent_id=a.id AND ` + chatOf + ` AND c.deleted_at IS NULL
+            AND am.role='assistant' AND am.status<>'streaming' AND (am.body_md<>'' OR am.error<>'' OR am.image_generated)
+            AND am.id>COALESCE(r.message_id,0))
 	 FROM agents a JOIN users o ON o.id = a.owner_id LEFT JOIN llm_models m ON m.id = a.model_id
 	 LEFT JOIN LATERAL (SELECT left(am.body_md, 160) AS body_md, am.created_at FROM agent_messages am JOIN agent_chats c ON c.id = am.chat_id
 	                    WHERE c.agent_id = a.id AND ` + chatOf + ` AND c.deleted_at IS NULL AND am.role <> 'tool' AND am.body_md <> ''
@@ -278,7 +284,7 @@ func scanAgent(row pgx.Row) (*Agent, error) {
 	err := row.Scan(&a.ID, &a.Owner.ID, &a.Owner.Username, &a.Owner.DisplayName, &a.Owner.AvatarURL, &a.Name, &a.AvatarEmoji, &a.AvatarColor, &a.AvatarURL, &a.Description, &a.Starters,
 		&a.ModelName, &a.Visibility, &a.Disabled, &a.ChatUsers, &excerpt, &a.LastAt, &a.CreatedAt, &a.UpdatedAt, &a.Status,
 		&set.SystemPrompt, &set.ModelID, &set.CustomBaseURL, &set.CustomModel, &set.CustomKeyHint, &set.Temperature, &set.Tools, &set.PublicDailyLimit,
-		&a.TokenID, &a.CustomKeyEnc, &a.Site, &set.ForumIDs, &a.AwaitingChats)
+		&a.TokenID, &a.CustomKeyEnc, &a.Site, &set.ForumIDs, &a.AwaitingChats, &a.Unread)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -826,4 +832,13 @@ func (s *Store) CountAgents(ctx context.Context, ownerID int64) (int, error) {
 	var n int
 	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM agents WHERE owner_id = $1 AND deleted_at IS NULL`, ownerID).Scan(&n)
 	return n, err
+}
+
+// MarkAgentChatRead only advances through messages actually delivered to the
+// reader. Never use a current maximum here: a concurrent reply stays unread.
+func (s *Store) MarkAgentChatRead(ctx context.Context, chatID, userID, messageID int64) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO agent_chat_reads(chat_id,user_id,message_id)
+ SELECT $1,$2,COALESCE(max(id),0) FROM agent_messages WHERE chat_id=$1 AND id<=$3
+ ON CONFLICT(chat_id,user_id) DO UPDATE SET message_id=GREATEST(agent_chat_reads.message_id,excluded.message_id)`, chatID, userID, messageID)
+	return err
 }

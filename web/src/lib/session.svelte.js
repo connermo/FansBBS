@@ -1,4 +1,5 @@
 import { setCacheScope } from './contentCache.js'
+import { todoListMemory } from './todos.svelte.js'
 import { postMemory } from './postMemory.js'
 import { api, setToken, handleSessionLost } from './api.js'
 import { forums, clearFeedCache } from './feed.svelte.js'
@@ -20,6 +21,7 @@ function save(token, user) {
   if (session.user?.id !== user.id || session.user?.role !== user.role) {
     clearFeedCache()
     clearAgentMemory()
+    todoListMemory.clear()
     postMemory.clear()
   }
   setCacheScope(user)
@@ -38,6 +40,7 @@ function clear() {
   sessionRevision++
   clearFeedCache()
   clearAgentMemory()
+  todoListMemory.clear()
   postMemory.clear()
   setCacheScope(null)
   setToken(null)
@@ -60,7 +63,7 @@ window.addEventListener('storage', (event) => {
   try {
     const stored = JSON.parse(event.newValue)
     if (stored?.user?.id === session.user.id) {
-      if (stored.user.role !== session.user.role) { clearFeedCache(); clearAgentMemory(); postMemory.clear() }
+      if (stored.user.role !== session.user.role) { clearFeedCache(); clearAgentMemory(); todoListMemory.clear(); postMemory.clear() }
       sessionRevision++
       setCacheScope(stored.user)
       session.user = stored.user
@@ -183,6 +186,7 @@ export function updateUser(user) {
   if (session.user?.id !== user.id || session.user?.role !== user.role) {
     clearFeedCache()
     clearAgentMemory()
+    todoListMemory.clear()
     postMemory.clear()
   }
   setCacheScope(user)

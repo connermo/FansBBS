@@ -301,6 +301,11 @@ func (s *Service) Search(ctx context.Context, query string, filter store.KBFilte
 		if err != nil {
 			return nil, err
 		}
+		metadata, err := s.store.SearchKBMetadata(ctx, query, filter, candidates)
+		if err != nil {
+			return nil, err
+		}
+		lists = append(lists, metadata)
 		result.Hits = siteSearchOrder(titles, fuse(lists, candidates*len(lists)), limit)
 	} else {
 		result.Hits = fuse(lists, limit)

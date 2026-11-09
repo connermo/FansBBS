@@ -9,7 +9,7 @@
   import { api } from '../lib/api.js'
   import { loadUnread } from '../lib/feed.svelte.js'
   import { agentMemory } from '../lib/agentMemory.js'
-  import { agents, agentStatus, loadUsage, loadSiteModels, plainText, tokenWords } from '../lib/agents.svelte.js'
+  import { agents, agentStatus, agentIndicator, loadUsage, loadSiteModels, plainText, tokenWords } from '../lib/agents.svelte.js'
   import { route, link, navigate } from '../lib/router.svelte.js'
   import { session, openAuth, isAdmin } from '../lib/session.svelte.js'
   import { ui } from '../lib/ui.svelte.js'
@@ -127,6 +127,24 @@
     }
   }
 
+  $effect(() => {
+    const uid = session.user?.id, scope = tab
+    if (!uid) return
+    const timer = setInterval(async () => {
+      if (document.hidden || list.loading) return
+      const mine = generation
+      try {
+        const page = await api('GET', '/api/v1/agents', { query: { scope, q: scope === 'public' ? q.trim() : '', limit: 30 } })
+        if (mine !== generation) return
+        for (const fresh of page.items) {
+          const at = list.items.findIndex((a) => a.id === fresh.id)
+          if (at >= 0) list.items[at] = fresh
+        }
+      } catch {}
+    }, 15000)
+    return () => clearInterval(timer)
+  })
+
   // While an agent answers elsewhere, its line is looked at again until it
   // is done; nothing else in the list moves.
   $effect(() => {
@@ -212,8 +230,10 @@
           {#each visibleItems as agent (agent.id)}
             {@const mine = agent.owner.id === session.user.id || (agent.site && tab === 'site')}
             {@const st = agentStatus(agent)}
+            {@const indicator = agentIndicator(agent)}
             <li>
               <a href="/agents/{agent.id}" class:current={route.agentId === agent.id} onclick={link}>
+                <span class="dot {indicator.tone}" role="img" aria-label={indicator.words} title={indicator.words}></span>
                 <AgentAvatar {agent} size={40} />
                 <span class="text">
                   <span class="title">
@@ -221,7 +241,6 @@
                     {#if agent.awaiting_chats > 0}
                       <span class="pending-badge" aria-label="{agent.awaiting_chats} 个话题待确认" title="{agent.awaiting_chats} 个话题有操作等待确认">待确认 {agent.awaiting_chats > 99 ? '99+' : agent.awaiting_chats}</span>
                     {/if}
-                    <span class="dot {st.tone}" role="img" aria-label={st.words} title={st.words}></span>
                     {#if mine && agent.visibility === 'public'}<span class="tag" title="所有人都可以和它聊天"><Globe size={11} />公开</span>{/if}
                     {#if tab === 'public'}
                       <span class="chat-users">{agent.chat_users ?? 0} 人聊过</span>
@@ -489,8 +508,13 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: #22a06b;
+    background: var(--muted);
+    margin-top: 17px;
+    margin-right: -5px;
   }
+
+  .dot.idle { visibility: hidden; }
+  .dot.unread { background: #22a06b; }
 
   .busy {
     color: var(--info);

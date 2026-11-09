@@ -955,6 +955,8 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 		var can []string
 		for _, c := range []struct{ tool, words string }{
 			{"create_post", "发帖、回复和关注"},
+			{"create_todo", "创建、修改和删除有管理权限的社区待办"},
+			{"act_on_todo", "回复或处理有权限的社区待办"},
 			{"update_post", "修改、删除帖子和回复"},
 			{"moderate_post", "置顶、加精、移动、关闭、归档、隐藏和锁定帖子"},
 			{"send_message", "读私信、发私信"},

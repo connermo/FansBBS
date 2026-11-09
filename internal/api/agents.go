@@ -50,7 +50,7 @@ type agentBody struct {
 	CustomModel      string   `json:"custom_model,omitempty" maxLength:"100"`
 	CustomKey        *string  `json:"custom_key,omitempty" maxLength:"300" doc:"Your service's API key. Leave it out to keep the one set before."`
 	Temperature      *float32 `json:"temperature,omitempty" minimum:"0" maximum:"2"`
-	Tools            []string `json:"tools,omitempty" doc:"What it may do: read (the forum); web (search the web and read pages, when the site allows it); and only in your own chats, each change after you confirm it: write (post, reply and follow for you), edit (edit and delete what you wrote), moderate (pin, move, close, lock, hide, and edit or delete others' content, where you moderate), messages (read and send your private messages), admin (make and change forums, while you are an administrator)."`
+	Tools            []string `json:"tools,omitempty" doc:"What it may do: read (the forum); web (search the web and read pages, when the site allows it); and only in your own chats, each change after you confirm it: write (post, reply and follow for you), edit (edit and delete what you wrote), moderate (manage community tasks, pin, move, close, lock, hide, and edit or delete others' content, where you moderate), messages (read and send your private messages), admin (make and change forums, while you are an administrator)."`
 	Visibility       string   `json:"visibility,omitempty" enum:"private,public" default:"private"`
 	PublicDailyLimit int      `json:"public_daily_limit,omitempty" minimum:"0" maximum:"10000" doc:"On your own service, messages a day each other person may send it."`
 	Site             bool     `json:"site,omitempty" doc:"On making it, administrators only: the site's own agent, not yours, on a site model. It is ignored on a change."`
@@ -862,6 +862,28 @@ func (s *Server) registerAgents(api huma.API) {
 		}
 		chat.ModelID = in.Body.ModelID
 		return &agentChatOutput{Body: chat}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "read-agent-chat", Method: http.MethodPost, Path: "/api/v1/agent-chats/{id}/read",
+		Summary: "Mark received agent messages as read", Tags: tags, Security: bearerAuth, DefaultStatus: 204,
+	}, func(ctx context.Context, in *struct {
+		ID   int64 `path:"id"`
+		Body struct {
+			MessageID int64 `json:"message_id" minimum:"1"`
+		}
+	}) (*struct{}, error) {
+		p, err := requireHuman(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if _, err = s.ownChat(ctx, p, in.ID); err != nil {
+			return nil, err
+		}
+		if err = s.store.MarkAgentChatRead(ctx, in.ID, p.User.ID, in.Body.MessageID); err != nil {
+			return nil, storeError(ctx, err, "chat")
+		}
+		return nil, nil
 	})
 
 	huma.Register(api, huma.Operation{

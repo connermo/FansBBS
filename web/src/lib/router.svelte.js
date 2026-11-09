@@ -34,7 +34,7 @@ const adminTabs = ['overview', 'forums', 'tags', 'users', 'groups', 'badges', 'r
 function parse(path, search) {
   const parts = path.split('/').filter(Boolean)
   const id = (s) => (/^[1-9]\d{0,17}$/.test(s) ? Number(s) : null)
-  const base = { page: 'forum', kind: 'all', forumId: null, username: null, tag: '', q: '', postId: null, tab: '', token: '', conversationId: null, agentId: null, chatId: null, agentEdit: false, siteAgent: false, agentToken: null, agentTasks: false, agentLogs: false }
+  const base = { page: 'forum', kind: 'all', forumId: null, username: null, tag: '', q: '', postId: null, tab: '', token: '', conversationId: null, agentId: null, chatId: null, agentEdit: false, siteAgent: false, agentToken: null, agentTasks: false, agentLogs: false, todoId: null }
 
   let postId = null
   if (parts.length >= 2 && parts.at(-2) === 'p' && id(parts.at(-1))) {
@@ -43,6 +43,10 @@ function parse(path, search) {
   }
   const list = (fields) => ({ ...base, ...fields, postId })
 
+  if (postId === null) {
+    if (parts[0] === 'todos' && (parts.length === 1 || (parts.length === 2 && id(parts[1])))) return { ...base, page: 'todos', kind: 'todos', todoId: parts[1] ? id(parts[1]) : null }
+    if (parts[0] === 'f' && id(parts[1]) && parts[2] === 'todos' && (parts.length === 3 || (parts.length === 4 && id(parts[3])))) return { ...base, page: 'todos', kind: 'todos', forumId: id(parts[1]), todoId: parts[3] ? id(parts[3]) : null }
+  }
   if (parts.length === 0) return list({})
   if (parts.length === 2 && parts[0] === 'f' && id(parts[1])) return list({ kind: 'forum', forumId: id(parts[1]) })
   if (parts.length === 2 && parts[0] === 'u' && /^[A-Za-z0-9_-]{3,32}$/.test(parts[1])) {

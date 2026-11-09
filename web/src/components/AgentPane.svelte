@@ -1196,6 +1196,49 @@
   }
   const initialLoading = delayedLoading(() => !!route.agentId && !agent && !error, () => route.agentId)
   const messagesLoading = delayedLoading(() => loading, () => `${route.agentId}:${chatId}`)
+  let pageVisible = $state(!document.hidden)
+  const readThrough = new Map()
+  const reading = new Set()
+  async function markVisibleRead() {
+    if (!pageVisible || !atBottom || loading || streaming || !chatId) return
+    const latest = msgs.filter((m) => !m.local && m.role === 'assistant' && m.status !== 'streaming').at(-1)
+    if (!latest?.id) return
+    const id = chatId, upto = latest.id, key = `${session.user?.id}:${id}`
+    if (upto <= (readThrough.get(key) || 0) || reading.has(key)) return
+    reading.add(key)
+    try {
+      await api('POST', `/api/v1/agent-chats/${id}/read`, { body: { message_id: upto } })
+      readThrough.set(key, upto)
+      agentsChanged()
+    } catch { /* Retry on the next poll or when the reader returns. */ }
+    finally { reading.delete(key) }
+  }
+  $effect(() => {
+    msgs.map((m) => [m.id, m.status]), atBottom, loading, streaming, chatId, pageVisible
+    untrack(markVisibleRead)
+  })
+  // A scheduled task can post into an idle chat while it is open.
+  $effect(() => {
+    const id = chatId, uid = session.user?.id
+    if (!id || !uid) return
+    const timer = setInterval(async () => {
+      if (document.hidden || loading || streaming || running) return
+      const mine = generation
+      try {
+        const page = await api('GET', `/api/v1/agent-chats/${id}/messages`, { query: { limit: 100 } })
+        if (mine !== generation || streaming || loading) return
+        const known = new Map(msgs.filter((m) => !m.local).map((m) => [m.id, m]))
+        for (const message of page.items) known.set(message.id, message)
+        msgs = [...known.values()].sort((a,b) => a.id-b.id)
+        running = page.running
+        if (running) watch(mine)
+        followAfterRender()
+        markVisibleRead()
+      } catch {}
+    }, 15000)
+    return () => clearInterval(timer)
+  })
+
 </script>
 
 {#snippet historyItems(menu = false)}
@@ -1221,7 +1264,8 @@
             {/each}
 {/snippet}
 
-<svelte:window onkeydown={windowKeys} />
+<svelte:window onkeydown={windowKeys} onfocus={() => { pageVisible = true; markVisibleRead() }} />
+<svelte:document onvisibilitychange={() => { pageVisible = !document.hidden }} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <section class="pane" class:embedded class:blank aria-label="和 Agent 聊天" ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}>
@@ -1506,6 +1550,19 @@
                             <p class="where">{a.conversation_id ? `回复私信 #${a.conversation_id}` : `发给 ${[...(a.usernames ?? []).map((u) => '@' + u), ...(a.group_ids ?? []).map((g) => `用户组 #${g}`)].join('、')}`}</p>
                             {#if a.title}<h3>{a.title}</h3>{/if}
                             <Markdown source={a.body ?? ''} />
+                          {:else if name === 'create_todo' || name === 'update_todo'}
+                            <p class="where">{name === 'create_todo' ? `版块「${forumName(a.forum_id)}」` : `待办 #${a.id} · 版本 ${a.version}`}</p>
+                            {#if a.title}<h3>{a.title}</h3>{/if}
+                            {#if a.assignees || a.assignee}<p>负责人：{(a.assignees || [a.assignee]).map((u) => '@' + u).join('、')}</p>{/if}
+                            {#if a.tags}<p>待办标签：{a.tags.join('、') || '无'}</p>{/if}
+                            {#if a.due_at !== undefined}<p>截止时间：{a.due_at || '未设置'}</p>{/if}
+                            {#if a.post_id !== undefined}<p>关联帖子：{a.post_id ? '#' + a.post_id : '无'}</p>{/if}
+                            {#if a.body}<Markdown source={a.body} />{/if}
+                          {:else if name === 'delete_todo'}
+                            <p class="where">待办 #{a.id} · 版本 {a.version}，将连同回复、处理记录和提醒一起删除，无法恢复。</p>
+                          {:else if name === 'act_on_todo'}
+                            <p class="where">待办 #{a.id} · {{comment:'回复',accept:'接收任务',reject:'拒绝任务',submit:'提交成果',approve:'验收通过',return:'退回补充',cancel:'取消任务'}[a.action] || a.action}</p>
+                            {#if a.body}<Markdown source={a.body} />{/if}
                           {:else if name === 'create_task' || name === 'update_task'}
                             <h3>{a.name}</h3>
                             <p class="where">{scheduleWords({ hour: 0, minute: 0, interval_hours: 24, ...a })}（北京时间）{a.auto_approve ? ' · 发帖和回复不用等你确认' : ''}{a.enabled === false ? ' · 先不启用' : ''}</p>

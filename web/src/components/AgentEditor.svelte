@@ -405,7 +405,7 @@
         {/if}
         <label class="check">
           <input type="checkbox" bind:checked={form.write} />
-          <span><strong>{isSite ? '发帖和回复' : '代我发帖和回复'}</strong>{isSite ? '也可以关注帖子' : '也可以替你关注帖子'}；内容标注为 Agent 发布</span>
+          <span><strong>{isSite ? '发帖和回复' : '代我发帖和回复'}</strong>{isSite ? '也可以关注帖子' : '也可以替你关注帖子、回复或处理分配给你的待办'}；内容标注为 Agent 发布</span>
         </label>
         <label class="check">
           <input type="checkbox" bind:checked={form.edit} />
