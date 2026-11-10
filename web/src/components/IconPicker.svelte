@@ -67,9 +67,9 @@
     <input type="search" bind:value={query} placeholder="搜索全部图标（英文名），如 terminal、cpu、ubuntu、nvidia" aria-label="搜索图标" />
   </label>
   <!-- Picking a tab ends a search, so that what it holds is shown. -->
-  <div class="tabs" role="tablist">
+  <div class="tabs tab-strip" role="tablist" aria-label="图标分类">
     {#each tabs as [key, label] (key)}
-      <button role="tab" aria-selected={!searching && tab === key} class:on={!searching && tab === key} onclick={() => ((tab = key), (query = ''))}>{label}</button>
+      <button class="tab-item" type="button" role="tab" aria-selected={!searching && tab === key} class:on={!searching && tab === key} onclick={() => ((tab = key), (query = ''))}>{label}</button>
     {/each}
   </div>
   {#if (searching || tab !== 'common') && !index}
@@ -96,26 +96,10 @@
 
 <style>
   .tabs {
-    display: flex;
-    gap: 4px;
     margin-bottom: 12px;
   }
 
-  .tabs button {
-    padding: 5px 12px;
-    border: 0;
-    border-radius: var(--radius);
-    background: none;
-    color: var(--muted);
-    font: inherit;
-    cursor: pointer;
-  }
 
-  .tabs button.on {
-    background: var(--selected);
-    color: var(--text);
-    font-weight: 600;
-  }
 
   .search {
     display: flex;

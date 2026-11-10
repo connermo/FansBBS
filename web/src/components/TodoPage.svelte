@@ -247,7 +247,7 @@
     {:else}<strong>{mode === 'create' ? '新建待办' : '编辑待办'}</strong>{/if}
     <span class="spacer"></span>
     {#if mode}
-     <div class="modes"><Tabs label="编辑方式" variant="segmented" value={editorMode} onchange={setEditorMode} items={[{value:'rich',label:'所见即所得'},{value:'markdown',label:'Markdown'}]} /></div>
+     <div class="modes"><Tabs label="编辑方式" value={editorMode} onchange={setEditorMode} items={[{value:'rich',label:'所见即所得'},{value:'markdown',label:'Markdown'}]} /></div>
      <button type="submit" class="btn primary small" form="todo-editor" disabled={busy}>{busy ? '保存中…' : mode === 'edit' ? '保存修改' : '派发任务'}</button>
     {:else if task}<button class="icon-btn" aria-label="复制任务链接" title="复制链接" onclick={share}><Share size={19} /></button>{#if detail.can_moderate && !['done','cancelled'].includes(task.status)}<button class="icon-btn" aria-label="编辑待办" title="编辑 / 改派" onclick={edit}><SquarePen size={19} /></button>{/if}{#if detail.can_moderate}<Select icon={Ellipsis} label="待办更多操作" action options={[...(!['done','cancelled'].includes(task.status) ? [{value:'cancel',label:'取消任务'}] : []),{value:'delete',label:'删除任务'}]} disabled={busy} onchange={(value) => value === 'delete' ? deleteConfirm = true : act('cancel')} />{/if}{/if}
    </div>
@@ -297,7 +297,7 @@
     </ol>
     {#if activityTab === 'replies' && (myTask || detail.can_moderate)}
      <form class="todo-reply" aria-label="回复待办" onsubmit={(event) => { event.preventDefault(); act('comment') }}>
-      <div class="reply-heading"><Avatar user={session.user} size={32} /><strong>回复</strong><div class="modes"><Tabs label="回复编辑方式" variant="segmented" bind:value={replyPreview} items={[{value:false,label:'编写'},{value:true,label:'预览'}]} /></div></div>
+      <div class="reply-heading"><Avatar user={session.user} size={32} /><strong>回复</strong><div class="modes"><Tabs label="回复编辑方式" bind:value={replyPreview} items={[{value:false,label:'编写'},{value:true,label:'预览'}]} /></div></div>
       {#if replyPreview}<div class="prose reply-preview"><Markdown source={note || '暂无内容'} /></div>{:else}<textarea class="input" aria-label="回复内容" rows="4" maxlength="20000" disabled={busy} placeholder="写下你的回复，支持 Markdown" bind:value={note} onkeydown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {event.preventDefault(); if (note.trim()) act('comment')} }}></textarea>{/if}
       {#if actionError}<p class="error" role="alert">{actionError}</p>{/if}
     <div class="reply-status" role="status">{#if task.status === 'review'}已提交验收，截止提醒已暂停。{:else if ['done','cancelled','rejected'].includes(task.status)}{todoLabels[task.status]}，截止提醒已停止。{:else if task.agent_id}{task.agent_available ? 'Agent 已接管提醒。' : 'Agent 提醒已暂停，站内提醒仍会送达。'}{#if myTask && task.chat_id}<a href={`/agents/${task.agent_id}/c/${task.chat_id}`} onclick={link}>打开任务对话 ↗</a>{/if}{:else}{myTask ? '你的 Agent 尚未接管，站内提醒仍会送达。' : '各负责人会收到站内提醒，并由各自的 Agent 接管。'}{/if}</div>

@@ -472,7 +472,7 @@
         <button type="button" class="btn plain small writing-toggle" role="switch" aria-label="写作助手" title={writingOpen ? '关闭写作助手' : '开启写作助手'} aria-checked={writingOpen} aria-expanded={writingOpen} onclick={() => writingOpen = !writingOpen}><Sparkles size={15} /><span class="writing-label">写作助手</span><span class="switch-track" class:on={writingOpen} aria-hidden="true"></span></button>
       {/if}
       </div>
-      <div class="modes"><Tabs label="编辑方式" variant="segmented" value={mode} onchange={setMode} items={[{value:'rich',label:'所见即所得'},{value:'markdown',label:'Markdown'}]} /></div>
+      <div class="modes"><Tabs label="编辑方式" value={mode} onchange={setMode} items={[{value:'rich',label:'所见即所得'},{value:'markdown',label:'Markdown'}]} /></div>
       <input
         type="file"
         multiple

@@ -99,11 +99,11 @@
       />
     </label>
 
-    <div class="modes" role="radiogroup" aria-label="显示为">
-      <button type="button" role="radio" aria-checked={mode === 'card'} class:on={mode === 'card'} disabled={mail} onclick={() => (mode = 'card')}>
+    <div class="modes tab-strip" role="radiogroup" aria-label="显示为">
+      <button class="tab-item" type="button" role="radio" aria-checked={mode === 'card'} class:on={mode === 'card'} disabled={mail} onclick={() => (mode = 'card')}>
         <LayoutPanelLeft size={15} /> 卡片
       </button>
-      <button type="button" role="radio" aria-checked={mode === 'text'} class:on={mode === 'text'} onclick={() => (mode = 'text')}>
+      <button class="tab-item" type="button" role="radio" aria-checked={mode === 'text'} class:on={mode === 'text'} onclick={() => (mode = 'text')}>
         <TextCursor size={15} /> 文字链接
       </button>
     </div>
@@ -168,46 +168,14 @@
 </Dialog>
 
 <style>
+ .modes { margin-bottom:14px; }
   .field {
     margin-bottom: 12px;
   }
 
-  .modes {
-    display: inline-flex;
-    gap: 2px;
-    margin-bottom: 14px;
-    padding: 3px;
-    border-radius: 9px;
-    background: var(--tint);
-  }
 
-  .modes button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 7px;
-    background: none;
-    color: var(--muted);
-    font-size: var(--font-size-secondary, 13px);
-    cursor: pointer;
-    transition:
-      background 0.15s,
-      color 0.15s;
-  }
 
-  .modes button.on {
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
-  }
 
-  .modes button:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
 
   .preview {
     padding: 12px;
