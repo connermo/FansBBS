@@ -1,6 +1,7 @@
 @import './typography.css';
 
 :root {
+  --segment-selected: var(--surface);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -70,6 +71,7 @@
 }
 
 :root[data-theme='dark'] {
+  --segment-selected: var(--selected);
   color-scheme: dark;
   --focus-shadow: 0 2px 12px rgb(0 0 0 / 30%);
   --bg: #1b1d20;

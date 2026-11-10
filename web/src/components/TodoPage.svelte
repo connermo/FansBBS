@@ -374,7 +374,7 @@
  .issue-status { background:var(--tint); border-radius:5px; padding:3px 8px; } .issue-meta a { color:var(--muted); text-decoration:none; } .issue-meta a:hover { color:var(--accent); }
  .issue-description { margin:0 0 28px; }
 
- .activity-tabs { display:flex; gap:20px; border-bottom:1px solid var(--border); margin:30px 0 22px; }
+ .activity-tabs { margin:30px 0 22px; }
 
  .history { list-style:none; padding:0; }
  .history .event { position:relative; display:flex; align-items:flex-start; gap:12px; padding-bottom:24px; font-size:13px; }

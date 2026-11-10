@@ -79,7 +79,7 @@
     <h1>私信</h1>
     <p>{unread.messages > 0 ? `${unread.messages} 个对话有未读消息` : '只有参与对话的人能看到，不会进入知识库'}</p>
     {#if session.user}
-      <div class="boxes"><Tabs label="私信箱" variant="pills" bind:value={started} items={[{value:false,label:'全部'},{value:true,label:'我发起的'}]} /></div>
+      <div class="boxes"><Tabs label="私信箱" variant="segmented" bind:value={started} items={[{value:false,label:'全部'},{value:true,label:'我发起的'}]} /></div>
     {/if}
   </div>
 

@@ -1,7 +1,7 @@
 <script>
   // Native buttons, one tab stop, automatic activation. Supply panelId when
   // panels coexist in the DOM; route navigation should continue to use links.
-  let { items, value = $bindable(), label, variant = 'line', onchange } = $props()
+  let { items, value = $bindable(), label, variant = 'segmented', onchange } = $props()
   let root
   const selected = $derived(items.some((item) => item.value === value && !item.disabled) ? value : items.find((item) => !item.disabled)?.value)
   function activate(item) {
@@ -42,6 +42,7 @@
  .pills button,.segmented button { min-height:var(--control-height-small); padding:4px 12px; border:0; border-radius:999px; font-size:var(--font-size-secondary,12px); }
  .pills button:hover:not(:disabled),.segmented button:hover:not(:disabled) { background:var(--tint); }
  .pills button[aria-selected='true'],.segmented button[aria-selected='true'] { color:var(--text); background:var(--selected); }
- .segmented { padding:var(--space-1); background:var(--tint); border-radius:var(--radius); }
+ .segmented { width:max-content; padding:var(--space-1); background:var(--tint); border-radius:var(--radius); }
  .segmented button { border-radius:calc(var(--radius) - 2px); }
+ .segmented button[aria-selected='true'] { background:var(--segment-selected); box-shadow:0 1px 3px rgb(0 0 0 / 12%); }
 </style>

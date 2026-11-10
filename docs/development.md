@@ -80,7 +80,7 @@ C=128 D=20s ./bench/run.sh         # 并发连接数、每个场景的时长
 基础组件保留 Svelte 和原生 HTML，借鉴 Astryx 的主题令牌、状态一致性和无障碍原则，不引入 React、StyleX 或额外组件运行时。
 
 - 原生按钮使用 `.btn` / `.icon-btn`，输入框使用 `.input`；避免只为样式增加组件包装。表单提交按钮之外显式写 `type="button"`。图标按钮必须有可访问名称。
-- `Tabs.svelte` 统一页面内切换，支持 line、pills、segmented 三种外观、禁用项、方向键、Home / End 和单一 Tab 焦点。`items` 使用稳定的 `value`、`label`，可附 `count`、`panelId`。同时保留多个面板时传 `panelId`，面板设置对应的 `tabpanel` 关系；路由导航继续使用真实链接。
+- `Tabs.svelte` 统一页面内切换，默认使用 segmented 分段式外观，支持 line、pills 变体、禁用项、方向键、Home / End 和单一 Tab 焦点。`items` 使用稳定的 `value`、`label`，可附 `count`、`panelId`。同时保留多个面板时传 `panelId`，面板设置对应的 `tabpanel` 关系；路由导航继续使用真实链接。
 - `Select.svelte` 统一选择器与命令菜单：普通模式使用 listbox / option，`action` 模式使用 menu / menuitem。支持禁用项、方向键、Escape 和焦点归还。窗口监听器仅在打开时注册，关闭即清理。
 - `Field.svelte` 为原生控件关联标签、提示和错误。把 children snippet 提供的 attributes 展开到输入框，保持 `id`、`aria-describedby`、`aria-invalid` 一致。
 - `Dialog.svelte` 使用原生 dialog 管理焦点和 Escape，保留减少动画偏好，并在动画被打断时保证关闭完成。
