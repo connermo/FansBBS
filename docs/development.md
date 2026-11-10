@@ -74,3 +74,30 @@ C=128 D=20s ./bench/run.sh         # 并发连接数、每个场景的时长
 - `web`：网页源码（`src/`，其中 `lib/` 是状态和接口客户端，`components/` 是界面）；`dist/` 是构建产物，由 `embed.go` 嵌入二进制
 - `e2e`：浏览器走查脚本
 - `bench`：压测脚本、造数 SQL 和压测程序
+
+## 基础组件和包体积
+
+基础组件保留 Svelte 和原生 HTML，借鉴 Astryx 的主题令牌、状态一致性和无障碍原则，不引入 React、StyleX 或额外组件运行时。
+
+- 原生按钮使用 `.btn` / `.icon-btn`，输入框使用 `.input`；避免只为样式增加组件包装。表单提交按钮之外显式写 `type="button"`。图标按钮必须有可访问名称。
+- `Tabs.svelte` 统一页面内切换，支持 line、pills、segmented 三种外观、禁用项、方向键、Home / End 和单一 Tab 焦点。`items` 使用稳定的 `value`、`label`，可附 `count`、`panelId`。同时保留多个面板时传 `panelId`，面板设置对应的 `tabpanel` 关系；路由导航继续使用真实链接。
+- `Select.svelte` 统一选择器与命令菜单：普通模式使用 listbox / option，`action` 模式使用 menu / menuitem。支持禁用项、方向键、Escape 和焦点归还。窗口监听器仅在打开时注册，关闭即清理。
+- `Field.svelte` 为原生控件关联标签、提示和错误。把 children snippet 提供的 attributes 展开到输入框，保持 `id`、`aria-describedby`、`aria-invalid` 一致。
+- `Dialog.svelte` 使用原生 dialog 管理焦点和 Escape，保留减少动画偏好，并在动画被打断时保证关闭完成。
+- 间距、控件高度、禁用透明度和浮层阴影统一由 `app.css` 的 CSS 变量管理，颜色继续跟随现有主题。组件直接按文件导入，不使用统一导出所有组件的入口。
+
+`pnpm build` 生成 Vite manifest，`pnpm size` 统计入口静态 JS 依赖及全站 JS 的原始/gzip 大小。也可用 `node scripts/bundle-size.mjs /path/to/build` 比较构建目录，或设置 `MAX_ENTRY_GZIP_BYTES` 在 CI 中限制入口 gzip 体积。每次比较使用全新的目录或 `--emptyOutDir`，避免旧哈希产物被重复计数。
+
+图标按实际静态依赖区分：入口使用的图标及公共工具进入 core，页面专用图标合并到延迟加载的 icons-lazy。这样避免把所有后台/编辑器图标提前载入，也避免拆成几十个零碎请求。富文本编辑器、代码高亮和头像素材继续按需加载。入口静态体积不等于页面实际总流量，路由动态依赖应结合浏览器网络请求检查。
+
+本次基础组件调整的同机生产构建对比（入口及完整静态 imports；gzip level 9；不含按路由请求的动态页面）：
+
+| 指标 | 调整前 | 调整后 |
+| --- | ---: | ---: |
+| 入口静态 JS 原始大小 | 187,539 B | 145,499 B |
+| 入口静态 JS gzip | 63,888 B | 55,167 B |
+| 入口静态 JS 分块 | 2 | 2 |
+| 全站 JS 原始大小 | 1,895,789 B | 约 1,898,780 B |
+| 全站 JS 分块 | 51 | 53 |
+
+入口 gzip 减少约 13.7%；全站 JS 因补齐通用交互与表单组件增加约 3 KB（约 0.16%）。没有增加运行时依赖。该结果用于说明加载边界与组件共用的收益，不代表所有路由的实际网络流量。

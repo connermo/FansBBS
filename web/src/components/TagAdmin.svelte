@@ -1,4 +1,5 @@
 <script>
+ import Field from './Field.svelte'
   // Tags and their groups, kept by moderators and administrators. Readers
   // find the tags in the forum column.
   import Pencil from '@lucide/svelte/icons/pencil'
@@ -154,14 +155,12 @@
 
 <Dialog bind:open={editing.open} title={editing.tag ? '修改标签' : '新建标签'}>
   <form onsubmit={saveTag}>
-    <label class="field">
-      <span>名称（不含空格，最多 30 个字符）</span>
-      <input class="input" bind:value={editing.name} required maxlength="30" />
-    </label>
-    <label class="field">
-      <span>说明（可留空）</span>
-      <input class="input" bind:value={editing.description} maxlength="300" />
-    </label>
+    <Field label="名称" hint="不含空格，最多 30 个字符" required>
+     {#snippet children(attributes)}<input {...attributes} class="input" bind:value={editing.name} required maxlength="30" />{/snippet}
+    </Field>
+    <Field label="说明（可留空）">
+     {#snippet children(attributes)}<input {...attributes} class="input" bind:value={editing.description} maxlength="300" />{/snippet}
+    </Field>
     <div class="field">
       <span>分组</span>
       <Select label="分组" bind:value={editing.groupId} options={groupOptions} />
@@ -178,10 +177,9 @@
 
 <Dialog bind:open={grouping.open} title={grouping.group ? '修改分组' : '新建分组'}>
   <form onsubmit={saveGroup}>
-    <label class="field">
-      <span>名称</span>
-      <input class="input" bind:value={grouping.name} required maxlength="50" />
-    </label>
+    <Field label="名称" required>
+     {#snippet children(attributes)}<input {...attributes} class="input" bind:value={grouping.name} required maxlength="50" />{/snippet}
+    </Field>
     <label class="check">
       <input type="checkbox" bind:checked={grouping.onePerPost} />
       每{todo ? '个待办' : '篇帖子'}只能选这个分组里的一个标签

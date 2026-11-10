@@ -26,6 +26,13 @@
     }
   })
 
+  // Closing still completes when animations are disabled or interrupted.
+  $effect(() => {
+    if (!closing) return
+    const timer = setTimeout(() => { if (!open && el.open) {closing = false; el.close()} }, 220)
+    return () => clearTimeout(timer)
+  })
+
   function gone(event) {
     if (event.target !== el || !closing) return
     closing = false
@@ -58,10 +65,10 @@
     max-height: calc(100dvh - 48px);
     padding: 0;
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--radius-dialog);
     background: var(--surface);
     color: var(--text);
-    box-shadow: 0 16px 48px rgb(0 0 0 / 22%);
+    box-shadow: var(--shadow-dialog);
   }
 
   dialog:focus {

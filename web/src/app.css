@@ -1,6 +1,17 @@
 @import './typography.css';
 
 :root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --control-height: 34px;
+  --control-height-small: 28px;
+  --disabled-opacity: 0.55;
+  --radius-dialog: 12px;
+  --shadow-menu: 0 8px 24px rgb(0 0 0 / 14%);
+  --shadow-dialog: 0 16px 48px rgb(0 0 0 / 22%);
   color-scheme: light;
   /* What a box to type in looks like when focused: lifted by a shadow, its
      border as it was. */
@@ -237,6 +248,8 @@ a {
   outline-offset: 2px;
 }
 
+button { appearance: none; }
+
 button,
 input,
 select,
@@ -250,7 +263,7 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 34px;
+  height: var(--control-height);
   padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -266,7 +279,7 @@ textarea {
 }
 
 .btn:disabled {
-  opacity: 0.55;
+  opacity: var(--disabled-opacity);
   cursor: default;
 }
 
@@ -288,7 +301,7 @@ textarea {
 }
 
 .btn.small {
-  height: 28px;
+  height: var(--control-height-small);
   padding: 0 10px;
   font-size: var(--font-size-secondary, 12px);
 }
@@ -306,7 +319,7 @@ textarea {
   align-items: center;
   justify-content: center;
   width: 34px;
-  height: 34px;
+  height: var(--control-height);
   padding: 0;
   border: 0;
   border-radius: var(--radius);
@@ -371,6 +384,10 @@ textarea {
   background: var(--surface);
   transition: box-shadow 0.2s;
 }
+
+.input[aria-invalid="true"] { border-color:var(--danger); }
+.input:disabled { opacity:var(--disabled-opacity); cursor:not-allowed; }
+.input:hover:not(:disabled, [aria-invalid="true"]) { border-color:var(--border-hover); }
 
 .input:focus {
   outline: none;

@@ -1,4 +1,5 @@
 <script>
+  import Tabs from './Tabs.svelte'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import Menu from '@lucide/svelte/icons/menu'
   import SquarePen from '@lucide/svelte/icons/square-pen'
@@ -78,10 +79,7 @@
     <h1>私信</h1>
     <p>{unread.messages > 0 ? `${unread.messages} 个对话有未读消息` : '只有参与对话的人能看到，不会进入知识库'}</p>
     {#if session.user}
-      <div class="boxes" role="tablist" aria-label="私信箱">
-        <button role="tab" aria-selected={!started} class:current={!started} onclick={() => (started = false)}>全部</button>
-        <button role="tab" aria-selected={started} class:current={started} onclick={() => (started = true)}>我发起的</button>
-      </div>
+      <div class="boxes"><Tabs label="私信箱" variant="pills" bind:value={started} items={[{value:false,label:'全部'},{value:true,label:'我发起的'}]} /></div>
     {/if}
   </div>
 
@@ -203,23 +201,6 @@
     display: flex;
     gap: 4px;
     margin-top: 10px;
-  }
-
-  .boxes button {
-    padding: 3px 10px;
-    border: 0;
-    border-radius: 999px;
-    background: none;
-    color: var(--muted);
-    font: inherit;
-    font-size: var(--font-size-secondary, 12px);
-    cursor: pointer;
-  }
-
-  .boxes button.current {
-    background: var(--selected);
-    color: var(--text);
-    font-weight: 600;
   }
 
   .list {

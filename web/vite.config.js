@@ -20,9 +20,22 @@ export default defineConfig({
   plugins: [svelte(), svelteTesting(), keepDist],
   build: {
     target: 'es2022',
-    rollupOptions: { output: { manualChunks(id) {
-      // Keep startup-shared modules together instead of one request per helper.
-      if (/node_modules\/(?:\.pnpm\/)?(?:svelte|@sveltejs|@lucide)[^/]*\//.test(id) ||
+    manifest: true,
+    rollupOptions: { output: { manualChunks(id, { getModuleInfo }) {
+      // Keep icon helpers shared, but load page-only icons as one deferred
+      // chunk rather than dozens of tiny requests or part of the startup core.
+      if (id.includes('/@lucide/svelte/')) {
+        if (!id.includes('/icons/')) return 'core'
+        const reachesEntry = (moduleId, seen = new Set()) => {
+          if (seen.has(moduleId)) return false
+          seen.add(moduleId)
+          const info = getModuleInfo(moduleId)
+          return !!info && (info.isEntry || info.importers.some((parent) => reachesEntry(parent, seen)))
+        }
+        return reachesEntry(id) ? 'core' : 'icons-lazy'
+      }
+      // Share the Svelte runtime and startup utilities across lazy pages.
+      if (/node_modules\/(?:\.pnpm\/)?(?:svelte|@sveltejs)[^/]*\//.test(id) ||
           /\/src\/lib\/(?:api|router\.svelte|session\.svelte|embeds|linkcards)\.js$/.test(id) ||
           id.endsWith('/components/AgentAvatar.svelte')) return 'core'
     } } },

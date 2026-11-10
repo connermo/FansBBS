@@ -1,4 +1,5 @@
 <script>
+  import Tabs from './Tabs.svelte'
   // When the editor was opened: how long the writing took goes with a new post.
   const openedAt = Date.now()
   // Writing a new post or editing one, in the reading pane's place. The list
@@ -471,10 +472,7 @@
         <button type="button" class="btn plain small writing-toggle" role="switch" aria-label="写作助手" title={writingOpen ? '关闭写作助手' : '开启写作助手'} aria-checked={writingOpen} aria-expanded={writingOpen} onclick={() => writingOpen = !writingOpen}><Sparkles size={15} /><span class="writing-label">写作助手</span><span class="switch-track" class:on={writingOpen} aria-hidden="true"></span></button>
       {/if}
       </div>
-      <div class="modes" role="tablist" aria-label="编辑方式">
-        <button type="button" role="tab" aria-selected={mode === 'rich'} class:on={mode === 'rich'} onclick={() => setMode('rich')}>所见即所得</button>
-        <button type="button" role="tab" aria-selected={mode === 'markdown'} class:on={mode === 'markdown'} onclick={() => setMode('markdown')}>Markdown</button>
-      </div>
+      <div class="modes"><Tabs label="编辑方式" variant="segmented" value={mode} onchange={setMode} items={[{value:'rich',label:'所见即所得'},{value:'markdown',label:'Markdown'}]} /></div>
       <input
         type="file"
         multiple
@@ -647,7 +645,7 @@
     .writing-toggle .writing-label, .writing-toggle .switch-track { display: none; }
   }
   @container writing-form (max-width: 359px) {
-    .modes { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
+    .modes { min-width:0; }
     .publish { grid-row: 1; grid-column: 3; }
   }
   @container writing-editor (max-width: 899px) {
@@ -694,29 +692,7 @@
     box-shadow: 0 2px 5px rgb(0 0 0 / 12%);
   }
 
-  .modes {
-    display: flex;
-    padding: 2px;
-    border-radius: var(--radius);
-    background: var(--tint);
-  }
-
-  .modes button {
-    height: 26px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: 6px;
-    background: none;
-    color: var(--muted);
-    font-size: var(--font-size-secondary, 12px);
-    cursor: pointer;
-  }
-
-  .modes button.on {
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
-  }
+  .modes { min-width:0; }
 
   .scroll {
     flex: 1;

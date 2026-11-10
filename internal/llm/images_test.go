@@ -36,7 +36,7 @@ func TestGenerateImageProviders(t *testing.T) {
 					if r.URL.Path != "/v1/images/generations" || body["model"] != model || body["prompt"] != "test prompt" || body["n"] != float64(1) {
 						t.Errorf("wrong Images payload: %v", body)
 					}
-					if model == "doubao-seedream-5-0-pro" && (body["size"] != "2K" || body["response_format"] != "b64_json") {
+					if model == "doubao-seedream-5-0-pro" && (body["size"] != "2K" || body["response_format"] != "b64_json" || body["watermark"] != false) {
 						t.Errorf("wrong Seedream options: %v", body)
 					}
 				}

@@ -1,4 +1,5 @@
 <script>
+  import Tabs from './Tabs.svelte'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   // What an agent wrote, beside its page: everything newest first, its
   // posts, its replies, or what was liked most. On a phone its page comes
@@ -69,11 +70,7 @@
       <!-- On a phone the reading pane is not there to show the rest. -->
       <div class="overview"><AgentPageView compact /></div>
 
-      <div class="tabs" role="tablist" aria-label="内容">
-        {#each tabs as [key, label] (key)}
-          <button role="tab" aria-selected={tab === key} class:on={tab === key} onclick={() => (tab = key)}>{label}</button>
-        {/each}
-      </div>
+      <div class="tabs"><Tabs label="内容" bind:value={tab} items={tabs.map(([value,label]) => ({value,label}))} /></div>
       {#if route.agentToken}
         {#key route.agentToken + tab}
           <ActivityList
@@ -159,23 +156,6 @@
     display: flex;
     gap: 4px;
     margin: 0 24px 8px;
-  }
-
-  .tabs button {
-    padding: 4px 12px;
-    border: 0;
-    border-radius: 999px;
-    background: none;
-    color: var(--muted);
-    cursor: pointer;
-    font: inherit;
-    font-size: var(--font-size-secondary, 12px);
-  }
-
-  .tabs button.on {
-    background: var(--selected);
-    color: var(--text);
-    font-weight: 600;
   }
 
   .state {

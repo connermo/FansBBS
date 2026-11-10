@@ -7,7 +7,8 @@
     "dev": "node scripts/icons.mjs && node scripts/emoji.mjs && vite",
     "build": "node scripts/icons.mjs && node scripts/emoji.mjs && vite build",
     "preview": "vite preview",
-    "test": "node scripts/emoji.mjs && vitest run"
+    "test": "node scripts/emoji.mjs && vitest run",
+    "size": "node scripts/bundle-size.mjs"
   },
   "devDependencies": {
     "@dicebear/core": "10.6.0",

@@ -1,10 +1,13 @@
 <script>
+ import Tabs from './Tabs.svelte'
  import Avatar from './Avatar.svelte'
  import TodoAssigneeAvatar from './TodoAssigneeAvatar.svelte'
  import ForumListHeader from './ForumListHeader.svelte'
  import Select from './Select.svelte'
  import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down'
  import { untrack, tick, onDestroy } from 'svelte'
+ import Ellipsis from '@lucide/svelte/icons/ellipsis'
+ import Send from '@lucide/svelte/icons/send'
  import Menu from '@lucide/svelte/icons/menu'
  import X from '@lucide/svelte/icons/x'
  import SquarePen from '@lucide/svelte/icons/square-pen'
@@ -41,8 +44,10 @@
  let mode = $state(''), busy = $state(false), note = $state(''), actionError = $state('')
  let statusMenuKey = $state(0), statusConfirm = $state(false), statusChoice = $state(''), statusReason = $state(''), statusAction = $state(''), statusError = $state('')
  let restoredDraft = false
- let activityTab = $state('all')
- const activityItems = $derived((detail?.activities || []).filter((a) => activityTab === 'all' || a.action === 'submit').slice().reverse())
+ let activityTab = $state('replies'), replyPreview = $state(false)
+ const replies = $derived((detail?.activities || []).filter((a) => ['comment','submit'].includes(a.action)))
+ const records = $derived((detail?.activities || []).filter((a) => !['comment','submit'].includes(a.action)))
+ const activityItems = $derived(activityTab === 'replies' ? replies : records)
  let filter = $state('all'), search = $state(''), showSettings = $state(false)
  let settings = $state({ auto_accept: false, agent_id: null }), agents = $state([])
  let form = $state(emptyForm()), formForum = $state(''), savedVersion = $state(0)
@@ -92,7 +97,7 @@
  })
  $effect(() => {
   const id = route.todoId, uid = session.user?.id
-  untrack(() => { mode = ''; activityTab = 'all'; note = ''; actionError = ''; loadDetail(id, uid) })
+  untrack(() => { mode = ''; activityTab = 'replies'; replyPreview = false; note = ''; actionError = ''; loadDetail(id, uid) })
  })
  $effect(() => {
   const editing = mode
@@ -160,7 +165,7 @@
   if (['approve','return','cancel'].includes(action)) { requestStatus({approve:'done',return:'active',cancel:'cancelled'}[action],action); return }
   if (['reject', 'submit', 'return', 'comment'].includes(action) && !note.trim()) { actionError = action === 'comment' ? '请先填写回复内容' : '请先填写成果或原因'; return }
   busy = true; actionError = ''; const id = task.id
-  try { detail = await api('POST', `/api/v1/todos/${id}/actions`, { body: { action, version: task.version, body: note } }); if (action !== 'accept') note = ''; await reload(session.user?.id, route.forumId, true); await loadTodoInbox(); toast(todoActions[action]) }
+  try { detail = await api('POST', `/api/v1/todos/${id}/actions`, { body: { action, version: task.version, body: note } }); if (action !== 'accept') note = ''; if (action === 'comment') { activityTab = 'replies'; replyPreview = false }; await reload(session.user?.id, route.forumId, true); await loadTodoInbox(); toast(todoActions[action]) }
   catch (e) { actionError = e.message; if (e.code === 'todo_conflict') await loadDetail(id, session.user?.id) }
   finally { busy = false }
  }
@@ -242,9 +247,9 @@
     {:else}<strong>{mode === 'create' ? '新建待办' : '编辑待办'}</strong>{/if}
     <span class="spacer"></span>
     {#if mode}
-     <div class="modes" role="tablist" aria-label="编辑方式"><button role="tab" aria-selected={editorMode === 'rich'} class:on={editorMode === 'rich'} onclick={() => setEditorMode('rich')}>所见即所得</button><button role="tab" aria-selected={editorMode === 'markdown'} class:on={editorMode === 'markdown'} onclick={() => setEditorMode('markdown')}>Markdown</button></div>
+     <div class="modes"><Tabs label="编辑方式" variant="segmented" value={editorMode} onchange={setEditorMode} items={[{value:'rich',label:'所见即所得'},{value:'markdown',label:'Markdown'}]} /></div>
      <button type="submit" class="btn primary small" form="todo-editor" disabled={busy}>{busy ? '保存中…' : mode === 'edit' ? '保存修改' : '派发任务'}</button>
-    {:else if task}<button class="icon-btn" aria-label="复制任务链接" title="复制链接" onclick={share}><Share size={19} /></button>{#if detail.can_moderate && !['done','cancelled'].includes(task.status)}<button class="icon-btn" aria-label="编辑待办" title="编辑 / 改派" onclick={edit}><SquarePen size={19} /></button>{/if}{/if}
+    {:else if task}<button class="icon-btn" aria-label="复制任务链接" title="复制链接" onclick={share}><Share size={19} /></button>{#if detail.can_moderate && !['done','cancelled'].includes(task.status)}<button class="icon-btn" aria-label="编辑待办" title="编辑 / 改派" onclick={edit}><SquarePen size={19} /></button>{/if}{#if detail.can_moderate}<Select icon={Ellipsis} label="待办更多操作" action options={[...(!['done','cancelled'].includes(task.status) ? [{value:'cancel',label:'取消任务'}] : []),{value:'delete',label:'删除任务'}]} disabled={busy} onchange={(value) => value === 'delete' ? deleteConfirm = true : act('cancel')} />{/if}{/if}
    </div>
    <div class="detail-scroll"><div class="detail-content">
    {#if mode === 'create' || mode === 'edit'}
@@ -278,24 +283,28 @@
     </div>
     {#if task.tags?.length}<div class="tagline detail-tags" aria-label="标签">{#each task.tags as name}<span class="chip">#{name}</span>{/each}</div>{/if}
     <div class="issue-description prose" aria-label="待办描述"><Markdown source={mergeTodoDescription(task.body,task.requirements) || '暂无描述'} /></div>
-    <div class="agent-info">{#if task.status === 'review'}已提交验收，截止提醒已暂停。{:else if ['done','cancelled','rejected'].includes(task.status)}{todoLabels[task.status]}，截止提醒已停止。{:else if task.agent_id}{task.agent_available ? 'Agent 已接管提醒。' : 'Agent 提醒已暂停，站内提醒仍会送达。'}{#if myTask && task.chat_id}<a href={`/agents/${task.agent_id}/c/${task.chat_id}`} onclick={link}>打开任务对话 ↗</a>{/if}{:else}{myTask ? '你的 Agent 尚未接管，站内提醒仍会送达。' : '各负责人会收到站内提醒，并由各自的 Agent 接管。'}{/if}</div>
-    {#if myTask || detail.can_moderate}
-     <label>回复、成果或处理说明<textarea class="input" disabled={busy} rows="4" maxlength="20000" placeholder="回复进展、补充处理意见，或填写成果和相关链接" bind:value={note}></textarea></label>
+
+    <div class="activity-tabs"><Tabs label="待办动态" bind:value={activityTab} items={[{value:'replies',label:'回复',count:replies.length},{value:'records',label:'处理记录',count:records.length}]} /></div>
+    <ol class="history" class:reply-list={activityTab === 'replies'}>
+     {#each activityItems as a (a.id)}
+      <li class="event" class:reply-event={activityTab === 'replies'}>
+       <Avatar user={a.action === 'opinion_migrated' ? {id:0,username:'system',display_name:'系统迁移'} : {id:a.actor_id || 0,username:a.actor_username || a.actor,display_name:a.actor,avatar_url:a.actor_avatar_url}} size={activityTab === 'replies' ? 40 : 28} />
+       <div class="event-text"><div class="event-head">{#if a.action === 'opinion_migrated'}<strong>系统迁移</strong>{:else}<a href={`/u/${a.actor_username}`} onclick={link}>{a.actor}</a>{/if}{#if activityTab === 'records'}<span> · {todoActions[a.action] || a.action}</span>{/if}<time datetime={a.created_at}>{date(a.created_at)}</time></div>
+        {#if a.body}<div class="prose"><Markdown source={a.body} /></div>{/if}
+       </div>
+      </li>
+     {:else}<li class="no-events">{activityTab === 'replies' ? '暂无回复，欢迎补充进展或处理意见。' : '暂无处理记录。'}</li>{/each}
+    </ol>
+    {#if activityTab === 'replies' && (myTask || detail.can_moderate)}
+     <form class="todo-reply" aria-label="回复待办" onsubmit={(event) => { event.preventDefault(); act('comment') }}>
+      <div class="reply-heading"><Avatar user={session.user} size={32} /><strong>回复</strong><div class="modes"><Tabs label="回复编辑方式" variant="segmented" bind:value={replyPreview} items={[{value:false,label:'编写'},{value:true,label:'预览'}]} /></div></div>
+      {#if replyPreview}<div class="prose reply-preview"><Markdown source={note || '暂无内容'} /></div>{:else}<textarea class="input" aria-label="回复内容" rows="4" maxlength="20000" disabled={busy} placeholder="写下你的回复，支持 Markdown" bind:value={note} onkeydown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {event.preventDefault(); if (note.trim()) act('comment')} }}></textarea>{/if}
+      {#if actionError}<p class="error" role="alert">{actionError}</p>{/if}
+    <div class="reply-status" role="status">{#if task.status === 'review'}已提交验收，截止提醒已暂停。{:else if ['done','cancelled','rejected'].includes(task.status)}{todoLabels[task.status]}，截止提醒已停止。{:else if task.agent_id}{task.agent_available ? 'Agent 已接管提醒。' : 'Agent 提醒已暂停，站内提醒仍会送达。'}{#if myTask && task.chat_id}<a href={`/agents/${task.agent_id}/c/${task.chat_id}`} onclick={link}>打开任务对话 ↗</a>{/if}{:else}{myTask ? '你的 Agent 尚未接管，站内提醒仍会送达。' : '各负责人会收到站内提醒，并由各自的 Agent 接管。'}{/if}</div>
+      <div class="reply-send"><span>Ctrl / ⌘ + Enter 发送</span><div class="reply-buttons">{#if myTask && ['pending','active'].includes(task.status) && !todoAssignees(task).find((u) => u.id === session.user.id)?.accepted}<button type="button" class="btn primary" disabled={busy} onclick={() => act('accept')}>接收任务</button>{#if task.status === 'pending'}<button type="button" class="btn" disabled={busy} onclick={() => act('reject')}>拒绝任务</button>{/if}{/if}
+     {#if detail.can_moderate && task.status === 'review'}<button type="button" class="btn primary" disabled={busy} onclick={() => act('approve')}>验收通过</button><button type="button" class="btn" disabled={busy} onclick={() => act('return')}>退回补充</button>{/if}<button class="btn primary" disabled={busy || !note.trim()}><Send size={15} />{busy ? '发送中…' : '回复'}</button></div></div>
+     </form>
     {/if}
-    {#if actionError}<p class="error" role="alert">{actionError}</p>{/if}
-    <div class="actions">
-     {#if myTask || detail.can_moderate}<button class="btn" disabled={busy || !note.trim()} onclick={() => act("comment")}>回复</button>{/if}
-     {#if myTask && ['pending','active'].includes(task.status) && !todoAssignees(task).find((u) => u.id === session.user.id)?.accepted}<button class="btn primary" disabled={busy} onclick={() => act('accept')}>接收任务</button>{#if task.status === 'pending'}<button class="btn" disabled={busy} onclick={() => act('reject')}>拒绝任务</button>{/if}{/if}
-     {#if myTask && task.status === 'active'}<button class="btn primary" disabled={busy} onclick={() => act('submit')}>提交成果</button>{/if}
-     {#if detail.can_moderate && task.status === 'review'}<button class="btn primary" disabled={busy} onclick={() => act('approve')}>验收通过</button><button class="btn" disabled={busy} onclick={() => act('return')}>退回补充</button>{/if}
-     {#if detail.can_moderate && !['done','cancelled'].includes(task.status)}<button class="btn" disabled={busy} onclick={edit}>编辑 / 改派</button><button class="btn danger" disabled={busy} onclick={() => act('cancel')}>取消任务</button>{/if}
-     {#if detail.can_moderate}<button class="btn danger" disabled={busy} onclick={() => deleteConfirm = true}>删除任务</button>{/if}
-    </div>
-    <nav class="activity-tabs" aria-label="待办动态"><button class:active={activityTab === 'all'} aria-pressed={activityTab === 'all'} onclick={() => activityTab = 'all'}>处理记录 <span>{detail.activities.length}</span></button><button class:active={activityTab === 'submissions'} aria-pressed={activityTab === 'submissions'} onclick={() => activityTab = 'submissions'}>提交成果 <span>{detail.activities.filter((a) => a.action === 'submit').length}</span></button></nav>
-    <ol class="history">{#each activityItems as a,i (a.id)}
-     {#if i === 0 || fullTime(a.created_at).slice(0,10) !== fullTime(activityItems[i-1].created_at).slice(0,10)}<li class="day">{fullTime(a.created_at).slice(0,10) === fullTime(new Date()).slice(0,10) ? '今天' : fullTime(a.created_at).slice(0,10)}</li>{/if}
-     <li class="event"><Avatar user={a.action === "opinion_migrated" ? {id:0,username:"system",display_name:"系统迁移"} : {id:a.actor_id || 0,username:a.actor_username || a.actor,display_name:a.actor,avatar_url:a.actor_avatar_url}} size={30} /><div class="event-text"><div><strong>{a.action === "opinion_migrated" ? "系统迁移" : a.actor}</strong> · {todoActions[a.action] || a.action}</div><time>{date(a.created_at)}</time>{#if a.body}<div class="prose"><Markdown source={a.body} /></div>{/if}</div></li>
-    {:else}<li class="no-events">尚未提交成果。</li>{/each}</ol>
    {/if}
    </div></div>
  {:else}
@@ -320,7 +329,6 @@
  <div class="actions"><button class="btn" disabled={busy} onclick={() => { statusConfirm = false; statusMenuKey++ }}>取消</button><button class="btn primary" disabled={busy} onclick={confirmStatus}>{busy ? '更新中…' : '确认修改'}</button></div>
 </Dialog>
 
-
 <style>
  .column, .pane { display:flex; flex-direction:column; min-width:0; min-height:0; }
  .column { border-right:1px solid var(--border); background:var(--bg); }
@@ -338,12 +346,14 @@
  .task-row h2 { font-size:var(--font-size-body,14px); line-height:20px; margin:1px 0 0; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .task-row.open-task h2 { font-weight:600; }
  .preview { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--font-size-secondary,12px); line-height:18px; margin:2px 0 0; color:var(--muted); }
  .spacer { flex:1; } .bar strong { font-size:13px; font-weight:500; } .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; }
- .bar .modes { margin-right:8px; } .modes { display:flex; padding:2px; border-radius:8px; background:var(--tint); } .modes button { border:0; border-radius:6px; padding:4px 9px; color:var(--muted); background:none; font-size:12px; cursor:pointer; } .modes button.on { color:var(--text); background:var(--surface); box-shadow:0 1px 2px #0002; }
+ .bar .modes { min-width:0; } .modes { min-width:0; }
  .detail-scroll { flex:1; min-height:0; overflow:auto; } .detail-content { max-width:740px; padding:4px 40px 48px; margin:0 auto; }
  .task-title { margin:0 0 18px; font-size:28px; font-weight:800; letter-spacing:-.015em; line-height:1.25; overflow-wrap:anywhere; }
  .overdue { color:var(--danger); }
  .prose { overflow-wrap:anywhere; font-size:14px; line-height:1.8; } .prose :global(.markdown) { color:var(--text-body); font-size:var(--font-size-body,16px); line-height:1.7; } .history .prose :global(.markdown) { font-size:var(--font-size-secondary,13px); }
- .agent-info { padding:12px 0; margin:20px 0; border-top:1px solid var(--border); border-bottom:1px solid var(--border); color:var(--muted); font-size:12px; line-height:1.8; }
+ .reply-status { margin-top:12px; color:var(--muted); font-size:12px; line-height:1.8; }
+ .reply-status a { margin-left:8px; }
+ .reply-buttons { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
  label { display:grid; gap:8px; font-size:13px; margin-bottom:20px; } .input { width:100%; } textarea { resize:vertical; }
  .title-input { min-height:1.25em; display:block; width:100%; padding:0; border:0; outline:none; resize:none; background:none; color:var(--text); font:inherit; margin-bottom:14px; overflow:hidden; font-size:26px; font-weight:800; letter-spacing:-.015em; line-height:1.25; }
  .dateline { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px; color:var(--muted); font-size:var(--font-size-caption,11px); letter-spacing:.04em; line-height:1.2; }
@@ -365,9 +375,8 @@
  .issue-description { margin:0 0 28px; }
 
  .activity-tabs { display:flex; gap:20px; border-bottom:1px solid var(--border); margin:30px 0 22px; }
- .activity-tabs button { position:relative; padding:12px 0; border:0; background:none; color:var(--muted); font-size:14px; cursor:pointer; }
- .activity-tabs button.active { color:var(--accent); font-weight:600; } .activity-tabs button.active::after { position:absolute; content:''; height:2px; background:var(--accent); bottom:-1px; left:0; right:0; } .activity-tabs span { font-size:11px; margin-left:4px; }
- .history { list-style:none; padding:0; } .history .day { margin:24px 0 18px; font-size:13px; font-weight:600; }
+
+ .history { list-style:none; padding:0; }
  .history .event { position:relative; display:flex; align-items:flex-start; gap:12px; padding-bottom:24px; font-size:13px; }
  .history .event::before { content:''; position:absolute; left:14px; top:34px; bottom:4px; border-left:1px dashed var(--border); } .history .event:last-child::before { display:none; }
  .event-text { flex:1; min-width:0; line-height:1.7; } .history time { display:block; margin-top:4px; color:var(--muted); font-size:12px; } .history strong { font-weight:500; } .history .prose { font-size:13px; margin-top:8px; } .no-events { color:var(--muted); font-size:13px; padding:20px 0; }
@@ -376,7 +385,21 @@
  .draft-note { color:var(--muted); font-size:12px; margin:24px 0; }
  .empty { gap:12px; } .check { display:flex; align-items:center; } .hint { color:var(--muted); font-size:12px; line-height:1.8; }
  @media(max-width:1199px) { .drawer { display:inline-flex; } }
- @media(max-width:767px) { .bar > strong { display:none; } .detail-content { padding:4px 18px 32px; } .issue-author { display:grid; gap:4px; } .task-title { font-size:24px; } .task-row { padding:10px 24px 11px; } .bar .modes { margin-right:0; } .bar { gap:2px; } }
+ @media(max-width:767px) { .bar > strong { display:none; } .detail-content { padding:4px 18px 32px; } .issue-author { display:grid; gap:4px; } .task-title { font-size:24px; } .task-row { padding:10px 24px 11px; } .bar .modes { min-width:0; } .bar { gap:2px; } }
+ .event-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px; color:var(--muted); font-size:13px; }
+ .event-head a { color:var(--text); font-weight:600; }
+ .event-head time { margin-left:auto; }
+ .reply-event { padding:20px 0; border-bottom:1px solid var(--border); }
+ .reply-list { margin-top:0; }
+ .history.reply-list .event::before { display:none; }
+ .history.reply-list .prose { font-size:var(--font-size-body,14px); }
+ .todo-reply { margin-top:24px; padding:16px; border:1px solid var(--border); border-radius:10px; }
+ .reply-heading { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+ .reply-heading .modes { min-width:0; }
+ .todo-reply textarea { resize:vertical; min-height:110px; }
+ .reply-preview { min-height:110px; padding:12px 0; }
+ .reply-send { flex-wrap:wrap; display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px; }
+ .reply-send span { color:var(--muted); font-size:12px; }
 </style>
 
 <Dialog bind:open={deleteConfirm} title="删除待办">

@@ -1,4 +1,5 @@
 <script>
+ import Tabs from './Tabs.svelte'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import Menu from '@lucide/svelte/icons/menu'
   import Plus from '@lucide/svelte/icons/plus'
@@ -200,15 +201,7 @@
     <h1><a href="/agents" title="Agent 概览" onclick={link}>Agent</a></h1>
     <p>{usageLine || '由站点运行的 AI 助手，可以查阅论坛内容'}</p>
     {#if session.user && (publicOn || isAdmin())}
-      <div class="boxes" role="tablist" aria-label="Agent 列表">
-        <button role="tab" aria-selected={tab === 'mine'} class:current={tab === 'mine'} onclick={() => (tab = 'mine')}>我的</button>
-        {#if isAdmin()}
-          <button role="tab" aria-selected={tab === 'site'} class:current={tab === 'site'} onclick={() => (tab = 'site')} title="站点自己的 Agent，管理员共同维护">站点</button>
-        {/if}
-        {#if publicOn}
-          <button role="tab" aria-selected={tab === 'public'} class:current={tab === 'public'} onclick={() => (tab = 'public')}>发现</button>
-        {/if}
-      </div>
+      <div class="boxes"><Tabs label="Agent 列表" variant="pills" bind:value={tab} items={[{value:'mine',label:'我的'},...(isAdmin() ? [{value:'site',label:'站点',title:'站点自己的 Agent，管理员共同维护'}] : []),...(publicOn ? [{value:'public',label:'发现'}] : [])]} /></div>
     {/if}
     {#if session.user}
       <label class="search">
@@ -365,23 +358,6 @@
     display: flex;
     gap: 4px;
     margin-top: 10px;
-  }
-
-  .boxes button {
-    padding: 3px 10px;
-    border: 0;
-    border-radius: 999px;
-    background: none;
-    color: var(--muted);
-    font: inherit;
-    font-size: var(--font-size-secondary, 12px);
-    cursor: pointer;
-  }
-
-  .boxes button.current {
-    background: var(--selected);
-    color: var(--text);
-    font-weight: 600;
   }
 
   .search {
@@ -611,7 +587,7 @@
   @media (max-width: 767px) {
     .heading { padding-left: 16px; padding-right: 16px; }
     .heading p { font-size: var(--font-size-secondary, 13px); line-height: 1.5; }
-    .boxes button { min-height: 36px; padding: 6px 12px; font-size: var(--font-size-body, 14px); }
+
     .search input { height: 36px; font-size: var(--font-size-input, 16px); }
     li a { padding-left: 16px; padding-right: 16px; }
     .name { font-size: var(--font-size-body, 16px); }

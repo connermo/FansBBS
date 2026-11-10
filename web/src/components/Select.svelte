@@ -12,6 +12,7 @@
   // icon alone, as in the actions at the end of a table row.
   let { value = $bindable(), options, label = '', placeholder = '', disabled = false, title = '', small = false, action = false, icon = null, align = 'start', onchange } = $props()
 
+  const listId = $props.id()
   let open = $state(false)
   let button = $state()
   let list = $state()
@@ -34,15 +35,16 @@
     return box
   }
 
-  async function show() {
-    if (disabled) return
+  async function show(last = false) {
+    if (disabled || !options.some((option) => !option.disabled)) return
     measure()
     open = true
     await tick()
     // Now that the list has a width.
     measure()
     // Focusing must not scroll the page behind the list.
-    const first = list?.querySelector('[aria-selected="true"]') ?? list?.querySelector('button')
+    const enabled = [...(list?.querySelectorAll('button:not(:disabled)') || [])]
+    const first = last ? enabled.at(-1) : list?.querySelector('[aria-selected="true"]:not(:disabled)') ?? enabled[0]
     first?.focus({ preventScroll: true })
     if (first && list.scrollHeight > list.clientHeight) list.scrollTop = first.offsetTop - list.clientHeight / 2
   }
@@ -55,14 +57,17 @@
 
   function choose(option) {
     close(true)
-    if (option.value === value) return
+    if (option.disabled || (!action && option.value === value)) return
     if (!action) value = option.value
     onchange?.(option.value)
   }
 
   function keys(event) {
-    if (!open) return
-    const items = [...list.querySelectorAll('button')]
+    if (!open) {
+      if (['ArrowDown','ArrowUp'].includes(event.key)) {event.preventDefault(); show(event.key === 'ArrowUp')}
+      return
+    }
+    const items = [...list.querySelectorAll('button:not(:disabled)')]
     const at = items.indexOf(document.activeElement)
     if (event.key === 'Escape') {
       // Not the dialog this may be in.
@@ -92,9 +97,22 @@
     const box = measure()
     if (box.bottom < 0 || box.top > window.innerHeight) close()
   }
+  $effect(() => {
+    if (!open) return
+    window.addEventListener('pointerdown', outside)
+    window.addEventListener('scroll', scrolled, true)
+    const resize = () => close()
+    window.addEventListener('resize', resize)
+    return () => {
+      window.removeEventListener('pointerdown', outside)
+      window.removeEventListener('scroll', scrolled, true)
+      window.removeEventListener('resize', resize)
+    }
+  })
+
 </script>
 
-<svelte:window onpointerdown={outside} onscrollcapture={scrolled} onresize={() => close()} />
+
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <span class="select" class:small class:iconic={icon} onkeydown={keys}>
@@ -105,7 +123,8 @@
       class="icon-btn row"
       class:on={open}
       bind:this={button}
-      aria-haspopup="listbox"
+      aria-haspopup={action ? "menu" : "listbox"}
+      aria-controls={open ? listId : undefined}
       aria-expanded={open}
       aria-label={label}
       {disabled}
@@ -120,7 +139,8 @@
       class="trigger"
       class:open
       bind:this={button}
-      aria-haspopup="listbox"
+      aria-haspopup={action ? "menu" : "listbox"}
+      aria-controls={open ? listId : undefined}
       aria-expanded={open}
       aria-label={label ? `${label}：${current?.label ?? placeholder}` : undefined}
       {disabled}
@@ -134,7 +154,8 @@
   {#if open}
     <div
       class="menu"
-      role="listbox"
+      id={listId}
+      role={action ? "menu" : "listbox"}
       aria-label={label || undefined}
       bind:this={list}
       style:left="{place.left}px"
@@ -143,7 +164,7 @@
       style:bottom={place.up ? place.top + 'px' : 'auto'}
     >
       {#each options as option (option.value)}
-        <button type="button" role="option" aria-selected={option.value === value} onclick={() => choose(option)}>
+        <button type="button" role={action ? "menuitem" : "option"} disabled={option.disabled} aria-selected={action ? undefined : option.value === value} onclick={() => choose(option)}>
           <span class="check" class:option-icon={option.icon && option.value !== value}>
             {#if option.value === value}<Check size={15} />
             {:else if option.icon}{@const OptionIcon = option.icon}<OptionIcon size={15} aria-hidden="true" />{/if}
@@ -175,7 +196,7 @@
     justify-content: space-between;
     gap: 8px;
     width: 100%;
-    height: 34px;
+    height: var(--control-height);
     padding: 0 8px 0 10px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -238,7 +259,7 @@
     border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--surface);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
+    box-shadow: var(--shadow-menu);
     color: var(--text);
     font-size: var(--font-size-secondary, 13px);
     font-weight: 400;
@@ -259,7 +280,9 @@
     white-space: nowrap;
   }
 
-  .menu button:hover,
+  .menu button:disabled { opacity:var(--disabled-opacity); cursor:default; }
+
+  .menu button:hover:not(:disabled),
   .menu button:focus-visible {
     outline: none;
     background: var(--tint);

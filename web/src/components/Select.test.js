@@ -83,7 +83,7 @@ describe('Select', () => {
 
   it('as a menu of actions, reports the choice and keeps nothing selected', async () => {
     const { trigger, onchange } = await open({ action: true, placeholder: '禁言…' })
-    await fireEvent.click(screen.getByRole('option', { name: '乙' }))
+    await fireEvent.click(screen.getByRole('menuitem', { name: '乙' }))
     expect(onchange).toHaveBeenCalledWith('b')
     expect(trigger.textContent).toContain('禁言…')
   })
@@ -92,4 +92,30 @@ describe('Select', () => {
     await open({ value: 'a', disabled: true })
     expect(screen.queryByRole('listbox')).toBeNull()
   })
+})
+
+it('opens from the keyboard and skips disabled choices', async () => {
+ render(Select,{label:'选择',options:[{value:'a',label:'甲'},{value:'b',label:'乙',disabled:true},{value:'c',label:'丙'}]})
+ const trigger=screen.getByRole('button',{name:/选择/})
+ trigger.focus()
+ await fireEvent.keyDown(trigger,{key:'ArrowUp'})
+ await tick()
+ expect(document.activeElement).toBe(screen.getByRole('option',{name:'丙'}))
+ await fireEvent.keyDown(document.activeElement,{key:'ArrowUp'})
+ expect(document.activeElement).toBe(screen.getByRole('option',{name:'甲'}))
+ await fireEvent.keyDown(document.activeElement,{key:'Escape'})
+ expect(document.activeElement).toBe(trigger)
+ expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+it('exposes commands as a menu and releases global listeners when closed',async()=>{
+ const add=vi.spyOn(window,'addEventListener'), remove=vi.spyOn(window,'removeEventListener')
+ render(Select,{label:'操作',action:true,options})
+ expect(add.mock.calls.filter(([name])=>name==='scroll')).toHaveLength(0)
+ const trigger=screen.getByRole('button',{name:/操作/})
+ await fireEvent.click(trigger)
+ expect(screen.getByRole('menu').id).toBe(trigger.getAttribute('aria-controls'))
+ expect(screen.getAllByRole('menuitem')).toHaveLength(3)
+ await fireEvent.keyDown(screen.getByRole('menu'),{key:'Escape'})
+ expect(remove.mock.calls.some(([name,,capture])=>name==='scroll' && capture===true)).toBe(true)
 })

@@ -1,4 +1,5 @@
 <script>
+  import Tabs from './Tabs.svelte'
   import { plainText } from '../lib/agents.svelte.js'
   import ForumListHeader from './ForumListHeader.svelte'
   import Award from '@lucide/svelte/icons/award'
@@ -462,11 +463,7 @@
 
       {/if}
       {#if route.kind === 'user'}
-        <div class="tabs" role="tablist" aria-label="内容">
-          {#each userTabs as [key, label] (key)}
-            <button role="tab" aria-selected={userTab === key} class:on={userTab === key} onclick={() => (userTab = key)}>{label}</button>
-          {/each}
-        </div>
+        <div class="tabs"><Tabs label="内容" bind:value={userTab} items={userTabs.map(([value,label]) => ({value,label}))} /></div>
       {/if}
       {#if route.kind === 'user' && userTab !== 'posts'}
         {#key route.username + userTab}
@@ -921,7 +918,6 @@
     color: var(--muted);
   }
 
-
   .tag {
     display: inline-block;
     margin-right: 4px;
@@ -948,23 +944,6 @@
     display: flex;
     gap: 4px;
     margin: 0 24px 8px;
-  }
-
-  .tabs button {
-    padding: 4px 12px;
-    border: 0;
-    border-radius: 999px;
-    background: none;
-    color: var(--muted);
-    cursor: pointer;
-    font: inherit;
-    font-size: var(--font-size-secondary, 12px);
-  }
-
-  .tabs button.on {
-    background: var(--selected);
-    color: var(--text);
-    font-weight: 600;
   }
 
   .tag.state {
@@ -1069,10 +1048,6 @@
     .tag,
     .tags {
       font-size: var(--font-size-label, 12px);
-    }
-
-    .tabs button {
-      font-size: var(--font-size-body, 14px);
     }
 
     h1 {

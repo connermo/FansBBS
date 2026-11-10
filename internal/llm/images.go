@@ -29,7 +29,7 @@ func (c *Client) GenerateImage(ctx context.Context, ep Endpoint, prompt string) 
 		endpoint = strings.TrimSuffix(base, "/v1") + "/v1beta/models/" + url.PathEscape(ep.Model) + ":generateContent"
 		body = map[string]any{"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": prompt}}}}, "generationConfig": map[string]any{"responseModalities": []string{"IMAGE"}, "imageConfig": map[string]any{"aspectRatio": "1:1", "imageSize": "1K"}}}
 	} else if strings.Contains(ep.Model, "seedream") {
-		body = map[string]any{"model": ep.Model, "prompt": prompt, "n": 1, "size": "2K", "response_format": "b64_json", "stream": false}
+		body = map[string]any{"model": ep.Model, "prompt": prompt, "n": 1, "size": "2K", "response_format": "b64_json", "stream": false, "watermark": false}
 	}
 	data, err := json.Marshal(body)
 	if err != nil {
