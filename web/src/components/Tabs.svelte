@@ -42,7 +42,7 @@
  .pills button,.segmented button { min-height:var(--control-height-small); padding:4px 12px; border:0; border-radius:999px; font-size:var(--font-size-secondary,12px); }
  .pills button:hover:not(:disabled),.segmented button:hover:not(:disabled) { background:var(--tint); }
  .pills button[aria-selected='true'],.segmented button[aria-selected='true'] { color:var(--text); background:var(--selected); }
- .segmented { width:max-content; padding:var(--space-1); background:var(--tint); border-radius:var(--radius); }
- .segmented button { border-radius:calc(var(--radius) - 2px); }
- .segmented button[aria-selected='true'] { background:var(--segment-selected); box-shadow:0 1px 3px rgb(0 0 0 / 12%); }
+ .segmented { width:max-content; padding:0; background:none; border-radius:0; }
+ .segmented button { min-height:var(--control-height); border-radius:6px; font-size:var(--font-size-body,14px); }
+ .segmented button[aria-selected='true'] { color:var(--accent); background:var(--accent-soft); }
 </style>
