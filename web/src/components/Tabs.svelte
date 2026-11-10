@@ -30,7 +30,8 @@
   {/each}
 </div>
 <style>
- .ui-tabs { display:flex; align-items:center; gap:var(--space-4); max-width:100%; overflow-x:auto; scrollbar-width:thin; border-bottom:1px solid var(--border); }
+ .ui-tabs { min-width:0; display:flex; align-items:center; gap:var(--space-4); max-width:100%; overflow-x:auto; scrollbar-width:thin; border-bottom:1px solid var(--border); }
+ .ui-tabs:not(.pills,.segmented) { width:100%; }
  button { appearance:none; flex:none; display:inline-flex; align-items:center; justify-content:center; gap:var(--space-2); min-height:var(--control-height); padding:8px 0; border:0; border-bottom:2px solid transparent; border-radius:0; background:none; color:var(--muted); font:inherit; font-size:var(--font-size-body,14px); cursor:pointer; white-space:nowrap; }
  button:hover:not(:disabled) { color:var(--text); }
  button[aria-selected='true'] { color:var(--accent); border-bottom-color:var(--accent); font-weight:600; }

@@ -153,8 +153,6 @@
   }
 
   .tabs {
-    display: flex;
-    gap: 4px;
     margin: 0 24px 8px;
   }
 
