@@ -1,6 +1,15 @@
 // State shared by components that are far apart in the tree.
 // toastAction, when set, is a button in the toast: { label, run }.
-export const ui = $state({ drawer: false, toast: '', toastAction: null, sideCollapsed: storedCollapsed(), sideChosen: storedCollapsed() })
+export const ui = $state({ postFitWidth: storedPostFitWidth(), drawer: false, toast: '', toastAction: null, sideCollapsed: storedCollapsed(), sideChosen: storedCollapsed() })
+
+// One reading preference shared by the post, its replies and the editor.
+function storedPostFitWidth() {
+  try { return localStorage.getItem('fansbbs.post-fit-width') === 'true' } catch { return false }
+}
+export function togglePostFitWidth() {
+  ui.postFitWidth = !ui.postFitWidth
+  try { localStorage.setItem('fansbbs.post-fit-width', String(ui.postFitWidth)) } catch { /* Optional preference. */ }
+}
 
 // The forum column can shrink to its icons on a wide screen; the choice is
 // kept for the next visit, including on administration pages.

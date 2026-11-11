@@ -1,5 +1,6 @@
 <script>
   import Tabs from './Tabs.svelte'
+  import PostWidthToggle from './PostWidthToggle.svelte'
   // When the editor was opened: how long the writing took goes with a new post.
   const openedAt = Date.now()
   // Writing a new post or editing one, in the reading pane's place. The list
@@ -495,9 +496,10 @@
           event.currentTarget.value = ''
         }}
       />
+      <div class="bar-end"><PostWidthToggle />
       <button class="btn primary publish" disabled={busy || uploading > 0 || !form.title.trim() || !form.body.trim() || (!post && draft.forumId === null)}>
         {busy ? '提交中…' : uploading ? '上传中…' : post ? '保存' : '发布'}
-      </button>
+      </button></div>
     </div>
 
     <div class="scroll">
@@ -646,7 +648,7 @@
   }
   @container writing-form (max-width: 359px) {
     .modes { min-width:0; }
-    .publish { grid-row: 1; grid-column: 3; }
+    .bar-end { grid-row: 1; grid-column: 3; }
   }
   @container writing-editor (max-width: 899px) {
     .writing-open > form { display: none; }
@@ -680,6 +682,8 @@
     padding: 0 12px;
   }
 
+  .bar-end { display:flex; align-items:center; justify-self:end; gap:6px; }
+
   .bar-start { display: flex; align-items: center; gap: 6px; min-width: 0; }
 
   .publish {
@@ -701,7 +705,8 @@
   }
 
   .content {
-    max-width: 740px;
+    max-width: var(--post-content-max, 740px);
+    transition: max-width var(--post-width-duration, 180ms) ease;
     margin: 0 auto;
     padding: 4px 40px 28px;
   }

@@ -217,6 +217,9 @@
   bind:this={app}
   style:--side="{sideWidth}px"
   style:--list="{widths.list}px"
+  style:--post-content-max={ui.postFitWidth ? '100%' : '740px'}
+  style:--post-link-max={ui.postFitWidth ? '100%' : '640px'}
+  style:--post-media-max={ui.postFitWidth ? 'min(100%, calc(70dvh * 16 / 9))' : '640px'}
 >
   {#await import('./components/ForumColumn.svelte') then { default: ForumColumn }}<ForumColumn />{/await}
   {#if route.page === 'forum' && route.kind === 'messages'}

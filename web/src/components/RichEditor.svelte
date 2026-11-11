@@ -598,7 +598,8 @@
   /* A link on a line of its own shows the card a post will show, with the
      line itself under it, small, to be edited. */
   .page :global(.tiptap [data-editor-preview]) {
-    max-width: 640px;
+    max-width: var(--post-link-max, 640px);
+    transition: max-width var(--post-width-duration, 180ms) ease;
     margin: 1em 0 4px;
     user-select: none;
   }
@@ -613,7 +614,8 @@
   }
 
   .page :global(.tiptap p[data-embed-line]) {
-    max-width: 640px;
+    max-width: var(--post-link-max, 640px);
+    transition: max-width var(--post-width-duration, 180ms) ease;
     overflow: hidden;
     color: var(--muted);
     font-size: var(--font-size-secondary, 12px);

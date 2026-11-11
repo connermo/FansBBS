@@ -420,7 +420,8 @@
   }
 
   .comments {
-    max-width: 740px;
+    max-width: var(--post-content-max, 740px);
+    transition: max-width var(--post-width-duration, 180ms) ease;
     margin: 0 auto;
     padding: 24px 40px 28px;
     border-top: 1px solid var(--border);

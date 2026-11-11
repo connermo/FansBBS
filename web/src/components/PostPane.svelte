@@ -1,4 +1,5 @@
 <script>
+  import PostWidthToggle from './PostWidthToggle.svelte'
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import ChevronUp from '@lucide/svelte/icons/chevron-up'
   import Bookmark from '@lucide/svelte/icons/bookmark'
@@ -388,6 +389,7 @@
       {@render step(previous, '上一篇', ChevronUp)}
       {@render step(next, '下一篇', ChevronDown)}
       <span class="spacer"></span>
+      <PostWidthToggle />
       <button
         class="icon-btn"
         class:on={post.viewer?.bookmarked}
@@ -634,7 +636,8 @@
 
   /* Starts level with the list's title in the column beside it. */
   .content {
-    max-width: 740px;
+    max-width: var(--post-content-max, 740px);
+    transition: max-width var(--post-width-duration, 180ms) ease;
     margin: 0 auto;
     padding: 4px 40px 0;
   }
