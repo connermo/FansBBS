@@ -38,7 +38,7 @@ purify.addHook('afterSanitizeAttributes', (node) => {
   // Video and link cards are the page's own, made after this: a post
   // cannot fake one.
   for (const { name } of [...(node.attributes ?? [])]) {
-    if (name.startsWith('data-video') || name.startsWith('data-link') || name.startsWith('data-card') || name === 'data-href' || name === 'data-short') {
+    if (name.startsWith('data-video') || name.startsWith('data-link') || name.startsWith('data-card') || name === 'data-href' || name === 'data-short' || name === 'data-table-scroll') {
       node.removeAttribute(name)
     }
   }
@@ -79,17 +79,32 @@ const policy = {
 
 // Posts and comments are untrusted: the Markdown is rendered, then everything
 // that could run script or restyle the page is removed.
+export function renderMarkdownContent(source) {
+  return linkMentions(purify.sanitize(marked.parse(source ?? ''), policy))
+}
+
 export function renderMarkdown(source) {
-  const html = linkMentions(purify.sanitize(marked.parse(source ?? ''), policy))
-  return /<a [^>]*href="https?:/i.test(html) ? withLinks(html) : html
+  const html = renderMarkdownContent(source)
+  return /<table\b|<a [^>]*href="https?:/i.test(html) ? withBlocks(html) : html
 }
 
 // A bare link on a line of its own becomes a card: one that plays a video,
 // or one filled in with where it leads (see linkcards.js).
-function withLinks(html) {
+function withBlocks(html) {
   const root = document.createElement('template')
   root.innerHTML = html
   embedLinks(root.content)
+  for (const table of root.content.querySelectorAll('table')) {
+    const scroll = document.createElement('div')
+    scroll.setAttribute('data-table-scroll', '')
+    const width = table.getAttribute('width')
+    if (['25%', '50%', '75%', '100%'].includes(width)) scroll.setAttribute('width', width)
+    scroll.setAttribute('role', 'region')
+    scroll.setAttribute('aria-label', '表格区域')
+    scroll.tabIndex = 0
+    table.before(scroll)
+    scroll.append(table)
+  }
   return root.innerHTML
 }
 

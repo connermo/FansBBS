@@ -19,11 +19,12 @@ export function lineLink(node) {
   return href
 }
 
-function preview(href) {
+function preview(href, width) {
   const video = parseVideo(href)
   const box = document.createElement('div')
   box.contentEditable = 'false'
   box.dataset.editorPreview = video ? 'video' : 'link'
+  if (width) box.setAttribute('width', width)
   if (video) {
     const figure = videoCard(video)
     figure.querySelector('[data-video-play]')?.setAttribute('tabindex', '-1')
@@ -31,6 +32,7 @@ function preview(href) {
     figure.addEventListener('click', (event) => {
       if (event.target.closest('[data-video-play]')) playVideo(figure)
     })
+    if (width) figure.setAttribute('width', '100%')
     box.append(figure)
     linkPreview(href).then((item) => item && dressVideo(figure, item))
   } else {
@@ -53,7 +55,7 @@ function build(doc) {
     const href = lineLink(node)
     if (!href) return
     found.push(
-      Decoration.widget(offset, () => preview(href), { key: 'preview:' + href, side: -1, ignoreSelection: true }),
+      Decoration.widget(offset, () => preview(href, node.attrs.width), { key: 'preview:' + href + ':' + (node.attrs.width ?? ''), side: -1, ignoreSelection: true }),
       Decoration.node(offset, offset + node.nodeSize, { 'data-embed-line': '' }),
     )
   })

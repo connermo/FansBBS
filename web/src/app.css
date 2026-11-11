@@ -539,10 +539,13 @@ textarea.input {
   border-radius: 4px;
 }
 
-.markdown table {
-  display: block;
+.markdown [data-table-scroll] {
   max-width: 100%;
   overflow-x: auto;
+}
+
+.markdown table {
+  width: 100%;
   border-collapse: collapse;
 }
 
@@ -715,7 +718,7 @@ textarea.input {
 /* The card shown for a video link on a line of its own, in posts and in the
    editor; the player takes its place when asked for. */
 .markdown figure[data-video] {
-  margin: 12px 0;
+  margin: 12px auto;
   max-width: var(--post-media-max, 640px);
   transition: max-width var(--post-width-duration, 180ms) ease;
 }
@@ -820,3 +823,12 @@ textarea.input {
 @media (prefers-reduced-motion: reduce) {
   :root { --post-width-duration: 0ms; }
 }
+
+/* Explicit author proportions use the text column as their reference. */
+.markdown :is(table, img, figure[data-video], [data-link-card], [data-editor-preview], [data-table-scroll], .tableWrapper, p[data-embed-line])[width="25%"] { width:25%; margin-left:auto; margin-right:auto; max-width:100%; }
+.markdown :is(table, img, figure[data-video], [data-link-card], [data-editor-preview], [data-table-scroll], .tableWrapper, p[data-embed-line])[width="50%"] { width:50%; margin-left:auto; margin-right:auto; max-width:100%; }
+.markdown :is(table, img, figure[data-video], [data-link-card], [data-editor-preview], [data-table-scroll], .tableWrapper, p[data-embed-line])[width="75%"] { width:75%; margin-left:auto; margin-right:auto; max-width:100%; }
+.markdown :is(table, img, figure[data-video], [data-link-card], [data-editor-preview], [data-table-scroll], .tableWrapper, p[data-embed-line])[width="100%"] { width:100%; margin-left:auto; margin-right:auto; max-width:100%; }
+
+.markdown :is([data-table-scroll], .tableWrapper)[width] > table[width] { width:100%; max-width:none; margin:0; }
+.markdown img:is([width="25%"], [width="50%"], [width="75%"], [width="100%"]) { display:block; }

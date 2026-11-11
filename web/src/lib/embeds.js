@@ -152,6 +152,10 @@ export function embedLinks(root) {
       parts.push(place)
     }
     if (after.childNodes.length) parts.push(after)
+    const width = p.getAttribute('width')
+    if (['25%', '50%', '75%', '100%'].includes(width)) {
+      for (const part of parts) if (part.matches?.('figure[data-video], [data-link-card]')) part.setAttribute('width', width)
+    }
     p.replaceWith(...parts)
   }
 }

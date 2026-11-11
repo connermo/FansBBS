@@ -27,12 +27,14 @@
   import StarterKit from '@tiptap/starter-kit'
   import { Markdown } from '@tiptap/markdown'
   import Image from '@tiptap/extension-image'
-  import { TableKit } from '@tiptap/extension-table'
+  import { TableKit, Table as TableNode } from '@tiptap/extension-table'
   import { TaskList, TaskItem } from '@tiptap/extension-list'
   import { Placeholder } from '@tiptap/extensions'
   import VideoDialog from './VideoDialog.svelte'
   import LinkDialog from './LinkDialog.svelte'
-  import { LinkPreviews } from '../lib/editorpreviews.js'
+  import { LinkPreviews, lineLink } from '../lib/editorpreviews.js'
+  import { withBlockWidth, blockWidths } from '../lib/blockWidths.js'
+  import { parseVideo } from '../lib/embeds.js'
   import EmojiPicker from './EmojiPicker.svelte'
   import { loadEmoji, rememberEmoji, search } from '../lib/emoji.js'
 
@@ -62,23 +64,34 @@
     },
   })
 
-  const sizes = ['25%', '50%', '75%', '100%']
+  const sizes = blockWidths
+  const SizedStarterKit = StarterKit.extend({
+    addExtensions() { return this.parent().map((extension) => extension.name === 'paragraph' ? withBlockWidth(extension) : extension) },
+  })
+  const SizedTable = withBlockWidth(TableNode)
+  const selectedBlock = $derived.by(() => {
+    tick
+    if (!editor) return null
+    if (editor.isActive('image')) return { type: 'image', label: '图片宽度', width: editor.getAttributes('image').width ?? null }
+    if (editor.isActive('table')) return { type: 'table', label: '表格宽度', width: editor.getAttributes('table').width ?? null }
+    const paragraph = editor.state.selection.$from.parent
+    const href = lineLink(paragraph)
+    return href ? { type: 'paragraph', label: parseVideo(href) ? '视频宽度' : '链接卡片宽度', width: paragraph.attrs.width ?? null } : null
+  })
 
   function setSize(width) {
-    editor.chain().focus().updateAttributes('image', { width }).run()
+    if (selectedBlock) editor.chain().focus().updateAttributes(selectedBlock.type, { width }).run()
   }
-
-  const onImage = $derived(tick >= 0 && !!editor && editor.isActive('image'))
-  const imageSize = $derived(tick >= 0 && onImage ? (editor.getAttributes('image').width ?? null) : null)
 
   onMount(() => {
     editor = new Editor({
       element: host,
       extensions: [
         // Markdown has no underline.
-        StarterKit.configure({ underline: false, link: { openOnClick: false, protocols: ['http', 'https', 'mailto'] } }),
+        SizedStarterKit.configure({ underline: false, link: { openOnClick: false, protocols: ['http', 'https', 'mailto'] } }),
         SizedImage,
-        TableKit.configure({ table: { resizable: false } }),
+        TableKit.configure({ table: false }),
+        SizedTable.configure({ resizable: false, renderWrapper: true, View: null }),
         TaskList,
         TaskItem.configure({ nested: true }),
         Placeholder.configure({ placeholder }),
@@ -369,13 +382,13 @@
       {/each}
       {#if i === 3}<EmojiPicker class="tool" onpick={putEmoji} />{/if}
     {/each}
-    {#if onImage}
+    {#if selectedBlock}
       <span class="sep"></span>
-      <span class="sizes" role="group" aria-label="图片宽度">
+      <span class="sizes" role="group" aria-label={selectedBlock.label}>
         {#each sizes as size (size)}
-          <button type="button" class="text" class:on={imageSize === size} aria-pressed={imageSize === size} title="占正文宽度的 {size}" onmousedown={(event) => event.preventDefault()} onclick={() => setSize(size)}>{size}</button>
+          <button type="button" class="text" class:on={selectedBlock.width === size} aria-pressed={selectedBlock.width === size} title="占正文宽度的 {size}" onmousedown={(event) => event.preventDefault()} onclick={() => setSize(size)}>{size}</button>
         {/each}
-        <button type="button" class="text" class:on={imageSize === null} aria-pressed={imageSize === null} title="按图片本身的大小显示" onmousedown={(event) => event.preventDefault()} onclick={() => setSize(null)}>原始</button>
+        <button type="button" class="text" class:on={selectedBlock.width === null} aria-pressed={selectedBlock.width === null} title={selectedBlock.type === 'image' ? '按图片本身的大小显示' : '自动适应正文宽度'} onmousedown={(event) => event.preventDefault()} onclick={() => setSize(null)}>{selectedBlock.type === 'image' ? '原始' : '自动'}</button>
       </span>
     {/if}
     {#if uploading > 0}<span class="busy" role="status">文件上传中…</span>{/if}
@@ -510,8 +523,9 @@
     margin: 0;
   }
 
-  .page :global(.tiptap table) {
-    display: table;
+  .page :global(.tiptap .tableWrapper) {
+    max-width: 100%;
+    overflow-x: auto;
   }
 
   .page :global(.tiptap td p),
@@ -604,8 +618,19 @@
     user-select: none;
   }
 
+  .page :global(.tiptap :is([data-editor-preview], p[data-embed-line])[width]) {
+    max-width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .page :global(.tiptap [data-editor-preview="video"]) {
+    margin-left: auto;
+    margin-right: auto;
+  }
+
   .page :global(.tiptap [data-editor-preview] figure[data-video]) {
-    margin: 0;
+    margin: 0 auto;
   }
 
   .page :global(.tiptap [data-editor-preview] [data-video-play]),
