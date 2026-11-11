@@ -942,6 +942,9 @@ func (s *Server) registerAgents(api huma.API) {
 		if _, err := s.ownChat(ctx, p, in.ID); err != nil {
 			return nil, err
 		}
+		if err := s.store.RequestAgentStop(ctx, in.ID); err != nil {
+			return nil, storeError(ctx, err, "chat")
+		}
 		m, err := s.store.LatestAgentMessage(ctx, in.ID)
 		if errors.Is(err, store.ErrNotFound) {
 			return nil, nil

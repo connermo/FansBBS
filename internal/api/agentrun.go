@@ -42,6 +42,7 @@ const (
 )
 
 var errAgentStopped = errors.New("stopped")
+var errAgentInterrupted = errors.New("new instruction")
 
 func agentStopKey(messageID int64) string { return "agent-stop:" + strconv.FormatInt(messageID, 10) }
 
@@ -625,7 +626,22 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 	ctx, cancel := context.WithTimeout(ctx, agentRunTimeout)
 	defer cancel()
 	defer run.finish()
-	defer s.store.ReleaseAgentChat(context.WithoutCancel(ctx), t.chat.ID)
+	released := false
+	defer func() {
+		if !released {
+			s.store.ReleaseAgentChat(context.WithoutCancel(ctx), t.chat.ID)
+		}
+	}()
+	takeInstructions := func() (bool, error) {
+		items, err := s.store.TakeAgentInstructions(ctx, t.chat.ID)
+		if err != nil {
+			return false, err
+		}
+		for _, item := range items {
+			run.emit("message", item)
+		}
+		return len(items) > 0, nil
+	}
 
 	start := time.Now()
 	stats := struct{ rounds, tools, prompt, completion int }{}
@@ -665,7 +681,12 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 			if done[call.ID] {
 				continue
 			}
-			if confirm.approve && (confirm.selected == nil || confirm.selected[call.ID]) {
+			stop, _, pending, signalErr := s.store.AgentRunSignals(ctx, t.chat.ID)
+			if signalErr != nil {
+				code = "error"
+				return
+			}
+			if confirm.approve && !stop && !pending && (confirm.selected == nil || confirm.selected[call.ID]) {
 				s.runTool(ctx, t, run, call)
 				stats.tools++
 			} else {
@@ -683,6 +704,16 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 		maxRounds = s.settingInt(ctx, "agent_task_max_rounds")
 	}
 	for round := 0; ; round++ {
+		stop, _, _, err := s.store.AgentRunSignals(ctx, t.chat.ID)
+		if err != nil {
+			code = "error"
+			return
+		}
+		if stop {
+			code = "stopped"
+			return
+		}
+
 		if round >= maxRounds {
 			code = "limit"
 			m, err := s.store.AddAgentMessage(ctx, store.AgentMessage{ChatID: t.chat.ID, Role: "assistant", Status: "error",
@@ -701,6 +732,10 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 				}
 				return
 			}
+		}
+		if _, err := takeInstructions(); err != nil {
+			code = "error"
+			return
 		}
 		stats.rounds++
 		msgs, err := s.agentHistory(ctx, t)
@@ -726,7 +761,7 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 		}
 		sortTools(tools)
 		lastSave, lastCheck := time.Now(), time.Now()
-		res, err := t.client.Stream(ctx, t.ep, llm.Request{Messages: msgs, Tools: llmTools(tools), Temperature: temp, MaxTokens: t.maxOut},
+		res, err := s.instructionStream(ctx, t, llm.Request{Messages: msgs, Tools: llmTools(tools), Temperature: temp, MaxTokens: t.maxOut},
 			func(d llm.Delta) error {
 				m.Body += d.Content
 				m.Reasoning += d.Reasoning
@@ -748,7 +783,7 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 		if err != nil {
 			saveCtx := context.WithoutCancel(ctx)
 			switch {
-			case errors.Is(err, errAgentStopped):
+			case errors.Is(err, errAgentStopped), errors.Is(err, errAgentInterrupted):
 				code, m.Status = "stopped", "stopped"
 			case ctx.Err() != nil:
 				code, m.Status, m.Error = "error", "error", "回复用时太长，已停止"
@@ -764,6 +799,10 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 			}
 			s.store.SaveAgentMessage(saveCtx, m)
 			run.emit("message", m)
+			if errors.Is(err, errAgentInterrupted) {
+				code = "done"
+				continue
+			}
 			return
 		}
 		m.Body, m.Reasoning = res.Content, res.Reasoning
@@ -783,6 +822,24 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 		if len(res.ToolCalls) == 0 {
 			s.store.SaveAgentMessage(ctx, m)
 			run.emit("message", m)
+			stop, _, _, signalErr := s.store.AgentRunSignals(ctx, t.chat.ID)
+			if signalErr != nil {
+				code = "error"
+				return
+			}
+			if stop {
+				code = "stopped"
+				return
+			}
+			idle, err := s.store.ReleaseAgentChatIfNoInstructions(ctx, t.chat.ID)
+			if err != nil {
+				code = "error"
+				return
+			}
+			if !idle {
+				continue
+			}
+			released = true
 			return
 		}
 
@@ -798,9 +855,20 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 		}
 		s.store.SaveAgentMessage(ctx, m)
 		run.emit("message", m)
+		superseded := false
+		stopped := false
 		for _, call := range res.ToolCalls {
+			stop, _, pending, signalErr := s.store.AgentRunSignals(ctx, t.chat.ID)
+			if signalErr != nil {
+				code = "error"
+				return
+			}
+			superseded = superseded || pending || stop
+			stopped = stopped || stop
 			tool := t.tools[call.Function.Name]
 			switch {
+			case superseded:
+				s.addToolResult(ctx, t, run, call, `{"declined":"用户补充了指令或停止执行，此操作尚未执行。"}`)
 			case tool == nil:
 				s.addToolResult(ctx, t, run, call, `{"error":"no such tool"}`)
 			case t.confirms(tool):
@@ -810,7 +878,57 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 				stats.tools++
 			}
 		}
+		// Recheck after the final tool, which may have taken a long time.
+		stop, _, pending, signalErr := s.store.AgentRunSignals(ctx, t.chat.ID)
+		if signalErr != nil {
+			code = "error"
+			return
+		}
+		if waiting && (superseded || pending || stop) {
+			done, err := s.toolResults(ctx, m)
+			if err != nil {
+				code = "error"
+				return
+			}
+			for _, call := range res.ToolCalls {
+				if !done[call.ID] {
+					s.addToolResult(ctx, t, run, call, `{"declined":"用户补充了指令或停止执行，此操作尚未执行。"}`)
+				}
+			}
+			m.Status = "done"
+			s.store.SaveAgentMessage(ctx, m)
+			run.emit("message", m)
+			waiting = false
+		}
+		if stop || stopped {
+			code = "stopped"
+			return
+		}
 		if waiting {
+			// Release is serialized with enqueue; cancel pending calls before
+			// consuming new user messages to preserve tool result ordering.
+			idle, err := s.store.ReleaseAgentChatIfNoInstructions(ctx, t.chat.ID)
+			if err != nil {
+				code = "error"
+				return
+			}
+			if !idle {
+				done, err := s.toolResults(ctx, m)
+				if err != nil {
+					code = "error"
+					return
+				}
+				for _, call := range res.ToolCalls {
+					if !done[call.ID] {
+						s.addToolResult(ctx, t, run, call, `{"declined":"用户已补充指令，未执行待确认操作。"}`)
+					}
+				}
+				m.Status = "done"
+				s.store.SaveAgentMessage(ctx, m)
+				run.emit("message", m)
+				continue
+			}
+			released = true
 			code = "awaiting"
 			return
 		}
@@ -1009,7 +1127,7 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 	}
 	// The tools are described in English, which thinking models otherwise
 	// take to think in.
-	b.WriteString("用 Markdown 回答，和对方使用同一种语言；思考过程也用对方的语言：对方说中文，就用中文思考。")
+	b.WriteString("用 Markdown 回答，和对方使用同一种语言；思考过程也用对方的语言：对方说中文，就用中文思考。执行中收到的用户消息用于补充或调整当前任务，保留尚未完成的原目标，除非用户明确取消或更换任务。")
 	if prompt := strings.TrimSpace(t.agent.Settings.SystemPrompt); prompt != "" {
 		b.WriteString("\n\n以下是" + maker + "给你的设定：\n\n")
 		b.WriteString(prompt)

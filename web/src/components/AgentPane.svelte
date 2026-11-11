@@ -740,9 +740,69 @@
     }
   }
 
+  let instructions = $state([])
+  let instructionBusy = $state(false)
+  let instructionEdit = $state({ id: 0, body: '' })
+  const pendingInstructions = $derived(instructions.filter((q) => q.status === 'pending'))
+  const receivedInstructionIds = $derived(new Set(instructions.filter((q) => q.message_id).map((q) => q.message_id)))
+
+  async function refreshInstructions(id) {
+    try {
+      const page = await api('GET', `/api/v1/agent-chats/${id}/instructions`)
+      if (id === chatId) instructions = page.items
+    } catch { /* Keep pending instructions visible during a network interruption. */ }
+  }
+  $effect(() => {
+    const id = chatId
+    untrack(() => { instructions = []; instructionEdit = { id: 0, body: '' } })
+    if (!id) return
+    refreshInstructions(id)
+    const timer = setInterval(() => {
+      if (untrack(() => streaming || running || pendingInstructions.length)) refreshInstructions(id)
+    }, 1500)
+    return () => clearInterval(timer)
+  })
+
+  async function queueInstruction(interrupt = false) {
+    const id = chatId
+    const words = text.trim()
+    if (!id || instructionBusy || (!words && !files.length)) return
+    const originalFiles = files.map(({ name, text }) => ({ name, text }))
+    const attached = [...originalFiles]
+    if (getWritingContext) attached.push({ name: '当前文章草稿.md', text: getWritingContext() })
+    instructionBusy = true
+    try {
+      const q = await api('POST', `/api/v1/agent-chats/${id}/instructions`, { body: { body: words, attachments: attached, interrupt } })
+      if (id !== chatId) return
+      if (text.trim() === words) text = ''
+      if (JSON.stringify(files) === JSON.stringify(originalFiles)) files = []
+      instructions = [...instructions.filter((item) => item.id !== q.id), q]
+      await refreshInstructions(id)
+      // A run may have finished just after accepting the instruction. Refresh
+      // its persisted state without replacing a still-streaming answer.
+      if (!streaming && !running) {
+        const page = await api('GET', `/api/v1/agent-chats/${id}/messages`, { query: { limit: 100 } })
+        if (id === chatId) { msgs = page.items; running = page.running; if (running) watch(generation) }
+      }
+    } catch (err) {
+      toast(err.message)
+    } finally { instructionBusy = false }
+  }
+  async function changeInstruction(q, remove = false) {
+    const id = chatId
+    if (instructionBusy) return
+    instructionBusy = true
+    try {
+      await api(remove ? 'DELETE' : 'PUT', `/api/v1/agent-chats/${id}/instructions/${q.id}`, remove ? undefined : { body: { body: instructionEdit.body } })
+      if (id === chatId) instructionEdit = { id: 0, body: '' }
+    } catch (err) { toast(err.message) }
+    finally { await refreshInstructions(id); instructionBusy = false }
+  }
+
   async function send(words = text) {
     words = words.trim()
     if (imageMode) return sendImage(words)
+    if (streaming || running) return queueInstruction()
     const originalFiles = files.map(({ name, text }) => ({ name, text }))
     const attached = [...originalFiles]
     if ((!words && !attached.length) || streaming || running || imageSubmitting) return
@@ -1473,6 +1533,7 @@
                     </div>
                   {:else}
                     {#if m.body}<div class="bubble" title={fullTime(m.created_at)}>{m.body}</div>{/if}
+                    {#if receivedInstructionIds.has(m.id)}<span class="instruction-status">补充指令 · 已接收</span>{/if}
                     <div class="tools-row hover" class:gone={m.local}>
                       {#if m.body}
                         <button class="icon-btn row" title={copied === m.id ? '已复制' : '复制'} aria-label="复制" onclick={() => copy(m)}>
@@ -1653,6 +1714,23 @@
     </div>
 
     <form class="compose" class:float={!blank} bind:offsetHeight={composeHeight} onsubmit={(e) => (e.preventDefault(), send())}>
+    {#if pendingInstructions.length}
+      <div class="instruction-queue" aria-label="待接收的补充指令" aria-live="polite">
+        {#each pendingInstructions as q (q.id)}
+          <div class="queued-instruction">
+            <span class="instruction-status">{q.interrupt ? '停止并发送' : '补充指令'} · 等待接收</span>
+            {#if instructionEdit.id === q.id}
+              <textarea class="input" aria-label="修改补充指令" maxlength="8000" bind:value={instructionEdit.body}></textarea>
+              <div class="queue-actions"><button type="button" class="btn small plain" onclick={() => instructionEdit = { id: 0, body: '' }}>取消</button><button type="button" class="btn small" disabled={instructionBusy || !instructionEdit.body.trim()} onclick={() => changeInstruction(q)}>保存</button></div>
+            {:else}
+              <p>{q.body || '附件指令'}{q.attachments?.length ? `（${q.attachments.length} 个附件）` : ''}</p>
+              <div class="queue-actions"><button type="button" class="btn small plain" disabled={instructionBusy} onclick={() => instructionEdit = { id: q.id, body: q.body }}>修改</button><button type="button" class="btn small plain" disabled={instructionBusy} onclick={() => changeInstruction(q, true)}>撤回</button></div>
+            {/if}
+          </div>
+        {/each}
+        {#if !streaming && !running}<button type="button" class="btn small" onclick={() => run(`/api/v1/agent-chats/${chatId}/messages`, { body: '继续处理尚未接收的补充指令' })}>继续处理</button>{/if}
+      </div>
+    {/if}
       {#if jumpOffered && !blank}
         <button type="button" class="to-bottom" onclick={() => toBottom()}><ChevronsDown size={17} strokeWidth={2.4} />跳转到最新消息</button>
       {/if}
@@ -1725,6 +1803,10 @@
             </span>
           {/if}
           {#if streaming || running}
+            {#if !imageMode && (text.trim() || files.length)}
+              <button type="button" class="btn small plain" disabled={instructionBusy || agent.disabled} onclick={() => queueInstruction(true)}>停止并发送</button>
+              <button type="button" class="btn small" disabled={instructionBusy || agent.disabled} onclick={() => queueInstruction()}>补充指令</button>
+            {/if}
             <button type="button" class="send stop" aria-label="停止" title="停止（Esc）" onclick={stop}><Square size={13} fill="currentColor" /></button>
           {:else}
             <button class="send" aria-label="发送" title="发送（Enter）" disabled={(!text.trim() && !files.length) || agent.disabled || imageSubmitting || (imageMode && (imageLoading || !imageModel || !text.trim()))}><ArrowUp size={17} /></button>
@@ -1791,6 +1873,13 @@
 </Dialog>
 
 <style>
+  .instruction-queue { flex:none; max-height:220px; overflow:auto; margin:0 0 8px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm,6px); padding:8px 12px; }
+  .queued-instruction + .queued-instruction { border-top:1px solid var(--border); padding-top:8px; margin-top:8px; }
+  .queued-instruction p { margin:4px 0; font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; max-height:64px; overflow:auto; }
+  .instruction-status { color:var(--muted); font-size:12px; }
+  .queue-actions { display:flex; justify-content:flex-end; gap:6px; }
+  .queued-instruction textarea { width:100%; min-height:64px; }
+
   .writing-selection { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; padding: 4px 10px; border-radius: 8px; background: var(--agent-soft); color: var(--agent); font-size: var(--font-size-secondary, 12px); }
   .pane.embedded { flex: 1; }
   .embedded .content { padding-left: 16px; padding-right: 16px; }
@@ -2834,6 +2923,7 @@
   }
 
   .controls {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     gap: 2px;

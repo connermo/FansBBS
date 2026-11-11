@@ -790,7 +790,7 @@ const agentRunLease = "12 minutes"
 
 // ClaimAgentChat marks a chat as being answered, unless it is already.
 func (s *Store) ClaimAgentChat(ctx context.Context, id int64) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `UPDATE agent_chats SET running_since = now()
+	tag, err := s.pool.Exec(ctx, `UPDATE agent_chats SET running_since = now(), stop_requested = false
 	 WHERE id = $1 AND (running_since IS NULL OR running_since < now() - interval '`+agentRunLease+`')`, id)
 	return tag.RowsAffected() > 0, err
 }
