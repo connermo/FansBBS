@@ -1603,35 +1603,39 @@
                     </div>
                   {/if}
                 </li>
-              {:else}
+              {:else if hasBody || turn.toolGroup || turn.pending.length || m.status === 'error' || m.status === 'stopped' || m.error || (m.status === 'streaming' && m.image_generated)}
                 <li class="agent" class:follow={!turn.first} data-mid={m.id > 0 ? m.id : undefined}>
                   {#if turn.first}
                     <a class="face" href={agent.profile_url || "/agents"} onclick={link} title="查看 {agent.name} 的主页" aria-label="查看 {agent.name} 的主页"><AgentAvatar {agent} size={44} /></a>
                   {/if}
-                  {#if hasReasoning}
-                    <details class="thinking">
-                      <summary><Brain size={13} /><span class:live={m.status === 'streaming' && !hasBody}>{thoughtLabel(m, turn)}</span><ChevronDown size={13} /></summary>
-                      <div class="thought">{m.reasoning}</div>
-                    </details>
-                  {/if}
                   {#if hasBody}
                     <div class="answer" class:typing={m.status === 'streaming'} title={m.status === 'streaming' ? undefined : fullTime(m.updated_at)}><Markdown source={m.body} /></div>
-                  {:else if m.status === 'streaming' && !hasReasoning && !turn.calls.length}
+                  {:else if m.status === 'streaming' && !hasReasoning && !turn.calls.length && !turn.toolGroup}
                     {#if m.image_generated}<p class="image-status" role="status">正在生成图片…</p>{:else}<div class="dots" aria-label="正在回答"><span></span><span></span><span></span></div>{/if}
                   {/if}
                   {#if turn.toolGroup}
                     {@const active = (streaming || running) && turn.toolGroup.userID === lastUserId}
                     {@const activity = toolActivityCounts(turn.toolGroup, active)}
+                    {@const thinkingNow = active && turn.toolGroup.thoughts.some((message) => message.status === 'streaming')}
                     <details class="tool-group" class:failed={activity.failed > 0}>
                       <summary>
-                        <Wrench size={13} />
-                        <span>工具调用 {activity.total} 次{#if activity.running} · {activity.running} 项执行中{/if}{#if activity.failed} · {activity.failed} 项失败{/if}{#if activity.declined} · {activity.declined} 项未执行{/if}{#if activity.unfinished} · {activity.unfinished} 项未完成{/if}</span>
-                        {#if activity.running}<span class="spin" aria-label="工具执行中"></span>{/if}
+                        <Brain size={13} />
+                        <span>思考过程{#if activity.total} · 工具调用 {activity.total} 次{/if}{#if activity.running} · {activity.running} 项执行中{/if}{#if activity.failed} · {activity.failed} 项失败{/if}{#if activity.declined} · {activity.declined} 项未执行{/if}{#if activity.unfinished} · {activity.unfinished} 项未完成{/if}</span>
+                        {#if activity.running || thinkingNow}<span class="spin" aria-label="处理中"></span>{/if}
                         <ChevronDown size={13} />
                       </summary>
                       <div class="tool-group-details">
-                        {#each turn.toolGroup.entries as entry (entry.key)}
-                          {@render toolResult(entry, active)}
+                        {#each turn.toolGroup.steps as entry (entry.key)}
+                          {#if entry.kind === 'thought'}
+                            {#if entry.m.reasoning?.trim()}
+                              <details class="thinking">
+                                <summary><Brain size={13} /><span class:live={entry.m.status === 'streaming'}>第 {entry.round} 轮 · {thoughtLabel(entry.m, { calls: [] })}</span><ChevronDown size={13} /></summary>
+                                <div class="thought">{entry.m.reasoning}</div>
+                              </details>
+                            {/if}
+                          {:else}
+                            {@render toolResult(entry, active)}
+                          {/if}
                         {/each}
                       </div>
                     </details>

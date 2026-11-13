@@ -78,6 +78,17 @@ describe('tool activity', () => {
     expect(grouped[1].pending).toEqual([write])
     expect(grouped[1].toolGroup.entries.map((e) => e.call.id)).toEqual(['read'])
   })
+  it('collapses many reasoning rounds into the same process as their tool activity', () => {
+    const rounds = Array.from({ length: 12 }, (_, index) => {
+      const step = turn(index + 2, index === 0 ? [call('read')] : [])
+      step.m.reasoning = `第 ${index + 1} 轮推理`
+      return step
+    })
+    const grouped = groupToolActivity([user(1), ...rounds, turn(20, [], {}, [], '最终答复')])
+    expect(grouped.map((step) => step.m.id)).toEqual([1, 2, 20])
+    expect(grouped[1].toolGroup.thoughts).toHaveLength(12)
+    expect(grouped[1].toolGroup.steps.slice(0, 2).map((step) => step.kind)).toEqual(['thought', 'tool'])
+  })
   it('distinguishes active calls, failures, skipped operations and interrupted history', () => {
     const group = { entries: [
       { result: { body: '{ "error": "失败" }' } },

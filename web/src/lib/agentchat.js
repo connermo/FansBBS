@@ -71,20 +71,29 @@ export function thoughtWords(ms) {
 // explanatory messages and pending approvals at their original positions.
 export function groupToolActivity(turns) {
   let group = null, userID = null
+  const ensureGroup = (turn) => {
+    if (!group) { group = { userID, entries: [], thoughts: [], steps: [] }; turn.toolGroup = group }
+  }
   for (const turn of turns) {
     if (turn.m.role === 'user') { group = null; userID = turn.m.id; continue }
+    // A live step is registered before text arrives, avoiding regrouping on
+    // each reasoning delta. The renderer hides empty reasoning details.
+    if ((turn.m.status === 'streaming' && !turn.m.image_generated) || turn.m.reasoning?.trim()) {
+      ensureGroup(turn)
+      group.thoughts.push(turn.m)
+      group.steps.push({ kind: 'thought', key: `thought:${turn.m.id}`, m: turn.m, round: group.thoughts.length })
+    }
     const pending = new Set(turn.pending.map((call) => call.id))
     for (const call of turn.calls) {
       if (pending.has(call.id)) continue
-      if (!group) { group = { userID, entries: [] }; turn.toolGroup = group }
-      group.entries.push({ key: `${turn.m.id}:${call.id}`, call, result: turn.results[call.id], m: turn.m })
+      ensureGroup(turn)
+      const entry = { kind: 'tool', key: `${turn.m.id}:${call.id}`, call, result: turn.results[call.id], m: turn.m }
+      group.entries.push(entry)
+      group.steps.push(entry)
     }
   }
-  // Do not depend on streaming text: a delta should update its answer, not
-  // regroup the entire conversation on every animation frame.
   const visible = turns.filter((turn) => turn.m.role === 'user' || turn.m.status === 'streaming' ||
-    turn.toolGroup || turn.pending.length || turn.m.status === 'error' || turn.m.status === 'stopped' || turn.m.error ||
-    turn.m.body?.trim() || turn.m.reasoning?.trim())
+    turn.toolGroup || turn.pending.length || turn.m.status === 'error' || turn.m.status === 'stopped' || turn.m.error || turn.m.body?.trim())
   for (let i = 0; i < visible.length; i++) {
     if (visible[i].m.role === 'assistant') visible[i].first = !visible[i - 1] || visible[i - 1].m.role === 'user'
   }

@@ -113,11 +113,11 @@ it('collapses tool calls across rounds without hiding pending confirmation actio
   api.mockImplementation(async (method, path, options) => {
     if (path.endsWith('/messages')) return { running: false, items: [
       { id: 1, role: 'user', body: '查资料再发帖', status: 'done', created_at: at },
-      { id: 2, role: 'assistant', body: '', status: 'done', tool_calls: [call('same', 'list_forums')], created_at: at },
+      { id: 2, role: 'assistant', reasoning: '第一轮推理', body: '', status: 'done', tool_calls: [call('same', 'list_forums')], created_at: at },
       { id: 3, role: 'tool', tool_call_id: 'same', body: '{"items":[]}', status: 'done', created_at: at },
-      { id: 4, role: 'assistant', body: '继续查询', status: 'done', tool_calls: [call('same', 'search_knowledge', { query: '社区' })], created_at: at },
+      { id: 4, role: 'assistant', reasoning: '第二轮推理', body: '继续查询', status: 'done', tool_calls: [call('same', 'search_knowledge', { query: '社区' })], created_at: at },
       { id: 5, role: 'tool', tool_call_id: 'same', body: '{"error":"测试失败"}', status: 'done', created_at: at },
-      { id: 6, role: 'assistant', body: '', status: 'awaiting', tool_calls: [call('publish', 'create_post', { forum_id: 1, title: '请检查', body: '草稿正文' })], created_at: at },
+      { id: 6, role: 'assistant', reasoning: '第三轮推理', body: '', status: 'awaiting', tool_calls: [call('publish', 'create_post', { forum_id: 1, title: '请检查', body: '草稿正文' })], created_at: at },
     ] }
     return base(method, path, options)
   })
@@ -129,6 +129,9 @@ it('collapses tool calls across rounds without hiding pending confirmation actio
   const group = summary.closest('details.tool-group')
   expect(document.querySelectorAll('details.tool-group')).toHaveLength(1)
   expect(group.open).toBe(false)
+  expect(document.querySelectorAll('li.agent > details.thinking')).toHaveLength(0)
+  expect(group.querySelectorAll('details.thinking')).toHaveLength(3)
+  expect(summary.textContent).toMatch(/^思考过程/)
   expect(screen.getByText('继续查询')).toBeTruthy()
   expect(screen.getByRole('button', { name: '发布', exact: true })).toBeTruthy()
   await fireEvent.click(summary.closest('summary'))
@@ -167,4 +170,15 @@ it('can return to the newest topic after creating it and switching away', async 
   await fireEvent.click(within(history).getByRole('link', { name: /新话题/ }))
   await screen.findByText('新话题内容')
   await waitFor(() => expect(api.mock.calls.filter(([method, path]) => method === 'GET' && path === '/api/v1/agent-chats/3/messages')).toHaveLength(1))
+})
+
+it('keeps pending image generation visible without an empty thinking group', async () => {
+  const base = api.getMockImplementation()
+  api.mockImplementation(async (method, path, options) => {
+    if (path.endsWith('/messages')) return { running: true, items: [{ id: 2, role: 'assistant', image_generated: true, status: 'streaming', body: '', created_at: new Date().toISOString() }] }
+    return base(method, path, options)
+  })
+  render(AgentPane, { embeddedAgentId: 1, initialChatId: 2 })
+  await screen.findByText('正在生成图片…')
+  expect(document.querySelectorAll('details.tool-group')).toHaveLength(0)
 })
