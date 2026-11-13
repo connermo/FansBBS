@@ -30,7 +30,7 @@
   import UserPlus from '@lucide/svelte/icons/user-plus'
   import { profile, loadProfile, setFollow } from '../lib/profile.svelte.js'
   import { unreadIn } from '../lib/forums.js'
-  import { tags, loadTags } from '../lib/tags.svelte.js'
+  import { tags, loadTags, tagPath } from '../lib/tags.svelte.js'
   import { api } from '../lib/api.js'
   import {
     forums,
@@ -56,6 +56,8 @@
   import { session, requireLogin, openAuth } from '../lib/session.svelte.js'
   import { ui, composer, openComposer, openMessage, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
+
+  const postForumName = (post) => forums.items.find((forum) => forum.id === post.forum_id)?.name ?? `板块 #${post.forum_id}`
 
   const loadingIndicator = delayedLoading(() => feed.loading, () => feed.key)
   let scroller = $state()
@@ -498,14 +500,13 @@
               </li>
             {/if}
             {#each feed.items as post (post.id)}
+              {@const showForum = route.kind !== 'forum' || post.forum_id !== route.forumId}
               <li data-post-id={post.id} animate:flip={{ duration: reducedMotion ? 0 : 180 }} in:fade={{ duration: !reducedMotion && feed.added.includes(post.id) ? 180 : 0 }}>
-                <a
-                  href={postHref(post.id)}
+                <div
+                  class="post-card"
                   class:current={route.postId === post.id && !drafting}
                   class:unread={post.viewer?.unread}
                   class:read={post.viewer && !post.viewer.unread}
-                  aria-current={route.postId === post.id ? 'page' : undefined}
-                  onclick={link}
                 >
                   <PostPicture {post} />
                   <span class="text">
@@ -526,7 +527,7 @@
                       </time>
                     </span>
                     <span class="words">
-                      <span class="title">
+                      <a class="title post-link" href={postHref(post.id)} aria-current={route.postId === post.id && !drafting ? 'page' : undefined} onclick={link}>
                         {#if route.kind === 'forum' ? post.pinned : route.kind === 'all' && post.pinned_globally}
                           <span class="tag"><Pin size={11} />置顶</span>
                         {/if}
@@ -535,14 +536,17 @@
                         {#if post.pending}<span class="tag hidden">待审核</span>{/if}
                         {#if post.closed || post.archived}<span class="tag state">{post.archived ? '已归档' : '已关闭'}</span>{/if}
                         {composer.open && composer.post?.id === post.id ? composer.title.trim() || post.title : post.title}
-                      </span>
+                      </a>
                       {#if post.excerpt}<span class="excerpt">{post.excerpt}</span>{/if}
-                      {#if post.tags?.length}
-                        <span class="tags">{#each post.tags as name}<span>#{name}</span>{/each}</span>
+                      {#if showForum || post.tags?.length}
+                        <span class="tags">
+                          {#if showForum}<a class="forum-source" href={forumPath(post.forum_id)} onclick={link} title="所属板块：{postForumName(post)}">{postForumName(post)}</a>{/if}
+                          {#each post.tags ?? [] as name}<a href={tagPath(name)} onclick={link} title="标签：{name}">{name}</a>{/each}
+                        </span>
                       {/if}
                     </span>
                   </span>
-                </a>
+                </div>
               </li>
             {/each}
           </ul>
@@ -866,7 +870,7 @@
   button.card { width: 100%; border: 0; background: none; text-align: left; font: inherit; cursor: pointer; }
 
   /* The avatar in the middle of its row, however many lines beside it. */
-  li a,
+  .post-card,
   .card {
     display: flex;
     align-items: center;
@@ -876,14 +880,23 @@
     text-decoration: none;
   }
 
-  li a:hover {
+  .post-card:hover {
     background: var(--subtle);
   }
 
-  li a.current,
+  .post-card.current,
   .card.current {
     background: var(--selected);
   }
+
+  .post-card { position:relative; }
+  .post-link { color:inherit; text-decoration:none; }
+  .post-link::after { content:''; position:absolute; inset:0; }
+  .post-link:focus-visible { outline:none; }
+  .post-link:focus-visible::after { outline:2px solid var(--accent); outline-offset:-2px; }
+  .tags a { position:relative; z-index:1; color:inherit; text-decoration:none; }
+  .tags a:hover { text-decoration:underline; }
+  .tags a.forum-source { color:var(--accent); }
 
   .text {
     flex: 1;
@@ -986,6 +999,15 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
+  }
+
+  .forum-source {
+    color: var(--accent);
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .stat,

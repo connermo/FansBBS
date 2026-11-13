@@ -40,7 +40,7 @@
   import { pins, loadPins, togglePin, maxPins } from '../lib/profile.svelte.js'
   import { api } from '../lib/api.js'
   import { forums, feed, postChanged, postRemoved, markRead, markUnread, loadUnread } from '../lib/feed.svelte.js'
-  import { route, navigate, link, listHref, postHref, userPath } from '../lib/router.svelte.js'
+  import { route, navigate, link, listHref, postHref, userPath, forumPath } from '../lib/router.svelte.js'
   import { session, requireLogin, canModify, canChangePost, isStaff, moderatesForum, canReply } from '../lib/session.svelte.js'
   import { openComposer, openReport, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
@@ -61,6 +61,7 @@
   let { hidden = false } = $props()
 
   let post = $state(null)
+  const postForumName = $derived(forums.items.find((forum) => forum.id === post?.forum_id)?.name ?? (post ? `#${post.forum_id}` : ''))
   // Who liked the post open, latest first: the first few are shown.
   const shownLikers = 10
   let likers = $state([])
@@ -485,6 +486,8 @@
         <div class="byline">
           <Avatar item={post} size={36} /><span class="who"><Byline item={post} linked /></span>
           <span class="when">
+            <a class="forum-origin" href={forumPath(post.forum_id)} onclick={link} title="进入板块：{postForumName}">{postForumName}</a>
+            <span aria-hidden="true"> · </span>
             <time datetime={post.created_at}>发布于 {fullTime(post.created_at)}</time>
             {#if post.updated_at !== post.created_at}
               <span title={fullTime(post.updated_at)}>· 编辑于 {relativeTime(post.updated_at)}</span>
@@ -768,6 +771,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  .forum-origin { color: var(--accent); text-decoration: none; }
+  .forum-origin:hover { text-decoration: underline; }
 
   .actions-row {
     display: flex;

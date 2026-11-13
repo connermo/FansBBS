@@ -236,6 +236,8 @@ p {
 
 a {
   color: var(--accent);
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
 }
 
 /* Icons keep their size inside flex rows. */
@@ -453,6 +455,14 @@ textarea.input {
 
 .markdown > :last-child {
   margin-bottom: 0;
+}
+
+.markdown a {
+  text-decoration: none;
+}
+
+.markdown a:not([data-card]):is(:hover, :focus-visible) {
+  text-decoration-line: underline;
 }
 
 .markdown p,
