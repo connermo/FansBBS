@@ -1,10 +1,11 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/svelte'
+import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/svelte'
 import AgentPane from './AgentPane.svelte'
 import { api } from '../lib/api.js'
 import { session } from '../lib/session.svelte.js'
 import { agents } from '../lib/agents.svelte.js'
 import { agentMemory } from '../lib/agentMemory.js'
+import { navigate } from '../lib/router.svelte.js'
 
 vi.mock('../lib/api.js', async (original) => ({ ...await original(), api: vi.fn() }))
 let queue
@@ -56,4 +57,48 @@ it('offers stop-and-send while keeping the stop action available', async () => {
   await fireEvent.click(screen.getByRole('button', { name: '停止并发送' }))
   await screen.findByText('停止并发送 · 等待接收')
   expect(api).toHaveBeenCalledWith('POST', '/api/v1/agent-chats/2/instructions', { body: { body: '换个方向', attachments: [], interrupt: true } })
+})
+
+it('shows which topics are unread and distinguishes their execution states', async () => {
+  const base = api.getMockImplementation()
+  api.mockImplementation(async (method, path, options) => {
+    if (path === '/api/v1/agents/1/chats') return { items: [
+      { id: 2, title: '执行中的对话', unread: false, status: 'running', last_message_at: new Date().toISOString() },
+      { id: 3, title: '后台更新', unread: true, status: 'awaiting', last_received_id: 9, last_message_at: new Date().toISOString() },
+      { id: 4, title: '失败的话题', unread: true, status: 'error', last_received_id: 10, last_message_at: new Date().toISOString() },
+    ] }
+    return base(method, path, options)
+  })
+  navigate('/agents/1/c/2')
+  render(AgentPane)
+  const awaiting = (await screen.findByText('后台更新')).closest('.row')
+  expect(within(awaiting).getByText('未读')).toBeTruthy()
+  expect(within(awaiting).getByText('待确认')).toBeTruthy()
+  expect(within(awaiting).getByRole('img', { name: '有未读消息' })).toBeTruthy()
+  const failed = screen.getByText('失败的话题').closest('.row')
+  expect(within(failed).getByText('出错')).toBeTruthy()
+})
+it('clears a read topic after acknowledgement without hiding a newer unread answer', async () => {
+  const base = api.getMockImplementation()
+  let acknowledge
+  let lastReceived = 10
+  api.mockImplementation(async (method, path, options) => {
+    if (path === '/api/v1/agents/1/chats') return { items: [{ id: 2, title: '当前未读', unread: true, status: 'idle', last_received_id: lastReceived, last_message_at: new Date().toISOString() }] }
+    if (path.endsWith('/messages')) return { items: [{ id: 10, role: 'assistant', status: 'done', body: '读取完成', created_at: new Date().toISOString() }], running: false }
+    if (path.endsWith('/read') && method === 'POST') return new Promise((resolve) => { acknowledge = resolve })
+    return base(method, path, options)
+  })
+  navigate('/agents/1/c/2')
+  render(AgentPane)
+  const row = (await screen.findByTitle('当前未读')).closest('.row')
+  await waitFor(() => expect(acknowledge).toBeTypeOf('function'))
+  expect(within(row).getByText('未读')).toBeTruthy()
+  acknowledge()
+  await waitFor(() => expect(within(row).queryByText('未读')).toBeNull())
+  agents.version++
+  await waitFor(() => expect(api.mock.calls.filter(([method, path]) => method === 'GET' && path === '/api/v1/agents/1/chats').length).toBeGreaterThan(1))
+  expect(within(row).queryByText('未读')).toBeNull()
+  lastReceived = 11
+  agents.version++
+  await within(row).findByText('未读')
 })

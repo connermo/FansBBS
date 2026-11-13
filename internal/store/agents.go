@@ -522,13 +522,16 @@ func (s *Store) DisableAgent(ctx context.Context, id int64, disabled bool) error
 
 // AgentChat is one person's conversation with an agent.
 type AgentChat struct {
-	ID            int64     `json:"id"`
-	AgentID       int64     `json:"agent_id"`
-	Title         string    `json:"title"`
-	MessageCount  int       `json:"message_count"`
-	CreatedAt     time.Time `json:"created_at"`
-	LastMessageAt time.Time `json:"last_message_at"`
-	ModelID       *int64    `json:"model_id,omitempty" doc:"The site model it talks to instead of its agent's own."`
+	ID             int64     `json:"id"`
+	AgentID        int64     `json:"agent_id"`
+	Title          string    `json:"title"`
+	MessageCount   int       `json:"message_count"`
+	Unread         bool      `json:"unread" doc:"Whether this reader has unread received assistant messages in this chat."`
+	Status         string    `json:"status,omitempty" enum:"idle,running,awaiting,error,stopped" doc:"Execution state, included when listing chats."`
+	LastReceivedID int64     `json:"last_received_id" doc:"Newest received assistant message eligible for the read cursor."`
+	CreatedAt      time.Time `json:"created_at"`
+	LastMessageAt  time.Time `json:"last_message_at"`
+	ModelID        *int64    `json:"model_id,omitempty" doc:"The site model it talks to instead of its agent's own."`
 	// Summary stands for the messages up to SummaryUpto, which the model is
 	// no longer given.
 	Summary     string `json:"summary,omitempty" doc:"What the model remembers of the chat's earlier part, which it is no longer given."`
@@ -540,9 +543,10 @@ type AgentChat struct {
 const agentChatColumns = `c.id, c.agent_id, c.title, (SELECT count(*) FROM agent_messages m WHERE m.chat_id = c.id AND m.role <> 'tool'),
 	c.created_at, c.last_message_at, c.model_id, c.summary, c.summary_upto, c.titled, c.user_id`
 
-func scanAgentChat(row pgx.Row) (*AgentChat, error) {
+func scanAgentChat(row pgx.Row, extra ...any) (*AgentChat, error) {
 	var c AgentChat
-	err := row.Scan(&c.ID, &c.AgentID, &c.Title, &c.MessageCount, &c.CreatedAt, &c.LastMessageAt, &c.ModelID, &c.Summary, &c.SummaryUpto, &c.Titled, &c.UserID)
+	dest := []any{&c.ID, &c.AgentID, &c.Title, &c.MessageCount, &c.CreatedAt, &c.LastMessageAt, &c.ModelID, &c.Summary, &c.SummaryUpto, &c.Titled, &c.UserID}
+	err := row.Scan(append(dest, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -561,19 +565,35 @@ func (s *Store) AgentChat(ctx context.Context, id int64) (*AgentChat, error) {
 
 // AgentChats lists the user's chats with an agent, the latest first.
 // More users' chats may be asked for: the site account's, for a site agent.
-func (s *Store) AgentChats(ctx context.Context, agentID int64, userIDs ...int64) ([]AgentChat, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+agentChatColumns+` FROM agent_chats c
-	 WHERE c.agent_id = $1 AND c.user_id = ANY($2) AND c.deleted_at IS NULL ORDER BY c.last_message_at DESC, c.id DESC LIMIT 100`, agentID, userIDs)
+func (s *Store) AgentChats(ctx context.Context, agentID, viewerID int64, userIDs ...int64) ([]AgentChat, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+agentChatColumns+`,
+      COALESCE(received.id,0)>COALESCE(cr.message_id,0),
+      CASE WHEN c.running_since > now()-interval '`+agentRunLease+`' THEN 'running'
+           WHEN latest.status='awaiting' THEN 'awaiting'
+           WHEN latest.status IN ('error','streaming') THEN 'error'
+           WHEN latest.status='stopped' THEN 'stopped' ELSE 'idle' END,
+      COALESCE(received.id,0)
+      FROM agent_chats c
+      LEFT JOIN agent_chat_reads cr ON cr.chat_id=c.id AND cr.user_id=$3
+      LEFT JOIN LATERAL (SELECT m.status FROM agent_messages m WHERE m.chat_id=c.id AND m.role='assistant' ORDER BY m.id DESC LIMIT 1) latest ON true
+      LEFT JOIN LATERAL (SELECT m.id FROM agent_messages m WHERE m.chat_id=c.id AND m.role='assistant'
+        AND m.status<>'streaming' AND (m.body_md<>'' OR m.error<>'' OR m.image_generated) ORDER BY m.id DESC LIMIT 1) received ON true
+      WHERE c.agent_id=$1 AND c.user_id=ANY($2) AND c.deleted_at IS NULL
+      ORDER BY c.last_message_at DESC,c.id DESC LIMIT 100`, agentID, userIDs, viewerID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []AgentChat{}
 	for rows.Next() {
-		c, err := scanAgentChat(rows)
+		var unread bool
+		var status string
+		var lastReceivedID int64
+		c, err := scanAgentChat(rows, &unread, &status, &lastReceivedID)
 		if err != nil {
 			return nil, err
 		}
+		c.Unread, c.Status, c.LastReceivedID = unread, status, lastReceivedID
 		out = append(out, *c)
 	}
 	return out, rows.Err()

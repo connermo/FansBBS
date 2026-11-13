@@ -743,7 +743,7 @@ func (s *Server) registerAgents(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		chats, err := s.store.AgentChats(ctx, in.ID, s.chatOwners(ctx, p, a)...)
+		chats, err := s.store.AgentChats(ctx, in.ID, p.User.ID, s.chatOwners(ctx, p, a)...)
 		if err != nil {
 			return nil, storeError(ctx, err, "chat")
 		}

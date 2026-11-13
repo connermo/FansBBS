@@ -88,6 +88,9 @@ func TestSiteAgentUnreadIndependentAdministrators(t *testing.T) {
 		if !c.do("GET", path, nil).want(t, 200, "").body["unread"].(bool) {
 			t.Fatal("admin not notified")
 		}
+		if listedAgentChat(t, c, aid, chat.ID)["unread"] != true {
+			t.Fatal("shared topic not marked unread")
+		}
 	}
 	s.admin.do("POST", fmt.Sprintf("/api/v1/agent-chats/%d/read", chat.ID), map[string]any{"message_id": m.ID}).want(t, 204, "")
 	if s.admin.do("GET", path, nil).want(t, 200, "").body["unread"].(bool) {
@@ -96,4 +99,94 @@ func TestSiteAgentUnreadIndependentAdministrators(t *testing.T) {
 	if !s.mod.do("GET", path, nil).want(t, 200, "").body["unread"].(bool) {
 		t.Fatal("one administrator cleared another's unread state")
 	}
+	if listedAgentChat(t, s.admin, aid, chat.ID)["unread"] != false || listedAgentChat(t, s.mod, aid, chat.ID)["unread"] != true {
+		t.Fatal("shared topic read states are not independent")
+	}
+
+}
+
+func listedAgentChat(t *testing.T, c client, agentID, chatID int64) map[string]any {
+	t.Helper()
+	items := c.do("GET", fmt.Sprintf("/api/v1/agents/%d/chats", agentID), nil).want(t, 200, "").items()
+	for _, item := range items {
+		row := item.(map[string]any)
+		if int64(row["id"].(float64)) == chatID {
+			return row
+		}
+	}
+	t.Fatalf("chat %d not listed: %v", chatID, items)
+	return nil
+}
+
+func TestAgentChatListUnreadAndExecutionState(t *testing.T) {
+	s := newAgentSite(t)
+	ctx := context.Background()
+	aid := s.agent(t, s.user, map[string]any{"name": "话题状态", "visibility": "public"})
+	owner, err := s.st.UserByName(ctx, "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := s.st.CreateAgentChat(ctx, aid, owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.st.CreateAgentChat(ctx, aid, owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(chatID int64, status string, unread bool, received int64) {
+		t.Helper()
+		row := listedAgentChat(t, s.user, aid, chatID)
+		if row["status"] != status || row["unread"] != unread || int64(row["last_received_id"].(float64)) != received {
+			t.Fatalf("chat state: %v", row)
+		}
+	}
+	check(first.ID, "idle", false, 0)
+	if ok, err := s.st.ClaimAgentChat(ctx, first.ID); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	m, err := s.st.AddAgentMessage(ctx, store.AgentMessage{ChatID: first.ID, Role: "assistant", Status: "streaming", Body: "正在回答"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(first.ID, "running", false, 0)
+	m.Status = "done"
+	if err = s.st.SaveAgentMessage(ctx, m); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.st.ReleaseAgentChat(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(first.ID, "idle", true, m.ID)
+	check(second.ID, "idle", false, 0)
+	if items := s.admin.do("GET", fmt.Sprintf("/api/v1/agents/%d/chats", aid), nil).want(t, 200, "").items(); len(items) != 0 {
+		t.Fatal("another user's chats leaked", items)
+	}
+	read := func(id int64) {
+		t.Helper()
+		s.user.do("POST", fmt.Sprintf("/api/v1/agent-chats/%d/read", first.ID), map[string]any{"message_id": id}).want(t, 204, "")
+	}
+	read(m.ID)
+	check(first.ID, "idle", false, m.ID)
+	pending, err := s.st.AddAgentMessage(ctx, store.AgentMessage{ChatID: first.ID, Role: "assistant", Status: "awaiting", Body: "等你确认"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(first.ID, "awaiting", true, pending.ID)
+	read(pending.ID)
+	check(first.ID, "awaiting", false, pending.ID)
+	failed, err := s.st.AddAgentMessage(ctx, store.AgentMessage{ChatID: first.ID, Role: "assistant", Status: "error", Error: "模型连接失败"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(first.ID, "error", true, failed.ID)
+	read(pending.ID)
+	check(first.ID, "error", true, failed.ID)
+	read(failed.ID)
+	check(first.ID, "error", false, failed.ID)
+	stopped, err := s.st.AddAgentMessage(ctx, store.AgentMessage{ChatID: first.ID, Role: "assistant", Status: "stopped", Body: "已生成的部分"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(first.ID, "stopped", true, stopped.ID)
 }

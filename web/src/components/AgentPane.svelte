@@ -267,7 +267,7 @@
     try {
       const chat = await api('PUT', `/api/v1/agent-chats/${chatId}/model`, { body: value ? { model_id: value } : {} })
       const at = chats.findIndex((c) => c.id === chat.id)
-      if (at >= 0) chats[at] = chat
+      if (at >= 0) chats[at] = { ...chats[at], model_id: chat.model_id }
     } catch (err) {
       toast(err.message)
       chatModel = chats.find((c) => c.id === chatId)?.model_id ?? 0
@@ -888,17 +888,32 @@
     } catch { /* A reload will recover the persisted job when the connection returns. */ }
   }
 
-  async function refreshChats(id) {
-    if (!agent || !id) return
+  let historyRequest = 0
+  async function refreshChats() {
+    const aid = agent?.id, uid = session.user?.id
+    if (!aid || !uid) return
+    const request = ++historyRequest
+    const snapshot = chats.map((c) => `${c.id}:${c.title}`).join('|')
     try {
-      const list = await api('GET', `/api/v1/agents/${agent.id}/chats`)
-      const fresh = list.items.find((c) => c.id === id)
-      const at = chats.findIndex((c) => c.id === id)
-      if (fresh && at >= 0) chats[at] = fresh
-    } catch {
-      // Named next time the list is read.
-    }
+      const list = await api('GET', `/api/v1/agents/${aid}/chats`)
+      if (request !== historyRequest || aid !== agent?.id || uid !== session.user?.id || snapshot !== chats.map((c) => `${c.id}:${c.title}`).join('|')) return
+      chats = list.items.map((chat) => {
+        const read = readThrough.get(`${uid}:${chat.id}`) || 0
+        return chat.last_received_id && chat.last_received_id <= read ? { ...chat, unread: false } : chat
+      })
+    } catch { /* Keep the last known states while disconnected. */ }
   }
+
+  let historyVersion = agents.version
+  $effect(() => {
+    const version = agents.version
+    untrack(() => {
+      if (version === historyVersion) return
+      historyVersion = version
+      refreshChats()
+    })
+  })
+  const chatStates = { running: ['执行中', 'busy'], awaiting: ['待确认', 'wait'], error: ['出错', 'error'], stopped: ['已停止', 'muted'] }
 
   function startEdit(m) {
     if (streaming || running) return
@@ -1022,7 +1037,7 @@
     try {
       const chat = await api('PUT', `/api/v1/agent-chats/${renaming.chat.id}`, { body: { title } })
       const at = chats.findIndex((c) => c.id === chat.id)
-      if (at >= 0) chats[at] = chat
+      if (at >= 0) chats[at] = { ...chats[at], title: chat.title }
       renaming.open = false
     } catch (err) {
       toast(err.message)
@@ -1269,6 +1284,8 @@
     try {
       await api('POST', `/api/v1/agent-chats/${id}/read`, { body: { message_id: upto } })
       readThrough.set(key, upto)
+      const chat = chats.find((c) => c.id === id)
+      if (chat && (!chat.last_received_id || chat.last_received_id <= upto)) chat.unread = false
       agentsChanged()
     } catch { /* Retry on the next poll or when the reader returns. */ }
     finally { reading.delete(key) }
@@ -1282,7 +1299,9 @@
     const id = chatId, uid = session.user?.id
     if (!id || !uid) return
     const timer = setInterval(async () => {
-      if (document.hidden || loading || streaming || running) return
+      if (document.hidden) return
+      refreshChats()
+      if (loading || streaming || running) return
       const mine = generation
       try {
         const page = await api('GET', `/api/v1/agent-chats/${id}/messages`, { query: { limit: 100 } })
@@ -1310,10 +1329,18 @@
             {#each historyGroups as group (group.label)}
               <p class="group">{group.label}</p>
               {#each group.chats as chat (chat.id)}
-                <div class="row" class:current={chat.id === chatId}>
+                {@const state = chatStates[chat.id === chatId && (streaming || running) ? 'running' : chat.status]}
+                <div class="row" class:current={chat.id === chatId} class:unread={chat.unread}>
                   <a role={menu ? 'menuitem' : undefined} aria-current={chat.id === chatId ? 'page' : undefined} href="/agents/{agent.id}/c/{chat.id}" onclick={link}>
-                    <span class="title" title={chat.title || '新对话'}>{chat.title || '新对话'}</span>
-                    <span class="history-meta"><time datetime={chat.last_message_at} title={fullTime(chat.last_message_at)}>{relativeTime(chat.last_message_at)}</time></span>
+                    <span class="history-title">
+                      {#if chat.unread}<span class="chat-unread-dot" role="img" aria-label="有未读消息" title="有未读消息"></span>{/if}
+                      <span class="title" title={chat.title || '新对话'}>{chat.title || '新对话'}</span>
+                    </span>
+                    <span class="history-meta">
+                      {#if chat.unread}<span class="chat-unread-label">未读</span>{/if}
+                      {#if state}<span class="chat-state {state[1]}">{state[0]}</span>{/if}
+                      <time datetime={chat.last_message_at} title={fullTime(chat.last_message_at)}>{relativeTime(chat.last_message_at)}</time>
+                    </span>
                   </a>
                   <div class="history-actions">
                     <button class="icon-btn row" aria-label="重命名这个对话" title="重命名" onclick={() => openRename(chat)}><Pencil size={13} /></button>
@@ -1324,7 +1351,7 @@
             {/each}
 {/snippet}
 
-<svelte:window onkeydown={windowKeys} onfocus={() => { pageVisible = true; markVisibleRead() }} />
+<svelte:window onkeydown={windowKeys} onfocus={() => { pageVisible = true; markVisibleRead(); refreshChats() }} />
 <svelte:document onvisibilitychange={() => { pageVisible = !document.hidden }} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -2060,7 +2087,17 @@
     pointer-events: none;
   }
   .history .history-actions .icon-btn { width: 24px; height: 24px; }
-  .history .history-meta { display: flex; align-items: center; min-height: 26px; padding-right: 54px; }
+  .history .history-meta { display: flex; align-items: center; flex-wrap:wrap; gap:4px 6px; min-height: 26px; padding-right: 54px; }
+  .history-title { display:flex; align-items:center; gap:6px; min-width:0; }
+  .history-title .title { flex:1; min-width:0; }
+  .history .row.unread .title { font-weight:600; }
+  .chat-unread-dot { flex:none; width:6px; height:6px; border-radius:50%; background:#22a06b; }
+  .chat-unread-label { color:#22a06b; font-size:var(--font-size-caption,11px); }
+  .chat-state { font-size:var(--font-size-caption,11px); }
+  .chat-state.busy { color:var(--info); }
+  .chat-state.wait { color:var(--warning); }
+  .chat-state.error { color:var(--danger); }
+  .chat-state.muted { color:var(--muted); }
   .history .row:hover .history-actions,
   .history .row:focus-within .history-actions {
     opacity: 1;
