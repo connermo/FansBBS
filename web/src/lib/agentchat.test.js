@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { chatMarkdown, groupChats, readableFile, sizeWords, thoughtWords } from './agentchat.js'
+import { chatMarkdown, groupChats, groupToolActivity, toolActivityCounts, readableFile, sizeWords, thoughtWords } from './agentchat.js'
 
 describe('groupChats', () => {
   it('puts chats under the day they were last talked in', () => {
@@ -55,5 +55,37 @@ describe('chat calendar boundaries', () => {
     yesterday.setDate(yesterday.getDate() - 1)
     yesterday.setHours(20, 0, 0, 0)
     expect(groupChats([{last_message_at:yesterday.toISOString()}], now)[0].label).toBe('昨天')
+  })
+})
+
+describe('tool activity', () => {
+  const user = (id) => ({ m: { id, role: 'user' } })
+  const call = (id, name = 'list_forums') => ({ id, function: { name, arguments: '{}' } })
+  const turn = (id, calls, results = {}, pending = [], body = '') => ({ m: { id, role: 'assistant', status: 'done', body }, calls, results, pending })
+  it('merges multiple rounds per question while keeping replies and distinct call IDs', () => {
+    const one = call('same-id'), two = call('same-id')
+    const grouped = groupToolActivity([user(1), turn(2, [one], { 'same-id': { body: '{}' } }), turn(4, [two], { 'same-id': { body: '{}' } }), turn(6, [], {}, [], '最终回答'), user(7), turn(8, [call('next')])])
+    expect(grouped.map((t) => t.m.id)).toEqual([1, 2, 6, 7, 8])
+    expect(grouped[1].toolGroup.entries.map((e) => e.key)).toEqual(['2:same-id', '4:same-id'])
+    expect(grouped[1].toolGroup.userID).toBe(1)
+    expect(grouped[4].toolGroup.entries).toHaveLength(1)
+    expect(grouped[4].toolGroup.userID).toBe(7)
+  })
+  it('keeps pending approvals and explanatory text outside the collapsed activity', () => {
+    const read = call('read'), write = call('write', 'create_post')
+    const grouped = groupToolActivity([user(1), turn(2, [read, write], { read: { body: '{}' } }, [write], '先查资料')])
+    expect(grouped[1].m.body).toBe('先查资料')
+    expect(grouped[1].pending).toEqual([write])
+    expect(grouped[1].toolGroup.entries.map((e) => e.call.id)).toEqual(['read'])
+  })
+  it('distinguishes active calls, failures, skipped operations and interrupted history', () => {
+    const group = { entries: [
+      { result: { body: '{ "error": "失败" }' } },
+      { result: { body: '{"declined":true}' } },
+      { result: { body: 'plain result' } },
+      { result: undefined },
+    ] }
+    expect(toolActivityCounts(group, true)).toEqual({ total: 4, running: 1, failed: 1, declined: 1, unfinished: 0 })
+    expect(toolActivityCounts(group, false)).toEqual({ total: 4, running: 0, failed: 1, declined: 1, unfinished: 1 })
   })
 })

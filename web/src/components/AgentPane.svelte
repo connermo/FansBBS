@@ -50,6 +50,8 @@
     byteLength,
     chatMarkdown,
     groupChats,
+    groupToolActivity,
+    toolActivityCounts,
     maxAttachmentBytes,
     maxAttachments,
     pasteLimit,
@@ -212,7 +214,6 @@
   let now = $state(Date.now())
   let generation = 0
   // A chat this page just made: opening it in the address keeps what is shown.
-  let adopted = null
 
   // Whether the visitor looks after it: their own, or one of the site's
   // for an administrator.
@@ -300,7 +301,6 @@
     const id = route.chatId
     untrack(() => {
       if (!agent || route.agentEdit || (route.agentTasks || route.agentLogs)) return
-      if (id && id === adopted) return
       if (id && id !== chatId) openChat(id)
     })
   })
@@ -828,7 +828,7 @@
         let chat = await api('POST', `/api/v1/agents/${agent.id}/chats`)
         if (chatModel) chat = await api('PUT', `/api/v1/agent-chats/${chat.id}/model`, { body: { model_id: chatModel } })
         chats = [chat, ...chats]
-        chatId = adopted = chat.id
+        chatId = chat.id
         if (!embedded) navigate(`/agents/${agent.id}/c/${chat.id}`, { replace: true })
         else onWritingChat?.(chat.id)
       }
@@ -860,7 +860,7 @@
       let chat = await api('POST', `/api/v1/agents/${agent.id}/chats`)
       if (chatModel) chat = await api('PUT', `/api/v1/agent-chats/${chat.id}/model`, { body: { model_id: chatModel } })
       chats = [chat, ...chats]
-      chatId = adopted = chat.id
+      chatId = chat.id
       if (!embedded) navigate(`/agents/${agent.id}/c/${chat.id}`, { replace: true })
       else onWritingChat?.(chat.id)
     }
@@ -1215,8 +1215,9 @@
       const pending = m.status === 'awaiting' ? calls.filter((call) => !results[call.id] && waits(call.function.name)) : []
       out.push({ m, calls, results, pending, first: !prev || prev.m.role === 'user' })
     }
-    return out
+    return groupToolActivity(out)
   })
+  const lastUserId = $derived(msgs.findLast((m) => m.role === 'user')?.id ?? null)
   const lastAgentId = $derived(msgs.findLast((m) => m.role === 'assistant')?.id)
 
   function args(call) {
@@ -1319,6 +1320,35 @@
   })
 
 </script>
+
+{#snippet toolResult(entry, active)}
+  {@const { call, result } = entry}
+  {@const label = embedded && ['create_post', 'update_post'].includes(call.function.name) ? { words: '填入编辑器', detail: '' } : toolLabel(call.function.name, call.function.arguments)}
+  <details class="tool" class:failed={result && result.body.startsWith('{"error"')}>
+    <summary>
+      <Wrench size={13} />
+      <span>{label.words}{#if label.detail}「{label.detail}」{/if}</span>
+      {#if !result && active}<span class="spin" aria-label="进行中"></span>{/if}
+      {#if result?.body.startsWith('{"declined"')}<span class="tag">未执行</span>{/if}
+      <ChevronDown size={13} />
+    </summary>
+    {#if webSources(call.function.name, result)}
+      <ul class="sources">
+        {#each webSources(call.function.name, result) as src (src.url)}
+          <li>
+            <a href={src.url} target="_blank" rel="noopener noreferrer">{src.title || src.url}</a>
+            <span class="host">{shortLink(src.url) + (src.published ? ` · ${src.published}` : '')}</span>
+          </li>
+        {:else}
+          <li class="none">没有搜到结果</li>
+        {/each}
+      </ul>
+    {:else}
+      <pre>{pretty(call.function.arguments)}</pre>
+      {#if result}<pre class="result">{pretty(result.body)}</pre>{/if}
+    {/if}
+  </details>
+{/snippet}
 
 {#snippet historyItems(menu = false)}
             {#if chats.length === 0}
@@ -1589,6 +1619,23 @@
                   {:else if m.status === 'streaming' && !hasReasoning && !turn.calls.length}
                     {#if m.image_generated}<p class="image-status" role="status">正在生成图片…</p>{:else}<div class="dots" aria-label="正在回答"><span></span><span></span><span></span></div>{/if}
                   {/if}
+                  {#if turn.toolGroup}
+                    {@const active = (streaming || running) && turn.toolGroup.userID === lastUserId}
+                    {@const activity = toolActivityCounts(turn.toolGroup, active)}
+                    <details class="tool-group" class:failed={activity.failed > 0}>
+                      <summary>
+                        <Wrench size={13} />
+                        <span>工具调用 {activity.total} 次{#if activity.running} · {activity.running} 项执行中{/if}{#if activity.failed} · {activity.failed} 项失败{/if}{#if activity.declined} · {activity.declined} 项未执行{/if}{#if activity.unfinished} · {activity.unfinished} 项未完成{/if}</span>
+                        {#if activity.running}<span class="spin" aria-label="工具执行中"></span>{/if}
+                        <ChevronDown size={13} />
+                      </summary>
+                      <div class="tool-group-details">
+                        {#each turn.toolGroup.entries as entry (entry.key)}
+                          {@render toolResult(entry, active)}
+                        {/each}
+                      </div>
+                    </details>
+                  {/if}
                   {#if turn.pending.length > 1}
                     <div class="batch-heading">
                       <strong>待确认的动作（{turn.pending.length} 项）</strong>
@@ -1597,8 +1644,7 @@
                         disabled={streaming} onchange={(event) => confirmationSelection[m.id] = event.currentTarget.checked ? turn.pending.map((call) => call.id) : []} />全选</label>
                     </div>
                   {/if}
-                  {#each turn.calls as call (call.id)}
-                    {@const label = embedded && ['create_post', 'update_post'].includes(call.function.name) ? { words: '填入编辑器', detail: '' } : toolLabel(call.function.name, call.function.arguments)}
+                  {#each turn.pending as call (call.id)}
                     {@const result = turn.results[call.id]}
                     {@const a = args(call)}
                     {#if m.status === 'awaiting' && !result && waits(call.function.name)}
@@ -1676,31 +1722,6 @@
                           </div>
                         {/if}
                       </div>
-                    {:else}
-                      <details class="tool" class:failed={result && result.body.startsWith('{"error"')}>
-                        <summary>
-                          <Wrench size={13} />
-                          <span>{label.words}{#if label.detail}「{label.detail}」{/if}</span>
-                          {#if !result && m.status !== 'awaiting'}<span class="spin" aria-label="进行中"></span>{/if}
-                          {#if result?.body.startsWith('{"declined"')}<span class="tag">未执行</span>{/if}
-                          <ChevronDown size={13} />
-                        </summary>
-                        {#if webSources(call.function.name, result)}
-                          <ul class="sources">
-                            {#each webSources(call.function.name, result) as src (src.url)}
-                              <li>
-                                <a href={src.url} target="_blank" rel="noopener noreferrer">{src.title || src.url}</a>
-                                <span class="host">{shortLink(src.url) + (src.published ? ` · ${src.published}` : '')}</span>
-                              </li>
-                            {:else}
-                              <li class="none">没有搜到结果</li>
-                            {/each}
-                          </ul>
-                        {:else}
-                          <pre>{pretty(call.function.arguments)}</pre>
-                          {#if result}<pre class="result">{pretty(result.body)}</pre>{/if}
-                        {/if}
-                      </details>
                     {/if}
                   {/each}
                   {#if turn.pending.length > 1}
@@ -2681,7 +2702,7 @@
     white-space: nowrap;
   }
 
-  details[open] summary :global(svg:last-child) {
+  details[open] > summary :global(svg:last-child) {
     transform: rotate(180deg);
   }
 
@@ -2694,6 +2715,9 @@
     line-height: 1.7;
     white-space: pre-wrap;
   }
+
+  .tool-group-details { margin:6px 0 0 8px; padding-left:10px; border-left:2px solid var(--border); }
+  .tool-group.failed > summary { color:var(--danger); }
 
   .tool.failed summary {
     color: var(--danger);

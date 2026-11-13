@@ -6,10 +6,13 @@ import { session } from '../lib/session.svelte.js'
 import { agents } from '../lib/agents.svelte.js'
 import { agentMemory } from '../lib/agentMemory.js'
 import { navigate } from '../lib/router.svelte.js'
+import { streamAgent } from '../lib/agentstream.js'
 
 vi.mock('../lib/api.js', async (original) => ({ ...await original(), api: vi.fn() }))
+vi.mock('../lib/agentstream.js', async (original) => ({ ...await original(), streamAgent: vi.fn() }))
 let queue
 beforeEach(() => {
+  streamAgent.mockReset()
   localStorage.clear()
   agentMemory.clear()
   session.user = { id: 1, username: 'owner' }
@@ -101,4 +104,67 @@ it('clears a read topic after acknowledgement without hiding a newer unread answ
   lastReceived = 11
   agents.version++
   await within(row).findByText('未读')
+})
+
+it('collapses tool calls across rounds without hiding pending confirmation actions', async () => {
+  const base = api.getMockImplementation()
+  const at = new Date().toISOString()
+  const call = (id, name, args = {}) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
+  api.mockImplementation(async (method, path, options) => {
+    if (path.endsWith('/messages')) return { running: false, items: [
+      { id: 1, role: 'user', body: '查资料再发帖', status: 'done', created_at: at },
+      { id: 2, role: 'assistant', body: '', status: 'done', tool_calls: [call('same', 'list_forums')], created_at: at },
+      { id: 3, role: 'tool', tool_call_id: 'same', body: '{"items":[]}', status: 'done', created_at: at },
+      { id: 4, role: 'assistant', body: '继续查询', status: 'done', tool_calls: [call('same', 'search_knowledge', { query: '社区' })], created_at: at },
+      { id: 5, role: 'tool', tool_call_id: 'same', body: '{"error":"测试失败"}', status: 'done', created_at: at },
+      { id: 6, role: 'assistant', body: '', status: 'awaiting', tool_calls: [call('publish', 'create_post', { forum_id: 1, title: '请检查', body: '草稿正文' })], created_at: at },
+    ] }
+    return base(method, path, options)
+  })
+  navigate('/agents/1/c/2')
+  render(AgentPane)
+  const summary = await screen.findByText(/工具调用/)
+  expect(summary.textContent).toMatch(/工具调用\s*2\s*次/)
+  expect(summary.textContent).toMatch(/1\s*项失败/)
+  const group = summary.closest('details.tool-group')
+  expect(document.querySelectorAll('details.tool-group')).toHaveLength(1)
+  expect(group.open).toBe(false)
+  expect(screen.getByText('继续查询')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '发布', exact: true })).toBeTruthy()
+  await fireEvent.click(summary.closest('summary'))
+  expect(group.querySelectorAll('details.tool')).toHaveLength(2)
+  expect(screen.getByText('请检查')).toBeTruthy()
+})
+
+it('can return to the newest topic after creating it and switching away', async () => {
+  const base = api.getMockImplementation()
+  const at = new Date().toISOString()
+  const oldChat = { id: 2, title: '旧话题', status: 'idle', last_message_at: at }
+  const newChat = { id: 3, title: '新话题', status: 'idle', last_message_at: at }
+  let created = false
+  api.mockImplementation(async (method, path, options) => {
+    if (path === '/api/v1/agents/1/chats' && method === 'GET') return { items: created ? [newChat, oldChat] : [oldChat] }
+    if (path === '/api/v1/agents/1/chats' && method === 'POST') { created = true; return newChat }
+    if (path.endsWith('/messages')) return { items: [{ id: path.includes('/3/') ? 31 : 21, role: 'assistant', status: 'done', body: path.includes('/3/') ? '新话题内容' : '旧话题内容', created_at: at }], running: false }
+    return base(method, path, options)
+  })
+  streamAgent.mockImplementation(async (path, body, onEvent) => {
+    onEvent('message', { id: 30, role: 'user', body: body.body, status: 'done', created_at: at })
+    onEvent('message', { id: 31, role: 'assistant', body: '新话题内容', status: 'done', created_at: at })
+  })
+  navigate('/agents/1/c/2')
+  render(AgentPane)
+  await screen.findByText('旧话题内容')
+  const history = screen.getByRole('complementary', { name: '历史话题' })
+  await fireEvent.click(within(history).getByRole('button', { name: '新对话' }))
+  const input = await screen.findByPlaceholderText('给 助手 发消息')
+  await fireEvent.input(input, { target: { value: '创建一个新话题' } })
+  await fireEvent.keyDown(input, { key: 'Enter' })
+  await screen.findByText('新话题内容')
+  expect(api.mock.calls.filter(([method, path]) => method === 'GET' && path === '/api/v1/agent-chats/3/messages')).toHaveLength(0)
+  await fireEvent.click(within(history).getByRole('link', { name: /旧话题/ }))
+  await screen.findByText('旧话题内容')
+  await fireEvent.click(within(history).getByRole('link', { name: /新话题/ }))
+  await screen.findByText('新话题内容')
+  await waitFor(() => expect(api.mock.calls.filter(([method, path]) => method === 'GET' && path === '/api/v1/agent-chats/3/messages')).toHaveLength(1))
 })

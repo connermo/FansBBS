@@ -66,3 +66,40 @@ export function thoughtWords(ms) {
   const s = Math.max(1, Math.round(ms / 1000))
   return s < 60 ? `${s} 秒` : `${Math.floor(s / 60)} 分 ${s % 60} 秒`
 }
+
+// Keep an exchange's tool activity in one expandable block, while leaving
+// explanatory messages and pending approvals at their original positions.
+export function groupToolActivity(turns) {
+  let group = null, userID = null
+  for (const turn of turns) {
+    if (turn.m.role === 'user') { group = null; userID = turn.m.id; continue }
+    const pending = new Set(turn.pending.map((call) => call.id))
+    for (const call of turn.calls) {
+      if (pending.has(call.id)) continue
+      if (!group) { group = { userID, entries: [] }; turn.toolGroup = group }
+      group.entries.push({ key: `${turn.m.id}:${call.id}`, call, result: turn.results[call.id], m: turn.m })
+    }
+  }
+  // Do not depend on streaming text: a delta should update its answer, not
+  // regroup the entire conversation on every animation frame.
+  const visible = turns.filter((turn) => turn.m.role === 'user' || turn.m.status === 'streaming' ||
+    turn.toolGroup || turn.pending.length || turn.m.status === 'error' || turn.m.status === 'stopped' || turn.m.error ||
+    turn.m.body?.trim() || turn.m.reasoning?.trim())
+  for (let i = 0; i < visible.length; i++) {
+    if (visible[i].m.role === 'assistant') visible[i].first = !visible[i - 1] || visible[i - 1].m.role === 'user'
+  }
+  return visible
+}
+
+export function toolActivityCounts(group, active) {
+  const counts = { total: group.entries.length, running: 0, failed: 0, declined: 0, unfinished: 0 }
+  for (const entry of group.entries) {
+    if (!entry.result) { counts[active ? 'running' : 'unfinished']++; continue }
+    try {
+      const result = JSON.parse(entry.result.body)
+      if (result?.error) counts.failed++
+      else if (result?.declined) counts.declined++
+    } catch { /* A successful tool may return plain text. */ }
+  }
+  return counts
+}
