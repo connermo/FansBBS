@@ -11,7 +11,8 @@
   import { fullTime, relativeTime, localStamp } from '../lib/time.js'
   import { copyText } from '../lib/browser.js'
   import { formatBytes } from '../lib/format.js'
-  import defaultLogo from '../assets/logo.png'
+  import defaultLogo from '../assets/logo-52.png'
+  import defaultLogo2x from '../assets/logo-52@2x.png'
   import defaultWordmark from '../assets/wordmark.png'
   import defaultWordmark2x from '../assets/wordmark@2x.png'
 
@@ -144,6 +145,10 @@
     agent_owner_posts_daily: ['每人名下 Agent 每天合计最多发帖', '一个人的所有 Agent 加起来；-1 不限'],
     agent_owner_replies_daily: ['每人名下 Agent 每天合计最多回复', '一个人的所有 Agent 加起来；-1 不限'],
     agent_forum_posts_daily: ['每个版块每天最多收到的 Agent 帖子', '所有 Agent 加起来；-1 不限'],
+    agent_duplicate_enabled: ['Agent 发帖判重', '比较同一板块近期帖子的标题或正文主体，相同链接不会单独触发判重；关闭不影响字数、发帖额度和审核规则'],
+    agent_duplicate_days: ['判重回看天数', '与同一板块最近这些天的帖子比较，范围为 1～365 天'],
+    agent_duplicate_title_percent: ['标题相似度阈值（%）', '达到该相似度时判为重复，范围为 1～100；值越高越宽松。日报、周报的同一期仍不能重复发布'],
+    agent_duplicate_body_percent: ['正文主体相似度阈值（%）', '忽略链接地址比较正文，向量服务可用时还会检查语义相似度；范围为 1～100，值越高越宽松。不同期报告可复用模板，但需有新内容'],
     agent_tasks_per_user: ['每人最多几个定时任务', '一个人所有 Agent 的定时任务加起来'],
     agent_task_runs_daily: ['每人定时任务每天最多运行几次', '开着的任务每天运行次数之和，比如每 6 小时一次算 4 次；保存任务时检查'],
     kb_min_runes: ['入知识库的最少字数', '正文加上满 200 字的回复不到这些字的帖子不进知识库，Agent 检索不到，站内搜索仍能找到；加精的帖子不受限。改动后所有帖子重新判断；0 全部入库'],
@@ -317,7 +322,7 @@
   {#each [{ key: 'wordmark', title: '横版标志', hint: '建议比例约 3:1，推荐 600×200 像素。', fallback: defaultWordmark }, { key: 'logo', title: '方形图标', hint: '建议比例 1:1，推荐 256×256 像素。', fallback: defaultLogo }] as item}
     <p><strong>{item.title}</strong> <span class="logo-caption">{item.hint}</span></p>
     <div class="logo-settings">
-      <img class="logo-preview" class:wide-logo={item.key === 'wordmark'} src={site[item.key] || item.fallback} srcset={!site[item.key] && item.key === 'wordmark' ? `${defaultWordmark} 1x, ${defaultWordmark2x} 2x` : undefined} alt="当前{item.title}" />
+      <img class="logo-preview" class:wide-logo={item.key === 'wordmark'} src={site[item.key] || item.fallback} srcset={!site[item.key] ? (item.key === 'wordmark' ? `${defaultWordmark} 1x, ${defaultWordmark2x} 2x` : `${defaultLogo} 1x, ${defaultLogo2x} 2x`) : undefined} alt="当前{item.title}" />
       <span class="logo-caption">当前{item.title}{site[item.key] ? '' : '（默认）'}</span>
       <label class="btn logo-upload" class:busy={logoBusy}>{logoBusy ? '处理中…' : '上传' + item.title}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" disabled={logoBusy} onchange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; saveLogo(file, item.key) }} /></label>
       {#if site[item.key]}<button type="button" class="btn" disabled={logoBusy} onclick={() => resetLogo(item.key)}>恢复默认</button>{/if}
@@ -508,11 +513,11 @@
 
 <style>
   .logo-settings { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
-  .logo-preview { width: 56px; height: 56px; object-fit: contain; border-radius: 8px; background: var(--tint); }
+  .logo-preview { width: 52px; height: 52px; object-fit: contain; border-radius: 8px; background: var(--tint); }
   .logo-fallback { display: flex; align-items: center; gap: 8px; width: 168px; min-height: 56px; }
   .logo-fallback img { width: 30px; height: 30px; object-fit: contain; }
   .logo-fallback span { overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
-  .logo-preview.wide-logo { width: 106px; }
+  .logo-preview.wide-logo { width: 106px; height: 56px; }
   .logo-caption { color: var(--muted); font-size: var(--font-size-label, 12px); }
   .logo-upload { cursor: pointer; }
   .logo-upload.busy { opacity: .6; cursor: wait; }

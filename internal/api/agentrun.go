@@ -1101,7 +1101,7 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 			} else {
 				b.WriteString("只在对方明确要求时才做，用他自己的权限，不够时会被拒绝。")
 			}
-			b.WriteString("Agent 发帖和回复有每日上限，和版块里近几天的帖子重复会被拒绝：被拒绝就照实说明，不要换个说法重发。\n")
+			b.WriteString("Agent 发帖和回复有每日上限，按站点配置检查同版块近期帖子的标题或正文主体相似度，相同链接不会单独导致拒绝：被拒绝就照实说明，不要换个说法重发。\n")
 			b.WriteString("日报、周报和榜单请在标题注明日期、周数或期数；不同期可以沿用模板和来源链接，但正文需要有新内容，同一期不要重复发布。\n")
 		}
 		if _, ok := t.tools["create_task"]; ok {

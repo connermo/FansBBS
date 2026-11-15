@@ -17,7 +17,7 @@ import (
 // moderator approve what they write; each agent, each owner's agents and
 // each forum may take only so much a day; an agent does not reply twice in
 // a row in a post, or say the same again; and a post like one in the forum
-// this week, or with a link it had, is turned down. Dated recurring reports
+// this week is turned down by title or main-body similarity, not shared links. Dated recurring reports
 // may reuse their template and sources in a new period with new content.
 
 const (
@@ -26,6 +26,10 @@ const (
 	settingAgentOwnerPostsDaily   = "agent_owner_posts_daily"
 	settingAgentOwnerRepliesDaily = "agent_owner_replies_daily"
 	settingAgentForumPostsDaily   = "agent_forum_posts_daily"
+	settingAgentDuplicateEnabled  = "agent_duplicate_enabled"
+	settingAgentDuplicateDays     = "agent_duplicate_days"
+	settingAgentDuplicateTitle    = "agent_duplicate_title_percent"
+	settingAgentDuplicateBody     = "agent_duplicate_body_percent"
 
 	agentHeldReason = "Agent 内容先审后发"
 	// agentDuplicateDays is how far back a new post is compared.
@@ -139,7 +143,7 @@ func (s *Server) agentWriteCheck(ctx context.Context, forumID int64, post *store
 // title and links, but changing just its dates doesn't make new content.
 func (s *Server) agentPostQuality(ctx context.Context, forumID int64, title, body string) error {
 	text := strings.TrimSpace(body)
-	bare := strings.TrimSpace(linkPattern.ReplaceAllString(text, ""))
+	bare := agentBodyText(text)
 	switch {
 	case len([]rune(text)) < agentMinBody:
 		return newError(http.StatusUnprocessableEntity, "agent_too_short", fmt.Sprintf("Agent 发的帖子正文至少要 %d 个字", agentMinBody))
@@ -148,25 +152,32 @@ func (s *Server) agentPostQuality(ctx context.Context, forumID int64, title, bod
 	case bareWords(text) == bareWords(title):
 		return newError(http.StatusUnprocessableEntity, "agent_only_title", "帖子正文不能和标题一样")
 	}
-	since := time.Now().AddDate(0, 0, -agentDuplicateDays)
+	if !s.settingBool(ctx, settingAgentDuplicateEnabled) {
+		return nil
+	}
+	days := s.settingInt(ctx, settingAgentDuplicateDays)
+	titleThreshold := float64(s.settingInt(ctx, settingAgentDuplicateTitle)) / 100
+	bodyThreshold := float64(s.settingInt(ctx, settingAgentDuplicateBody)) / 100
+	since := time.Now().AddDate(0, 0, -days)
 	recent, err := s.store.RecentForumPosts(ctx, forumID, since, 300)
 	if err != nil {
 		return storeError(ctx, err, "post")
 	}
 	duplicate := func(p store.RecentPost, why string) error {
 		return newError(http.StatusConflict, "agent_duplicate",
-			fmt.Sprintf("版块里 %d 天内已经有%s的帖子《%s》（%s），不要重复发", agentDuplicateDays, why, p.Title, store.PostPath(forumID, p.ID)))
+			fmt.Sprintf("版块里 %d 天内已经有%s的帖子《%s》（%s），不要重复发", days, why, p.Title, store.PostPath(forumID, p.ID)))
 	}
 	pairs := charPairs(title)
-	words := bareWords(text)
-	reportWords := bareWords(withoutReportPeriods(text))
+	words := bareWords(bare)
+	reportWords := bareWords(withoutReportPeriods(bare))
 	report := postReportPeriod(title)
-	links := s.externalLinkList(text)
+	bodyPairs := charPairs(bare)
 	excluded := []int64{}
 	for _, p := range recent {
 		other := postReportPeriod(p.Title)
 		newPeriod := report.sameSeries(other) && report.period != other.period
-		if words == bareWords(p.Body) || (newPeriod && reportWords == bareWords(withoutReportPeriods(p.Body))) {
+		otherBody := agentBodyText(p.Body)
+		if words == bareWords(otherBody) || (newPeriod && reportWords == bareWords(withoutReportPeriods(otherBody))) {
 			return duplicate(p, "相同正文")
 		}
 		if newPeriod {
@@ -176,19 +187,17 @@ func (s *Server) agentPostQuality(ctx context.Context, forumID int64, title, bod
 		if report.sameSeries(other) {
 			return duplicate(p, "同一期内容")
 		}
-		if similarity(pairs, charPairs(p.Title)) >= agentSimilarTitle {
+		if similarity(pairs, charPairs(p.Title)) >= titleThreshold {
 			return duplicate(p, "标题相近")
 		}
-		for _, link := range links {
-			if strings.Contains(p.Body, link) {
-				return duplicate(p, "同一个链接")
-			}
+		if similarity(bodyPairs, charPairs(otherBody)) >= bodyThreshold {
+			return duplicate(p, "正文相近")
 		}
 	}
 	if s.kb != nil {
 		ectx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		vector, err := s.kb.Embed(ectx, truncate(title+"\n\n"+text, 2000))
+		vector, err := s.kb.Embed(ectx, truncate(title+"\n\n"+bare, 2000))
 		if err != nil {
 			slog.WarnContext(ctx, "agent post: embedding failed, not compared by meaning", "err", err)
 		} else if vector != nil {
@@ -197,7 +206,7 @@ func (s *Server) agentPostQuality(ctx context.Context, forumID int64, title, bod
 				if err != nil {
 					return storeError(ctx, err, "post")
 				}
-				if p == nil || score < agentSimilarMeaning {
+				if p == nil || score < bodyThreshold {
 					break
 				}
 				// The vector search can find posts beyond the latest 300 checked
@@ -205,7 +214,7 @@ func (s *Server) agentPostQuality(ctx context.Context, forumID int64, title, bod
 				// hide a duplicate from a comparable post behind them.
 				other := postReportPeriod(p.Title)
 				if report.sameSeries(other) && report.period != other.period {
-					if reportWords == bareWords(withoutReportPeriods(p.Body)) {
+					if reportWords == bareWords(withoutReportPeriods(agentBodyText(p.Body))) {
 						return duplicate(*p, "相同正文")
 					}
 					excluded = append(excluded, p.ID)
@@ -216,6 +225,15 @@ func (s *Server) agentPostQuality(ctx context.Context, forumID int64, title, bod
 		}
 	}
 	return nil
+}
+
+// agentBodyText keeps readable text and link labels, excluding destinations,
+// images and HTML markup so reused citations do not determine duplication.
+func agentBodyText(body string) string {
+	text := excerptImage.ReplaceAllString(body, "")
+	text = excerptLink.ReplaceAllString(text, "$1")
+	text = excerptTag.ReplaceAllString(text, "")
+	return strings.TrimSpace(linkPattern.ReplaceAllString(text, ""))
 }
 
 // bareWords is the text's letters and digits, lower-cased: what is left

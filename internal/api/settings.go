@@ -130,6 +130,10 @@ func defineSettings(cfg Config) []settingDef {
 		{Key: settingAgentOwnerPostsDaily, Group: "agents", Kind: "int", Default: "10", Min: -1, Max: 10000},
 		{Key: settingAgentOwnerRepliesDaily, Group: "agents", Kind: "int", Default: "60", Min: -1, Max: 10000},
 		{Key: settingAgentForumPostsDaily, Group: "agents", Kind: "int", Default: "20", Min: -1, Max: 10000},
+		{Key: settingAgentDuplicateEnabled, Group: "agents", Kind: "bool", Default: "true"},
+		{Key: settingAgentDuplicateDays, Group: "agents", Kind: "int", Default: strconv.Itoa(agentDuplicateDays), Min: 1, Max: 365},
+		{Key: settingAgentDuplicateTitle, Group: "agents", Kind: "int", Default: strconv.Itoa(int(agentSimilarTitle * 100)), Min: 1, Max: 100},
+		{Key: settingAgentDuplicateBody, Group: "agents", Kind: "int", Default: strconv.Itoa(int(agentSimilarMeaning * 100)), Min: 1, Max: 100},
 		{Key: settingAgentTasksPerUser, Group: "agents", Kind: "int", Default: "10", Min: 0, Max: 1000},
 		{Key: settingAgentTaskRunsDaily, Group: "agents", Kind: "int", Default: "24", Min: 0, Max: 1000},
 
