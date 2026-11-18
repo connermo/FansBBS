@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import X from '@lucide/svelte/icons/x'
   import Select from './Select.svelte'
+  import AgentAvatar from './AgentAvatar.svelte'
   import AgentPane from './AgentPane.svelte'
   import { api } from '../lib/api.js'
   import { session } from '../lib/session.svelte.js'
@@ -86,7 +87,7 @@
 </script>
 
 {#if items.length}
-  <aside class:closed={!open} class:resizing={!!drag} style:--writing-width="{shownWidth}px" aria-label={title}>
+  <aside class:post-assistant={title === '帖子助手'} class:closed={!open} class:resizing={!!drag} style:--writing-width="{shownWidth}px" aria-label={title}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Resizable pane separator.) -->
     <div class="resizer" role="separator" tabindex="0" aria-label="调整写作助手宽度" aria-orientation="vertical"
       aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={shownWidth} aria-valuetext={`${shownWidth} 像素`}
@@ -96,7 +97,11 @@
       onkeydown={resizeKey} ondblclick={() => resize(defaultWidth)}></div>
     <header>
       <strong>{title}</strong>
-      <Select small label={title === '写作助手' ? '写作 Agent' : '帖子 Agent'} value={selected} options={items.map((a) => ({ value: a.id, label: a.name }))} onchange={choose} />
+      <Select small label={title === '写作助手' ? '写作 Agent' : '帖子 Agent'} value={selected} options={items.map((a) => ({ value: a.id, label: a.name, agent: a }))} onchange={choose}>
+        {#snippet optionAvatar(option)}
+          {#if title === '帖子助手'}<AgentAvatar agent={option.agent} size={20} />{/if}
+        {/snippet}
+      </Select>
       <button type="button" class="icon-btn" aria-label={`收起${title}`} title="收起" onclick={onclose}><X size={18} /></button>
     </header>
     <p class="hint">{hint}</p>
@@ -121,6 +126,10 @@
   header { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 12px; }
   header strong { white-space: nowrap; font-size: var(--font-size-body, 14px); }
   header :global(.select) { flex: 1; min-width: 0; }
+  .post-assistant header :global(.select .trigger) { height: 32px; gap: 8px; padding-inline: 8px; }
+  @media (max-width: 767px) {
+    .post-assistant header :global(.select .trigger) { height: 38px; }
+  }
   .hint { margin: 0; padding: 0 14px 10px; font-size: var(--font-size-secondary, 12px); color: var(--muted); }
   .chat { display: flex; flex: 1; min-height: 0; min-width: 0; }
   .closed { display: none; }

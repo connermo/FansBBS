@@ -1608,11 +1608,6 @@
                   {#if turn.first}
                     <a class="face" href={agent.profile_url || "/agents"} onclick={link} title="查看 {agent.name} 的主页" aria-label="查看 {agent.name} 的主页"><AgentAvatar {agent} size={44} /></a>
                   {/if}
-                  {#if hasBody}
-                    <div class="answer" class:typing={m.status === 'streaming'} title={m.status === 'streaming' ? undefined : fullTime(m.updated_at)}><Markdown source={m.body} /></div>
-                  {:else if m.status === 'streaming' && !hasReasoning && !turn.calls.length && !turn.toolGroup}
-                    {#if m.image_generated}<p class="image-status" role="status">正在生成图片…</p>{:else}<div class="dots" aria-label="正在回答"><span></span><span></span><span></span></div>{/if}
-                  {/if}
                   {#if turn.toolGroup}
                     {@const active = (streaming || running) && turn.toolGroup.userID === lastUserId}
                     {@const activity = toolActivityCounts(turn.toolGroup, active)}
@@ -1639,6 +1634,11 @@
                         {/each}
                       </div>
                     </details>
+                  {/if}
+                  {#if hasBody}
+                    <div class="answer" class:typing={m.status === 'streaming'} title={m.status === 'streaming' ? undefined : fullTime(m.updated_at)}><Markdown source={m.body} /></div>
+                  {:else if m.status === 'streaming' && !hasReasoning && !turn.calls.length && !turn.toolGroup}
+                    {#if m.image_generated}<p class="image-status" role="status">正在生成图片…</p>{:else}<div class="dots" aria-label="正在回答"><span></span><span></span><span></span></div>{/if}
                   {/if}
                   {#if turn.pending.length > 1}
                     <div class="batch-heading">

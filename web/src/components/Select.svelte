@@ -10,7 +10,7 @@
   // onchange and leaves nothing selected. small is the compact form used
   // inside a line of text. icon, an icon component, makes the button that
   // icon alone, as in the actions at the end of a table row.
-  let { value = $bindable(), options, label = '', placeholder = '', disabled = false, title = '', small = false, action = false, icon = null, align = 'start', onchange } = $props()
+  let { value = $bindable(), options, label = '', placeholder = '', disabled = false, title = '', small = false, action = false, icon = null, align = 'start', optionAvatar, onchange } = $props()
 
   const listId = $props.id()
   let open = $state(false)
@@ -147,6 +147,7 @@
       {title}
       onclick={() => (open ? close() : show())}
     >
+      {#if current && optionAvatar}{@render optionAvatar(current)}{/if}
       <span class="value" class:empty={!current}>{current?.label ?? placeholder}</span>
       <ChevronDown size={small ? 13 : 15} />
     </button>
@@ -168,7 +169,7 @@
           <span class="check" class:option-icon={option.icon && option.value !== value}>
             {#if option.value === value}<Check size={15} />
             {:else if option.icon}{@const OptionIcon = option.icon}<OptionIcon size={15} aria-hidden="true" />{/if}
-          </span>{option.label}
+          </span>{#if optionAvatar}{@render optionAvatar(option)}{/if}{option.label}
         </button>
       {/each}
     </div>
