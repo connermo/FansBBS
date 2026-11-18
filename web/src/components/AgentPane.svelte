@@ -61,7 +61,7 @@
   } from '../lib/agentchat.js'
 
   // Embedded chats own their selection and never change the forum route.
-  let { embeddedAgentId = null, writingDraftId = 'standalone', initialChatId = null, getWritingContext, onWritingChat, onAppend, appendDisabled = false, writingSelection = null, onClearWritingSelection, onWritingApply, onWritingDraft } = $props()
+  let { embeddedAgentId = null, writingDraftId = 'standalone', initialChatId = null, getWritingContext, onWritingChat, onAppend, appendLabel = '追加到正文', appendDisabled = false, writingSelection = null, onClearWritingSelection, onWritingApply, onWritingDraft } = $props()
   const embedded = $derived(embeddedAgentId !== null)
   const route = $derived(embedded ? { agentId: embeddedAgentId, chatId: initialChatId } : pageRoute)
 
@@ -1750,7 +1750,7 @@
                         {#if copied === m.id}<Check size={14} />{:else}<Copy size={14} />{/if}
                       </button>
                       {#if onAppend && !m.image_generated}
-                        <button class="btn plain small" disabled={appendDisabled} onclick={() => onAppend(m.body)}>追加到正文</button>
+                        <button class="btn plain small" disabled={appendDisabled} onclick={() => onAppend(m.body)}>{appendLabel}</button>
                       {/if}
                       {#if m.id === lastAgentId && !running && !agent.disabled && !m.image_generated}
                         <button class="icon-btn row" title="重新回答" aria-label="重新回答" onclick={regenerate}><RefreshCw size={14} /></button>

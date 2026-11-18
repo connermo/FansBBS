@@ -6,7 +6,7 @@
   import { api } from '../lib/api.js'
   import { session } from '../lib/session.svelte.js'
 
-  let { draftId = 'standalone', open, onclose, onavailable, chats = {}, onchat, getContext, onappend, disabled = false, availableWidth = 1200, selection = null, onclearselection, onapply, ondraft } = $props()
+  let { title = '写作助手', hint = '每次发送会附上当前标题、正文和标签；回答可追加到正文。', appendLabel = '追加到正文', draftId = 'standalone', open, onclose, onavailable, chats = {}, onchat, getContext, onappend, disabled = false, availableWidth = 1200, selection = null, onclearselection, onapply, ondraft } = $props()
   let items = $state([])
   let selected = $state(null)
   let visited = $state([])
@@ -69,8 +69,9 @@
         } while (cursor)
         items = owned
         selected = owned[0]?.id ?? null
-        onavailable(owned.length > 0)
+        onavailable?.(owned.length > 0)
       } catch {
+        onavailable?.(false)
         // The post editor remains usable if agents are unavailable.
       }
     }
@@ -85,7 +86,7 @@
 </script>
 
 {#if items.length}
-  <aside class:closed={!open} class:resizing={!!drag} style:--writing-width="{shownWidth}px" aria-label="写作助手">
+  <aside class:closed={!open} class:resizing={!!drag} style:--writing-width="{shownWidth}px" aria-label={title}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Resizable pane separator.) -->
     <div class="resizer" role="separator" tabindex="0" aria-label="调整写作助手宽度" aria-orientation="vertical"
       aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={shownWidth} aria-valuetext={`${shownWidth} 像素`}
@@ -94,16 +95,16 @@
       onpointerup={finishResize} onpointercancel={finishResize} onlostpointercapture={finishResize}
       onkeydown={resizeKey} ondblclick={() => resize(defaultWidth)}></div>
     <header>
-      <strong>写作助手</strong>
-      <Select small label="写作 Agent" value={selected} options={items.map((a) => ({ value: a.id, label: a.name }))} onchange={choose} />
-      <button type="button" class="icon-btn" aria-label="收起写作助手" title="返回编辑器" onclick={onclose}><X size={18} /></button>
+      <strong>{title}</strong>
+      <Select small label={title === '写作助手' ? '写作 Agent' : '帖子 Agent'} value={selected} options={items.map((a) => ({ value: a.id, label: a.name }))} onchange={choose} />
+      <button type="button" class="icon-btn" aria-label={`收起${title}`} title="收起" onclick={onclose}><X size={18} /></button>
     </header>
-    <p class="hint">每次发送会附上当前标题、正文和标签；回答可追加到正文。</p>
+    <p class="hint">{hint}</p>
     {#key draftId}
     {#each visited as id (id)}
       <div class="chat" class:closed={selected !== id}>
         <AgentPane embeddedAgentId={id} writingDraftId={draftId} initialChatId={chats[id] ?? null} getWritingContext={getContext}
-          onWritingChat={(chatId) => onchat(id, chatId)} onAppend={onappend} appendDisabled={disabled}
+          onWritingChat={(chatId) => onchat?.(id, chatId)} onAppend={onappend} {appendLabel} appendDisabled={disabled}
           writingSelection={selection} onClearWritingSelection={onclearselection} onWritingApply={onapply} onWritingDraft={ondraft} />
       </div>
     {/each}
@@ -123,6 +124,10 @@
   .hint { margin: 0; padding: 0 14px 10px; font-size: var(--font-size-secondary, 12px); color: var(--muted); }
   .chat { display: flex; flex: 1; min-height: 0; min-width: 0; }
   .closed { display: none; }
+  @container post-reader (max-width: 699px) {
+    .resizer { display: none; }
+    aside { flex: 1; width: 100%; border-left: 0; }
+  }
   @container writing-editor (max-width: 899px) {
     .resizer { display: none; }
     aside { flex: 1; width: 100%; border-left: 0; }
