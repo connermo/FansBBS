@@ -83,3 +83,12 @@ gh run watch
 部署前数据库和 `.env` 备份保存在服务器 `/home/connermo/fansbbs-backups/`。当前成功版本记录在 `/home/connermo/fansbbs-release/current`，固定镜像覆盖配置为 `/home/connermo/fansbbs-release/compose.yml`。手动维护应用时也需加上这个 Compose 文件，避免切回本地构建镜像。
 
 仓库 Secrets 使用现有 SSH 私钥 `FANSBBS_DEPLOY_KEY` 和已验证主机记录 `FANSBBS_KNOWN_HOSTS`。GHCR 下载用工作流临时 Token，部署结束清理。服务器工作区有未提交改动、版本不是当前源码的后继，或健康检查失败时，自动部署会失败并保留日志。数据库迁移不能假定可回退，回滚前需检查迁移并使用部署前备份。
+
+
+## Agent 自动准备程序
+
+脚本沙箱通过 QuickJS-ng WebAssembly 和纯 Go 的 wazero 内嵌于主应用，无需新增容器、运行器地址、共享 Token、Python、Node.js、Docker socket 或额外端口。原有完整部署和最小部署都直接支持。更新主应用并完成数据库迁移后，创建者的 Agent 即可试跑并复用 JavaScript 数据准备程序；管理员可在站点设置中关闭 `agent_scripts_enabled`。
+
+每个应用实例最多并发执行两个程序；每次执行使用全新的脚本实例，WebAssembly 线性内存硬上限 32 MiB，JS 堆上限 16 MiB。解释器代码编译缓存按实例复用，脚本内存和全局对象不跨执行共享。数据准备的公网请求经原应用工具检查域名、权限和额度。不会向沙箱挂载环境、文件或业务数据库。上述内存限制针对脚本，不等于整个 Go 应用的 RSS 上限；最小部署仍沿用其容器整体资源限制。
+
+可在不连接数据库、不调用模型的情况下运行 `docker compose exec app fansbbs sandbox-check` 检查当前镜像内嵌的沙箱及基本隔离，输出实际脚本内存与配置上限。

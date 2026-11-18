@@ -19,9 +19,11 @@ COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 COPY --from=web /web/dist ./web/dist
-RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.releaseVersion=${VERSION} -X main.releaseRevision=${REVISION}" -o /fansbbs ./cmd/fansbbs
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.releaseVersion=${VERSION} -X main.releaseRevision=${REVISION}" -o /fansbbs ./cmd/fansbbs && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /github-updates ./cmd/github-updates
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /fansbbs /usr/local/bin/fansbbs
+COPY --from=build /github-updates /usr/local/bin/github-updates
+COPY --from=build /src/internal/scriptrunner/third_party/ /usr/share/licenses/fansbbs/scripts/
 EXPOSE 8080
 ENTRYPOINT ["fansbbs"]

@@ -1,0 +1,7 @@
+QuickJS-ng WASM bridge artifact
+Source: https://github.com/Gaurav-Gosain/quickjs
+Commit: 65b9e11b7e4c1f96198e369f348a392333f69d96
+Path: wasm/quickjs.wasm
+SHA-256: c64eaccbbe5fc32ca42ef8c71dd0076ada40d6d6dc6368986884d5cdf87bc005
+Artifact size: 1000254 bytes.
+The Go host adapter is maintained in this repository; no upstream host FS/environment bindings are used.

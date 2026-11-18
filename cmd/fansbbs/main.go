@@ -8,9 +8,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
+	"git.cocotask.com/connermo/fansbbs/internal/githubupdates"
 	"git.cocotask.com/connermo/fansbbs/internal/logx"
+	"git.cocotask.com/connermo/fansbbs/internal/scriptrunner"
 	"log/slog"
 	"net/http"
 	"net/http/pprof"
@@ -44,6 +48,23 @@ func run(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if len(args) == 1 && args[0] == "sandbox-check" {
+		result, err := (&scriptrunner.Client{}).Run(ctx, scriptrunner.Request{Code: `function run(){return {data:{value:6*7,process:typeof process,require:typeof require,fetch:typeof fetch},errors:[]}}`, Input: json.RawMessage(`{}`)}, nil)
+		if err != nil {
+			return err
+		}
+		var checked struct {
+			Value   int    `json:"value"`
+			Process string `json:"process"`
+			Require string `json:"require"`
+			Fetch   string `json:"fetch"`
+		}
+		if json.Unmarshal(result.Output.Data, &checked) != nil || checked.Value != 42 || checked.Process != "undefined" || checked.Require != "undefined" || checked.Fetch != "undefined" || result.MemoryBytes > scriptrunner.MemoryPages*65536 {
+			return errors.New("sandbox self-check failed")
+		}
+		fmt.Printf("JavaScript sandbox OK: guest memory %d MiB, limit %d MiB, elapsed %d ms\n", result.MemoryBytes>>20, scriptrunner.MemoryPages/16, result.Milliseconds)
+		return nil
+	}
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
 		return errors.New("DATABASE_URL is required")
@@ -59,6 +80,8 @@ func run(args []string) error {
 
 	if len(args) > 0 {
 		switch args[0] {
+		case "task-github":
+			return configureTaskGitHub(ctx, st, args[1:])
 		case "set-role":
 			return setRole(ctx, st, args[1:])
 		case "verify-email":
@@ -393,4 +416,37 @@ func buildVersion() string {
 		}
 	}
 	return info.Main.Version
+}
+
+// configureTaskGitHub attaches the batch collector without running or publishing.
+func configureTaskGitHub(ctx context.Context, st *store.Store, args []string) error {
+	flags := flag.NewFlagSet("task-github", flag.ContinueOnError)
+	days := flags.Int("days", 3, "look back 1–7 days")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() < 1 {
+		return errors.New("usage: fansbbs task-github [-days 3] task-id [owner/repo ...]; no repositories disables collection")
+	}
+	id, err := strconv.ParseInt(flags.Arg(0), 10, 64)
+	if err != nil || id < 1 {
+		return errors.New("invalid task id")
+	}
+	cfg, err := (githubupdates.Config{Repositories: flags.Args()[1:], Days: *days}).Normalize()
+	if err != nil {
+		return err
+	}
+	task, err := st.AgentTask(ctx, id)
+	if err != nil {
+		return err
+	}
+	task.GitHubUpdates = nil
+	if len(cfg.Repositories) > 0 {
+		task.GitHubUpdates = &cfg
+	}
+	if _, err := st.SaveAgentTask(ctx, *task); err != nil {
+		return err
+	}
+	fmt.Printf("task %d: GitHub collection configured for %d repositories, %d days\n", id, len(cfg.Repositories), cfg.Days)
+	return nil
 }

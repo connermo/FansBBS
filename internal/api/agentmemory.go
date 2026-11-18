@@ -125,7 +125,7 @@ func (s *Server) registerAgentMemory(api huma.API) {
 var memorySecret = regexp.MustCompile(`(?i)(sk-[a-z0-9_-]{8,}|tvly-[a-z0-9_-]{8,}|bearer\s+\S+|-----BEGIN [A-Z ]*PRIVATE KEY|(?:password|passwd|api[_ -]?key|secret|token|密码|密钥|令牌)\s*[:：=是为]\s*\S+)`)
 
 func (s *Server) memoryContext(ctx context.Context, t *agentTurn) string {
-	if t.task != nil || t.chat.UserID != t.user.ID {
+	if t.task != nil || t.chat.TaskContextStartID != nil || t.chat.UserID != t.user.ID {
 		return ""
 	}
 	m, err := s.store.AgentMemory(ctx, t.agent.ID, t.user.ID)
@@ -170,7 +170,7 @@ const agentMemoryPrompt = "你整理跨对话记忆。仅输出 JSON：{\"short\
 // Extraction runs after a completed ordinary chat; writing drafts and scheduled
 // tasks never become personal memory. It does not block the streamed answer.
 func (s *Server) extractAgentMemory(ctx context.Context, t *agentTurn) {
-	if !t.memoryReady || t.editor || t.task != nil || t.chat.UserID != t.user.ID {
+	if !t.memoryReady || t.editor || t.task != nil || t.chat.TaskContextStartID != nil || t.chat.UserID != t.user.ID {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)

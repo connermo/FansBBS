@@ -141,3 +141,61 @@ func TestModelSamplingDefaults(t *testing.T) {
 		})
 	}
 }
+
+func TestStreamRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		status    int
+		body      string
+		attempts  int
+		wantError bool
+	}{
+		{"temporary gateway failure", 502, "gateway unavailable", 2, false},
+		{"rate limit", 429, "busy", 2, false},
+		{"empty truncated stream", 200, "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n", 2, false},
+		{"partial answer", 200, "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n", 1, true},
+		{"partial tool arguments", 200, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\"}}]}}]}\n\n", 1, true},
+		{"invalid key", 401, "invalid key", 1, true},
+		{"retry limit", 503, "busy", 6, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			attempts := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				attempts++
+				if attempts == 1 || tc.name == "retry limit" {
+					w.WriteHeader(tc.status)
+					w.Write([]byte(tc.body))
+					return
+				}
+				w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"recovered\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
+			}))
+			defer srv.Close()
+			c := &llm.Client{HTTP: srv.Client()}
+			res, err := c.Stream(context.Background(), llm.Endpoint{BaseURL: srv.URL}, llm.Request{}, nil)
+			if (err != nil) != tc.wantError || attempts != tc.attempts {
+				t.Fatalf("attempts %d, result %+v, error %v", attempts, res, err)
+			}
+			if !tc.wantError && res.Content != "recovered" {
+				t.Fatalf("result %+v", res)
+			}
+		})
+	}
+}
+
+func TestStreamCancelDuringRetry(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	attempts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		w.WriteHeader(503)
+		cancel()
+	}))
+	defer srv.Close()
+	c := &llm.Client{HTTP: srv.Client()}
+	_, err := c.Stream(ctx, llm.Endpoint{BaseURL: srv.URL}, llm.Request{}, nil)
+	if !errors.Is(err, context.Canceled) || attempts != 1 {
+		t.Fatalf("attempts %d, error %v", attempts, err)
+	}
+}

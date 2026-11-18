@@ -56,3 +56,13 @@ describe('runTime', () => {
     expect(runTime('2026-11-02T09:30:00+08:00', now)).toBe('11 月 2 日 09:30')
   })
 })
+
+it('preserves, edits and disables GitHub collection through the task form', () => {
+  const task = { name: '更新', prompt: '总结', schedule: 'daily', hour: 10, minute: 0, enabled: true, github_updates: { repositories: ['openai/codex', 'ollama/ollama'], days: 3 } }
+  const form = taskForm(task)
+  expect(taskBody(form).body.github_updates).toEqual(task.github_updates)
+  expect(taskBody({ ...form, github_enabled: false }).body.github_updates).toEqual({ repositories: [] })
+  expect(taskBody({ ...form, github_repositories: 'openai/codex\nopenai/codex' }).body.github_updates.repositories).toEqual(['openai/codex'])
+  expect(taskBody({ ...form, github_repositories: 'https://github.com/openai/codex' }).error).toBeTruthy()
+  expect(taskBody({ ...form, github_repositories: '../repos' }).error).toBeTruthy()
+})

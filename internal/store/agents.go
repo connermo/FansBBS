@@ -534,18 +534,19 @@ type AgentChat struct {
 	ModelID        *int64    `json:"model_id,omitempty" doc:"The site model it talks to instead of its agent's own."`
 	// Summary stands for the messages up to SummaryUpto, which the model is
 	// no longer given.
-	Summary     string `json:"summary,omitempty" doc:"What the model remembers of the chat's earlier part, which it is no longer given."`
-	SummaryUpto *int64 `json:"summary_upto,omitempty" doc:"The last message the summary stands for."`
-	Titled      bool   `json:"-"`
-	UserID      int64  `json:"-"`
+	Summary            string `json:"summary,omitempty" doc:"What the model remembers of the chat's earlier part, which it is no longer given."`
+	SummaryUpto        *int64 `json:"summary_upto,omitempty" doc:"The last message the summary stands for."`
+	TaskContextStartID *int64 `json:"-"` // First message of the latest independent task run.
+	Titled             bool   `json:"-"`
+	UserID             int64  `json:"-"`
 }
 
 const agentChatColumns = `c.id, c.agent_id, c.title, (SELECT count(*) FROM agent_messages m WHERE m.chat_id = c.id AND m.role <> 'tool'),
-	c.created_at, c.last_message_at, c.model_id, c.summary, c.summary_upto, c.titled, c.user_id`
+	c.created_at, c.last_message_at, c.model_id, c.summary, c.summary_upto, c.titled, c.user_id, c.task_context_start_id`
 
 func scanAgentChat(row pgx.Row, extra ...any) (*AgentChat, error) {
 	var c AgentChat
-	dest := []any{&c.ID, &c.AgentID, &c.Title, &c.MessageCount, &c.CreatedAt, &c.LastMessageAt, &c.ModelID, &c.Summary, &c.SummaryUpto, &c.Titled, &c.UserID}
+	dest := []any{&c.ID, &c.AgentID, &c.Title, &c.MessageCount, &c.CreatedAt, &c.LastMessageAt, &c.ModelID, &c.Summary, &c.SummaryUpto, &c.Titled, &c.UserID, &c.TaskContextStartID}
 	err := row.Scan(append(dest, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -720,6 +721,21 @@ func (s *Store) AddAgentMessage(ctx context.Context, m AgentMessage) (*AgentMess
 	return out, err
 }
 
+// StartAgentTaskContext keeps the transcript but makes this run independent.
+// The boundary is persisted so confirmation and later continuation use the same run.
+func (s *Store) StartAgentTaskContext(ctx context.Context, chatID, messageID int64) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE agent_chats SET task_context_start_id = $2, summary = '', summary_upto = NULL
+ WHERE id = $1 AND deleted_at IS NULL AND EXISTS (
+ SELECT 1 FROM agent_messages WHERE id = $2 AND chat_id = $1 AND role = 'user')`, chatID, messageID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // SaveAgentMessage writes how an agent's turn stands now.
 func (s *Store) SaveAgentMessage(ctx context.Context, m *AgentMessage) error {
 	var calls any
@@ -763,7 +779,7 @@ func (s *Store) AgentMessages(ctx context.Context, chatID, before int64, limit i
 // another has been kept since the one it was written from (from).
 func (s *Store) SummarizeAgentChat(ctx context.Context, id int64, summary string, upto int64, from *int64) (bool, error) {
 	tag, err := s.pool.Exec(ctx, `UPDATE agent_chats SET summary = $2, summary_upto = $3
-	 WHERE id = $1 AND summary_upto IS NOT DISTINCT FROM $4`, id, summary, upto, from)
+	 WHERE id = $1 AND summary_upto IS NOT DISTINCT FROM $4 AND task_context_start_id IS NULL`, id, summary, upto, from)
 	return tag.RowsAffected() == 1, err
 }
 

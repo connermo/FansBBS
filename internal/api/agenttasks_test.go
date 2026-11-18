@@ -99,6 +99,7 @@ func TestAgentTasks(t *testing.T) {
 	}
 
 	// Let post on its own, it goes ahead, in the same chat.
+	requestStart := len(s.fake.Requests())
 	s.user.do("PUT", taskPath, task(map[string]any{"prompt": "发帖 自己发的帖子", "auto_approve": true})).want(t, 200, "")
 	s.user.do("POST", taskPath+"/run", nil).want(t, 202, "")
 	if it := status(); it["last_status"] != "done" || it["chat_id"] != float64(chat) || it["failures"] != 0.0 {
@@ -106,6 +107,30 @@ func TestAgentTasks(t *testing.T) {
 	}
 	if posts() != 2 {
 		t.Fatal("not posted on its own")
+	}
+	// Every model call in the new run sees only this run, including its tool loop.
+	requests := s.fake.Requests()[requestStart:]
+	if len(requests) < 2 {
+		t.Fatalf("expected a tool loop, got %d requests", len(requests))
+	}
+	for _, req := range requests {
+		found := false
+		for _, message := range req.Messages {
+			if strings.Contains(message.Content, "定时任务的帖子") {
+				t.Fatalf("previous task run leaked into new context: %+v", req.Messages)
+			}
+			if message.Role == "user" && message.Content == "发帖 自己发的帖子" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("current task prompt missing: %+v", req.Messages)
+		}
+	}
+	// Historical runs remain visible to the owner.
+	transcript := s.user.do("GET", fmt.Sprintf("/api/v1/agent-chats/%d/messages", chat), nil).want(t, 200, "").items()
+	if !strings.Contains(fmt.Sprint(transcript), "定时任务的帖子") {
+		t.Fatal("previous run disappeared from transcript")
 	}
 	// Someone else's task is not theirs to run.
 	s.mod.do("POST", taskPath+"/run", nil).want(t, 404, "")

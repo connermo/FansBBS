@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // Endpoint is where a model is and how to reach it.
@@ -184,6 +185,28 @@ func URL(base string) string {
 // Stream asks the model for an answer, handing each piece to onDelta as it
 // arrives. If onDelta returns an error the answer is abandoned with it.
 func (c *Client) Stream(ctx context.Context, ep Endpoint, req Request, onDelta func(Delta) error) (*Result, error) {
+	// Retry transient failures only before the service starts producing an answer.
+	// Replaying a partially delivered response would duplicate text or tool calls.
+	for attempt := 0; ; attempt++ {
+		started := false
+		res, err := c.streamOnce(ctx, ep, req, onDelta, &started)
+		var serviceErr *Error
+		if err == nil || started || attempt >= 5 || ctx.Err() != nil ||
+			!errors.As(err, &serviceErr) ||
+			(serviceErr.Code != "unavailable" && serviceErr.Code != "timeout" && serviceErr.Code != "rate_limited") {
+			return res, err
+		}
+		timer := time.NewTimer(time.Second * time.Duration(1<<attempt))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, transportError(ctx, ctx.Err())
+		case <-timer.C:
+		}
+	}
+}
+
+func (c *Client) streamOnce(ctx context.Context, ep Endpoint, req Request, onDelta func(Delta) error, started *bool) (*Result, error) {
 	body := wireRequest{Model: ep.Model, Messages: req.Messages, Temperature: req.Temperature, MaxTokens: req.MaxTokens, Stream: true}
 	if body.Temperature == nil {
 		body.Temperature = ep.Temperature
@@ -217,6 +240,7 @@ func (c *Client) Stream(ctx context.Context, ep Endpoint, req Request, onDelta f
 	}
 
 	res := &Result{}
+	complete := false
 	var reasoning, content strings.Builder
 	calls := map[int]*ToolCall{}
 	var order []int
@@ -240,6 +264,7 @@ func (c *Client) Stream(ctx context.Context, ep Endpoint, req Request, onDelta f
 		}
 		payload = strings.TrimSpace(payload)
 		if payload == "[DONE]" {
+			complete = true
 			break
 		}
 		var chunk wireChunk
@@ -253,6 +278,9 @@ func (c *Client) Stream(ctx context.Context, ep Endpoint, req Request, onDelta f
 			res.Usage = *chunk.Usage
 		}
 		for _, choice := range chunk.Choices {
+			if choice.Delta.Content != nil && *choice.Delta.Content != "" || choice.Delta.ReasoningContent != nil && *choice.Delta.ReasoningContent != "" || len(choice.Delta.ToolCalls) > 0 {
+				*started = true
+			}
 			d := Delta{}
 			if v := choice.Delta.ReasoningContent; v != nil && *v != "" {
 				reasoning.WriteString(*v)
@@ -282,6 +310,7 @@ func (c *Client) Stream(ctx context.Context, ep Endpoint, req Request, onDelta f
 			}
 			if choice.FinishReason != nil && *choice.FinishReason != "" {
 				res.FinishReason = *choice.FinishReason
+				complete = true
 			}
 			if (d != Delta{}) && onDelta != nil {
 				if err := onDelta(d); err != nil {
@@ -292,6 +321,9 @@ func (c *Client) Stream(ctx context.Context, ep Endpoint, req Request, onDelta f
 		if err != nil {
 			break
 		}
+	}
+	if !complete {
+		return nil, transportError(ctx, io.ErrUnexpectedEOF)
 	}
 	res.Content, res.Reasoning = content.String(), reasoning.String()
 	for i, idx := range order {

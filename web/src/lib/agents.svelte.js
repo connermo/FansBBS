@@ -111,6 +111,13 @@ const toolWords = {
   delete_task: ['删除定时任务', (a) => (a.id ? `#${a.id}` : '')],
   web_search: [(a) => (a.topic === 'news' ? '搜索新闻' : '搜索网页'), (a) => a.query],
   fetch_url: ['读取网页', (a) => shortLink(a.url)],
+  preview_github_updates: ['试跑 GitHub 采集方案', (a) => `${a.repositories?.length || 0} 个仓库`],
+  execute_javascript: ['编写并试跑准备程序', (a) => a.name],
+  attach_task_script: ['复用准备程序', (a) => `#${a.id}`],
+  list_task_scripts: ['查看准备程序目录', () => ''],
+  get_task_script: ['读取准备程序', (a) => `#${a.id}`],
+  detach_task_script: ['停用准备程序', () => ''],
+  delete_task_script: ['删除未使用的准备程序', (a) => `#${a.id}`],
 }
 
 // What the agent asks to do, for the card that waits on the person: what

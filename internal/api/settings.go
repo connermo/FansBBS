@@ -122,6 +122,7 @@ func defineSettings(cfg Config) []settingDef {
 		{Key: settingAgentTokens, Group: "agents", Kind: "int", Default: "200000", Min: -1, Max: 1000000000},
 		{Key: settingAgentImagesDaily, Group: "agents", Kind: "int", Default: "10", Min: -1, Max: 10000},
 		{Key: settingAgentWeb, Group: "agents", Kind: "bool", Default: "true"},
+		{Key: settingAgentScripts, Group: "agents", Kind: "bool", Default: "true"},
 		{Key: "agent_max_rounds", Group: "agents", Kind: "int", Default: "32", Min: 1, Max: 128},
 		{Key: "agent_task_max_rounds", Group: "agents", Kind: "int", Default: "64", Min: 1, Max: 128},
 		{Key: settingAgentWebDaily, Group: "agents", Kind: "int", Default: "100", Min: -1, Max: 100000},

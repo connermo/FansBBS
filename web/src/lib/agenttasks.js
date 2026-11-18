@@ -39,7 +39,7 @@ export function runsDaily(t) {
 }
 
 export function blankTask() {
-  return { name: '', prompt: '', schedule: 'daily', time: '08:00', weekdays: [1], interval_hours: 6, auto_approve: false, enabled: true }
+  return { name: '', prompt: '', schedule: 'daily', time: '08:00', weekdays: [1], interval_hours: 6, auto_approve: false, enabled: true, github_enabled: false, github_configured: false, github_repositories: '', github_days: 3 }
 }
 
 // The form for a task as it is.
@@ -53,6 +53,10 @@ export function taskForm(t) {
     interval_hours: t.schedule === 'interval' ? t.interval_hours : 6,
     auto_approve: t.auto_approve,
     enabled: t.enabled,
+    github_enabled: !!t.github_updates?.repositories?.length,
+    github_configured: !!t.github_updates,
+    github_repositories: (t.github_updates?.repositories || []).join('\n'),
+    github_days: t.github_updates?.days || 3,
   }
 }
 
@@ -72,6 +76,16 @@ export function taskBody(form) {
     const h = Math.round(Number(form.interval_hours))
     if (!(h >= 1 && h <= 168)) return { error: '间隔是 1 到 168 小时' }
     body.interval_hours = h
+  }
+  if (form.github_enabled) {
+    const repositories = [...new Set((form.github_repositories || '').split(/[\s,，]+/).filter(Boolean))]
+    if (!repositories.length || repositories.length > 20) return { error: '填写 1 到 20 个 GitHub 仓库，每行一个 owner/repo' }
+    if (repositories.some((repo) => !/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repo) || repo.split('/').some((part) => part === '.' || part === '..'))) return { error: '仓库格式应为 owner/repo' }
+    const days = Number(form.github_days)
+    if (!Number.isInteger(days) || days < 1 || days > 7) return { error: 'GitHub 更新检查范围为 1 到 7 天' }
+    body.github_updates = { repositories, days }
+  } else if (form.github_configured) {
+    body.github_updates = { repositories: [] }
   }
   return { body }
 }

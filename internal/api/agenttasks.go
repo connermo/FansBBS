@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/jsonschema-go/jsonschema"
 
+	"git.cocotask.com/connermo/fansbbs/internal/githubupdates"
 	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"git.cocotask.com/connermo/fansbbs/internal/store"
 )
@@ -79,15 +80,16 @@ func taskRunsDaily(t *store.AgentTask) int {
 }
 
 type agentTaskBody struct {
-	Name          string `json:"name" minLength:"1" maxLength:"200"`
-	Prompt        string `json:"prompt" minLength:"1" maxLength:"20000" doc:"What the agent is told at each run."`
-	Schedule      string `json:"schedule" enum:"daily,weekly,interval" doc:"daily at hour:minute, weekly on the weekdays at hour:minute, or every interval_hours hours; times are China Standard Time."`
-	Hour          int    `json:"hour,omitempty" minimum:"0" maximum:"23"`
-	Minute        int    `json:"minute,omitempty" minimum:"0" maximum:"59"`
-	Weekdays      []int  `json:"weekdays,omitempty" maxItems:"7" doc:"For weekly: 0 for Sunday to 6 for Saturday."`
-	IntervalHours int    `json:"interval_hours,omitempty" minimum:"0" maximum:"168" doc:"For interval: hours between runs, at least 1."`
-	AutoApprove   bool   `json:"auto_approve,omitempty" doc:"Posting and replying go ahead without you confirming; other actions still wait for you."`
-	Enabled       *bool  `json:"enabled,omitempty" doc:"On unless false."`
+	GitHubUpdates *githubupdates.Config `json:"github_updates,omitempty" doc:"Collect GitHub updates before the model runs; empty repositories disables it. Omission preserves the existing configuration on update."`
+	Name          string                `json:"name" minLength:"1" maxLength:"200"`
+	Prompt        string                `json:"prompt" minLength:"1" maxLength:"20000" doc:"What the agent is told at each run."`
+	Schedule      string                `json:"schedule" enum:"daily,weekly,interval" doc:"daily at hour:minute, weekly on the weekdays at hour:minute, or every interval_hours hours; times are China Standard Time."`
+	Hour          int                   `json:"hour,omitempty" minimum:"0" maximum:"23"`
+	Minute        int                   `json:"minute,omitempty" minimum:"0" maximum:"59"`
+	Weekdays      []int                 `json:"weekdays,omitempty" maxItems:"7" doc:"For weekly: 0 for Sunday to 6 for Saturday."`
+	IntervalHours int                   `json:"interval_hours,omitempty" minimum:"0" maximum:"168" doc:"For interval: hours between runs, at least 1."`
+	AutoApprove   bool                  `json:"auto_approve,omitempty" doc:"Posting and replying go ahead without you confirming; other actions still wait for you."`
+	Enabled       *bool                 `json:"enabled,omitempty" doc:"On unless false."`
 }
 
 type agentTasksOutput struct {
@@ -125,6 +127,15 @@ func (b agentTaskBody) task() (store.AgentTask, error) {
 		Name: strings.TrimSpace(b.Name), Prompt: strings.TrimSpace(b.Prompt), Schedule: b.Schedule,
 		Hour: b.Hour, Minute: b.Minute, IntervalHours: b.IntervalHours, AutoApprove: b.AutoApprove, Enabled: b.Enabled == nil || *b.Enabled,
 		Weekdays: []int{},
+	}
+	if b.GitHubUpdates != nil {
+		cfg, err := b.GitHubUpdates.Normalize()
+		if err != nil {
+			return t, newError(http.StatusUnprocessableEntity, "", err.Error())
+		}
+		if len(cfg.Repositories) > 0 {
+			t.GitHubUpdates = &cfg
+		}
 	}
 	invalid := func(msg string) error { return newError(http.StatusUnprocessableEntity, "", msg) }
 	switch {
@@ -328,6 +339,9 @@ func (s *Server) saveTask(ctx context.Context, ownerID, agentID int64, old *stor
 		return nil, err
 	}
 	t.AgentID = agentID
+	if old != nil && b.GitHubUpdates == nil {
+		t.GitHubUpdates = old.GitHubUpdates
+	}
 	if old != nil {
 		t.ID = old.ID
 	}
@@ -498,9 +512,38 @@ func (s *Server) agentTaskTurn(ctx context.Context, task *store.AgentTask, chatI
 	if !claimed {
 		return "busy", "任务的对话正在回复，这次跳过", false, false
 	}
+	var attachments []store.AgentAttachment
+	if task.ScriptID != nil {
+		attachment, scriptErr := s.runPreparedScript(ctx, t)
+		if scriptErr != nil {
+			s.store.ReleaseAgentChat(ctx, chatID)
+			return "error", scriptErr.Error(), true, true
+		}
+		attachments = []store.AgentAttachment{attachment}
+	} else if task.GitHubUpdates != nil {
+		report, collectErr := s.collectTaskGitHub(ctx, t, task.GitHubUpdates, true)
+		if collectErr != nil {
+			s.store.ReleaseAgentChat(ctx, chatID)
+			return "error", collectErr.Error(), true, true
+		}
+		data, marshalErr := json.Marshal(report)
+		if marshalErr != nil {
+			s.store.ReleaseAgentChat(ctx, chatID)
+			return "error", "无法整理 GitHub 采集结果", true, true
+		}
+		attachments = []store.AgentAttachment{{Name: "GitHub 批量采集结果.json", Text: string(data)}}
+	}
 	err = s.store.SettleAwaiting(ctx, chatID)
 	if err == nil {
-		_, err = s.store.AddAgentMessage(ctx, store.AgentMessage{ChatID: chatID, Role: "user", Body: task.Prompt})
+		var message *store.AgentMessage
+		message, err = s.store.AddAgentMessage(ctx, store.AgentMessage{ChatID: chatID, Role: "user", Body: task.Prompt, Attachments: attachments})
+		if err == nil {
+			err = s.store.StartAgentTaskContext(ctx, chatID, message.ID)
+			if err == nil {
+				t.chat.TaskContextStartID = &message.ID
+				t.chat.Summary, t.chat.SummaryUpto = "", nil
+			}
+		}
 	}
 	if err != nil {
 		s.store.ReleaseAgentChat(ctx, chatID)
@@ -526,20 +569,21 @@ func (s *Server) agentTaskTurn(ctx context.Context, task *store.AgentTask, chatI
 // of a task has none of them, so that a task does not make others.
 
 type taskToolArgs struct {
-	Name          string `json:"name" jsonschema:"A short name for the task, at most 40 characters."`
-	Prompt        string `json:"prompt" jsonschema:"What you will be told at each run, as an instruction to yourself: what to do, where to post, what to leave out. You will have no one to ask then."`
-	Schedule      string `json:"schedule" jsonschema:"daily, weekly or interval."`
-	Hour          int    `json:"hour,omitempty" jsonschema:"For daily and weekly: the hour, 0 to 23, China Standard Time."`
-	Minute        int    `json:"minute,omitempty" jsonschema:"For daily and weekly: the minute, 0 to 59."`
-	Weekdays      []int  `json:"weekdays,omitempty" jsonschema:"For weekly: the days, 0 for Sunday, 1 for Monday, to 6 for Saturday."`
-	IntervalHours int    `json:"interval_hours,omitempty" jsonschema:"For interval: hours between runs, 1 to 168."`
-	AutoApprove   bool   `json:"auto_approve,omitempty" jsonschema:"Posting and replying at runs go ahead without the owner confirming them. Only when the owner asked for that."`
-	Enabled       *bool  `json:"enabled,omitempty" jsonschema:"False keeps the task without running it."`
+	GitHubUpdates *githubupdates.Config `json:"github_updates,omitempty" jsonschema:"Optional public GitHub batch collector. Repositories are owner/repo names (max 20), days defaults to 3. Runs before the model, no per-repository tool calls needed. Omit on update to preserve; send empty repositories to disable."`
+	Name          string                `json:"name" jsonschema:"A short name for the task, at most 40 characters."`
+	Prompt        string                `json:"prompt" jsonschema:"What you will be told at each run, as an instruction to yourself: what to do, where to post, what to leave out. You will have no one to ask then."`
+	Schedule      string                `json:"schedule" jsonschema:"daily, weekly or interval."`
+	Hour          int                   `json:"hour,omitempty" jsonschema:"For daily and weekly: the hour, 0 to 23, China Standard Time."`
+	Minute        int                   `json:"minute,omitempty" jsonschema:"For daily and weekly: the minute, 0 to 59."`
+	Weekdays      []int                 `json:"weekdays,omitempty" jsonschema:"For weekly: the days, 0 for Sunday, 1 for Monday, to 6 for Saturday."`
+	IntervalHours int                   `json:"interval_hours,omitempty" jsonschema:"For interval: hours between runs, 1 to 168."`
+	AutoApprove   bool                  `json:"auto_approve,omitempty" jsonschema:"Posting and replying at runs go ahead without the owner confirming them. Only when the owner asked for that."`
+	Enabled       *bool                 `json:"enabled,omitempty" jsonschema:"False keeps the task without running it."`
 }
 
 func (a taskToolArgs) body() agentTaskBody {
 	return agentTaskBody{Name: a.Name, Prompt: a.Prompt, Schedule: a.Schedule, Hour: a.Hour, Minute: a.Minute,
-		Weekdays: a.Weekdays, IntervalHours: a.IntervalHours, AutoApprove: a.AutoApprove, Enabled: a.Enabled}
+		Weekdays: a.Weekdays, IntervalHours: a.IntervalHours, AutoApprove: a.AutoApprove, Enabled: a.Enabled, GitHubUpdates: a.GitHubUpdates}
 }
 
 type taskToolUpdate struct {
@@ -552,7 +596,7 @@ type taskToolID struct {
 }
 
 // agentTaskTools are the tools a task's run does without.
-var agentTaskTools = []string{"list_tasks", "create_task", "update_task", "delete_task"}
+var agentTaskTools = []string{"list_tasks", "create_task", "update_task", "delete_task", "preview_github_updates"}
 
 // turnKey carries the turn a tool is called in.
 type turnKey struct{}
@@ -589,6 +633,11 @@ type taskView struct {
 }
 
 func (s *Server) registerTaskTools() {
+	addTurnTool(s, "preview_github_updates", "Test a GitHub collection plan before attaching it to a scheduled task. Fetches public metadata and recent releases in a batch, with no model calls, posting, or saved snapshots. Uses web quota per HTTP request. Pass the same repositories and days to create_task/update_task.github_updates after checking the result.", false,
+		func(ctx context.Context, t *agentTurn, cfg githubupdates.Config) (any, error) {
+			return s.collectTaskGitHub(ctx, t, &cfg, false)
+		})
+	s.agentTools["preview_github_updates"].Limit = 128 << 10
 	view := func(t *store.AgentTask) taskView { return taskView{t, taskWords(t)} }
 	// The task, if it is one of this agent's.
 	own := func(ctx context.Context, t *agentTurn, id int64) (*store.AgentTask, error) {

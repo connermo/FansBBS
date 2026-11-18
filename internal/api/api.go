@@ -65,7 +65,8 @@ type Config struct {
 	TavilyKey, TavilyURL string
 	// GitHubToken, when set, is sent with the GitHub API calls link
 	// previews make, which without one are limited to 60 an hour.
-	GitHubToken string
+	GitHubToken  string
+	GitHubAPIURL string // Test API override, only with LinkPreviewAllowPrivate.
 	// Mail delivers the site's mail. Without it no mail is sent and email
 	// addresses count as confirmed.
 	Mail mail.Sender
@@ -184,8 +185,12 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.agentTools, s.secrets = agentToolSet{}, cfg.Secrets
 	s.llmSite, s.llmOwn = newLLMClients(cfg.LLMAllowPrivate)
 	s.links = newLinkFetcher(cfg.LinkPreviewAllowPrivate, cfg.GitHubToken)
+	if cfg.LinkPreviewAllowPrivate && cfg.GitHubAPIURL != "" {
+		s.links.githubAPI = cfg.GitHubAPIURL
+	}
 	s.registerWebTools(cfg.SearchURL, cfg.TavilyKey, cfg.TavilyURL)
 	s.registerTaskTools()
+	s.registerScriptTools()
 	if s.cache == nil {
 		s.cache = cache.NewMemory(ctx)
 	}
@@ -284,6 +289,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	s.registerAgentMemory(api)
 	s.registerAgentImages(ctx, api)
 	s.registerAgentTasks(api)
+	s.registerAgentScripts(api)
 	s.registerAgentLogs(api)
 	s.registerSiteAgents(api)
 	s.registerAgentProfiles(api)

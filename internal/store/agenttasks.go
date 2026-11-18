@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"git.cocotask.com/connermo/fansbbs/internal/githubupdates"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -10,39 +12,51 @@ import (
 
 // AgentTask has an agent do something on a schedule, for its owner.
 type AgentTask struct {
-	ID            int64      `json:"id"`
-	AgentID       int64      `json:"agent_id"`
-	ChatID        *int64     `json:"chat_id,omitempty" doc:"The chat its runs are in; set once it has run."`
-	Name          string     `json:"name"`
-	Prompt        string     `json:"prompt" doc:"What the agent is told at each run."`
-	Schedule      string     `json:"schedule" enum:"daily,weekly,interval" doc:"daily at hour:minute, weekly on the weekdays at hour:minute, or every interval_hours hours; times are China Standard Time."`
-	Hour          int        `json:"hour"`
-	Minute        int        `json:"minute"`
-	Weekdays      []int      `json:"weekdays" doc:"For weekly: the days, 0 for Sunday to 6 for Saturday."`
-	IntervalHours int        `json:"interval_hours"`
-	AutoApprove   bool       `json:"auto_approve" doc:"Posting and replying go ahead without the owner confirming; other actions still wait for them."`
-	Enabled       bool       `json:"enabled"`
-	NextRunAt     *time.Time `json:"next_run_at,omitempty"`
-	LastRunAt     *time.Time `json:"last_run_at,omitempty"`
-	LastStatus    string     `json:"last_status" doc:"How the last run ended: done, awaiting (an action waits for the owner), error, quota, busy, missed or skipped; empty before the first."`
-	LastError     string     `json:"last_error,omitempty"`
-	Failures      int        `json:"failures" doc:"Runs in a row that failed; at five the task is turned off."`
-	Running       bool       `json:"running"`
-	CreatedAt     time.Time  `json:"created_at"`
-	UpdatedAt     time.Time  `json:"updated_at"`
+	ScriptID       *int64                `json:"script_id,omitempty"`
+	ScriptName     string                `json:"script_name,omitempty"`
+	ScriptState    json.RawMessage       `json:"-"`
+	ScriptFailures int                   `json:"script_failures,omitempty"`
+	ScriptError    string                `json:"script_error,omitempty"`
+	ID             int64                 `json:"id"`
+	AgentID        int64                 `json:"agent_id"`
+	ChatID         *int64                `json:"chat_id,omitempty" doc:"The chat its runs are in; set once it has run."`
+	Name           string                `json:"name"`
+	GitHubUpdates  *githubupdates.Config `json:"github_updates,omitempty" doc:"Optional batch collection before the model runs."`
+	Prompt         string                `json:"prompt" doc:"What the agent is told at each run."`
+	Schedule       string                `json:"schedule" enum:"daily,weekly,interval" doc:"daily at hour:minute, weekly on the weekdays at hour:minute, or every interval_hours hours; times are China Standard Time."`
+	Hour           int                   `json:"hour"`
+	Minute         int                   `json:"minute"`
+	Weekdays       []int                 `json:"weekdays" doc:"For weekly: the days, 0 for Sunday to 6 for Saturday."`
+	IntervalHours  int                   `json:"interval_hours"`
+	AutoApprove    bool                  `json:"auto_approve" doc:"Posting and replying go ahead without the owner confirming; other actions still wait for them."`
+	Enabled        bool                  `json:"enabled"`
+	NextRunAt      *time.Time            `json:"next_run_at,omitempty"`
+	LastRunAt      *time.Time            `json:"last_run_at,omitempty"`
+	LastStatus     string                `json:"last_status" doc:"How the last run ended: done, awaiting (an action waits for the owner), error, quota, busy, missed or skipped; empty before the first."`
+	LastError      string                `json:"last_error,omitempty"`
+	Failures       int                   `json:"failures" doc:"Runs in a row that failed; at five the task is turned off."`
+	Running        bool                  `json:"running"`
+	CreatedAt      time.Time             `json:"created_at"`
+	UpdatedAt      time.Time             `json:"updated_at"`
 }
 
 const agentTaskColumns = `t.id, t.agent_id, t.chat_id, t.name, t.prompt, t.schedule, t.hour, t.minute, t.weekdays, t.interval_hours,
 	t.auto_approve, t.enabled, t.next_run_at, t.last_run_at, t.last_status, t.last_error, t.failures,
-	COALESCE(t.running_until > now(), false), t.created_at, t.updated_at`
+	COALESCE(t.running_until > now(), false), t.created_at, t.updated_at, t.github_updates, t.script_id, COALESCE((SELECT name FROM agent_scripts WHERE id=t.script_id),''), t.script_state, t.script_failures, t.script_error`
 
 func scanAgentTask(row pgx.Row) (*AgentTask, error) {
 	var t AgentTask
+	var github []byte
 	err := row.Scan(&t.ID, &t.AgentID, &t.ChatID, &t.Name, &t.Prompt, &t.Schedule, &t.Hour, &t.Minute, &t.Weekdays, &t.IntervalHours,
 		&t.AutoApprove, &t.Enabled, &t.NextRunAt, &t.LastRunAt, &t.LastStatus, &t.LastError, &t.Failures,
-		&t.Running, &t.CreatedAt, &t.UpdatedAt)
+		&t.Running, &t.CreatedAt, &t.UpdatedAt, &github, &t.ScriptID, &t.ScriptName, &t.ScriptState, &t.ScriptFailures, &t.ScriptError)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
+	}
+	if err == nil && len(github) > 0 {
+		if e := json.Unmarshal(github, &t.GitHubUpdates); e != nil {
+			return nil, e
+		}
 	}
 	if t.Weekdays == nil {
 		t.Weekdays = []int{}
@@ -85,20 +99,33 @@ func (s *Store) AgentTask(ctx context.Context, id int64) (*AgentTask, error) {
 // SaveAgentTask makes a task, or with an id changes it. A change clears
 // its failures.
 func (s *Store) SaveAgentTask(ctx context.Context, t AgentTask) (*AgentTask, error) {
+	var github any
+	if t.GitHubUpdates != nil {
+		raw, err := json.Marshal(t.GitHubUpdates)
+		if err != nil {
+			return nil, err
+		}
+		github = raw
+	}
 	if t.Weekdays == nil {
 		t.Weekdays = []int{}
 	}
 	if t.ID == 0 {
 		return scanAgentTask(s.pool.QueryRow(ctx, `WITH t AS (
-		 INSERT INTO agent_tasks (agent_id, name, prompt, schedule, hour, minute, weekdays, interval_hours, auto_approve, enabled, next_run_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *) SELECT `+agentTaskColumns+` FROM t`,
-			t.AgentID, t.Name, t.Prompt, t.Schedule, t.Hour, t.Minute, t.Weekdays, t.IntervalHours, t.AutoApprove, t.Enabled, t.NextRunAt))
+		 INSERT INTO agent_tasks (agent_id, name, prompt, schedule, hour, minute, weekdays, interval_hours, auto_approve, enabled, next_run_at, github_updates)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *) SELECT `+agentTaskColumns+` FROM t`,
+			t.AgentID, t.Name, t.Prompt, t.Schedule, t.Hour, t.Minute, t.Weekdays, t.IntervalHours, t.AutoApprove, t.Enabled, t.NextRunAt, github))
 	}
 	return scanAgentTask(s.pool.QueryRow(ctx, `WITH t AS (
 	 UPDATE agent_tasks SET name = $2, prompt = $3, schedule = $4, hour = $5, minute = $6, weekdays = $7, interval_hours = $8,
-	        auto_approve = $9, enabled = $10, next_run_at = $11, failures = 0, updated_at = now()
+	        auto_approve = $9, enabled = $10, next_run_at = $11, github_updates = $12, failures = 0, updated_at = now(),
+ script_id=CASE WHEN prompt=$3 AND github_updates IS NOT DISTINCT FROM $12::jsonb THEN script_id END,
+ script_state=CASE WHEN prompt=$3 AND github_updates IS NOT DISTINCT FROM $12::jsonb THEN script_state ELSE '{}'::jsonb END,
+ script_failures=CASE WHEN prompt=$3 AND github_updates IS NOT DISTINCT FROM $12::jsonb THEN script_failures ELSE 0 END,
+ script_error=CASE WHEN prompt=$3 AND github_updates IS NOT DISTINCT FROM $12::jsonb THEN script_error ELSE '' END,
+ script_last_failed_id=CASE WHEN prompt=$3 AND github_updates IS NOT DISTINCT FROM $12::jsonb THEN script_last_failed_id END
 	 WHERE id = $1 AND deleted_at IS NULL RETURNING *) SELECT `+agentTaskColumns+` FROM t`,
-		t.ID, t.Name, t.Prompt, t.Schedule, t.Hour, t.Minute, t.Weekdays, t.IntervalHours, t.AutoApprove, t.Enabled, t.NextRunAt))
+		t.ID, t.Name, t.Prompt, t.Schedule, t.Hour, t.Minute, t.Weekdays, t.IntervalHours, t.AutoApprove, t.Enabled, t.NextRunAt, github))
 }
 
 func (s *Store) DeleteAgentTask(ctx context.Context, id int64) error {

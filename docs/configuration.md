@@ -52,3 +52,6 @@
 | `FANSBBS_DIRECT_UPLOAD_MB` | `1024` | 直传到对象存储的单个文件上限 |
 
 数据库连接默认把随机读代价（`random_page_cost`）设为 1.1，适合 SSD 或数据全在内存的情况；可以在 `DATABASE_URL` 里另行指定。
+
+
+Agent 自动准备程序使用内嵌 JavaScript/WebAssembly 沙箱，不需要单独服务或共享认证值。站点设置 `agent_scripts_enabled` 控制 Agent 是否可试跑和绑定准备程序（默认开启），联网仍需原 Agent 和站点联网权限。详见[部署说明](deployment.md#agent-自动准备程序)。

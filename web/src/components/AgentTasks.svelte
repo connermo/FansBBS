@@ -30,6 +30,31 @@
   let saving = $state(false)
   let removing = $state({ open: false, task: null, busy: false })
   let scroller = $state()
+  let scriptDialog = $state({ open: false, busy: false, task: null, script: null, error: '' })
+  async function inspectScript(t) {
+    scriptDialog = { open: true, busy: true, task: t, script: null, error: '' }
+    try {
+      const script = await api('GET', `/api/v1/agents/${id}/scripts/${t.script_id}`)
+      if (scriptDialog.task?.id === t.id) scriptDialog.script = script
+    } catch (err) {
+      if (scriptDialog.task?.id === t.id) scriptDialog.error = err.message
+    } finally {
+      if (scriptDialog.task?.id === t.id) scriptDialog.busy = false
+    }
+  }
+  async function disableScript() {
+    scriptDialog.busy = true
+    try {
+      await api('DELETE', `/api/v1/agent-tasks/${scriptDialog.task.id}/script`)
+      scriptDialog.open = false
+      toast('已停用准备程序，任务继续按原指令运行')
+      await refresh()
+    } catch (err) {
+      scriptDialog.error = err.message
+    } finally {
+      scriptDialog.busy = false
+    }
+  }
 
   const canWrite = $derived(agent?.settings?.tools?.includes('write'))
   const running = $derived(items.some((t) => t.running))
@@ -189,6 +214,21 @@
             <span>指令 <em>每次运行时发给它的话</em></span>
             <textarea class="input" rows="4" maxlength="4000" placeholder="例如：搜一下今天的 AI 新闻，挑三条最重要的，在 AI 新闻版发一个汇总帖，附上来源链接。" bind:value={form.prompt}></textarea>
           </label>
+          <details class="field" open={form.github_enabled}>
+            <summary>运行前采集 GitHub 更新</summary>
+            <label class="check">
+              <input type="checkbox" bind:checked={form.github_enabled} />
+              <span>批量读取仓库和近期版本，再交给 Agent 总结。需要开启联网权限，按实际请求计入联网额度。</span>
+            </label>
+            {#if form.github_enabled}
+              <label class="field">
+                <span>仓库 <em>每行一个 owner/repo，最多 20 个</em></span>
+                <textarea class="input" rows="5" placeholder="openai/codex&#10;ollama/ollama" bind:value={form.github_repositories}></textarea>
+              </label>
+              <label class="inline">检查最近 <input class="input hours" type="number" min="1" max="7" bind:value={form.github_days} aria-label="GitHub 更新天数" /> 天的版本</label>
+              <p class="muted small">每个仓库检查最新 10 个版本，保留安全修复等更新说明；历史快照积累后提供 Star 增量。失败、截断和范围不足会注明。</p>
+            {/if}
+          </details>
           <div class="field">
             <span>时间</span>
             <div class="seg" role="radiogroup" aria-label="重复方式">
@@ -251,6 +291,11 @@
             </label>
           </div>
           <p class="prompt">{t.prompt}</p>
+          {#if t.script_id}
+            <p class="muted small">已自动优化数据准备：{t.script_name} <button class="btn small plain" onclick={() => inspectScript(t)}>查看程序</button></p>
+          {/if}
+          {#if t.script_error}<p class="error-text small">准备程序：{t.script_error}{#if t.script_failures >= 3}（已自动停用，继续按原指令运行）{/if}</p>{/if}
+          {#if t.github_updates?.repositories?.length}<p class="muted small">运行前采集 {t.github_updates.repositories.length} 个 GitHub 仓库，检查最近 {t.github_updates.days || 3} 天</p>{/if}
           <p class="state-line">
             {#if t.running}
               <span class="tag running">运行中…</span>
@@ -273,6 +318,21 @@
     </div>
   {/if}
 </div>
+
+<Dialog bind:open={scriptDialog.open} title="自动准备程序">
+  {#if scriptDialog.busy && !scriptDialog.script}<p>正在读取…</p>{/if}
+  {#if scriptDialog.error}<p class="error-text" role="alert">{scriptDialog.error}</p>{/if}
+  {#if scriptDialog.script}
+    <p><strong>{scriptDialog.script.name}</strong> · 版本 #{scriptDialog.script.id}</p>
+    <p class="muted">{scriptDialog.script.description || 'Agent 生成并试跑的数据准备程序，每次任务先执行，再将结果交给模型。'}</p>
+    <p class="muted small">允许读取：{scriptDialog.script.allowed_hosts?.join('、') || '仅处理输入数据及已授权的搜索结果'}</p>
+    <pre style="max-height: 45vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px">{scriptDialog.script.code}</pre>
+  {/if}
+  <div class="actions">
+    <button class="btn" onclick={() => (scriptDialog.open = false)}>关闭</button>
+    <button class="btn" disabled={scriptDialog.busy} onclick={disableScript}>停用准备程序</button>
+  </div>
+</Dialog>
 
 <Dialog bind:open={removing.open} title="删除任务">
   <p>删除「{removing.task?.name}」后它不再运行；它的对话和发过的内容都会保留。</p>
