@@ -126,6 +126,8 @@
   header { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 12px; }
   header strong { white-space: nowrap; font-size: var(--font-size-body, 14px); }
   header :global(.select) { flex: 1; min-width: 0; }
+  .post-assistant header :global(.select) { flex: 0 1 auto; }
+  .post-assistant header > button { flex: none; margin-inline-start: auto; }
   .post-assistant header :global(.select .trigger) { height: 32px; gap: 8px; padding-inline: 8px; }
   @media (max-width: 767px) {
     .post-assistant header :global(.select .trigger) { height: 38px; }
