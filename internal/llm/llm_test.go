@@ -142,6 +142,38 @@ func TestModelSamplingDefaults(t *testing.T) {
 	}
 }
 
+func TestOpenRouterProviderRouting(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		provider *llm.ProviderRouting
+		want     string
+	}{
+		{name: "automatic"},
+		{name: "pinned", provider: &llm.ProviderRouting{Order: []string{"inference-net/us"}}, want: `{"order":["inference-net/us"],"allow_fallbacks":false}`},
+		{name: "fallback", provider: &llm.ProviderRouting{Order: []string{"inference-net/us"}, AllowFallbacks: true}, want: `{"order":["inference-net/us"],"allow_fallbacks":true}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const model = "deepseek/deepseek-v4.1-flash-1017"
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]json.RawMessage
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				if string(body["provider"]) != tc.want || string(body["model"]) != `"`+model+`"` {
+					t.Errorf("unexpected model or provider: %s, %s", body["model"], body["provider"])
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
+			}))
+			defer srv.Close()
+			c := &llm.Client{HTTP: srv.Client()}
+			if _, err := c.Stream(context.Background(), llm.Endpoint{BaseURL: srv.URL, Model: model, Provider: tc.provider}, llm.Request{}, nil); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestStreamRecovery(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

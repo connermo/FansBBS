@@ -55,16 +55,6 @@ function storedSort() {
   }
 }
 
-// filter is 'all' or 'unread': the latter shows only posts the visitor has
-// not read, in lists that can be sorted.
-function storedFilter() {
-  try {
-    return localStorage.getItem('fansbbs.filter') === 'unread' ? 'unread' : 'all'
-  } catch {
-    return 'all'
-  }
-}
-
 // How far back the hot list looks.
 export const periods = [
   ['day', '今天'],
@@ -83,7 +73,7 @@ function storedPeriod() {
   }
 }
 
-export const prefs = $state({ sort: storedSort(), filter: storedFilter(), period: storedPeriod() })
+export const prefs = $state({ sort: storedSort(), filter: 'all', period: storedPeriod() })
 
 export function setPeriod(period) {
   prefs.period = period
@@ -105,11 +95,6 @@ export function setSort(sort) {
 
 export function setFilter(filter) {
   prefs.filter = filter
-  try {
-    localStorage.setItem('fansbbs.filter', filter)
-  } catch {
-    // See setSort.
-  }
 }
 
 // The middle column's post list. source says which posts: all forums, one

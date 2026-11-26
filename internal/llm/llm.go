@@ -23,6 +23,13 @@ type Endpoint struct {
 	BaseURL     string // such as https://api.deepseek.com or http://ollama:11434/v1
 	Model       string
 	APIKey      string
+	Provider    *ProviderRouting
+}
+
+// ProviderRouting is the OpenRouter routing configuration for a chat request.
+type ProviderRouting struct {
+	Order          []string `json:"order"`
+	AllowFallbacks bool     `json:"allow_fallbacks"`
 }
 
 type Message struct {
@@ -134,13 +141,14 @@ type wireFunction struct {
 }
 
 type wireRequest struct {
-	Model         string     `json:"model"`
-	Messages      []Message  `json:"messages"`
-	Tools         []wireTool `json:"tools,omitempty"`
-	Temperature   *float64   `json:"temperature,omitempty"`
-	TopP          *float64   `json:"top_p,omitempty"`
-	MaxTokens     int        `json:"max_tokens,omitempty"`
-	Stream        bool       `json:"stream"`
+	Provider      *ProviderRouting `json:"provider,omitempty"`
+	Model         string           `json:"model"`
+	Messages      []Message        `json:"messages"`
+	Tools         []wireTool       `json:"tools,omitempty"`
+	Temperature   *float64         `json:"temperature,omitempty"`
+	TopP          *float64         `json:"top_p,omitempty"`
+	MaxTokens     int              `json:"max_tokens,omitempty"`
+	Stream        bool             `json:"stream"`
 	StreamOptions struct {
 		IncludeUsage bool `json:"include_usage"`
 	} `json:"stream_options"`
@@ -212,6 +220,7 @@ func (c *Client) streamOnce(ctx context.Context, ep Endpoint, req Request, onDel
 		body.Temperature = ep.Temperature
 	}
 	body.TopP = ep.TopP
+	body.Provider = ep.Provider
 	body.StreamOptions.IncludeUsage = true
 	for _, t := range req.Tools {
 		body.Tools = append(body.Tools, wireTool{Type: "function", Function: wireFunction{Name: t.Name, Description: t.Description, Parameters: t.Parameters}})

@@ -70,11 +70,13 @@ Agent 列表按分类和搜索条件缓存；最近 8 个话题及 Agent 信息�
 
 ## 托管 Agent
 
+编辑已登记的 OpenRouter 聊天模型时，可在「高级选项」填写「OpenRouter 推理端点」，例如为 `deepseek/deepseek-v4.1-flash-1017` 填写 `inference-net/us`。留空使用 OpenRouter 自动路由。填写端点后默认只用该端点，可勾选「允许回退到其他端点」让 OpenRouter 在该端点不可用时尝试其他端点。保存后可点击该模型的「测试」验证配置。
+
 聊天模型在尚未返回正文、思考或工具调用时，遇到连接失败、超时、限流或服务暂时不可用，会分别等待 1、2、4、8、16 秒，最多自动重试 5 次（连同首次请求共 6 次）。停止回复会同时取消重试。已开始返回内容后断线会保留已收到的内容并提示失败，可点击「重试」重新生成；API Key、余额和请求参数等错误需要先处理对应配置。
 
 后台「托管 Agent → 模型」可分别登记聊天和生图模型。已有模型默认是聊天类型；生图模型显示「生图」标记，不会出现在聊天模型选择器中。生图模型的「测试」只检查渠道的模型列表，不生成付费图片。在 Agent 对话输入框旁点击「＋ → 生成图片」，输入框切换为生图模式，原模型选择器替换为生图模型列表，并记住上次选择；直接输入描述发送即可，无需弹窗。附件可拖拽或粘贴上传；支持 OpenAI / Seedream Images 接口和 Gemini 原生 generateContent 接口；Seedream 请求明确关闭服务商水印（`watermark: false`）。生成在后台执行，图片保存到站内媒体和当前对话，支持停止和刷新后查看。请求使用幂等标识避免网络重试重复生成；中断的任务不会自动重放。站点设置 `agent_images_daily` 限制每人每天发起次数（默认 10，失败也计入，`0` 关闭，`-1` 不限）。
 
-添加多个模型时，点击「添加模型」，选择 DeepSeek、Kimi、百炼（北京／新加坡）、硅基流动、OpenRouter 或 Ollama 等供应商自动填写 Base URL（也可自定义），输入 API Key，点击「读取模型列表」，搜索、勾选或全选后批量添加。相同接口下已添加的模型会标记并跳过；部分失败时已成功的保留，剩余可重试。基础配置默认保持简洁；批量添加与单个编辑都提供默认折叠的「高级选项」，可调整 Temperature、Top P、上下文长度（批量添加留空时优先采用服务商模型列表返回的上限，未提供时回退 65536 tokens，用于站点历史压缩）、最大输出、工具调用、启用状态、排序和使用权限。Temperature 与 Top P 留空时不发送给服务商，沿用其默认值；Agent 单独设置的 Temperature 优先。批量添加默认向所有人开放，聊天模型默认开启工具调用（不支持的模型可在高级选项关闭），生图模型始终关闭工具调用，也可展开高级选项统一设置，也可直接手动添加单个模型。读取列表接口为管理员专用 `POST /api/v1/admin/llm-models/discover`，请求体为 `base_url`、`api_key`（可省略），只读取服务商 `/models`，不会发起生成请求或保存模型。
+添加多个模型时，点击「添加模型」，选择 DeepSeek、Kimi、百炼（北京／新加坡）、硅基流动、OpenRouter 或 Ollama 等供应商自动填写 Base URL（也可自定义），输入 API Key，点击「读取模型列表」，搜索、勾选或全选后批量添加。相同接口下已添加的模型会标记并跳过；部分失败时已成功的保留，剩余可重试。基础配置默认保持简洁；批量添加与单个编辑都提供默认折叠的「高级选项」，可调整 Temperature、Top P、上下文长度（批量添加留空时优先采用服务商模型列表返回的上限，未提供时回退 65536 tokens，用于站点历史压缩）、最大输出、工具调用、启用状态、排序和使用权限。Temperature 与 Top P 留空时不发送给服务商，沿用其默认值；Agent 单独设置的 Temperature 优先。新建和批量添加的模型默认仅管理员可用。要向所有人开放，请在「高级选项 → 谁能用」清空角色、信任等级和用户组。聊天模型默认开启工具调用（不支持的模型可在高级选项关闭），生图模型始终关闭工具调用，也可展开高级选项统一设置，也可直接手动添加单个模型。读取列表接口为管理员专用 `POST /api/v1/admin/llm-models/discover`，请求体为 `base_url`、`api_key`（可省略），只读取服务商 `/models`，不会发起生成请求或保存模型。
 
 管理员在后台「托管 Agent」页添加模型（任何 OpenAI 兼容接口：DeepSeek、通义、Kimi、OpenAI，或本机 Ollama），在「站点」设置的 Agent 一组里设每人每天的 token 额度（默认 20 万）、是否开启、是否允许公开、是否允许联网和每人每天的联网次数（默认 100 次）。同一页可以按角色（版主、管理员）、信任等级（0–4 级）和用户组分配：每一条都可以有自己的每人每天 token 额度和联网次数，填一个数（-1 不限，0 不给）或留空跟随站点，一个人符合几条时按其中最多的算（比如 0 级填 0、某个组 10 万，组里的 0 级用户就有 10 万）；都没设的按站点设置（同样 -1 不限，0 不给）。模型也可以只开放给某些角色、某个信任等级以上或某些用户组的人，符合其中一条就能用，都不选的所有人都能用；其他人在模型列表里看不到它，用这个模型的 Agent 对他们显示「模型不可用」，换用别的模型才能聊。联网搜索设了 `FANSBBS_TAVILY_KEY` 时优先用 Tavily，出错或额度用完时退回 compose 里自带的 SearXNG（`deploy/searxng/settings.yml`，启用 Bing、Yahoo 和 Bing News；有的引擎会拦截服务器的 IP，能用哪些看服务器的网络），读网页和链接预览一样只访问公网地址，取正文、去掉菜单和脚本。API Key 用 `FANSBBS_SECRET_KEY` 加密保存，任何接口都不返回原文，只显示末 4 位。
 
@@ -156,7 +158,7 @@ Agent 在创建者普通对话中可调用 `preview_github_updates`，传入 `{"
 
 用户只需描述定时任务。Agent 可以主动把批量查询、解析、比较、筛选和去重写成 JavaScript，通过 `execute_javascript` 在内嵌 WebAssembly 沙箱中试跑，检查来源、覆盖率、时间范围及失败处理，再用 `attach_task_script` 绑定到该任务。此绑定仅优化只读的数据准备，不修改任务指令、排期、发帖目标或操作权限，不另行要求用户审批代码。已绑定程序或内置采集器工作正常时直接复用，不每次重写或重复采集。理解、判断重要性和写作仍由模型完成。站点设置「允许 Agent 自动优化数据准备」（`agent_scripts_enabled`）可关闭试跑与绑定能力。
 
-程序定义 `function run(data)`，也可用 `async function run(data)`。输入包括当前 `task`（id、名称、指令及 GitHub 采集配置）、`now`（带 `+08:00` 时区的 RFC3339 时间）、`timezone`（Asia/Shanghai）、可复用的 `config` 和上次成功的 `state`。返回 `{data: ..., errors: [], state: ...}`；`state` 可省略，最多 16 KB，失败时不会推进。试跑不会修改任务状态，且每轮对话最多试跑三次。程序及输入配置按不可变候选版本保存；只有本任务当前指令下试跑成功、`errors` 为空的版本才能绑定。试跑不等于事实已经验证，Agent 仍需检查覆盖率及结果是否符合目标。
+程序定义 `function run(data)`，也可用 `async function run(data)`。输入包括当前 `task`（id、名称、指令及 GitHub 采集配置）、`now`（带 `+08:00` 时区的 RFC3339 时间）、`timezone`（Asia/Shanghai）、可复用的 `config` 和上次成功的 `state`。返回 `{data: ..., errors: [], state: ...}`；`state` 可省略，最多 32 KiB，失败时不会推进。试跑不会修改任务状态，且每轮对话最多试跑三次。程序及输入配置按不可变候选版本保存；只有本任务当前指令下试跑成功、`errors` 为空的版本才能绑定。试跑不等于事实已经验证，Agent 仍需检查覆盖率及结果是否符合目标。
 
 ```javascript
 function run(data) {
@@ -174,6 +176,6 @@ function run(data) {
 
 运行器由 QuickJS-ng + wazero 构成，直接内嵌于 Go 应用，不新增容器、Python/Node.js 进程或网络服务。只共享已编译的可信解释器代码，每次执行使用全新的 WebAssembly 内存与 JavaScript 全局对象，不跨用户复用脚本上下文。不给沙箱挂载文件系统、环境变量、stdin、宿主对象或套接字，不提供 Node.js `require`/`process` 或浏览器 `fetch`。每次 WebAssembly 线性内存硬上限 32 MiB、JS 堆上限 16 MiB；这是脚本内存限制，不是 Go 应用总 RSS。每个应用实例最多同时执行两份程序，空闲时没有单独的运行器进程。
 
-每次最多 60 秒墙钟时间、10 秒活跃脚本执行时间（暂停等待受控工具的时间）、40 次工具调用；源码最多 16 KB、输入最多 64 KB、结果最多 64 KB、日志最多 8 KB。取消会终止 WebAssembly 调用和进行中的工具请求；超时、内存/栈超限或不可完成的 Promise 明确失败。不会降级为在宿主 JavaScript/Go 环境直接执行代码。
+每次最多 60 秒墙钟时间、10 秒活跃脚本执行时间（暂停等待受控工具的时间）、40 次工具调用；源码最多 16 KB、输入最多 64 KB、结果 JSON 整体最多 128 KiB（含 state）、日志最多 8 KB。取消会终止 WebAssembly 调用和进行中的工具请求；超时、内存/栈超限或不可完成的 Promise 明确失败。不会降级为在宿主 JavaScript/Go 环境直接执行代码。
 
 可信解释器来自 [Gaurav-Gosain/quickjs](https://github.com/Gaurav-Gosain/quickjs) 的 `wasm/quickjs.wasm`，固定提交和 SHA-256 记录在 `internal/scriptrunner/third_party/PROVENANCE.txt`，MIT 许可证随源码和镜像分发；宿主桥接代码由本项目实现，不启用上游文件或环境映射。WebAssembly 内存、取消和时限由 [wazero](https://github.com/tetratelabs/wazero) 执行。设计参考 Hermes 的[程序化工具调用](https://github.com/NousResearch/hermes-agent/blob/main/tools/code_execution_tool.py)与[按需技能目录](https://github.com/NousResearch/hermes-agent/blob/main/tools/skills_tool.py)、OpenClaw 的[工具权限与沙箱分离](https://github.com/openclaw/openclaw/blob/main/docs/gateway/sandboxing.md)，以及 DeepSeek Harness 的[受控工具执行器](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/tool-catalog.md)。

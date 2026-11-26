@@ -19,7 +19,7 @@ func imageChat(t *testing.T, s agentSite, handler http.HandlerFunc) (int64, int6
 	t.Helper()
 	provider := httptest.NewServer(handler)
 	t.Cleanup(provider.Close)
-	model := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{"name": "生图", "kind": "image", "base_url": provider.URL + "/v1", "model": "gpt-image-2.5-sunburst", "api_key": testModelKey}).want(t, 201, "").id()
+	model := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{"name": "生图", "kind": "image", "base_url": provider.URL + "/v1", "model": "gpt-image-2.5-sunburst", "roles": []string{}, "api_key": testModelKey}).want(t, 201, "").id()
 	agent := s.agent(t, s.user, map[string]any{"name": "画图助手"})
 	chat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", agent), nil).want(t, 201, "").id()
 	return chat, model

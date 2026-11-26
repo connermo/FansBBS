@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -31,7 +32,7 @@ func (s *Server) registerOverview(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        "/api/v1/admin/overview",
 		Summary:     "How the site is doing (moderators)",
-		Description: "Signups, posts, replies, likes and active accounts today, this week and this month; what waits for a moderator; the last 30 days day by day.",
+		Description: "Site activity and weekly comparisons, moderation backlog, unanswered posts, forum participation, and first-week participation among recent signups.",
 		Tags:        []string{"administration"},
 		Security:    bearerAuth,
 	}, func(ctx context.Context, in *overviewInput) (*overviewOutput, error) {
@@ -45,9 +46,9 @@ func (s *Server) registerOverview(api huma.API) {
 				return nil, newError(http.StatusUnprocessableEntity, "", "tz must be an IANA time zone name")
 			}
 		}
-		// The figures are the same for everyone who asks within a minute,
-		// and counting them reads a month of activity.
-		key := "overview:" + loc.String()
+		// The content sections depend on the viewer's forum permissions.
+		viewer := viewerID(ctx)
+		key := "overview:v2:" + loc.String() + ":" + strconv.FormatInt(viewer, 10)
 		if raw, ok, err := s.cache.Get(ctx, key); err == nil && ok {
 			var o store.Overview
 			if json.Unmarshal(raw, &o) == nil {
@@ -55,7 +56,7 @@ func (s *Server) registerOverview(api huma.API) {
 			}
 		}
 		v, err, _ := s.counting.Do(key, func() (any, error) {
-			o, err := s.store.Overview(context.WithoutCancel(ctx), loc)
+			o, err := s.store.Overview(context.WithoutCancel(ctx), loc, viewer)
 			if err != nil {
 				return nil, err
 			}

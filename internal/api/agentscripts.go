@@ -29,7 +29,7 @@ type executeJavaScriptIn struct {
 	TaskID       int64           `json:"task_id,omitempty" jsonschema:"The task to optimize; omit during its scheduled run. Omit in ordinary chat for a one-off program (cannot then attach it to a task)."`
 	Name         string          `json:"name" jsonschema:"Short reusable program name."`
 	Description  string          `json:"description,omitempty" jsonschema:"When to reuse this program and what it returns."`
-	Code         string          `json:"code" jsonschema:"JavaScript defining function run(data), optionally async. Return {data: ..., errors: [strings], state: optional JSON}. data has config, now (RFC3339 +08:00), timezone, state, task. The global tools object provides fetch_json(url), fetch_text(url), fetch_many(urls, format='json' or 'text'), github_updates(repositories, days=3), web_search(query, topic='general', time_range=''). These are synchronous read-only host helpers; fetch_many batches up to 20 URLs. No Node.js, require, imports, filesystem, process, direct fetch or sockets. JSON, Date, arrays and standard JavaScript are available. Guest memory max 32MiB, tool calls max 40, individual raw HTTP responses max 128KB, output max 64KB, state max 16KB. Report missing coverage and real errors instead of inferring facts."`
+	Code         string          `json:"code" jsonschema:"JavaScript defining function run(data), optionally async. Return {data: ..., errors: [strings], state: optional JSON}. data has config, now (RFC3339 +08:00), timezone, state, task. The global tools object provides fetch_json(url), fetch_text(url), fetch_many(urls, format='json' or 'text'), github_updates(repositories, days=3), web_search(query, topic='general', time_range=''). These are synchronous read-only host helpers; fetch_many batches up to 20 URLs. No Node.js, require, imports, filesystem, process, direct fetch or sockets. JSON, Date, arrays and standard JavaScript are available. Guest memory max 32MiB, tool calls max 40, individual raw HTTP responses max 128KB, output max 128 KiB, state max 32 KiB. Report missing coverage and real errors instead of inferring facts."`
 	Input        json.RawMessage `json:"input,omitempty" jsonschema:"Reusable JSON config (max 16KB); passed as data.config. Current task/state/time are supplied by the server."`
 	AllowedHosts []string        `json:"allowed_hosts,omitempty" jsonschema:"At most 10 exact public hostnames the program needs. No schemes, paths or wildcards. Network helpers still require the task's original web permission and quota. github_updates requires api.github.com."`
 }
@@ -78,7 +78,8 @@ func addScriptTool[In any](s *Server, name, description string, fn func(context.
 	if err != nil {
 		panic(err)
 	}
-	s.agentTools[name] = &agentTool{Name: name, Description: description, Schema: raw, Kinds: []string{"tasks"}, Limit: 128 << 10,
+	// Allow for JSON-escaped logs and result metadata outside the script output.
+	s.agentTools[name] = &agentTool{Name: name, Description: description, Schema: raw, Kinds: []string{"tasks"}, Limit: scriptrunner.MaxOutput + (64 << 10),
 		call: func(ctx context.Context, args json.RawMessage) (any, error) {
 			t, _ := ctx.Value(turnKey{}).(*agentTurn)
 			if t == nil || !t.owner() || t.editor {
@@ -191,7 +192,7 @@ func (s *Server) runJavaScript(ctx context.Context, t *agentTurn, code string, c
 	result.Output.Errors = append(result.Output.Errors, partial...)
 	encoded, _ := json.Marshal(result.Output)
 	if len(encoded) > scriptrunner.MaxOutput {
-		return nil, fmt.Errorf("包含真实采集错误后的结果超过 64 KB，请缩小范围")
+		return nil, fmt.Errorf("包含真实采集错误后的结果超过 %d KiB，请缩小范围", scriptrunner.MaxOutput>>10)
 	}
 	return result, nil
 }

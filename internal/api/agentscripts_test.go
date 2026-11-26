@@ -264,7 +264,7 @@ func TestAgentScriptsAutonomousTaskLoop(t *testing.T) {
 	}))
 	defer model.Close()
 	s := newAgentSiteWith(t, api.Config{LinkPreviewAllowPrivate: true})
-	m := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{"name": "程序规划模型", "base_url": model.URL, "model": "planner", "api_key": "test"}).want(t, 201, "")
+	m := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{"name": "程序规划模型", "base_url": model.URL, "model": "planner", "roles": []string{}, "api_key": "test"}).want(t, 201, "")
 	agent := s.agent(t, s.user, map[string]any{"name": "自主优化", "tools": []string{"read", "web"}, "model_id": m.id()})
 	task := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/tasks", agent), map[string]any{"name": "每日检查", "prompt": "每天检查 " + upstream.URL + " 的版本变化并总结", "schedule": "daily", "hour": 10}).want(t, 201, "")
 	path := fmt.Sprintf("/api/v1/agent-tasks/%d/run", task.id())

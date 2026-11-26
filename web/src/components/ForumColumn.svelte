@@ -34,7 +34,7 @@
   import defaultWordmark from '../assets/wordmark.png'
   import defaultWordmark2x from '../assets/wordmark@2x.png'
   import { site } from '../lib/site.svelte.js'
-  import { forums, loadForums, unread, setFilter } from '../lib/feed.svelte.js'
+  import { forums, loadForums, unread } from '../lib/feed.svelte.js'
   import { route, link, navigate, forumPath, userPath } from '../lib/router.svelte.js'
   import { session, openAuth, logout, isAdmin, isStaff, moderatesAny } from '../lib/session.svelte.js'
   import { tags, loadTags, tagPath } from '../lib/tags.svelte.js'
@@ -85,18 +85,9 @@
   }}
 />
 
-<!-- A post count opens the list it is in showing only unread posts: the
-     click goes on to the link around it. -->
-{#snippet count(n, unit = '篇', posts = true)}
+{#snippet count(n, unit = '篇')}
   {#if n > 0}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <span
-      class="count"
-      class:posts
-      aria-label="{n} {unit}未读"
-      title={posts ? '只看未读' : undefined}
-      onclick={posts ? () => setFilter('unread') : undefined}>{n > 99 ? '99+' : n}</span
-    >
+    <span class="count" aria-label="{n} {unit}未读">{n > 99 ? '99+' : n}</span>
   {/if}
 {/snippet}
 
@@ -133,13 +124,13 @@
         ><Bookmark size={16} /><span class="label">我的收藏</span></a
       >
       <a href="/todos" class="item" class:current={route.page === 'todos' && !route.forumId} title={tip('我的待办')} onclick={go}>
-        <ClipboardList size={16} /><span class="label">我的待办</span>{@render count(todoInbox.pending, '项', false)}
+        <ClipboardList size={16} /><span class="label">我的待办</span>{@render count(todoInbox.pending, '项')}
       </a>
       <a href="/notifications" class="item" class:current={listing && route.kind === 'notifications'} title={tip('通知')} onclick={go}>
-        <Bell size={16} /><span class="label">通知</span>{@render count(unread.notifications + todoInbox.items.filter((n) => !n.read).length, '条', false)}
+        <Bell size={16} /><span class="label">通知</span>{@render count(unread.notifications + todoInbox.items.filter((n) => !n.read).length, '条')}
       </a>
       <a href="/messages" class="item" class:current={listing && route.kind === 'messages'} title={tip('私信')} onclick={go}>
-        <Mail size={16} /><span class="label">私信</span>{@render count(unread.messages, '个对话', false)}
+        <Mail size={16} /><span class="label">私信</span>{@render count(unread.messages, '个对话')}
       </a>
     {/if}
 
@@ -378,10 +369,6 @@
   .agent-pending {
     background: var(--warning-soft);
     color: var(--warning);
-  }
-
-  .count.posts:hover {
-    background: var(--accent-fill-hover);
   }
 
   .skeleton {

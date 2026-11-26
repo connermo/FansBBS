@@ -398,7 +398,6 @@
          post, back to the profile or home page. -->
     <h1>{#if hasHome}<a href={listHref()} onclick={link}>{title}</a>{:else}{title}{/if}</h1>
     <p>
-      {#if onlyUnread}<button class="filter" title="显示全部帖子" onclick={() => setFilter('all')}>只看未读<X size={12} /></button>{/if}
       {subtitle}{#if route.kind === 'forum' && forum?.moderators?.length}{subtitle ? ' · ' : ''}版主：{#each forum.moderators as m, i (m.id)}{i ? '、' : ''}<a
             class="mod"
             href={userPath(m.username)}
@@ -407,6 +406,14 @@
     </p>
   </div>
 
+  {/if}
+
+  {#if onlyUnread}
+    <div class="active-filters">
+      <button type="button" class="filter" title="显示全部帖子" aria-label="取消只看未读" onclick={() => setFilter('all')}>
+        只看未读 <X size={14} />
+      </button>
+    </div>
   {/if}
 
   <div class="list" bind:this={scroller} onscroll={listScrolled}>
@@ -706,20 +713,29 @@
     background: var(--border);
   }
 
+  .active-filters {
+    flex: none;
+    padding: 0 24px 8px;
+  }
+
   .filter {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
-    margin-right: 6px;
-    padding: 0 4px 0 6px;
+    gap: 6px;
+    min-height: 28px;
+    padding: 3px 8px;
     border: 0;
     border-radius: 4px;
     background: var(--accent-soft);
     color: var(--accent-strong);
     font: inherit;
-    font-size: var(--font-size-caption, 11px);
+    font-size: var(--font-size-secondary, 12px);
     line-height: 18px;
     cursor: pointer;
+  }
+
+  .filter:hover {
+    box-shadow: inset 0 0 0 1px currentColor;
   }
 
   .menu [aria-checked='true'] {

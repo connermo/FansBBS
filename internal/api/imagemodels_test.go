@@ -23,7 +23,7 @@ func TestImageModelRegistry(t *testing.T) {
 	}))
 	defer catalog.Close()
 	body := map[string]any{
-		"name": "生图模型", "base_url": catalog.URL + "/v1", "model": "gpt-image-2.5-sunburst",
+		"name": "生图模型", "base_url": catalog.URL + "/v1", "model": "gpt-image-2.5-sunburst", "roles": []string{},
 		"kind": "image", "api_key": testModelKey, "supports_tools": true,
 		"context_window": 65536, "max_output": 4096,
 	}

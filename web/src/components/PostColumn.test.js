@@ -2,7 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/svelte'
 import PostColumn from './PostColumn.svelte'
 import { api } from '../lib/api.js'
-import { feed, clearFeedCache } from '../lib/feed.svelte.js'
+import { feed, clearFeedCache, setFilter } from '../lib/feed.svelte.js'
 import { navigate } from '../lib/router.svelte.js'
 import { session } from '../lib/session.svelte.js'
 vi.mock('../lib/api.js', async (original) => ({ ...await original(), api: vi.fn() }))
@@ -14,7 +14,7 @@ beforeEach(() => {
   Element.prototype.scrollTo = vi.fn()
   api.mockReset().mockImplementation(async (method, path) => path === '/api/v1/posts' ? { items: [post(2), post(1)] } : { items: [], days: [] })
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); setFilter('all'); vi.unstubAllGlobals() })
 it('does not measure untouched rows, but preserves a scrolled anchor when posts arrive', async () => {
   const { container } = render(PostColumn)
   await screen.findByText('帖子 2')
@@ -37,4 +37,24 @@ it('does not measure untouched rows, but preserves a scrolled anchor when posts 
   expect(scroller.scrollTop).toBe(200)
   navigate('/f/1')
   await waitFor(() => expect(Element.prototype.scrollTo).toHaveBeenCalledWith(0, 0))
+})
+
+it('lets a signed-in reader cancel the unread filter from a forum with results', async () => {
+  session.user = { id: 1, username: 'alice' }
+  navigate('/f/1')
+  api.mockImplementation(async (method, path, options) => path === '/api/v1/forums/1/posts'
+    ? { items: options.query.unread ? [post(2)] : [post(2), post(1)] }
+    : { items: [], days: [] })
+
+  render(PostColumn)
+  await screen.findByText('帖子 1')
+  expect(screen.queryByRole('button', { name: '取消只看未读' })).toBeNull()
+  await fireEvent.click(screen.getByRole('button', { name: '排序' }))
+  await fireEvent.click(screen.getByRole('menuitemradio', { name: '只看未读' }))
+  const clearFilter = await screen.findByRole('button', { name: '取消只看未读' })
+  await waitFor(() => expect(screen.queryByText('帖子 1')).toBeNull())
+  expect(screen.getByText('帖子 2')).toBeTruthy()
+  await fireEvent.click(clearFilter)
+  await screen.findByText('帖子 1')
+  expect(screen.queryByRole('button', { name: '取消只看未读' })).toBeNull()
 })

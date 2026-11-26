@@ -10,9 +10,9 @@ import (
 )
 
 const MaxSource = 16 << 10
-const MaxOutput = 64 << 10
+const MaxOutput = 128 << 10
 const MaxInput = 64 << 10
-const MaxState = 16 << 10
+const MaxState = 32 << 10
 const MemoryPages = 512 // 32 MiB maximum guest linear memory, not host RSS.
 
 type Request struct {
@@ -73,11 +73,11 @@ Promise.resolve(run(` + encodedInput + `)).then(value=>{
 	}
 	raw, err := vm.stringValue(value, MaxOutput)
 	if err != nil {
-		return nil, fmt.Errorf("脚本须返回最多 64 KB 的 JSON 结果：%w", err)
+		return nil, fmt.Errorf("脚本须返回最多 %d KiB 的 JSON 结果：%w", MaxOutput>>10, err)
 	}
 	var output Output
 	if json.Unmarshal([]byte(raw), &output) != nil || output.Data == nil || output.Errors == nil || len(output.State) > MaxState {
-		return nil, fmt.Errorf("脚本须返回 data、errors 列表和可选 state（最多 16 KB）")
+		return nil, fmt.Errorf("脚本须返回 data、errors 列表和可选 state（最多 %d KiB）", MaxState>>10)
 	}
 	for _, problem := range vm.toolErrors {
 		found := false
@@ -93,7 +93,7 @@ Promise.resolve(run(` + encodedInput + `)).then(value=>{
 	}
 	checked, _ := json.Marshal(output)
 	if len(checked) > MaxOutput {
-		return nil, fmt.Errorf("包含真实工具错误后的结果超过 64 KB")
+		return nil, fmt.Errorf("包含真实工具错误后的结果超过 %d KiB", MaxOutput>>10)
 	}
 	return &Result{Output: output, Logs: vm.logs.String(), ToolCalls: vm.calls, Milliseconds: time.Since(start).Milliseconds(), MemoryBytes: vm.module.Memory().Size()}, nil
 }

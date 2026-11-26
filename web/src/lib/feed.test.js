@@ -210,16 +210,18 @@ describe('feed', () => {
     expect(feed.items.map((p) => p.viewer.unread)).toEqual([false, false])
   })
 
-  it('asks for unread posts only when the filter is on, and remembers it', async () => {
+  it('asks for unread posts only when the filter is on and keeps the choice in memory', async () => {
     api.mockResolvedValue({ items: [] })
     await loadFeed('a', { kind: 'all', sort: 'active', unread: true })
     expect(api).toHaveBeenLastCalledWith('GET', '/api/v1/posts', { query: { cursor: '', limit: 30, sort: 'active', unread: true } })
     await loadFeed('f', { kind: 'forum', forumId: 4, sort: 'newest', unread: true })
     expect(api).toHaveBeenLastCalledWith('GET', '/api/v1/forums/4/posts', { query: { cursor: '', limit: 30, sort: 'newest', unread: true } })
+    localStorage.removeItem('fansbbs.filter')
     setFilter('unread')
-    expect([prefs.filter, localStorage.getItem('fansbbs.filter')]).toEqual(['unread', 'unread'])
+    expect(prefs.filter).toBe('unread')
+    expect(localStorage.getItem('fansbbs.filter')).toBeNull()
     setFilter('all')
-    expect(localStorage.getItem('fansbbs.filter')).toBe('all')
+    expect(prefs.filter).toBe('all')
   })
 
   it('hands back what mark-all-read did, and undoes it', async () => {

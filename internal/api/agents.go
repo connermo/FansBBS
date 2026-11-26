@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,6 +37,12 @@ const (
 )
 
 var agentColors = []string{"", "green", "blue", "purple", "orange", "red", "pink", "gray"}
+
+var openRouterEndpointPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*(/[a-zA-Z0-9][a-zA-Z0-9._-]*)*$`)
+
+func isOpenRouterURL(u *url.URL) bool {
+	return u.Scheme == "https" && slices.Contains([]string{"openrouter.ai", "us.openrouter.ai", "eu.openrouter.ai"}, strings.ToLower(u.Hostname()))
+}
 
 type agentBody struct {
 	Name             string   `json:"name" minLength:"1" maxLength:"32"`
@@ -167,21 +174,23 @@ type agentMessagesOutput struct {
 }
 
 type llmModelBody struct {
-	Temperature   *float64 `json:"temperature,omitempty" required:"false" nullable:"true" minimum:"0" maximum:"2"`
-	TopP          *float64 `json:"top_p,omitempty" required:"false" nullable:"true" minimum:"0" maximum:"1"`
-	Name          string   `json:"name" minLength:"1" maxLength:"64"`
-	BaseURL       string   `json:"base_url" minLength:"1" maxLength:"300"`
-	Model         string   `json:"model" minLength:"1" maxLength:"100"`
-	Kind          *string  `json:"kind,omitempty" enum:"chat,image" doc:"Defaults to chat on creation; omitted on update keeps the existing type."`
-	APIKey        *string  `json:"api_key,omitempty" maxLength:"300" doc:"Leave it out to keep the key set before; empty to remove it."`
-	ContextWindow int      `json:"context_window,omitempty" minimum:"0" maximum:"10000000"`
-	MaxOutput     int      `json:"max_output,omitempty" minimum:"0" maximum:"1000000"`
-	SupportsTools *bool    `json:"supports_tools,omitempty"`
-	Enabled       *bool    `json:"enabled,omitempty"`
-	Sort          int      `json:"sort,omitempty"`
-	GroupIDs      []int64  `json:"group_ids,omitempty" maxItems:"100" doc:"Offer it to these groups."`
-	Roles         []string `json:"roles,omitempty" maxItems:"2" enum:"moderator,admin" doc:"Offer it to these roles."`
-	MinTrust      *int     `json:"min_trust,omitempty" minimum:"0" maximum:"4" doc:"Offer it from this trust level up. With no group, role or trust level it is for everyone; otherwise for whoever matches any."`
+	OpenRouterEndpoint       *string  `json:"openrouter_endpoint,omitempty" maxLength:"120" doc:"OpenRouter endpoint slug, such as inference-net/us. Empty restores automatic routing; omitted keeps the saved value."`
+	OpenRouterAllowFallbacks *bool    `json:"openrouter_allow_fallbacks,omitempty" doc:"Allow OpenRouter to try other endpoints if the selected endpoint fails."`
+	Temperature              *float64 `json:"temperature,omitempty" required:"false" nullable:"true" minimum:"0" maximum:"2"`
+	TopP                     *float64 `json:"top_p,omitempty" required:"false" nullable:"true" minimum:"0" maximum:"1"`
+	Name                     string   `json:"name" minLength:"1" maxLength:"64"`
+	BaseURL                  string   `json:"base_url" minLength:"1" maxLength:"300"`
+	Model                    string   `json:"model" minLength:"1" maxLength:"100"`
+	Kind                     *string  `json:"kind,omitempty" enum:"chat,image" doc:"Defaults to chat on creation; omitted on update keeps the existing type."`
+	APIKey                   *string  `json:"api_key,omitempty" maxLength:"300" doc:"Leave it out to keep the key set before; empty to remove it."`
+	ContextWindow            int      `json:"context_window,omitempty" minimum:"0" maximum:"10000000"`
+	MaxOutput                int      `json:"max_output,omitempty" minimum:"0" maximum:"1000000"`
+	SupportsTools            *bool    `json:"supports_tools,omitempty"`
+	Enabled                  *bool    `json:"enabled,omitempty"`
+	Sort                     int      `json:"sort,omitempty"`
+	GroupIDs                 []int64  `json:"group_ids,omitempty" maxItems:"100" doc:"Offer it to these groups."`
+	Roles                    []string `json:"roles,omitempty" maxItems:"2" enum:"moderator,admin" doc:"Offer it to these roles."`
+	MinTrust                 *int     `json:"min_trust,omitempty" minimum:"0" maximum:"4" doc:"Offer it from this trust level up. With no group, role or trust level it is for everyone; otherwise for whoever matches any."`
 }
 
 type agentQuotasOutput struct {
@@ -1008,12 +1017,21 @@ func (s *Server) registerAgents(api huma.API) {
 		}
 		m := store.LLMModel{Temperature: b.Temperature, TopP: b.TopP, ID: id, Name: strings.TrimSpace(b.Name), BaseURL: strings.TrimSpace(b.BaseURL), Model: strings.TrimSpace(b.Model), Kind: store.ModelChat,
 			ContextWindow: b.ContextWindow, MaxOutput: b.MaxOutput, SupportsTools: true, Enabled: true, Sort: b.Sort, GroupIDs: []int64{}, Roles: []string{}, MinTrust: b.MinTrust}
+		defaultAccess := b.Roles == nil && b.GroupIDs == nil && b.MinTrust == nil
+		if id == 0 && defaultAccess {
+			m.Roles = []string{"admin"}
+		}
 		if id != 0 {
 			current, err := s.store.LLMModel(ctx, id)
 			if err != nil {
 				return nil, storeError(ctx, err, "model")
 			}
 			m.Kind = current.Kind
+			if defaultAccess {
+				m.Roles, m.GroupIDs, m.MinTrust = current.Roles, current.GroupIDs, current.MinTrust
+			}
+			m.OpenRouterEndpoint = current.OpenRouterEndpoint
+			m.OpenRouterAllowFallbacks = current.OpenRouterAllowFallbacks
 		}
 		if b.Kind != nil {
 			m.Kind = *b.Kind
@@ -1037,8 +1055,25 @@ func (s *Server) registerAgents(api huma.API) {
 				m.GroupIDs = append(m.GroupIDs, g)
 			}
 		}
-		if u, err := url.Parse(m.BaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		u, err := url.Parse(m.BaseURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return nil, newError(http.StatusUnprocessableEntity, "bad_service_url", "base_url must be an http(s) URL, such as https://api.deepseek.com")
+		}
+		if b.OpenRouterEndpoint != nil {
+			m.OpenRouterEndpoint = strings.TrimSpace(*b.OpenRouterEndpoint)
+			if m.OpenRouterEndpoint != "" &&
+				(!openRouterEndpointPattern.MatchString(m.OpenRouterEndpoint) || m.Kind != store.ModelChat || !isOpenRouterURL(u)) {
+				return nil, newError(http.StatusUnprocessableEntity, "bad_openrouter_endpoint", "OpenRouter 聊天模型需要有效的推理端点标识，例如 inference-net/us")
+			}
+		}
+		if b.OpenRouterAllowFallbacks != nil {
+			m.OpenRouterAllowFallbacks = *b.OpenRouterAllowFallbacks
+		}
+		if m.Kind != store.ModelChat || !isOpenRouterURL(u) {
+			m.OpenRouterEndpoint = ""
+		}
+		if m.OpenRouterEndpoint == "" {
+			m.OpenRouterAllowFallbacks = false
 		}
 		if m.ContextWindow == 0 {
 			m.ContextWindow = defaultContextWindow
@@ -1266,6 +1301,12 @@ func (s *Server) agentLimits(ctx context.Context, userID int64) (tokens int64, w
 
 func (s *Server) siteEndpoint(m *store.LLMModel) (llm.Endpoint, error) {
 	ep := llm.Endpoint{BaseURL: m.BaseURL, Model: m.Model, Temperature: m.Temperature, TopP: m.TopP}
+	if m.OpenRouterEndpoint != "" {
+		ep.Provider = &llm.ProviderRouting{
+			Order:          []string{m.OpenRouterEndpoint},
+			AllowFallbacks: m.OpenRouterAllowFallbacks,
+		}
+	}
 	if m.APIKeyEnc != "" {
 		key, err := s.secrets.Open(m.APIKeyEnc)
 		if err != nil {

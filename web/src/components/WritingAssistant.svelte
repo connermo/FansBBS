@@ -10,7 +10,8 @@
   let { title = '写作助手', hint = '每次发送会附上当前标题、正文和标签；回答可追加到正文。', appendLabel = '追加到正文', draftId = 'standalone', open, onclose, onavailable, chats = {}, onchat, getContext, onappend, disabled = false, availableWidth = 1200, selection = null, onclearselection, onapply, ondraft } = $props()
   let items = $state([])
   let selected = $state(null)
-  let visited = $state([])
+  let visits = $state({ draftId: null, agents: [] })
+  const visited = $derived(visits.draftId === draftId ? visits.agents : [])
 
   const widthKey = 'fansbbs.writing-width'
   const minimum = 320
@@ -52,7 +53,9 @@
   // Do not load a chat until the author opens the switch; keep it mounted
   // afterward so closing the sidebar does not interrupt an answer.
   $effect(() => {
-    if (open && selected && !visited.includes(selected)) visited = [...visited, selected]
+    if (open && draftId !== null && selected && !visited.includes(selected)) {
+      visits = { draftId, agents: [...visited, selected] }
+    }
   })
 
   onMount(() => {
@@ -72,7 +75,7 @@
         selected = owned[0]?.id ?? null
         onavailable?.(owned.length > 0)
       } catch {
-        onavailable?.(false)
+        if (active && session.user?.id === owner) onavailable?.(false)
         // The post editor remains usable if agents are unavailable.
       }
     }
@@ -80,10 +83,6 @@
     return () => { active = false }
   })
 
-  function choose(id) {
-    selected = id
-    if (!visited.includes(id)) visited = [...visited, id]
-  }
 </script>
 
 {#if items.length}
@@ -96,8 +95,8 @@
       onpointerup={finishResize} onpointercancel={finishResize} onlostpointercapture={finishResize}
       onkeydown={resizeKey} ondblclick={() => resize(defaultWidth)}></div>
     <header>
-      <strong>{title}</strong>
-      <Select small label={title === '写作助手' ? '写作 Agent' : '帖子 Agent'} value={selected} options={items.map((a) => ({ value: a.id, label: a.name, agent: a }))} onchange={choose}>
+      {#if title !== '帖子助手'}<strong>{title}</strong>{/if}
+      <Select small label={title === '写作助手' ? '写作 Agent' : '帖子 Agent'} value={selected} options={items.map((a) => ({ value: a.id, label: a.name, agent: a }))} onchange={(id) => selected = id}>
         {#snippet optionAvatar(option)}
           {#if title === '帖子助手'}<AgentAvatar agent={option.agent} size={20} />{/if}
         {/snippet}
@@ -105,15 +104,19 @@
       <button type="button" class="icon-btn" aria-label={`收起${title}`} title="收起" onclick={onclose}><X size={18} /></button>
     </header>
     <p class="hint">{hint}</p>
-    {#key draftId}
-    {#each visited as id (id)}
-      <div class="chat" class:closed={selected !== id}>
-        <AgentPane embeddedAgentId={id} writingDraftId={draftId} initialChatId={chats[id] ?? null} getWritingContext={getContext}
-          onWritingChat={(chatId) => onchat?.(id, chatId)} onAppend={onappend} {appendLabel} appendDisabled={disabled}
-          writingSelection={selection} onClearWritingSelection={onclearselection} onWritingApply={onapply} onWritingDraft={ondraft} />
-      </div>
-    {/each}
-    {/key}
+    {#if draftId === null}
+      <p class="hint" role="status">正在加载帖子…</p>
+    {:else}
+      {#each [{ draftId, chats, onchat, getContext, onappend, ondraft }] as draft (draft.draftId)}
+        {#each visited as id (id)}
+          <div class="chat" class:closed={selected !== id}>
+            <AgentPane embeddedAgentId={id} writingDraftId={draft.draftId} initialChatId={draft.chats[id] ?? null} getWritingContext={draft.getContext}
+              onWritingChat={(chatId) => draft.onchat?.(id, chatId)} onAppend={draft.onappend} {appendLabel} appendDisabled={disabled}
+              writingSelection={selection} onClearWritingSelection={onclearselection} onWritingApply={onapply} onWritingDraft={draft.ondraft} />
+          </div>
+        {/each}
+      {/each}
+    {/if}
   </aside>
 {/if}
 

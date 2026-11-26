@@ -38,14 +38,14 @@
     importing.query = ''
     resetCatalog()
   }
-  let importing = $state({ open: false, base_url: '', api_key: '', items: [], selected: [], query: '', busy: false, error: '', loaded: false, kind: 'chat', done: 0, context_window: '', max_output: 4096, supports_tools: true, enabled: true, sort: 0, group_ids: [], roles: [], min_trust: '', temperature: '', top_p: '' })
+  let importing = $state({ open: false, base_url: '', api_key: '', items: [], selected: [], query: '', busy: false, error: '', loaded: false, kind: 'chat', done: 0, context_window: '', max_output: 4096, supports_tools: true, enabled: true, sort: 0, group_ids: [], roles: ['admin'], min_trust: '', temperature: '', top_p: '' })
   const cleanBase = (url) => url.trim().replace(/\/+$/, '').replace(/\/(models|chat\/completions|images\/generations)$/, '')
   const imported = (id) => models.items.some((m) => cleanBase(m.base_url) === cleanBase(importing.base_url) && m.model === id)
   const visibleCatalog = $derived(importing.items.filter((m) => m.id.toLowerCase().includes(importing.query.toLowerCase())))
   function openImport() {
     if (importing.busy) { importing.open = true; return }
     provider = 'deepseek'
-    importing = { open: true, base_url: providers[0].baseURL, api_key: '', items: [], selected: [], query: '', busy: false, error: '', loaded: false, kind: 'chat', done: 0, context_window: '', max_output: 4096, supports_tools: true, enabled: true, sort: 0, group_ids: [], roles: [], min_trust: '', temperature: '', top_p: '' }
+    importing = { open: true, base_url: providers[0].baseURL, api_key: '', items: [], selected: [], query: '', busy: false, error: '', loaded: false, kind: 'chat', done: 0, context_window: '', max_output: 4096, supports_tools: true, enabled: true, sort: 0, group_ids: [], roles: ['admin'], min_trust: '', temperature: '', top_p: '' }
   }
   function resetCatalog() {
     importing.items = []
@@ -250,10 +250,22 @@
     }
   }
 
+  function supportsOpenRouterRouting(config) {
+    if (config.kind !== 'chat') return false
+    try {
+      const url = new URL(config.base_url.trim())
+      return url.protocol === 'https:' && ['openrouter.ai', 'us.openrouter.ai', 'eu.openrouter.ai'].includes(url.hostname)
+    } catch {
+      return false
+    }
+  }
+
   function open(model = null) {
     form = model
       ? { ...model, kind: model.kind ?? 'chat', api_key: '', group_ids: [...(model.group_ids ?? [])], roles: [...(model.roles ?? [])], min_trust: model.min_trust ?? '', temperature: model.temperature ?? '', top_p: model.top_p ?? '' }
-      : { name: '', kind: 'chat', base_url: '', model: '', api_key: '', context_window: 65536, max_output: 4096, supports_tools: true, enabled: true, sort: 0, key_hint: '', group_ids: [], roles: [], min_trust: '', temperature: '', top_p: '' }
+      : { name: '', kind: 'chat', base_url: '', model: '', api_key: '', context_window: 65536, max_output: 4096, supports_tools: true, enabled: true, sort: 0, key_hint: '', group_ids: [], roles: ['admin'], min_trust: '', temperature: '', top_p: '' }
+    form.openrouter_endpoint = model?.openrouter_endpoint ?? ''
+    form.openrouter_allow_fallbacks = model?.openrouter_allow_fallbacks ?? false
     editing = { open: true, id: model?.id ?? null, busy: false, error: '' }
   }
 
@@ -277,6 +289,10 @@
       roles: form.roles,
     }
     if (form.min_trust !== '') body.min_trust = Number(form.min_trust)
+    if (supportsOpenRouterRouting(form)) {
+      body.openrouter_endpoint = form.openrouter_endpoint.trim()
+      body.openrouter_allow_fallbacks = !!body.openrouter_endpoint && form.openrouter_allow_fallbacks
+    }
     if (form.api_key.trim()) body.api_key = form.api_key.trim()
     try {
       if (editing.id) await api('PUT', `/api/v1/admin/llm-models/${editing.id}`, { body })
@@ -483,7 +499,7 @@
   {/snippet}
 </DataTable>
 
-{#snippet advancedFields(config, busy = false)}
+{#snippet advancedFields(config, busy = false, showRouting = false)}
   <details class="wide advanced">
     <summary>高级选项</summary>
     <fieldset class="model advanced-body" disabled={busy}>
@@ -494,6 +510,13 @@
       <label><span>上下文长度（tokens）</span><input class="input" type="number" min="1024" max="10000000" placeholder="自动读取；未知时 65536" bind:value={config.context_window} /></label>
       <p class="muted small wide">上下文长度用于历史压缩，不传给服务商。批量添加留空时优先采用模型列表返回的上限；未提供时回退到 65536 tokens，之后可手动调整。填写数值会覆盖自动读取结果。</p>
       <label><span>单次最多输出（tokens）</span><input class="input" type="number" min="256" max="1000000" bind:value={config.max_output} /></label>
+      {#if showRouting && supportsOpenRouterRouting(config)}
+        <label class="wide"><span>OpenRouter 推理端点</span><input class="input" maxlength="120" placeholder="inference-net/us" bind:value={config.openrouter_endpoint} /></label>
+        <p class="muted small wide">填写 OpenRouter 端点标识，留空使用自动路由。</p>
+        {#if config.openrouter_endpoint.trim()}
+          <label class="check wide"><input type="checkbox" bind:checked={config.openrouter_allow_fallbacks} />允许回退到其他端点</label>
+        {/if}
+      {/if}
     {/if}
     <label><span>排序</span><input class="input" type="number" bind:value={config.sort} /></label>
     <fieldset class="wide groups">
@@ -543,7 +566,7 @@
     <form class="model catalog-options" onsubmit={importModels}>
       <label><span>批量添加为</span><Select disabled={importing.busy} label="批量模型类型" bind:value={importing.kind} options={[{ value: 'chat', label: '聊天模型' }, { value: 'image', label: '生图模型' }]} /></label>
       <label><span>搜索模型</span><input class="input" placeholder="按模型名称筛选" bind:value={importing.query} disabled={importing.busy} /></label>
-      <p class="muted small wide">默认向所有人开放，聊天模型启用工具调用；展开高级选项可统一调整这批模型的参数和权限。</p>
+      <p class="muted small wide">默认仅管理员可用，聊天模型启用工具调用；展开高级选项可统一调整这批模型的参数和权限。</p>
       <div class="actions wide">
         <button type="button" class="btn small" disabled={importing.busy} onclick={() => importing.selected = [...new Set([...importing.selected, ...visibleCatalog.filter((m) => !imported(m.id) && Array.from(m.id).length <= 100).map((m) => m.id)])]}>全选搜索结果</button>
         <button type="button" class="btn small" disabled={importing.busy} onclick={() => importing.selected = []}>清空选择</button>
@@ -591,7 +614,7 @@
       <span>API Key</span>
       <input class="input" type="password" autocomplete="off" maxlength="300" disabled={!models.keysAllowed} placeholder={form.key_hint ? `已保存 ${form.key_hint}，留空不变` : '不需要 Key 的留空'} bind:value={form.api_key} />
     </label>
-    {@render advancedFields(form, editing.busy)}
+    {@render advancedFields(form, editing.busy, true)}
     {#if editing.error}<p class="error-text wide">{editing.error}</p>{/if}
     <div class="actions wide">
       <button type="button" class="btn" onclick={() => (editing.open = false)}>取消</button>

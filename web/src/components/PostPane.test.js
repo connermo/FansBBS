@@ -114,6 +114,55 @@ it('does not offer post changes to a reader without edit permission', async () =
   expect(streamAgent.mock.calls[0][1].attachments[0].text).toContain('用户没有编辑权限')
 })
 
+it('keeps the chosen Agent and open state across posts while restoring each post’s chat', async () => {
+  assistantSetup()
+  const other = { ...article, id: 2, title: '第二篇帖子', body: '第二篇的正文' }
+  const firstAgent = (await api('GET', '/api/v1/agents')).items[0]
+  const chosen = { ...firstAgent, id: 9, name: '另一个助手' }
+  const fallback = api.getMockImplementation()
+  let nextChat = 73
+  let loadOther
+  api.mockImplementation(async (method, path, options) => {
+    if (path === '/api/v1/posts/2') return new Promise((resolve) => { loadOther = resolve })
+    if (path === '/api/v1/agents') return { items: [firstAgent, chosen] }
+    if (path === '/api/v1/agents/9') return chosen
+    if (method === 'POST' && path === '/api/v1/agents/9/chats') return { id: nextChat++ }
+    if (path === '/api/v1/agent-chats/73/messages') return { items: [{ id: 2, role: 'assistant', body: '第一篇的聊天记录', status: 'done' }], more: false, running: false }
+    return fallback(method, path, options)
+  })
+  render(PostPane)
+  await screen.findByRole('heading', { name: article.title })
+  await fireEvent.click(screen.getByRole('button', { name: '呼出 Agent' }))
+  await fireEvent.click(await screen.findByRole('button', { name: '帖子 Agent：帖子伙伴' }))
+  await fireEvent.click(screen.getByRole('option', { name: chosen.name }))
+  async function send() {
+    const input = await screen.findByRole('textbox', { name: '给 另一个助手 发消息' })
+    await fireEvent.input(input, { target: { value: '解释这篇帖子' } })
+    await fireEvent.click(within(input.form).getByRole('button', { name: '发送', exact: true }))
+  }
+  await send()
+  await waitFor(() => expect(streamAgent).toHaveBeenCalledTimes(1))
+  const sidebar = screen.getByRole('complementary', { name: '帖子助手' })
+  navigate('/p/2')
+  await screen.findByText('正在加载帖子…')
+  expect(screen.getByRole('complementary', { name: '帖子助手' })).toBe(sidebar)
+  expect(screen.queryByRole('textbox', { name: '给 另一个助手 发消息' })).toBeNull()
+  loadOther(other)
+  await screen.findByRole('heading', { name: other.title })
+  expect(screen.getByRole('complementary', { name: '帖子助手' })).toBe(sidebar)
+  await send()
+  await waitFor(() => expect(streamAgent).toHaveBeenCalledTimes(2))
+  expect(streamAgent.mock.calls[1][0]).toContain('/agent-chats/74/messages')
+  expect(streamAgent.mock.calls[1][1].attachments[0].text).toContain(other.body)
+  navigate('/p/1')
+  await screen.findByText('第一篇的聊天记录')
+  await fireEvent.click(screen.getByRole('button', { name: '收起帖子助手' }))
+  navigate('/p/2')
+  await screen.findByRole('heading', { name: other.title })
+  expect(screen.getByRole('button', { name: '呼出 Agent' }).getAttribute('aria-expanded')).toBe('false')
+  expect(sidebar.classList.contains('closed')).toBe(true)
+})
+
 it('keeps a modification candidate without overwriting a newer post', async () => {
   const source = assistantSetup()
   render(PostPane)

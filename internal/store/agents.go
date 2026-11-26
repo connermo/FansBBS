@@ -19,28 +19,31 @@ const (
 
 // LLMModel is a registered model; chat models may be selected by agents.
 type LLMModel struct {
-	Temperature   *float64  `json:"temperature"`
-	TopP          *float64  `json:"top_p"`
-	ID            int64     `json:"id"`
-	Name          string    `json:"name"`
-	BaseURL       string    `json:"base_url"`
-	Model         string    `json:"model"`
-	Kind          string    `json:"kind" enum:"chat,image" doc:"chat for conversations, image for image generation."`
-	KeyHint       string    `json:"key_hint" doc:"The API key's last characters; empty when there is none."`
-	ContextWindow int       `json:"context_window"`
-	MaxOutput     int       `json:"max_output"`
-	SupportsTools bool      `json:"supports_tools"`
-	Enabled       bool      `json:"enabled"`
-	Sort          int       `json:"sort"`
-	CreatedAt     time.Time `json:"created_at"`
-	GroupIDs      []int64   `json:"group_ids" doc:"The groups it is offered to."`
-	Roles         []string  `json:"roles" doc:"The roles it is offered to: moderator, admin."`
-	MinTrust      *int      `json:"min_trust" doc:"The trust level from which it is offered. Offered to no group, role or trust level, it is for everyone; otherwise to whoever matches any."`
-	APIKeyEnc     string    `json:"-"`
+	OpenRouterEndpoint       string    `json:"openrouter_endpoint"`
+	OpenRouterAllowFallbacks bool      `json:"openrouter_allow_fallbacks"`
+	Temperature              *float64  `json:"temperature"`
+	TopP                     *float64  `json:"top_p"`
+	ID                       int64     `json:"id"`
+	Name                     string    `json:"name"`
+	BaseURL                  string    `json:"base_url"`
+	Model                    string    `json:"model"`
+	Kind                     string    `json:"kind" enum:"chat,image" doc:"chat for conversations, image for image generation."`
+	KeyHint                  string    `json:"key_hint" doc:"The API key's last characters; empty when there is none."`
+	ContextWindow            int       `json:"context_window"`
+	MaxOutput                int       `json:"max_output"`
+	SupportsTools            bool      `json:"supports_tools"`
+	Enabled                  bool      `json:"enabled"`
+	Sort                     int       `json:"sort"`
+	CreatedAt                time.Time `json:"created_at"`
+	GroupIDs                 []int64   `json:"group_ids" doc:"The groups it is offered to."`
+	Roles                    []string  `json:"roles" doc:"The roles it is offered to: moderator, admin."`
+	MinTrust                 *int      `json:"min_trust" doc:"The trust level from which it is offered. Offered to no group, role or trust level, it is for everyone; otherwise to whoever matches any."`
+	APIKeyEnc                string    `json:"-"`
 }
 
 const llmModelColumns = `id, name, base_url, model, kind, key_hint, context_window, max_output, supports_tools, enabled, sort, created_at, api_key_enc,
-	ARRAY(SELECT mg.group_id FROM llm_model_groups mg WHERE mg.model_id = llm_models.id ORDER BY mg.group_id), roles, min_trust, temperature, top_p`
+	ARRAY(SELECT mg.group_id FROM llm_model_groups mg WHERE mg.model_id = llm_models.id ORDER BY mg.group_id), roles, min_trust, temperature, top_p,
+	openrouter_endpoint, openrouter_allow_fallbacks`
 
 // modelOpenTo is the condition that the model in table (llm_models, or an
 // alias of it) is offered to the user given by user.
@@ -55,7 +58,8 @@ func modelOpenTo(table, user string) string {
 
 func scanLLMModel(row pgx.Row) (*LLMModel, error) {
 	var m LLMModel
-	err := row.Scan(&m.ID, &m.Name, &m.BaseURL, &m.Model, &m.Kind, &m.KeyHint, &m.ContextWindow, &m.MaxOutput, &m.SupportsTools, &m.Enabled, &m.Sort, &m.CreatedAt, &m.APIKeyEnc, &m.GroupIDs, &m.Roles, &m.MinTrust, &m.Temperature, &m.TopP)
+	err := row.Scan(&m.ID, &m.Name, &m.BaseURL, &m.Model, &m.Kind, &m.KeyHint, &m.ContextWindow, &m.MaxOutput, &m.SupportsTools, &m.Enabled, &m.Sort, &m.CreatedAt, &m.APIKeyEnc, &m.GroupIDs, &m.Roles, &m.MinTrust, &m.Temperature, &m.TopP,
+		&m.OpenRouterEndpoint, &m.OpenRouterAllowFallbacks)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -128,15 +132,19 @@ func (s *Store) SaveLLMModel(ctx context.Context, m LLMModel, keyEnc, keyHint *s
 	id := m.ID
 	if id == 0 {
 		err = tx.QueryRow(ctx,
-			`INSERT INTO llm_models (name, base_url, model, api_key_enc, key_hint, context_window, max_output, supports_tools, enabled, sort, roles, min_trust, kind, temperature, top_p)
-			 VALUES ($1, $2, $3, COALESCE($4, ''), COALESCE($5, ''), $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
-			m.Name, m.BaseURL, m.Model, keyEnc, keyHint, m.ContextWindow, m.MaxOutput, m.SupportsTools, m.Enabled, m.Sort, m.Roles, m.MinTrust, m.Kind, m.Temperature, m.TopP).Scan(&id)
+			`INSERT INTO llm_models (name, base_url, model, api_key_enc, key_hint, context_window, max_output, supports_tools, enabled, sort, roles, min_trust, kind, temperature, top_p,
+			                         openrouter_endpoint, openrouter_allow_fallbacks)
+			 VALUES ($1, $2, $3, COALESCE($4, ''), COALESCE($5, ''), $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
+			m.Name, m.BaseURL, m.Model, keyEnc, keyHint, m.ContextWindow, m.MaxOutput, m.SupportsTools, m.Enabled, m.Sort, m.Roles, m.MinTrust, m.Kind, m.Temperature, m.TopP,
+			m.OpenRouterEndpoint, m.OpenRouterAllowFallbacks).Scan(&id)
 	} else {
 		err = tx.QueryRow(ctx,
 			`UPDATE llm_models SET name = $2, base_url = $3, model = $4, api_key_enc = COALESCE($5, api_key_enc), key_hint = COALESCE($6, key_hint),
-			        context_window = $7, max_output = $8, supports_tools = $9, enabled = $10, sort = $11, roles = $12, min_trust = $13, kind = $14, temperature = $15, top_p = $16
+			        context_window = $7, max_output = $8, supports_tools = $9, enabled = $10, sort = $11, roles = $12, min_trust = $13, kind = $14, temperature = $15, top_p = $16,
+			        openrouter_endpoint = $17, openrouter_allow_fallbacks = $18
 			 WHERE id = $1 RETURNING id`,
-			m.ID, m.Name, m.BaseURL, m.Model, keyEnc, keyHint, m.ContextWindow, m.MaxOutput, m.SupportsTools, m.Enabled, m.Sort, m.Roles, m.MinTrust, m.Kind, m.Temperature, m.TopP).Scan(&id)
+			m.ID, m.Name, m.BaseURL, m.Model, keyEnc, keyHint, m.ContextWindow, m.MaxOutput, m.SupportsTools, m.Enabled, m.Sort, m.Roles, m.MinTrust, m.Kind, m.Temperature, m.TopP,
+			m.OpenRouterEndpoint, m.OpenRouterAllowFallbacks).Scan(&id)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound

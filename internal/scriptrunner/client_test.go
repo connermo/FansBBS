@@ -41,7 +41,6 @@ func TestNoAmbientAuthority(t *testing.T) {
 		`async function run(){const s=await import("std");return {data:s.loadFile("/etc/passwd"),errors:[]};}`,
 		`function run(){return {data:new Uint8Array(256*1024*1024),errors:[]};}`,
 		`function f(){return f();}function run(){return {data:f(),errors:[]};}`,
-		`function run(){return {data:"x".repeat(70000),errors:[]};}`,
 		`function run(){return {data:1};}`,
 		`function run(){return new Promise(()=>{});}`,
 		`bad syntax !!!`,
@@ -133,5 +132,29 @@ func TestConcurrentInstances(t *testing.T) {
 		if err := <-failures; err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestJavaScriptResultSize(t *testing.T) {
+	client := &Client{}
+	run := func(dataSize, stateSize int) (*Result, error) {
+		code := fmt.Sprintf(`function run(){return {data:"x".repeat(%d),errors:[],state:"x".repeat(%d)};}`, dataSize, stateSize)
+		return client.Run(context.Background(), Request{Code: code, Input: json.RawMessage(`{}`)}, nil)
+	}
+	const stateSize = 32<<10 - len(`""`)
+	const dataSize = 128<<10 - stateSize - len(`{"data":"","errors":[],"state":""}`)
+	result, err := run(dataSize, stateSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(result.Output)
+	if err != nil || len(encoded) != 128<<10 || len(result.Output.State) != 32<<10 {
+		t.Fatalf("output = %d bytes, state = %d bytes, error = %v", len(encoded), len(result.Output.State), err)
+	}
+	if _, err := run(dataSize+1, stateSize); err == nil || !strings.Contains(err.Error(), "128 KiB") {
+		t.Fatalf("oversized output error = %v", err)
+	}
+	if _, err := run(0, stateSize+1); err == nil || !strings.Contains(err.Error(), "32 KiB") {
+		t.Fatalf("oversized state error = %v", err)
 	}
 }

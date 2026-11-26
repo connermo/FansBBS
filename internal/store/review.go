@@ -108,10 +108,10 @@ type ReviewItem struct {
 
 const reviewSelect = `SELECT * FROM (
 	SELECT 'post' AS kind, p.id, p.id AS post_id, p.forum_id, p.title, left(p.body_md, 300) AS excerpt,
-	       p.author_id, p.agent_token_id, p.created_at, p.pending_reason AS reason
+	       p.author_id, p.agent_token_id, p.created_at, p.pending_reason AS reason, p.pending_at
 	FROM posts p WHERE p.pending_at IS NOT NULL AND p.deleted_at IS NULL
 	UNION ALL
-	SELECT 'comment', c.id, p.id, p.forum_id, p.title, left(c.body_md, 300), c.author_id, c.agent_token_id, c.created_at, c.pending_reason
+	SELECT 'comment', c.id, p.id, p.forum_id, p.title, left(c.body_md, 300), c.author_id, c.agent_token_id, c.created_at, c.pending_reason, c.pending_at
 	FROM comments c JOIN posts p ON p.id = c.post_id
 	WHERE c.pending_at IS NOT NULL AND c.deleted_at IS NULL AND p.deleted_at IS NULL) r`
 

@@ -88,7 +88,7 @@ func newAgentSiteWith(t *testing.T, cfg api.Config) agentSite {
 	cfg.Secrets, cfg.LLMAllowPrivate = box, true
 	s, st := newSiteWith(t, cfg)
 	m := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{
-		"name": "测试模型", "base_url": llmSrv.URL + "/v1", "model": "fake-1", "api_key": testModelKey,
+		"name": "测试模型", "base_url": llmSrv.URL + "/v1", "model": "fake-1", "roles": []string{}, "api_key": testModelKey,
 	}).want(t, 201, "")
 	if m.body["key_hint"] != "••••6789" || strings.Contains(fmt.Sprint(m.body), testModelKey) {
 		t.Fatalf("model %v", m.body)
@@ -442,7 +442,7 @@ func TestAgentChatModelAndStatus(t *testing.T) {
 	}
 	base := s.admin.do("GET", "/api/v1/admin/llm-models", nil).want(t, 200, "").items()[0].(map[string]any)["base_url"]
 	other := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{
-		"name": "另一个", "base_url": base, "model": "fake-2", "api_key": testModelKey,
+		"name": "另一个", "base_url": base, "model": "fake-2", "roles": []string{}, "api_key": testModelKey,
 	}).want(t, 201, "").id()
 	off := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{
 		"name": "停用的", "base_url": base, "model": "fake-3", "enabled": false,
@@ -723,7 +723,7 @@ func TestAgentWebTavily(t *testing.T) {
 func TestAgentChatSummary(t *testing.T) {
 	s := newAgentSite(t)
 	small := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{
-		"name": "小模型", "base_url": s.llm + "/v1", "model": "fake-small", "api_key": testModelKey, "context_window": 8000, "max_output": 500,
+		"name": "小模型", "base_url": s.llm + "/v1", "model": "fake-small", "roles": []string{}, "api_key": testModelKey, "context_window": 8000, "max_output": 500,
 	}).want(t, 201, "").id()
 	id := s.agent(t, s.user, map[string]any{"name": "长聊", "model_id": small, "tools": []string{"read"}})
 	chat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", id), nil).want(t, 201, "").id()

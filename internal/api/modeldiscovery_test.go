@@ -67,3 +67,49 @@ func TestModelSamplingSettings(t *testing.T) {
 	body["top_p"], body["temperature"] = 0.5, 3
 	s.admin.do("POST", "/api/v1/admin/llm-models", body).want(t, 422, "")
 }
+
+func TestOpenRouterModelRoutingSettings(t *testing.T) {
+	s := newAgentSite(t)
+	body := map[string]any{
+		"name": "OpenRouter", "base_url": "https://openrouter.ai/api/v1", "model": "deepseek/deepseek-v4.1-flash-1017",
+		"openrouter_endpoint": " inference-net/us ",
+	}
+	made := s.admin.do("POST", "/api/v1/admin/llm-models", body).want(t, 201, "")
+	if made.body["openrouter_endpoint"] != "inference-net/us" || made.body["openrouter_allow_fallbacks"] != false {
+		t.Fatalf("unexpected default routing: %v", made.body)
+	}
+	path := fmt.Sprintf("/api/v1/admin/llm-models/%d", made.id())
+	visibleToUser := func() bool {
+		for _, item := range s.user.do("GET", "/api/v1/llm-models", nil).want(t, 200, "").items() {
+			if item.(map[string]any)["id"] == float64(made.id()) {
+				return true
+			}
+		}
+		return false
+	}
+	if roles, ok := made.body["roles"].([]any); !ok || len(roles) != 1 || roles[0] != "admin" || visibleToUser() {
+		t.Fatalf("new model is not restricted to administrators: %v", made.body)
+	}
+	delete(body, "openrouter_endpoint")
+	body["openrouter_allow_fallbacks"] = true
+	updated := s.admin.do("PUT", path, body).want(t, 200, "")
+	if updated.body["openrouter_endpoint"] != "inference-net/us" || updated.body["openrouter_allow_fallbacks"] != true || visibleToUser() {
+		t.Fatalf("updating routing did not preserve the endpoint and access: %v", updated.body)
+	}
+	body["roles"] = []string{}
+	s.admin.do("PUT", path, body).want(t, 200, "")
+	if !visibleToUser() {
+		t.Fatal("explicitly opening the model did not make it visible")
+	}
+	body["base_url"] = "https://example.com/v1"
+	body["openrouter_endpoint"] = "inference-net/us"
+	s.admin.do("PUT", path, body).want(t, 422, "bad_openrouter_endpoint")
+	body["base_url"] = "https://openrouter.ai/api/v1"
+	body["openrouter_endpoint"] = "inference-net//us"
+	s.admin.do("PUT", path, body).want(t, 422, "bad_openrouter_endpoint")
+	body["openrouter_endpoint"] = ""
+	cleared := s.admin.do("PUT", path, body).want(t, 200, "")
+	if cleared.body["openrouter_endpoint"] != "" || cleared.body["openrouter_allow_fallbacks"] != false {
+		t.Fatalf("routing was not cleared: %v", cleared.body)
+	}
+}
