@@ -108,6 +108,14 @@ func TestAgentTasks(t *testing.T) {
 	if posts() != 2 {
 		t.Fatal("not posted on its own")
 	}
+	for _, state := range []map[string]any{
+		s.user.do("GET", fmt.Sprintf("/api/v1/agents/%d", id), nil).want(t, 200, "").body,
+		listedAgentChat(t, s.user, id, chat),
+	} {
+		if state["unread"] != false {
+			t.Fatal("task chat should not show an unread message")
+		}
+	}
 	// Every model call in the new run sees only this run, including its tool loop.
 	requests := s.fake.Requests()[requestStart:]
 	if len(requests) < 2 {

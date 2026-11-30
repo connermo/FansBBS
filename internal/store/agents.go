@@ -250,6 +250,11 @@ type AgentSettings struct {
 // Custom tells whether the agent runs on its owner's own service.
 func (a *Agent) Custom() bool { return a.ModelID == nil }
 
+// Task chats keep their history and execution status without contributing
+// unread replies. The context marker also covers runs of deleted tasks.
+const agentChatShowsUnread = `(c.task_context_start_id IS NULL AND NOT EXISTS (
+	SELECT 1 FROM agent_tasks t WHERE t.agent_id = c.agent_id AND t.chat_id = c.id))`
+
 func agentSelect(viewer string) string {
 	// The viewer's chats with it; for a site agent and an administrator,
 	// the site account's too, which its tasks run in.
@@ -270,7 +275,7 @@ func agentSelect(viewer string) string {
         EXISTS(SELECT 1 FROM agent_chats c JOIN agent_messages am ON am.chat_id=c.id
           LEFT JOIN agent_chat_reads r ON r.chat_id=c.id AND r.user_id=` + viewer + `
           WHERE c.agent_id=a.id AND ` + chatOf + ` AND c.deleted_at IS NULL
-            AND am.role='assistant' AND am.status<>'streaming' AND (am.body_md<>'' OR am.error<>'' OR am.image_generated)
+            AND ` + agentChatShowsUnread + ` AND am.role='assistant' AND am.status<>'streaming' AND (am.body_md<>'' OR am.error<>'' OR am.image_generated)
             AND am.id>COALESCE(r.message_id,0))
 	 FROM agents a JOIN users o ON o.id = a.owner_id LEFT JOIN llm_models m ON m.id = a.model_id
 	 LEFT JOIN LATERAL (SELECT left(am.body_md, 160) AS body_md, am.created_at FROM agent_messages am JOIN agent_chats c ON c.id = am.chat_id
@@ -576,7 +581,7 @@ func (s *Store) AgentChat(ctx context.Context, id int64) (*AgentChat, error) {
 // More users' chats may be asked for: the site account's, for a site agent.
 func (s *Store) AgentChats(ctx context.Context, agentID, viewerID int64, userIDs ...int64) ([]AgentChat, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+agentChatColumns+`,
-      COALESCE(received.id,0)>COALESCE(cr.message_id,0),
+      `+agentChatShowsUnread+` AND COALESCE(received.id,0)>COALESCE(cr.message_id,0),
       CASE WHEN c.running_since > now()-interval '`+agentRunLease+`' THEN 'running'
            WHEN latest.status='awaiting' THEN 'awaiting'
            WHEN latest.status IN ('error','streaming') THEN 'error'
