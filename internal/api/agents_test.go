@@ -804,7 +804,7 @@ func TestAgentOverview(t *testing.T) {
 	}
 	days := o["days"].([]any)
 	today := days[len(days)-1].(map[string]any)
-	if len(days) != 30 || today["mine"] != 2.0 || today["others"] != 1.0 {
+	if len(days) != 30 || today["mine"] != 2.0 || today["others"] != 1.0 || today["mine_tokens"].(float64) <= 0 || today["others_tokens"].(float64) <= 0 {
 		t.Fatalf("days %v", days[len(days)-1])
 	}
 	mine := o["mine"].([]any)[0].(map[string]any)

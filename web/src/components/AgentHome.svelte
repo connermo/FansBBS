@@ -9,6 +9,7 @@
   import MessagesSquare from '@lucide/svelte/icons/messages-square'
   import Globe from '@lucide/svelte/icons/globe'
   import AgentAvatar from './AgentAvatar.svelte'
+  import Tabs from './Tabs.svelte'
   import { api } from '../lib/api.js'
   import { link } from '../lib/router.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
@@ -16,6 +17,7 @@
 
   let data = $state(null)
   let error = $state(null)
+  let chartTab = $state('messages')
   // Days are cut at the visitor's midnight.
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
@@ -36,28 +38,39 @@
 
   const left = $derived(agents.usage && !agents.usage.unlimited ? Math.max(0, agents.usage.tokens_limit - agents.usage.tokens_used) : null)
 
-  // The month as bars: what the visitor said, and on it what others said to
-  // their agents.
+  // The month as bars: what the visitor said (or spent in tokens), and on it
+  // what others did with their agents.
   const W = 600
   const H = 150
-  const pad = { l: 26, r: 4, t: 10, b: 22 }
+  const chartTabs = [
+    { value: 'messages', label: '消息数' },
+    { value: 'tokens', label: 'Token 用量' },
+  ]
   const chart = $derived.by(() => {
     if (!data) return null
+    const tokensMode = chartTab === 'tokens'
+    const pad = { l: tokensMode ? 48 : 26, r: 4, t: 10, b: 22 }
     const days = data.days
-    const max = Math.max(1, ...days.map((d) => d.mine + d.others))
-    const step = (W - pad.l - pad.r) / days.length
+    const rows = days.map((d) => ({
+      date: d.date,
+      mine: tokensMode ? (d.mine_tokens ?? 0) : d.mine,
+      others: tokensMode ? (d.others_tokens ?? 0) : d.others,
+    }))
+    const max = Math.max(1, ...rows.map((d) => d.mine + d.others))
+    const step = (W - pad.l - pad.r) / rows.length
     const y = (v) => ((H - pad.t - pad.b) * v) / max
-    const bars = days.map((d, i) => ({
+    const bars = rows.map((d, i) => ({
       ...d,
       x: pad.l + i * step + step * 0.18,
       w: step * 0.64,
       mineH: y(d.mine),
       othersH: y(d.others),
     }))
-    const ticks = [0, Math.floor(days.length / 2), days.length - 1].map((i) => ({ x: pad.l + i * step + step / 2, text: days[i].date.slice(5).replace('-', '/') }))
-    return { max, bars, ticks, base: H - pad.b, top: pad.t }
+    const tickIdx = [...new Set([0, Math.floor(rows.length / 2), rows.length - 1])].filter((i) => i >= 0)
+    const ticks = tickIdx.map((i) => ({ x: pad.l + i * step + step / 2, text: rows[i].date.slice(5).replace('-', '/') }))
+    return { max, maxLabel: tokensMode ? tokenWords(max) : String(max), pad, bars, ticks, base: H - pad.b, top: pad.t, tokensMode }
   })
-  const quiet = $derived(data && data.days.every((d) => !d.mine && !d.others))
+  const quiet = $derived(chart && chart.bars.every((d) => !d.mine && !d.others))
 
   const doing = {
     post: [FileText, '发布了帖子'],
@@ -111,19 +124,28 @@
     </div>
 
     <section>
-      <h2>近 30 天</h2>
+      <div class="section-head">
+        <h2>近 30 天</h2>
+        <div class="chart-tabs">
+          <Tabs label="近 30 天统计维度" bind:value={chartTab} items={chartTabs} />
+        </div>
+      </div>
       {#if quiet}
-        <p class="none">这 30 天没有和 Agent 聊过。</p>
+        <p class="none">{chart.tokensMode ? '这 30 天还没有消耗 Token。' : '这 30 天没有和 Agent 聊过。'}</p>
       {:else}
         <figure class="chart">
-          <svg viewBox="0 0 {W} {H}" role="img" aria-label="近 30 天每天的消息数">
-            <line x1={pad.l} y1={chart.base} x2={W - pad.r} y2={chart.base} class="axis" />
-            <line x1={pad.l} y1={chart.top} x2={W - pad.r} y2={chart.top} class="grid" />
-            <text x={pad.l - 4} y={chart.top + 4} class="tick" text-anchor="end">{chart.max}</text>
-            <text x={pad.l - 4} y={chart.base + 4} class="tick" text-anchor="end">0</text>
+          <svg viewBox="0 0 {W} {H}" role="img" aria-label={chart.tokensMode ? '近 30 天每天消耗的 Token 用量' : '近 30 天每天的消息数'}>
+            <line x1={chart.pad.l} y1={chart.base} x2={W - chart.pad.r} y2={chart.base} class="axis" />
+            <line x1={chart.pad.l} y1={chart.top} x2={W - chart.pad.r} y2={chart.top} class="grid" />
+            <text x={chart.pad.l - 4} y={chart.top + 4} class="tick" text-anchor="end">{chart.maxLabel}</text>
+            <text x={chart.pad.l - 4} y={chart.base + 4} class="tick" text-anchor="end">0</text>
             {#each chart.bars as b (b.date)}
               <g>
-                <title>{b.date.slice(5).replace('-', '/')}：我 {b.mine} 条{#if data.public}，别人 {b.others} 条{/if}</title>
+                {#if chart.tokensMode}
+                  <title>{b.date.slice(5).replace('-', '/')}：我 {tokenWords(b.mine)} tokens{#if data.public}，别人 {tokenWords(b.others)} tokens{/if}</title>
+                {:else}
+                  <title>{b.date.slice(5).replace('-', '/')}：我 {b.mine} 条{#if data.public}，别人 {b.others} 条{/if}</title>
+                {/if}
                 <rect x={b.x} y={chart.top} width={b.w} height={chart.base - chart.top} class="hit" />
                 {#if b.mine}<rect x={b.x} y={chart.base - b.mineH} width={b.w} height={b.mineH} rx="1.5" class="mine" />{/if}
                 {#if b.others}<rect x={b.x} y={chart.base - b.mineH - b.othersH} width={b.w} height={b.othersH} rx="1.5" class="others" />{/if}
@@ -134,8 +156,13 @@
             {/each}
           </svg>
           <figcaption>
-            <span class="key"><i class="mine"></i>我发给 Agent 的消息</span>
-            {#if data.public}<span class="key"><i class="others"></i>别人发给我的 Agent 的消息</span>{/if}
+            {#if chart.tokensMode}
+              <span class="key"><i class="mine"></i>我使用 Agent 消耗的 tokens</span>
+              {#if data.public}<span class="key"><i class="others"></i>别人使用我的 Agent 消耗的 tokens</span>{/if}
+            {:else}
+              <span class="key"><i class="mine"></i>我发给 Agent 的消息</span>
+              {#if data.public}<span class="key"><i class="others"></i>别人发给我的 Agent 的消息</span>{/if}
+            {/if}
           </figcaption>
         </figure>
       {/if}
@@ -220,6 +247,24 @@
   h2 {
     margin: 0 0 10px;
     font-size: var(--font-size-body, 15px);
+  }
+
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin-bottom: 10px;
+  }
+
+  .section-head h2 {
+    margin: 0;
+  }
+
+  .chart-tabs :global(.tab-strip) {
+    width: auto;
+    border-bottom: 0;
   }
 
   section {

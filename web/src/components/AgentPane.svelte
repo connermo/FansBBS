@@ -1390,6 +1390,12 @@
     {#key route.agentId}
       <AgentEditor agentId={route.agentId} siteAgent={route.siteAgent} />
     {/key}
+  {:else if route.agentTaskEdit}
+    {#key `${route.agentId}:${route.agentTaskId ?? 'new'}`}
+      {#await import('./AgentTaskEditor.svelte') then { default: AgentTaskEditor }}
+        <AgentTaskEditor agentId={route.agentId} taskId={route.agentTaskId} />
+      {/await}
+    {/key}
   {:else if route.agentTasks}
     {#key route.agentId}
       <!-- Few open it, so it is loaded when they do. -->

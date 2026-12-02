@@ -32,11 +32,13 @@ type AgentStats struct {
 	LastAt         *time.Time `json:"last_at,omitempty" doc:"When anyone last talked to it."`
 }
 
-// AgentDay is how much was said to agents on a day.
+// AgentDay is how much was said to agents and how many tokens were spent on a day.
 type AgentDay struct {
-	Date   string `json:"date" doc:"YYYY-MM-DD in the time zone asked for."`
-	Mine   int    `json:"mine" doc:"Messages the person sent to any agent."`
-	Others int    `json:"others" doc:"Messages others sent to the person's agents."`
+	Date         string `json:"date" doc:"YYYY-MM-DD in the time zone asked for."`
+	Mine         int    `json:"mine" doc:"Messages the person sent to any agent."`
+	Others       int    `json:"others" doc:"Messages others sent to the person's agents."`
+	MineTokens   int64  `json:"mine_tokens" doc:"Tokens the answers to the person took."`
+	OthersTokens int64  `json:"others_tokens" doc:"Tokens the answers to others on the person's agents took."`
 }
 
 // AgentActivity is a thing that happened: a post or reply one of the
@@ -135,11 +137,16 @@ func (s *Store) AgentOverview(ctx context.Context, userID int64, zone string) (*
 	// Day by day.
 	rows, err = s.pool.Query(ctx, `
 		WITH said AS (
-			SELECT (m.created_at AT TIME ZONE $2)::date AS day, c.user_id = $1 AS mine
+			SELECT (m.created_at AT TIME ZONE $2)::date AS day, c.user_id = $1 AS mine, m.role,
+			       (m.prompt_tokens + m.completion_tokens) AS tokens
 			FROM agent_messages m JOIN agent_chats c ON c.id = m.chat_id
-			WHERE m.role = 'user' AND m.created_at > now() - interval '31 days'
+			WHERE m.role IN ('user', 'assistant') AND m.created_at > now() - interval '31 days'
 			  AND (c.user_id = $1 OR c.agent_id IN (SELECT id FROM agents WHERE owner_id = $1 AND deleted_at IS NULL)))
-		SELECT to_char(g.day, 'YYYY-MM-DD'), count(said.day) FILTER (WHERE said.mine), count(said.day) FILTER (WHERE NOT said.mine)
+		SELECT to_char(g.day, 'YYYY-MM-DD'),
+		       count(said.day) FILTER (WHERE said.role = 'user' AND said.mine),
+		       count(said.day) FILTER (WHERE said.role = 'user' AND NOT said.mine),
+		       coalesce(sum(said.tokens) FILTER (WHERE said.role = 'assistant' AND said.mine), 0),
+		       coalesce(sum(said.tokens) FILTER (WHERE said.role = 'assistant' AND NOT said.mine), 0)
 		FROM (SELECT generate_series((now() AT TIME ZONE $2)::date - 29, (now() AT TIME ZONE $2)::date, interval '1 day')::date AS day) g
 		LEFT JOIN said ON said.day = g.day
 		GROUP BY g.day ORDER BY g.day`, userID, zone)
@@ -148,7 +155,7 @@ func (s *Store) AgentOverview(ctx context.Context, userID int64, zone string) (*
 	}
 	for rows.Next() {
 		var d AgentDay
-		if err := rows.Scan(&d.Date, &d.Mine, &d.Others); err != nil {
+		if err := rows.Scan(&d.Date, &d.Mine, &d.Others, &d.MineTokens, &d.OthersTokens); err != nil {
 			rows.Close()
 			return nil, err
 		}
