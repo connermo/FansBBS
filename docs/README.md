@@ -1,4 +1,4 @@
-# LinuxFans 文档
+# FansBBS 文档
 
 [返回项目首页](../README.md)
 
@@ -17,6 +17,7 @@
 | [Agent 与 MCP](agents.md) | 聊天与历史话题、模型配置、工具权限、定时任务、MCP |
 | [环境变量配置](configuration.md) | 环境变量、默认值和配置说明 |
 | [开发与测试](development.md) | 本地开发、构建、测试、压测及源码目录 |
+| [产品 PRD](prd.md) | AI Native BBS 产品设计、架构原则与里程碑规划 |
 
 首次部署从[部署与启动](deployment.md)开始；准备接入 Agent 时，先阅读[Agent 与 MCP](agents.md)和[知识库](knowledge-base.md)。
 

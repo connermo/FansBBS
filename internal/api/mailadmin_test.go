@@ -52,7 +52,7 @@ func TestMailAdmin(t *testing.T) {
 
 	// A test mail goes out at once.
 	s.admin.do("POST", "/api/v1/admin/mail/test", map[string]any{"to": "ops@example.com"}).want(t, 202, "")
-	if m := outbox.next(t, "ops@example.com"); m.Subject != "LinuxFans 测试邮件" {
+	if m := outbox.next(t, "ops@example.com"); m.Subject != "FansBBS 测试邮件" {
 		t.Errorf("test mail = %v", m)
 	}
 	s.admin.do("POST", "/api/v1/admin/mail/test", map[string]any{"to": "not an address"}).want(t, 422, "")

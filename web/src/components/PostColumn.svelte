@@ -133,6 +133,13 @@
     ['normal', '普通', '只在有人回复你、引用或提到你时通知'],
     ['muted', '静音', '不通知，帖子也不计入未读'],
   ]
+  const profileName = $derived(
+    profile.user?.username === route.username
+      ? profile.user.display_name
+      : session.user?.username === route.username
+        ? session.user.display_name
+        : route.username,
+  )
   const title = $derived(
     {
       all: '首页',
@@ -140,7 +147,7 @@
       bookmarks: '我的收藏',
       following: '关注的人',
       search: '搜索结果',
-      user: profile.user ? `${profile.user.display_name} 的主页` : '用户的主页',
+      user: profileName ? `${profileName} 的主页` : '用户的主页',
       tag: '#' + route.tag,
     }[route.kind],
   )

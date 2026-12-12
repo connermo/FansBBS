@@ -13,7 +13,7 @@
 ## 技术栈与项目背景
 
 - 后端使用 Go 1.26，数据库为 PostgreSQL（带 `pgvector` 扩展），前端为 Svelte；构建时前端产物（`web/dist`）通过 `embed.go` 嵌入主二进制。
-- 产品设计见 [PRD](https://claude.ai/code/artifact/decefe22-e347-44f2-901b-582a16eb8757)，M1 到 M10 已完成。
+- 产品设计见 [PRD](prd.md)，M1 到 M10 已完成。
 - 常用开发命令速查：`make check`（格式与静态检查）、`make test`（前后端单元测试）、`make e2e`（端到端浏览器走查）。
 
 ## 开发

@@ -147,6 +147,9 @@ func (s *Server) registerAuth(api huma.API) {
 			return nil, storeError(ctx, err, "user")
 		}
 		signedIn(ctx, user)
+		if user.Role == store.RoleAdmin {
+			s.contentChanged(ctx)
+		}
 		logx.Emit(ctx, logx.Event{Name: logx.SignupCreated, Attrs: logx.Attrs{"invite": invite != "", "email": maskEmail(user.Email)}}.
 			Target("user", user.ID, user.Username))
 		s.spendChallenge(ctx, used)

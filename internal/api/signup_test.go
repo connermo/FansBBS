@@ -1,11 +1,13 @@
 package api_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"math/bits"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -125,4 +127,70 @@ func TestNewAccountLimits(t *testing.T) {
 	userID := int64(me.body["user"].(map[string]any)["id"].(float64))
 	s.admin.do("PATCH", fmt.Sprintf("/api/v1/users/%d", userID), map[string]any{"trust_level": 1}).want(t, 200, "")
 	newPost(s.user, "https://a.example/ https://b.example/", 201, "")
+}
+
+func TestFirstRegisteredUserBecomesAdmin(t *testing.T) {
+	srv, st := newTestServer(t, api.Config{})
+	// Even if the internal system account exists first, the first real user becomes admin.
+	if _, err := st.SiteUser(context.Background(), true); err != nil {
+		t.Fatal(err)
+	}
+	anon := client{t: t, base: srv.URL}
+
+	if got := anon.do("GET", "/api/v1/site", nil).want(t, 200, "").body["needs_setup"]; got != true {
+		t.Fatalf("before first signup needs_setup = %v, want true", got)
+	}
+
+	first := anon.do("POST", "/api/v1/auth/register", map[string]any{
+		"username": "founder", "email": "founder@example.com", "password": "correct horse",
+	}).want(t, 201, "")
+	if got := first.body["user"].(map[string]any)["role"]; got != "admin" {
+		t.Fatalf("first user role = %v, want admin", got)
+	}
+	if got := anon.do("GET", "/api/v1/site", nil).want(t, 200, "").body["needs_setup"]; got != false {
+		t.Fatalf("after first signup needs_setup = %v, want false", got)
+	}
+
+	second := anon.do("POST", "/api/v1/auth/register", map[string]any{
+		"username": "member", "email": "member@example.com", "password": "correct horse",
+	}).want(t, 201, "")
+	if got := second.body["user"].(map[string]any)["role"]; got != "user" {
+		t.Fatalf("second user role = %v, want user", got)
+	}
+}
+
+func TestConcurrentFirstSignupsGrantSingleAdmin(t *testing.T) {
+	srv, _ := newTestServer(t, api.Config{})
+	const n = 5
+	roles := make([]string, n)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range n {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			c := client{t: t, base: srv.URL}
+			r := c.do("POST", "/api/v1/auth/register", map[string]any{
+				"username": fmt.Sprintf("race%d", i),
+				"email":    fmt.Sprintf("race%d@example.com", i),
+				"password": "correct horse",
+			}).want(t, 201, "")
+			roles[i] = r.body["user"].(map[string]any)["role"].(string)
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	admins := 0
+	for _, role := range roles {
+		if role == "admin" {
+			admins++
+		} else if role != "user" {
+			t.Fatalf("unexpected role %q in %v", role, roles)
+		}
+	}
+	if admins != 1 {
+		t.Fatalf("admins = %d, want 1 (roles = %v)", admins, roles)
+	}
 }

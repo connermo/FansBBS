@@ -39,7 +39,17 @@ type NewUser struct {
 	SignupIP string
 }
 
-// CreateUser adds an account.
+const firstUserLockKey int64 = 0x6662735f75736572 // "fbs_user"
+
+// HasUsers tells whether any non-system user has registered on the site.
+func (s *Store) HasUsers(ctx context.Context) (bool, error) {
+	var exists bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE NOT system)`).Scan(&exists)
+	return exists, err
+}
+
+// CreateUser adds an account. The very first non-system user registered on a
+// fresh site automatically becomes an administrator.
 func (s *Store) CreateUser(ctx context.Context, n NewUser) (*User, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -56,10 +66,26 @@ func (s *Store) CreateUser(ctx context.Context, n NewUser) (*User, error) {
 			return nil, ErrInvalidInvite
 		}
 	}
+	role := RoleUser
+	var hasUsers bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE NOT system)`).Scan(&hasUsers); err != nil {
+		return nil, err
+	}
+	if !hasUsers {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, firstUserLockKey); err != nil {
+			return nil, err
+		}
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE NOT system)`).Scan(&hasUsers); err != nil {
+			return nil, err
+		}
+		if !hasUsers {
+			role = RoleAdmin
+		}
+	}
 	u, err := scanUser(tx.QueryRow(ctx,
-		`INSERT INTO users (username, email, display_name, password_hash, email_verified_at, signup_ip)
-		 VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END, NULLIF($6, '')::inet) RETURNING `+userColumns,
-		n.Username, n.Email, n.DisplayName, n.PasswordHash, n.Verified, n.SignupIP))
+		`INSERT INTO users (username, email, display_name, password_hash, email_verified_at, signup_ip, role)
+		 VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END, NULLIF($6, '')::inet, $7) RETURNING `+userColumns,
+		n.Username, n.Email, n.DisplayName, n.PasswordHash, n.Verified, n.SignupIP, role))
 	if constraint, ok := uniqueViolation(err); ok {
 		if constraint == "users_email_key" {
 			return nil, &ConflictError{Field: "email"}

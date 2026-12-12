@@ -27,7 +27,7 @@ const (
 	mailGap     = time.Minute
 	mailsPerDay = 5
 	// siteName is what the site is called until an administrator names it.
-	siteName   = "LinuxFans"
+	siteName   = "FansBBS"
 	verifyPath = "/verify-email"
 )
 

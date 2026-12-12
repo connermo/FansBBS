@@ -29,7 +29,7 @@ curl http://localhost:8080/healthz
 
 本地 BGE-M3 仅在启用 `local-embeddings` profile 后下载和启动；使用云端向量模型的配置见[知识库与向量模型](knowledge-base.md)。
 
-注册的用户默认是普通用户。第一个管理员需要在命令行指定：
+站点第一个注册的用户会自动成为管理员，后续注册的用户默认为普通用户。如需通过命令行手动调整角色，可执行：
 
 ```sh
 docker compose exec app fansbbs set-role <用户名> admin

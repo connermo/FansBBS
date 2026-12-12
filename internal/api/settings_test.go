@@ -32,7 +32,7 @@ func TestSettings(t *testing.T) {
 	if it := items["new_account_max_links"]; it["value"] != "2" {
 		t.Errorf("new_account_max_links = %v", it)
 	}
-	if it := items["site_name"]; it["value"] != "LinuxFans" || it["group"] != "site" {
+	if it := items["site_name"]; it["value"] != "FansBBS" || it["group"] != "site" {
 		t.Errorf("site_name = %v", it)
 	}
 
@@ -74,7 +74,7 @@ func TestSettings(t *testing.T) {
 		d := a["details"].(map[string]any)
 		changes = append(changes, a["target"].(string)+":"+d["previous"].(string)+">"+d["value"].(string))
 	}
-	want := "[notice:Down on Sunday> notice:>Down on Sunday terms_url:>https://example.com/terms site_description:>A place site_name:LinuxFans>Penguins new_account_max_links:0>2 new_account_max_links:2>0]"
+	want := "[notice:Down on Sunday> notice:>Down on Sunday terms_url:>https://example.com/terms site_description:>A place site_name:FansBBS>Penguins new_account_max_links:0>2 new_account_max_links:2>0]"
 	if got := "[" + join(changes) + "]"; got != want {
 		t.Errorf("changes = %s, want %s", got, want)
 	}

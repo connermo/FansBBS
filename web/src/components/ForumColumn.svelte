@@ -93,7 +93,7 @@
 
 <aside class:open={ui.drawer} class:collapsed={ui.sideCollapsed} aria-label="版块">
   <div class="brand-row">
-    <a class="brand" href="/" title={tip(site.name || 'LinuxFans')} onclick={go}><img class="brand-logo" class:has-wordmark={true} src={site.logo || logo} srcset={site.logo ? undefined : `${logo} 1x, ${logo2x} 2x`} alt="" width="30" height="30" /><img class="brand-wordmark" class:default-wordmark={!site.wordmark} src={site.wordmark || defaultWordmark} srcset={site.wordmark ? undefined : `${defaultWordmark} 1x, ${defaultWordmark2x} 2x`} alt={site.name || 'LinuxFans'} /></a>
+    <a class="brand" href="/" title={tip(site.name || 'FansBBS')} onclick={go}><img class="brand-logo" class:has-wordmark={true} src={site.logo || logo} srcset={site.logo ? undefined : `${logo} 1x, ${logo2x} 2x`} alt="" width="30" height="30" /><img class="brand-wordmark" class:default-wordmark={!site.wordmark} src={site.wordmark || defaultWordmark} srcset={site.wordmark ? undefined : `${defaultWordmark} 1x, ${defaultWordmark2x} 2x`} alt={site.name || 'FansBBS'} /></a>
     <div class="appearance">
       <Select
         value={theme.preference}

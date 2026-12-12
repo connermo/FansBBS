@@ -3,7 +3,7 @@ import { cacheScope, readSiteSnapshot, writeSiteSnapshot, allowAnonymousContent 
 
 // How the site is set up, as far as the UI needs to know. Loaded once at
 // start; the defaults hold until then.
-export const site = $state({ registration: 'open', mail: false, loaded: false })
+export const site = $state({ registration: 'open', mail: false, needs_setup: false, loaded: false })
 
 let generation = 0
 export async function loadSite() {

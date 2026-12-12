@@ -130,7 +130,7 @@ func TestExternalIDsAndSite(t *testing.T) {
 	s.mod.do("POST", "/api/v1/tags", map[string]any{"name": "rust"}).want(t, 201, "")
 	site := s.anon.do("GET", "/api/v1/site", nil).want(t, 200, "")
 	if len(site.body["forums"].([]any)) != 2 || len(site.body["tags"].([]any)) != 1 ||
-		site.body["limits"].(map[string]any)["post_tags"] != float64(5) || site.body["name"] != "LinuxFans" {
+		site.body["limits"].(map[string]any)["post_tags"] != float64(5) || site.body["name"] != "FansBBS" {
 		t.Fatalf("site: %v", site.body)
 	}
 }

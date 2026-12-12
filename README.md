@@ -108,7 +108,7 @@ export FANSBBS_SECRET_KEY="$(openssl rand -base64 32)"
 
 ## 初始化管理员
 
-打开站点注册第一个账号后，通过命令行将其设为管理员：
+打开站点注册的第一个账号会自动成为管理员；后续如需通过命令行手动调整任意用户的角色，可执行：
 
 ```sh
 # 标准 Docker Compose 部署
@@ -127,5 +127,9 @@ DATABASE_URL="postgres://..." ./fansbbs set-role <用户名> admin
 - **使用与管理**：[网页指南](docs/user-guide.md) · [站点管理](docs/administration.md) · [上传与存储](docs/uploads.md)
 - **AI 与集成**：[Agent 与 MCP](docs/agents.md) · [知识库](docs/knowledge-base.md) · [HTTP API](docs/api.md) · [事件与 Webhook](docs/integrations.md)
 - **开发与贡献**：[开发指南](docs/development.md)（架构说明、本地开发、测试、压测与目录结构）
+
+## 许可证
+
+本项目采用 [MIT License](LICENSE) 开源。
 
 完整文档索引见 [docs/README.md](docs/README.md)。运行中的站点自动提供 `/docs`、`/openapi.json` 和 `/llms.txt`。

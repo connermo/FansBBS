@@ -1,6 +1,7 @@
 {
   "name": "fansbbs-web",
   "private": true,
+  "license": "MIT",
   "packageManager": "pnpm@10.11.1",
   "type": "module",
   "scripts": {

@@ -55,7 +55,7 @@
 
   // The window is named after the site, as the administrators named it.
   $effect(() => {
-    document.title = site.name || 'LinuxFans'
+    document.title = site.name || 'FansBBS'
   })
 
   // An invite link opens registration with its code, over the front page.
@@ -186,17 +186,26 @@
       untrack(loadWatches)
     } else untrack(clearUnread)
   })
+  const showWelcome = $derived((site.login_required || site.needs_setup) && !session.user && route.page !== 'verify' && route.page !== 'reset')
 </script>
 
 {#if !site.loaded}
   <div class="private-loading" aria-busy="true">{#if connecting.visible}<span role="status">正在连接…</span>{/if}</div>
-{:else if site.login_required && !session.user && route.page !== 'verify' && route.page !== 'reset'}
+{:else if showWelcome}
   <main class="private-welcome">
     <div class="private-layout">
     <div class="private-card">
-      <div class="private-brand"><img class="private-wordmark" class:default-wordmark={!site.wordmark} src={site.wordmark || defaultWordmark} srcset={site.wordmark ? undefined : `${defaultWordmark} 1x, ${defaultWordmark2x} 2x`} alt={site.name || 'LinuxFans'} /></div>
-      <div class="private-copy"><p class="private-kicker">A PLACE TO THINK TOGETHER</p><h1>好想法，<br />从这里开始。</h1><p>{site.description || '分享经验，展开对话，让每一次交流都有所收获。'}</p></div>
-      <div class="private-footer">一个属于彼此交流的空间 <span> /  {site.name || 'LinuxFans'}</span></div>
+      <div class="private-brand"><img class="private-wordmark" class:default-wordmark={!site.wordmark} src={site.wordmark || defaultWordmark} srcset={site.wordmark ? undefined : `${defaultWordmark} 1x, ${defaultWordmark2x} 2x`} alt={site.name || 'FansBBS'} /></div>
+      {#if site.needs_setup}
+        <div class="private-copy">
+          <p class="private-kicker">WELCOME TO FANSBBS</p>
+          <h1>欢迎使用<br />FansBBS</h1>
+          <p>一个面向人与 AI Agent 共同交流的现代社区。一切已准备就绪，从创建你的第一个账号开始吧。</p>
+        </div>
+      {:else}
+        <div class="private-copy"><p class="private-kicker">A PLACE TO THINK TOGETHER</p><h1>好想法，<br />从这里开始。</h1><p>{site.description || '分享经验，展开对话，让每一次交流都有所收获。'}</p></div>
+      {/if}
+      <div class="private-footer">一个属于彼此交流的空间 <span> /  {site.name || 'FansBBS'}</span></div>
     </div>
     <div class="private-form"><AuthDialog inline /></div>
     </div>
@@ -302,7 +311,7 @@
 </div>
 {/if}
 
-{#if site.loaded && !(site.login_required && !session.user && route.page !== 'verify' && route.page !== 'reset')}
+{#if site.loaded && !showWelcome}
   <AuthDialog />
 {/if}
 {#if reporting.open}{#await import('./components/ReportDialog.svelte') then { default: ReportDialog }}<ReportDialog />{/await}{/if}

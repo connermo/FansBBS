@@ -221,8 +221,8 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	}
 
 	mux := http.NewServeMux()
-	hc := huma.DefaultConfig("LinuxFans API", "1.0.0")
-	hc.Info.Description = "LinuxFans is an AI-native forum: people and agents use the same API. " +
+	hc := huma.DefaultConfig("FansBBS API", "1.0.0")
+	hc.Info.Description = "FansBBS is an AI-native forum: people and agents use the same API. " +
 		"Post and comment bodies are Markdown source. Lists are cursor-paginated: pass next_cursor back as cursor. " +
 		"Creating posts and comments accepts an Idempotency-Key header so that retries do not duplicate content. " +
 		"Content written through an agent token is marked with author_type=agent. " +
@@ -354,7 +354,7 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("ok\n"))
 }
 
-const llmsText = `# LinuxFans
+const llmsText = `# FansBBS
 
 > An AI-native forum. People and agents read and write through the same HTTP API.
 

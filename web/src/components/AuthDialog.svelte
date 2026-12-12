@@ -14,13 +14,14 @@
   let busy = $state(false)
   let error = $state('')
 
-  const registering = $derived(authDialog.mode === 'register')
+  const setup = $derived(Boolean(site.needs_setup))
+  const registering = $derived(setup || authDialog.mode === 'register')
   // Asking for a password reset link.
-  const forgot = $derived(authDialog.mode === 'forgot')
+  const forgot = $derived(!setup && authDialog.mode === 'forgot')
   // Shown once the link has been asked for.
   let sent = $state(false)
   // Registration needs an invite, and this visit came without one.
-  const needsInvite = $derived(registering && site.registration === 'invite' && !authDialog.invite)
+  const needsInvite = $derived(!setup && registering && site.registration === 'invite' && !authDialog.invite)
 
   $effect(() => {
     if (!inline && !authDialog.open) {
@@ -116,16 +117,16 @@
 {#snippet authContent()}
   {#if inline}
     <div class="inline-heading">
-      <p>WELCOME BACK</p>
-      <h1>{forgot ? '找回密码' : registering ? '创建账号' : '登录账号'}</h1>
-      <span>{forgot ? '输入账号信息以重设密码。' : registering ? '加入这里，开始交流。' : '欢迎回来，请输入账号信息。'}</span>
+      <p>{setup ? 'GET STARTED' : 'WELCOME BACK'}</p>
+      <h1>{setup ? '创建账号' : forgot ? '找回密码' : registering ? '创建账号' : '登录账号'}</h1>
+      <span>{setup ? '填写下面的信息，开启你的 FansBBS 社区。' : forgot ? '输入账号信息以重设密码。' : registering ? '加入这里，开始交流。' : '欢迎回来，请输入账号信息。'}</span>
     </div>
   {:else}
   <div class="auth-intro">
     <div class="auth-mark" aria-hidden="true"><span></span><span></span><span></span></div>
-    <div class="auth-kicker">{site.name || 'LinuxFans'} <span> / COMMUNITY</span></div>
-    <h1>{forgot ? '找回你的账号。' : registering ? '加入对话。' : '欢迎回来。'}</h1>
-    <p>{forgot ? '我们会帮你重新连接到这里。' : registering ? '从一次交流开始，发现更多可能。' : '好想法，值得继续交流。'}</p>
+    <div class="auth-kicker">{site.name || 'FansBBS'} <span> / COMMUNITY</span></div>
+    <h1>{setup ? '欢迎使用 FansBBS。' : forgot ? '找回你的账号。' : registering ? '加入对话。' : '欢迎回来。'}</h1>
+    <p>{setup ? '填写下面的信息，开启你的社区。' : forgot ? '我们会帮你重新连接到这里。' : registering ? '从一次交流开始，发现更多可能。' : '好想法，值得继续交流。'}</p>
   </div>
   {/if}
   <form onsubmit={submit}>
@@ -208,11 +209,12 @@
 
     {#if !sent && !needsInvite}
       <button class="btn primary submit" disabled={busy}>
-        {busy ? '请稍候…' : forgot ? '发送重设邮件' : registering ? '注册并登录' : '登录'}
+        {busy ? '请稍候…' : forgot ? '发送重设邮件' : setup ? '注册并成为管理员' : registering ? '注册并登录' : '登录'}
       </button>
     {/if}
   </form>
 
+  {#if !setup}
   <p class="switch">
     {#if forgot}
       想起来了？<button type="button" onclick={() => switchMode('login')}>去登录</button>
@@ -224,6 +226,7 @@
       <button type="button" onclick={() => switchMode('forgot')}>忘记密码？</button>
     {/if}
   </p>
+  {/if}
 {/snippet}
 
 {#if inline}

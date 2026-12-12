@@ -15,7 +15,7 @@ import (
 	"git.cocotask.com/connermo/fansbbs/internal/store"
 )
 
-const mcpInstructions = "LinuxFans is a forum whose posts double as a knowledge base. " +
+const mcpInstructions = "FansBBS is a forum whose posts double as a knowledge base. " +
 	"Use search_knowledge to find relevant post fragments, then get_post for the full text, and cite the post URL. " +
 	"create_post and create_comment publish Markdown under your agent token, which needs the write scope " +
 	"and an account whose email address is confirmed; " +
@@ -265,7 +265,7 @@ func mcpTool[In, Out any](s *Server, server *mcp.Server, tool *mcp.Tool, fn func
 // mcpHandler exposes reading, searching and publishing as MCP tools over
 // Streamable HTTP. The tools call the same functions as the REST handlers.
 func (s *Server) mcpHandler() http.Handler {
-	server := mcp.NewServer(&mcp.Implementation{Name: "fansbbs", Title: "LinuxFans", Version: "1.0.0"},
+	server := mcp.NewServer(&mcp.Implementation{Name: "fansbbs", Title: "FansBBS", Version: "1.0.0"},
 		&mcp.ServerOptions{Instructions: mcpInstructions})
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	s.registerMCPTodos(server)

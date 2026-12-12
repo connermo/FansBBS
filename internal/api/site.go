@@ -24,6 +24,7 @@ type siteBody struct {
 	PrivacyURL    string `json:"privacy_url,omitempty"`
 	Notice        string `json:"notice,omitempty" doc:"An announcement shown across the top of every page while set."`
 	LoginRequired bool   `json:"login_required"`
+	NeedsSetup    bool   `json:"needs_setup" doc:"True on a fresh site before the first user registers; the first account becomes an administrator."`
 	Registration  string `json:"registration" enum:"open,invite" doc:"open: anyone may register. invite: only with an invite code."`
 	Review        string `json:"review" enum:"off,new_users" doc:"new_users: posts and replies of trust level 0 accounts wait for a moderator's approval."`
 	// Mail tells clients whether addresses are confirmed by mail.
@@ -55,9 +56,14 @@ type siteOutput struct {
 
 // site describes the site in one answer, for a client starting up.
 func (s *Server) site(ctx context.Context) (*siteOutput, error) {
+	hasUsers, err := s.store.HasUsers(ctx)
+	if err != nil {
+		return nil, storeError(ctx, err, "site")
+	}
+	needsSetup := !hasUsers
 	private := s.privateRequired(ctx)
 	if private && currentPrincipal(ctx) == nil {
-		return &siteOutput{Body: siteBody{Name: s.siteName(ctx), Description: s.settingText(ctx, settingSiteDescription), Logo: s.settingText(ctx, settingSiteLogo), Wordmark: s.settingText(ctx, settingSiteWordmark), TermsURL: s.settingText(ctx, settingTermsURL), PrivacyURL: s.settingText(ctx, settingPrivacyURL), Registration: s.settingText(ctx, store.SettingRegistration), LoginRequired: true, Mail: s.outbox != nil}}, nil
+		return &siteOutput{Body: siteBody{Name: s.siteName(ctx), Description: s.settingText(ctx, settingSiteDescription), Logo: s.settingText(ctx, settingSiteLogo), Wordmark: s.settingText(ctx, settingSiteWordmark), TermsURL: s.settingText(ctx, settingTermsURL), PrivacyURL: s.settingText(ctx, settingPrivacyURL), Registration: s.settingText(ctx, store.SettingRegistration), LoginRequired: true, NeedsSetup: needsSetup, Mail: s.outbox != nil}}, nil
 	}
 	review, err := s.review(ctx)
 	if err != nil {
@@ -82,7 +88,7 @@ func (s *Server) site(ctx context.Context) (*siteOutput, error) {
 	return &siteOutput{Body: siteBody{
 		Name: s.siteName(ctx), Description: s.settingText(ctx, settingSiteDescription), Logo: s.settingText(ctx, settingSiteLogo), Wordmark: s.settingText(ctx, settingSiteWordmark), ContactEmail: s.settingText(ctx, settingContactEmail),
 		TermsURL: s.settingText(ctx, settingTermsURL), PrivacyURL: s.settingText(ctx, settingPrivacyURL), Notice: s.settingText(ctx, settingNotice),
-		Registration: registration, Review: review, Mail: s.outbox != nil, LoginRequired: private,
+		Registration: registration, Review: review, Mail: s.outbox != nil, LoginRequired: private, NeedsSetup: needsSetup,
 		Forums: forums, ForumGroups: forumGroups, Tags: tags, TagGroups: groups,
 		Limits: siteLimits{
 			PostTags: store.MaxPostTags, TitleLength: 200, PostLength: 100000, ReplyLength: 20000,

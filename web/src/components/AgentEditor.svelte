@@ -21,7 +21,7 @@
   const editing = untrack(() => agentId)
   let isSite = $state(untrack(() => siteAgent && !agentId))
 
-  const example = `你是 LinuxFans 论坛的 Linux 答疑助手。
+  const example = `你是 FansBBS 论坛的答疑助手。
 - 回答前先用工具搜索论坛里已有的讨论，引用时附上帖子链接；
 - 给出命令时说明每一步的作用，提醒有风险的操作；
 - 不确定的地方直说不确定，不要编造。`
