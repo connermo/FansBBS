@@ -165,7 +165,7 @@
     <form class="create" onsubmit={create}>
       <label class="field">
         <span>接收地址</span>
-        <input class="input" type="url" bind:value={form.url} required maxlength="2000" placeholder="https://example.com/hooks/linuxfans" />
+        <input class="input" type="url" bind:value={form.url} required maxlength="2000" placeholder="https://example.com/hooks/fansbbs" />
       </label>
       <label class="field">
         <span>版块</span>

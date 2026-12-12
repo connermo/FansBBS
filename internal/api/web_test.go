@@ -15,7 +15,7 @@ import (
 func TestWebHandler(t *testing.T) {
 	script := strings.Repeat("console.log('fansbbs');", 100)
 	h, err := api.NewWebHandler(fstest.MapFS{
-		"index.html":        {Data: []byte("<!doctype html><title>LinuxFans</title>")},
+		"index.html":        {Data: []byte("<!doctype html><title>FansBBS</title>")},
 		"favicon.svg":       {Data: []byte("<svg/>")},
 		"assets/index-a.js": {Data: []byte(script)},
 		".gitkeep":          {},
@@ -55,7 +55,7 @@ func TestWebHandler(t *testing.T) {
 	// Paths that belong to the router in the browser all get the page.
 	for _, path := range []string{"/", "/f/1", "/f/1/p/2", "/p/2", "/settings/tokens", "/index.html"} {
 		resp, body := get("GET", path, "")
-		if resp.StatusCode != 200 || !strings.Contains(body, "<title>LinuxFans</title>") {
+		if resp.StatusCode != 200 || !strings.Contains(body, "<title>FansBBS</title>") {
 			t.Errorf("GET %s = %d %q, want the page", path, resp.StatusCode, body)
 		}
 		csp := resp.Header.Get("Content-Security-Policy")

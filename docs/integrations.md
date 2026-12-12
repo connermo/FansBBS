@@ -26,7 +26,7 @@ curl -N -H 'Last-Event-ID: 42' "$B/api/v1/events"   # 断线后从 42 号事件�
 ```sh
 # 只要内核版块的新帖；返回里的 secret 只显示这一次
 curl -X POST "$B/api/v1/webhooks" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"url":"https://example.com/hooks/linuxfans","events":["post.created"],"forum_id":1}'
+  -d '{"url":"https://example.com/hooks/fansbbs","events":["post.created"],"forum_id":1}'
 
 curl "$B/api/v1/webhooks" -H "Authorization: Bearer $TOKEN"                      # 列表和最近一次推送的结果
 curl -X POST "$B/api/v1/webhooks/1/test" -H "Authorization: Bearer $TOKEN"       # 立刻发一个 ping 事件

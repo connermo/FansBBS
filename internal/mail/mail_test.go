@@ -11,7 +11,7 @@ import (
 )
 
 func TestParse(t *testing.T) {
-	const from = "LinuxFans <noreply@example.com>"
+	const from = "FansBBS <noreply@example.com>"
 	cases := []struct {
 		url              string
 		host, port, user string
@@ -51,10 +51,10 @@ func TestParse(t *testing.T) {
 }
 
 func TestCompose(t *testing.T) {
-	from := &netmail.Address{Name: "LinuxFans", Address: "noreply@example.com"}
+	from := &netmail.Address{Name: "FansBBS", Address: "noreply@example.com"}
 	to := &netmail.Address{Address: "alice@example.com"}
 	body := "爱丽丝，你好：\n\n" + strings.Repeat("很长的一行。", 30) + "\n"
-	raw := compose(from, to, Message{Subject: "验证你在 LinuxFans 的邮箱", Body: body}, time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC))
+	raw := compose(from, to, Message{Subject: "验证你在 FansBBS 的邮箱", Body: body}, time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC))
 
 	for _, line := range strings.Split(string(raw), "\r\n") {
 		if len(line) > 78 {
@@ -66,10 +66,10 @@ func TestCompose(t *testing.T) {
 		t.Fatal(err)
 	}
 	subject, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
-	if err != nil || subject != "验证你在 LinuxFans 的邮箱" {
+	if err != nil || subject != "验证你在 FansBBS 的邮箱" {
 		t.Errorf("subject %q, %v", subject, err)
 	}
-	if got := msg.Header.Get("From"); got != `"LinuxFans" <noreply@example.com>` {
+	if got := msg.Header.Get("From"); got != `"FansBBS" <noreply@example.com>` {
 		t.Errorf("from %q", got)
 	}
 	if !strings.HasSuffix(msg.Header.Get("Message-ID"), "@example.com>") {

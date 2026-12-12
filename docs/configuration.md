@@ -26,7 +26,7 @@
 | `FANSBBS_NEW_ACCOUNT_MAX_LINKS` | `2` | 新账号每篇帖子或回复最多几个外站链接，`0` 不限 |
 | `FANSBBS_PUBLIC_URL` | 空 | 站点对外地址，用于生成检索结果和导出文件里的帖子链接、上传图片的完整地址；为空时返回站内相对路径 |
 | `FANSBBS_MAIL_URL` | 空 | 发信方式：`smtp://用户名:密码@主机:587`（STARTTLS）、`smtps://用户名:密码@主机:465`（直接 TLS），或 `log:`（把邮件打印到服务器日志，用于开发）。为空时不发信，也不验证邮箱。设置时必须同时设 `FANSBBS_PUBLIC_URL` |
-| `FANSBBS_MAIL_FROM` | `LinuxFans <noreply@localhost>` | 发件人，如 `LinuxFans <noreply@example.com>` |
+| `FANSBBS_MAIL_FROM` | `FansBBS <noreply@localhost>` | 发件人，如 `FansBBS <noreply@example.com>` |
 | `FANSBBS_NOTIFY_MAIL_DELAY_SECONDS` | `600` | 通知到达多久后再发邮件；这段时间里在站内看过的通知不再发 |
 | `FANSBBS_GITHUB_TOKEN` | 空 | 链接卡片调用 GitHub API 时带上的令牌（只需公开仓库的只读权限）；不设时每小时 60 次，超出后按普通网页抓取 |
 | `FANSBBS_WEBHOOK_ALLOW_PRIVATE` | `false` | 设为 `true` 时 Webhook 可以指向内网和本机地址；只用于本地开发 |

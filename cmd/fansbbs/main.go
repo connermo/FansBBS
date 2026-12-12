@@ -1,4 +1,4 @@
-// Command fansbbs runs the LinuxFans server.
+// Command fansbbs runs the FansBBS server.
 //
 //	fansbbs                            start the HTTP server
 //	fansbbs set-role <username> <role> make a user a moderator or admin
@@ -287,7 +287,7 @@ func serve(ctx context.Context, st *store.Store) error {
 
 	// Without mail, addresses are taken as given.
 	if v := os.Getenv("FANSBBS_MAIL_URL"); v != "" {
-		sender, err := mail.Parse(v, envString("FANSBBS_MAIL_FROM", "LinuxFans <noreply@localhost>"))
+		sender, err := mail.Parse(v, envString("FANSBBS_MAIL_FROM", "FansBBS <noreply@localhost>"))
 		if err != nil {
 			return err
 		}

@@ -55,7 +55,7 @@ const (
 	// when it is smaller than both of these.
 	linkImageSide     = 480
 	linkImageKeepSize = 256 << 10
-	linkUserAgent     = "Mozilla/5.0 (compatible; LinuxFansBot/1.0; +link preview)"
+	linkUserAgent     = "Mozilla/5.0 (compatible; FansBBSBot/1.0; +link preview)"
 )
 
 func newLinkFetcher(allowPrivate bool, githubToken string) *linkFetcher {

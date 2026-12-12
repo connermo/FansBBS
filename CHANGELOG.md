@@ -2,6 +2,13 @@
 
 本文件记录 FansBBS 的所有重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本约定。
 
+## [Unreleased]
+
+### 变更
+- 将项目开源许可证切换为 [Apache License 2.0](LICENSE)。
+
+---
+
 ## [v0.2.1] - 2026-12-12
 
 ### 新增

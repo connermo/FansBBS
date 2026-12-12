@@ -41,7 +41,7 @@ type Sender interface {
 //	smtps://user:password@host:465  TLS from the start
 //	log:                            write mail to the server log, for development
 //
-// from is the sender, as in "LinuxFans <noreply@example.com>".
+// from is the sender, as in "FansBBS <noreply@example.com>".
 func Parse(rawURL, from string) (Sender, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
