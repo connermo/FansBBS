@@ -57,12 +57,9 @@ type Config struct {
 	// LLMAllowPrivate lets people's own model services be on private and
 	// loopback addresses, and plain http. For tests only.
 	LLMAllowPrivate bool
-	// SearchURL is a SearXNG instance the site's agents search the web
-	// through, asked for JSON; without it they can read pages but not search.
-	SearchURL string
-	// TavilyKey, when set, has agents search through Tavily first, and
-	// through SearXNG only when Tavily fails. TavilyURL is for tests.
-	TavilyKey, TavilyURL string
+	// WebSearch configures external search APIs for agents. Without any
+	// key set, agents can still read pages with fetch_url but cannot search.
+	WebSearch WebSearchConfig
 	// GitHubToken, when set, is sent with the GitHub API calls link
 	// previews make, which without one are limited to 60 an hour.
 	GitHubToken  string
@@ -188,7 +185,7 @@ func New(ctx context.Context, st *store.Store, kbService *kb.Service, cfg Config
 	if cfg.LinkPreviewAllowPrivate && cfg.GitHubAPIURL != "" {
 		s.links.githubAPI = cfg.GitHubAPIURL
 	}
-	s.registerWebTools(cfg.SearchURL, cfg.TavilyKey, cfg.TavilyURL)
+	s.registerWebTools(cfg.WebSearch)
 	s.registerTaskTools()
 	s.registerScriptTools()
 	if s.cache == nil {

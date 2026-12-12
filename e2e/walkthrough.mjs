@@ -151,13 +151,18 @@ const llm = createServer((req, res) => {
   })
 })
 await new Promise((resolve) => llm.listen(0, '127.0.0.1', resolve))
-// A stand-in for SearXNG, which agents search the web through.
-const searx = createServer((req, res) => {
-  const q = new URL(req.url, 'http://x').searchParams
-  res.writeHead(200, { 'Content-Type': 'application/json' })
-  res.end(JSON.stringify({ results: [{ title: `${q.get('q')} 发布了`, url: 'https://example.org/news/1', content: '新版本带来了很多改进', publishedDate: '2026-10-20T08:00:00' }] }))
+// A stand-in for the web search API (Tavily-compatible), which agents search the web through.
+const searchMock = createServer((req, res) => {
+  const chunks = []
+  req.on('data', (c) => chunks.push(c))
+  req.on('end', () => {
+    let query = ''
+    try { query = JSON.parse(Buffer.concat(chunks).toString()).query || '' } catch {}
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ results: [{ title: `${query} 发布了`, url: 'https://example.org/news/1', content: '新版本带来了很多改进', published_date: '2026-10-20T08:00:00Z' }] }))
+  })
 })
-await new Promise((resolve) => searx.listen(Number(process.env.SEARCH_PORT ?? 18026), '127.0.0.1', resolve))
+await new Promise((resolve) => searchMock.listen(Number(process.env.SEARCH_PORT ?? 18026), '127.0.0.1', resolve))
 const llmURL = `http://127.0.0.1:${llm.address().port}/v1`
 
 // Seed: an admin, three forums, enough posts for two pages, an agent.
@@ -2363,7 +2368,7 @@ step('responsive: drawer below 1200px, one column below 768px; a profile in the 
 await browser.close()
 llm.closeAllConnections()
 llm.close()
-searx.close()
+searchMock.close()
 // Failed requests the test provoked on purpose are logged by the browser.
 const expected = /400|401|403|404|409|415|422/
 // Chromium reports the hostile post's onerror as refused even where it is

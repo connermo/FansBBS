@@ -45,7 +45,7 @@ docker compose -f docker-compose.yml -f docker-compose.public.yml up -d --build
 `deploy/Caddyfile` 配置 Caddy 自动申请和续期证书，80/443 端口需要可访问；证书保存在 `caddy_data` 卷中。此配置将原 8080 端口限制为本机访问，公网从 HTTPS 入口访问应用和附件。查看入口日志：`docker compose -f docker-compose.yml -f docker-compose.public.yml logs -f https`。Cloudflare 不要给登录页面或 API 设置整站缓存规则。
 ## 最小资源部署
 
-独立配置 `docker-compose.minimal.yml` 只运行一个应用实例和 PostgreSQL，不启动 Redis、nginx、SeaweedFS、SearXNG 或 Ollama。缓存和限流保存在应用内，上传文件存入数据库；向量化沿用 `.env` 中的 Cloudflare 配置，未配置时只做关键词检索。Agent 联网搜索使用 Tavily API，在 `.env` 中设置 `FANSBBS_TAVILY_KEY`；此配置固定禁用 SearXNG，不继承 `FANSBBS_SEARCH_URL`。未配置 Tavily 密钥时仍可读取网页，但不提供联网搜索。
+独立配置 `docker-compose.minimal.yml` 只运行一个应用实例和 PostgreSQL，不启动 Redis、nginx、SeaweedFS 或 Ollama。缓存和限流保存在应用内，上传文件存入数据库；向量化沿用 `.env` 中的 Cloudflare 配置，未配置时只做关键词检索。Agent 联网搜索支持在 `.env` 中配置主流搜索 API Key（`FANSBBS_TAVILY_KEY`、`FANSBBS_BRAVE_KEY`、`FANSBBS_SERPER_KEY`、`FANSBBS_EXA_KEY`、`FANSBBS_BOCHA_KEY` 任选其一或多个）；未配置任何搜索密钥时仍可读取网页，但不提供联网搜索。
 
 ```sh
 docker compose -f docker-compose.minimal.yml up -d --build

@@ -96,20 +96,6 @@ services:
     # those go through the proxy below, on the site's own address.
     restart: unless-stopped
 
-  # A metasearch engine for the site's agents to search the web through:
-  # Google, Bing, DuckDuckGo, Brave and others, asked by the app only, inside
-  # this network. Its settings are in deploy/searxng/settings.yml.
-  searxng:
-    logging: *logging
-    image: searxng/searxng:2026.10.24-ef0ec03da
-    environment:
-      TZ: ${TZ:-Asia/Shanghai}
-      SEARXNG_SECRET: ${SEARXNG_SECRET:-fansbbs-searxng}
-    volumes:
-      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
-      - ./deploy/searxng/settings.yml:/etc/searxng/settings.yml:ro
-    restart: unless-stopped
-
   # Several instances behind the proxy below. Any number works: they share
   # the database and Redis, and background work (indexing, mail, webhooks)
   # is claimed through the database so that each job runs once.
@@ -137,10 +123,13 @@ services:
       # from: openssl rand -base64 32. Keep it: keys saved under one are
       # lost with it. Without it agents use only models that need no key.
       FANSBBS_SECRET_KEY: ${FANSBBS_SECRET_KEY:-}
-      # Where agents search the web; empty to have them only read pages.
-      FANSBBS_SEARCH_URL: ${FANSBBS_SEARCH_URL:-http://searxng:8080}
       FANSBBS_GITHUB_TOKEN: ${FANSBBS_GITHUB_TOKEN:-}
+      # Web search API keys for agents (configure one or more; tried in order).
       FANSBBS_TAVILY_KEY: ${FANSBBS_TAVILY_KEY:-}
+      FANSBBS_BRAVE_KEY: ${FANSBBS_BRAVE_KEY:-}
+      FANSBBS_SERPER_KEY: ${FANSBBS_SERPER_KEY:-}
+      FANSBBS_EXA_KEY: ${FANSBBS_EXA_KEY:-}
+      FANSBBS_BOCHA_KEY: ${FANSBBS_BOCHA_KEY:-}
       FANSBBS_S3_BUCKET: fansbbs
       FANSBBS_S3_ENDPOINT: s3:8333
       # How browsers reach the storage, for the links they are given:

@@ -50,7 +50,7 @@ FANSBBS_SIGNUP_MIN_SECONDS=1 FANSBBS_SIGNUP_PER_IP_HOUR=50 FANSBBS_SIGNUP_PER_IP
 FANSBBS_SECRET_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
 FANSBBS_RATE_LIMIT_ANON=600 FANSBBS_WEBHOOK_ALLOW_PRIVATE=true FANSBBS_ADDR="127.0.0.1:$port" FANSBBS_PUBLIC_URL="http://127.0.0.1:$port" \
   FANSBBS_MAIL_URL="smtp://127.0.0.1:$smtp_port" FANSBBS_MAIL_FROM="LinuxFans <noreply@example.com>" \
-  FANSBBS_SEARCH_URL="http://127.0.0.1:$search_port" \
+  FANSBBS_TAVILY_KEY="tvly-e2e" FANSBBS_TAVILY_URL="http://127.0.0.1:$search_port" \
   "$work/fansbbs" >"$work/server.log" 2>&1 &
 server=$!
 for _ in $(seq 30); do

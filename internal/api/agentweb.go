@@ -23,8 +23,20 @@ import (
 )
 
 // The site's agents may search the web and read pages, when the site and
-// the agent allow it: the search through the SearXNG the site runs, the
-// pages through the link fetcher, which reaches only the public internet.
+// the agent allow it: searching through configured search APIs (Tavily,
+// Brave, Serper, Exa, Bocha), and reading pages through the link fetcher,
+// which reaches only the public internet.
+
+// WebSearchConfig holds API keys (and optional base URL overrides) for the
+// search services agents may query. When multiple keys are set they are
+// tried in order: Tavily, Brave, Serper, Exa, Bocha.
+type WebSearchConfig struct {
+	TavilyKey, TavilyURL string
+	BraveKey, BraveURL   string
+	SerperKey, SerperURL string
+	ExaKey, ExaURL       string
+	BochaKey, BochaURL   string
+}
 
 const (
 	settingAgentWeb      = "agent_web_enabled"
@@ -89,26 +101,29 @@ const webPageLinks = 30
 type searcher func(ctx context.Context, q, category, since string) (*webSearchOut, error)
 
 // registerWebTools offers the web to the site's agents: reading pages
-// always, searching when a search service is set. With both, Tavily is
-// asked first and SearXNG when it fails.
-func (s *Server) registerWebTools(searchURL, tavilyKey, tavilyURL string) {
-	searchURL = strings.TrimRight(strings.TrimSpace(searchURL), "/")
+// always, searching when at least one search API key is set. Multiple
+// providers are tried in order until one succeeds with results.
+func (s *Server) registerWebTools(cfg WebSearchConfig) {
 	client := &http.Client{Timeout: webSearchLimit}
 	var searchers []searcher
-	if key := strings.TrimSpace(tavilyKey); key != "" {
-		base := strings.TrimRight(strings.TrimSpace(tavilyURL), "/")
+	add := func(key, rawBase, defaultBase string, fn func(context.Context, *http.Client, string, string, string, string, string) (*webSearchOut, error)) {
+		key = strings.TrimSpace(key)
+		if key == "" {
+			return
+		}
+		base := strings.TrimRight(strings.TrimSpace(rawBase), "/")
 		if base == "" {
-			base = "https://api.tavily.com"
+			base = defaultBase
 		}
 		searchers = append(searchers, func(ctx context.Context, q, category, since string) (*webSearchOut, error) {
-			return tavilySearch(ctx, client, base, key, q, category, since)
+			return fn(ctx, client, base, key, q, category, since)
 		})
 	}
-	if searchURL != "" {
-		searchers = append(searchers, func(ctx context.Context, q, category, since string) (*webSearchOut, error) {
-			return searchOnce(ctx, client, searchURL, q, category, since)
-		})
-	}
+	add(cfg.TavilyKey, cfg.TavilyURL, "https://api.tavily.com", tavilySearch)
+	add(cfg.BraveKey, cfg.BraveURL, "https://api.search.brave.com", braveSearch)
+	add(cfg.SerperKey, cfg.SerperURL, "https://google.serper.dev", serperSearch)
+	add(cfg.ExaKey, cfg.ExaURL, "https://api.exa.ai", exaSearch)
+	add(cfg.BochaKey, cfg.BochaURL, "https://api.bochaai.com", bochaSearch)
 	if len(searchers) > 0 {
 		addWebTool(s, "web_search",
 			"Search the web, for what is new or not on the forum. Gives titles, links and snippets; read a page with fetch_url for more than a snippet says.",
@@ -207,60 +222,6 @@ func (s *Server) webSearch(ctx context.Context, searchers []searcher, in webSear
 	}
 	if len(out.Results) == 0 {
 		out.Hint = "没有搜到结果，可以换个说法或语言再搜"
-	}
-	return out, nil
-}
-
-func searchOnce(ctx context.Context, client *http.Client, base, q, category, since string) (*webSearchOut, error) {
-	v := url.Values{"q": {q}, "format": {"json"}, "safesearch": {"0"}, "categories": {category}}
-	if since != "" {
-		v.Set("time_range", since)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/search?"+v.Encode(), nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	// SearXNG wants to know who asks, though it limits no one here.
-	req.Header.Set("X-Real-IP", "127.0.0.1")
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索服务暂时连不上")
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, newError(http.StatusBadGateway, "search_unavailable", fmt.Sprintf("搜索服务出错了（%d）", resp.StatusCode))
-	}
-	var body struct {
-		UnresponsiveEngines [][]string `json:"unresponsive_engines"`
-		Results             []struct {
-			Title         string `json:"title"`
-			URL           string `json:"url"`
-			Content       string `json:"content"`
-			PublishedDate string `json:"publishedDate"`
-		} `json:"results"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&body); err != nil {
-		return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索服务的回答看不懂")
-	}
-	out := &webSearchOut{Query: q, Results: []webResult{}}
-	seen := map[string]bool{}
-	for _, r := range body.Results {
-		if r.URL == "" || seen[r.URL] {
-			continue
-		}
-		seen[r.URL] = true
-		res := webResult{Title: clip(r.Title, 200), URL: r.URL, Snippet: clip(r.Content, 300), Published: publishedDay(r.PublishedDate)}
-		out.Results = append(out.Results, res)
-		if len(out.Results) == webSearchResults {
-			break
-		}
-	}
-	if len(body.UnresponsiveEngines) > 0 {
-		if len(out.Results) == 0 {
-			return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索未返回结果，部分引擎遇到限流、验证码或连接错误，请稍后重试")
-		}
-		out.Hint = "部分搜索引擎暂不可用，以下是可用引擎返回的结果"
 	}
 	return out, nil
 }
@@ -648,6 +609,28 @@ func publishedDay(s string) string {
 	return ""
 }
 
+func buildWebResults(q string, items []webResult) *webSearchOut {
+	out := &webSearchOut{Query: q, Results: []webResult{}}
+	seen := map[string]bool{}
+	for _, r := range items {
+		link := strings.TrimSpace(r.URL)
+		if link == "" || seen[link] {
+			continue
+		}
+		seen[link] = true
+		out.Results = append(out.Results, webResult{
+			Title:     clip(r.Title, 200),
+			URL:       link,
+			Snippet:   clip(r.Snippet, 300),
+			Published: publishedDay(r.Published),
+		})
+		if len(out.Results) == webSearchResults {
+			break
+		}
+	}
+	return out
+}
+
 // tavilySearch asks Tavily's search API.
 func tavilySearch(ctx context.Context, client *http.Client, base, key, q, category, since string) (*webSearchOut, error) {
 	in := map[string]any{"query": q, "topic": category, "max_results": webSearchResults, "search_depth": "basic"}
@@ -683,17 +666,251 @@ func tavilySearch(ctx context.Context, client *http.Client, base, key, q, catego
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&body); err != nil {
 		return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索服务的回答看不懂")
 	}
-	out := &webSearchOut{Query: q, Results: []webResult{}}
-	seen := map[string]bool{}
+	items := make([]webResult, 0, len(body.Results))
 	for _, r := range body.Results {
-		if r.URL == "" || seen[r.URL] {
-			continue
-		}
-		seen[r.URL] = true
-		out.Results = append(out.Results, webResult{Title: clip(r.Title, 200), URL: r.URL, Snippet: clip(r.Content, 300), Published: publishedDay(r.PublishedDate)})
-		if len(out.Results) == webSearchResults {
-			break
-		}
+		items = append(items, webResult{Title: r.Title, URL: r.URL, Snippet: r.Content, Published: r.PublishedDate})
 	}
-	return out, nil
+	return buildWebResults(q, items), nil
+}
+
+// braveSearch asks Brave Search API (web or news endpoint).
+func braveSearch(ctx context.Context, client *http.Client, base, key, q, category, since string) (*webSearchOut, error) {
+	v := url.Values{"q": {q}, "count": {strconv.Itoa(webSearchResults)}}
+	switch since {
+	case "day":
+		v.Set("freshness", "pd")
+	case "week":
+		v.Set("freshness", "pw")
+	case "month":
+		v.Set("freshness", "pm")
+	case "year":
+		v.Set("freshness", "py")
+	}
+	path := "/res/v1/web/search"
+	if category == "news" {
+		path = "/res/v1/news/search"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path+"?"+v.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("X-Subscription-Token", key)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索服务暂时连不上")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", fmt.Sprintf("搜索服务出错了（Brave %d）", resp.StatusCode))
+	}
+	type braveItem struct {
+		Title       string `json:"title"`
+		URL         string `json:"url"`
+		Description string `json:"description"`
+		PageAge     string `json:"page_age"`
+	}
+	var body struct {
+		Web struct {
+			Results []braveItem `json:"results"`
+		} `json:"web"`
+		Results []braveItem `json:"results"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&body); err != nil {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索服务的回答看不懂")
+	}
+	raw := body.Web.Results
+	if category == "news" && len(body.Results) > 0 {
+		raw = body.Results
+	}
+	items := make([]webResult, 0, len(raw))
+	for _, r := range raw {
+		items = append(items, webResult{Title: r.Title, URL: r.URL, Snippet: r.Description, Published: r.PageAge})
+	}
+	return buildWebResults(q, items), nil
+}
+
+// serperSearch asks Serper (Google Search API).
+func serperSearch(ctx context.Context, client *http.Client, base, key, q, category, since string) (*webSearchOut, error) {
+	in := map[string]any{"q": q, "num": webSearchResults}
+	switch since {
+	case "day":
+		in["tbs"] = "qdr:d"
+	case "week":
+		in["tbs"] = "qdr:w"
+	case "month":
+		in["tbs"] = "qdr:m"
+	case "year":
+		in["tbs"] = "qdr:y"
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return nil, err
+	}
+	path := "/search"
+	if category == "news" {
+		path = "/news"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, strings.NewReader(string(raw)))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-API-KEY", key)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索服务暂时连不上")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", fmt.Sprintf("搜索服务出错了（Serper %d）", resp.StatusCode))
+	}
+	type serperItem struct {
+		Title   string `json:"title"`
+		Link    string `json:"link"`
+		Snippet string `json:"snippet"`
+		Date    string `json:"date"`
+	}
+	var body struct {
+		Organic []serperItem `json:"organic"`
+		News    []serperItem `json:"news"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&body); err != nil {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索服务的回答看不懂")
+	}
+	list := body.Organic
+	if category == "news" && len(body.News) > 0 {
+		list = body.News
+	}
+	items := make([]webResult, 0, len(list))
+	for _, r := range list {
+		items = append(items, webResult{Title: r.Title, URL: r.Link, Snippet: r.Snippet, Published: r.Date})
+	}
+	return buildWebResults(q, items), nil
+}
+
+// exaSearch asks Exa's search API.
+func exaSearch(ctx context.Context, client *http.Client, base, key, q, category, since string) (*webSearchOut, error) {
+	in := map[string]any{
+		"query":      q,
+		"numResults": webSearchResults,
+		"type":       "auto",
+		"contents":   map[string]any{"highlights": map[string]any{"numSentences": 2}},
+	}
+	if category == "news" {
+		in["category"] = "news"
+	}
+	now := time.Now().UTC()
+	switch since {
+	case "day":
+		in["startPublishedDate"] = now.AddDate(0, 0, -1).Format(time.RFC3339)
+	case "week":
+		in["startPublishedDate"] = now.AddDate(0, 0, -7).Format(time.RFC3339)
+	case "month":
+		in["startPublishedDate"] = now.AddDate(0, -1, 0).Format(time.RFC3339)
+	case "year":
+		in["startPublishedDate"] = now.AddDate(-1, 0, 0).Format(time.RFC3339)
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/search", strings.NewReader(string(raw)))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-api-key", key)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索服务暂时连不上")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", fmt.Sprintf("搜索服务出错了（Exa %d）", resp.StatusCode))
+	}
+	var body struct {
+		Results []struct {
+			Title         string   `json:"title"`
+			URL           string   `json:"url"`
+			PublishedDate string   `json:"publishedDate"`
+			Highlights    []string `json:"highlights"`
+			Text          string   `json:"text"`
+		} `json:"results"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&body); err != nil {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索服务的回答看不懂")
+	}
+	items := make([]webResult, 0, len(body.Results))
+	for _, r := range body.Results {
+		snippet := strings.Join(r.Highlights, " ")
+		if strings.TrimSpace(snippet) == "" {
+			snippet = r.Text
+		}
+		items = append(items, webResult{Title: r.Title, URL: r.URL, Snippet: snippet, Published: r.PublishedDate})
+	}
+	return buildWebResults(q, items), nil
+}
+
+// bochaSearch asks Bocha (博查) web search API.
+func bochaSearch(ctx context.Context, client *http.Client, base, key, q, category, since string) (*webSearchOut, error) {
+	freshness := "noLimit"
+	switch since {
+	case "day":
+		freshness = "oneDay"
+	case "week":
+		freshness = "oneWeek"
+	case "month":
+		freshness = "oneMonth"
+	case "year":
+		freshness = "oneYear"
+	}
+	in := map[string]any{"query": q, "count": webSearchResults, "summary": true, "freshness": freshness}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/web-search", strings.NewReader(string(raw)))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索服务暂时连不上")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", fmt.Sprintf("搜索服务出错了（Bocha %d）", resp.StatusCode))
+	}
+	var body struct {
+		Code int `json:"code"`
+		Data struct {
+			WebPages struct {
+				Value []struct {
+					Name          string `json:"name"`
+					URL           string `json:"url"`
+					Snippet       string `json:"snippet"`
+					Summary       string `json:"summary"`
+					DatePublished string `json:"datePublished"`
+				} `json:"value"`
+			} `json:"webPages"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&body); err != nil {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", "搜索服务的回答看不懂")
+	}
+	if body.Code != 0 && body.Code != http.StatusOK {
+		return nil, newError(http.StatusBadGateway, "search_unavailable", fmt.Sprintf("搜索服务出错了（Bocha %d）", body.Code))
+	}
+	items := make([]webResult, 0, len(body.Data.WebPages.Value))
+	for _, r := range body.Data.WebPages.Value {
+		snippet := r.Summary
+		if strings.TrimSpace(snippet) == "" {
+			snippet = r.Snippet
+		}
+		items = append(items, webResult{Title: r.Name, URL: r.URL, Snippet: snippet, Published: r.DatePublished})
+	}
+	return buildWebResults(q, items), nil
 }

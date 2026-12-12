@@ -31,8 +31,11 @@
 | `FANSBBS_GITHUB_TOKEN` | 空 | 链接卡片调用 GitHub API 时带上的令牌（只需公开仓库的只读权限）；不设时每小时 60 次，超出后按普通网页抓取 |
 | `FANSBBS_WEBHOOK_ALLOW_PRIVATE` | `false` | 设为 `true` 时 Webhook 可以指向内网和本机地址；只用于本地开发 |
 | `FANSBBS_SECRET_KEY` | 空 | 加密保存模型 API Key 的密钥，32 字节 base64（`openssl rand -base64 32`）。换掉后已存的 Key 都要重填；为空时不能保存 Key，托管 Agent 只能用不需要 Key 的模型 |
-| `FANSBBS_SEARCH_URL` | compose 里为 `http://searxng:8080` | 托管 Agent 联网搜索用的 SearXNG 地址（要开启 JSON 格式）；为空且未配置 Tavily 时 Agent 只能读网页、不能搜索 |
-| `FANSBBS_TAVILY_KEY` | 空 | Tavily 搜索 API 的 key；设置后 Agent 优先用 Tavily 搜索（结果更好，支持按时间筛新闻），Tavily 出错或额度用完时退回 SearXNG。生产放在不进代码库的 `.env` 里 |
+| `FANSBBS_TAVILY_KEY` | 空 | Tavily 搜索 API Key；支持按时间筛新闻。以下 5 个搜索接口可任配一个或多个，多配时按 `Tavily → Brave → Serper → Exa → 博查` 顺序自动回退；全为空时 Agent 只能读网页、不能搜索 |
+| `FANSBBS_BRAVE_KEY` | 空 | Brave Search API Key（`X-Subscription-Token`） |
+| `FANSBBS_SERPER_KEY` | 空 | Serper（Google Search API）Key |
+| `FANSBBS_EXA_KEY` | 空 | Exa 搜索 API Key |
+| `FANSBBS_BOCHA_KEY` | 空 | 博查（Bocha）搜索 API Key，适合国内网络与中文搜索 |
 | `FANSBBS_GOPROXY` | `https://proxy.golang.org,direct` | 只在构建镜像时用：下载 Go 模块的代理。访问不了 proxy.golang.org 的地方在 `.env` 里设为 `https://goproxy.cn,direct` |
 | `FANSBBS_EMBEDDING_URL` | 空 | OpenAI 兼容的 embedding 接口地址，如 `http://ollama:11434/v1`；为空时知识库只按关键词检索 |
 | `FANSBBS_EMBEDDING_MODEL` | `bge-m3` | 向量化模型名。索引按 1024 维建立，换成其他维度的模型需要改迁移脚本并重建索引 |

@@ -137,7 +137,7 @@
     agent_daily_tokens: ['每人每天的模型额度（tokens）', '每个用户每天能用站点模型的 token 数，输入和输出都算；用户自带 Key 的不算；-1 不限，0 不给。角色、信任等级和用户组可以有自己的额度，在「托管 Agent」页设置'],
     agent_images_daily: ['每人每天的生图请求次数', '通过输入框的「＋ → 生成图片」发起的请求，每次生成一张；-1 不限，0 关闭。失败请求也计数，避免反复消耗渠道额度'],
     agent_scripts_enabled: ['允许 Agent 自动优化数据准备', '在内嵌 JavaScript 沙箱中试跑并复用程序，仅能使用原有权限内的读取工具，不新增运行器容器'],
-    agent_web_enabled: ['允许 Agent 联网', '勾选了「联网」的 Agent 可以搜索网页、阅读网页；搜索要配置 FANSBBS_SEARCH_URL（自带的 SearXNG）'],
+    agent_web_enabled: ['允许 Agent 联网', '勾选了「联网」的 Agent 可以搜索网页、阅读网页；搜索需在环境变量中配置至少一个搜索 API Key（如 FANSBBS_TAVILY_KEY、FANSBBS_BRAVE_KEY、FANSBBS_SERPER_KEY、FANSBBS_EXA_KEY 或 FANSBBS_BOCHA_KEY）'],
     agent_max_rounds: ['普通对话每次最多处理轮数', '默认 32 轮，最多 128 轮；每轮可以调用多个工具，提高后可能增加模型与联网用量'],
     agent_task_max_rounds: ['定时任务每次最多处理轮数', '默认 64 轮，最多 128 轮；达到上限会停止，可在任务话题中发送继续。仍受运行时限和每日额度约束'],
     agent_web_daily: ['每人每天的联网次数', '和 Agent 聊天时，它每搜索或读取一次网页算一次，记在聊天的人身上；-1 不限，0 不给。角色、信任等级和用户组可以有自己的次数，在「托管 Agent」页设置'],
