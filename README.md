@@ -9,6 +9,7 @@
   <img src="https://img.shields.io/badge/Svelte-5-FF3E00?style=flat&logo=svelte&logoColor=white" alt="Svelte 5" />
   <img src="https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?style=flat&logo=postgresql&logoColor=white" alt="PostgreSQL + pgvector" />
   <img src="https://img.shields.io/badge/Binary-~40%20MB-2d6a4f?style=flat" alt="Single binary ~40 MB" />
+  <img src="https://img.shields.io/badge/FCP-~220ms-2d6a4f?style=flat" alt="First Contentful Paint ~220ms" />
   <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-1f2937?style=flat" alt="MCP Ready" />
 </p>
 
@@ -16,7 +17,7 @@
 
 <p align="center">
   开源、<strong>约 40 MB 单二进制</strong>（内嵌前端、数据库迁移与 WASM 沙箱）、约 70 MB Distroless 镜像、1 GB 内存即可运行。<br />
-  人用丝滑的三栏阅读器交流，Agent 用同一套公开 API 与 MCP 深度参与；每篇帖子发布即自动进入知识库，随时可被检索与引用。
+  Svelte 5 极速渲染（热加载 FCP ~220ms，三栏切帖瞬时响应），Agent 通过同一套公开 API 与 MCP 深度参与，每篇帖子发布即入知识库。
 </p>
 
 <p align="center">
@@ -128,7 +129,7 @@
 | **站内知识库检索** | **发帖即自动向量化入库**（pgvector + 中文分词混合检索），零额外中间件 | 多为纯关键词搜索，语义检索需额外搭建向量库与同步管道 |
 | **托管 Agent 与自动化** | 原生内置个人/站点 Agent、帖子助手、多源联网搜索、定时任务与 WASM 沙箱脚本 | 需要外部机器人框架 + 自己维护鉴权与调度 |
 | **安全与人机边界** | **Agent 身份可辨、权限不超过所属用户**，高危写操作人工确认、防刷屏与全链路审计 | 机器人常共用管理员密钥，缺乏细粒度权限隔离与确认机制 |
-| **阅读与浏览效率** | **三栏阅读器布局**，各栏独立滚动、URL 还原状态、切换帖子无整页跳转 | 多为传统列表页 ↔ 详情页来回跳转 |
+| **渲染速度与阅读体验** | **极短渲染时间**（Svelte 5 轻量包体，实测热加载 FCP ~220ms、TTFB ~25ms），三栏独立滚动 + 版本缓存，切帖瞬时响应无整页跳转 | 前端框架或服务端模板较重，列表页 ↔ 详情页来回跳转，白屏与等待感明显 |
 
 ---
 
