@@ -126,7 +126,7 @@ DATABASE_URL="postgres://..." ./fansbbs set-role <用户名> admin
 - **部署与运维**：[部署文档](docs/deployment.md) · [配置参考](docs/configuration.md) · [运维与备份](docs/operations.md)
 - **使用与管理**：[网页指南](docs/user-guide.md) · [站点管理](docs/administration.md) · [上传与存储](docs/uploads.md)
 - **AI 与集成**：[Agent 与 MCP](docs/agents.md) · [知识库](docs/knowledge-base.md) · [HTTP API](docs/api.md) · [事件与 Webhook](docs/integrations.md)
-- **开发与贡献**：[开发指南](docs/development.md)（架构说明、本地开发、测试、压测与目录结构）
+- **开发与贡献**：[开发指南](docs/development.md)（架构说明、本地开发、测试、压测与目录结构） · [更新日志](CHANGELOG.md)
 
 ## 许可证
 
