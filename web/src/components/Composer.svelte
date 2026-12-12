@@ -6,7 +6,7 @@
   // Writing a new post or editing one, in the reading pane's place. The list
   // beside it shows the title as it is typed.
   import WritingAssistant from './WritingAssistant.svelte'
-  import Sparkles from '@lucide/svelte/icons/sparkles'
+  import BotMessageSquare from '@lucide/svelte/icons/bot-message-square'
   import Paperclip from '@lucide/svelte/icons/paperclip'
   import ImagePlus from '@lucide/svelte/icons/image-plus'
   import Select from './Select.svelte'
@@ -469,9 +469,6 @@
     <div class="bar">
       <div class="bar-start">
       <button class="icon-btn" type="button" aria-label="取消" title={post ? '取消编辑' : '关闭发帖'} disabled={busy || uploading > 0} onclick={close}><X size={20} /></button>
-      {#if !post && hasWritingAgent}
-        <button type="button" class="btn plain small writing-toggle" role="switch" aria-label="写作助手" title={writingOpen ? '关闭写作助手' : '开启写作助手'} aria-checked={writingOpen} aria-expanded={writingOpen} onclick={() => writingOpen = !writingOpen}><Sparkles size={15} /><span class="writing-label">写作助手</span><span class="switch-track" class:on={writingOpen} aria-hidden="true"></span></button>
-      {/if}
       </div>
       <div class="modes"><Tabs label="编辑方式" value={mode} onchange={setMode} items={[{value:'rich',label:'所见即所得'},{value:'markdown',label:'Markdown'}]} /></div>
       <input
@@ -496,7 +493,11 @@
           event.currentTarget.value = ''
         }}
       />
-      <div class="bar-end"><PostWidthToggle />
+      <div class="bar-end">
+      {#if !post && hasWritingAgent}
+        <button type="button" class="icon-btn" class:on={writingOpen} aria-label="写作助手" title={writingOpen ? '收起写作助手' : '写作助手'} aria-expanded={writingOpen} onclick={() => writingOpen = !writingOpen}><BotMessageSquare size={20} /></button>
+      {/if}
+      <PostWidthToggle />
       <button class="btn primary publish" disabled={busy || uploading > 0 || !form.title.trim() || !form.body.trim() || (!post && draft.forumId === null)}>
         {busy ? '提交中…' : uploading ? '上传中…' : post ? '保存' : '发布'}
       </button></div>
@@ -634,17 +635,11 @@
 
 <style>
   .markdown-tools { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
-  .switch-track { display: inline-flex; align-items: center; width: 26px; height: 16px; padding: 2px; border-radius: 999px; background: var(--border); }
-  .switch-track::after { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); transition: transform 0.15s; }
-  .switch-track.on { background: var(--accent-fill); }
-  .switch-track.on::after { transform: translateX(10px); }
   .editor { container: writing-editor / inline-size; }
   .writing-layout { display: flex; flex: 1; min-height: 0; min-width: 0; }
   .writing-layout > form { min-width: 0; container: writing-form / inline-size; }
   @container writing-form (max-width: 599px) {
     .writing-layout .bar { height: auto; min-height: 56px; padding: 8px 12px; }
-    .writing-toggle { width: 32px; height: 32px; padding: 0; flex: none; }
-    .writing-toggle .writing-label, .writing-toggle .switch-track { display: none; }
   }
   @container writing-form (max-width: 359px) {
     .modes { min-width:0; }
@@ -806,23 +801,6 @@
   }
 
   @media (max-width: 767px) {
-    .writing-toggle {
-      flex: none;
-      width: 32px;
-      height: 32px;
-      padding: 0;
-    }
-
-    .writing-toggle .writing-label,
-    .writing-toggle .switch-track {
-      display: none;
-    }
-
-    .writing-toggle[aria-checked='true'] {
-      color: var(--accent);
-      background: var(--accent-soft);
-    }
-
     .content {
       padding-right: 20px;
       padding-left: 20px;
