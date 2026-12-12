@@ -625,34 +625,49 @@
     return () => seen.disconnect()
   })
 
-  // Pieces of an answer are shown a few characters a frame, so that it
-  // reads as typed however large the pieces the model sends; the more is
-  // waiting, the faster it goes, so it never falls far behind. A turn that
-  // is finished takes its place once what came before it is shown.
+  // Pieces of an answer are revealed smoothly using elapsed frame time, catching
+  // up quickly when tokens arrive fast or when the turn finishes, so the display
+  // stays fluid without lagging behind the stream.
   let pending = new Map()
   let finals = new Map()
   let frame = 0
+  let lastStepAt = 0
 
-  function take(text) {
+  function take(text, dtMs, finishing) {
     const chars = Array.from(text)
-    const n = Math.max(1, Math.ceil(chars.length / 60))
+    const len = chars.length
+    if (!len) return ['', '']
+    if (dtMs > 400 && len > 200) return [text, '']
+    const baseRate = finishing ? 420 : 180
+    const catchupMs = finishing ? 120 : 180
+    const rate = Math.max(baseRate, (len * 1000) / catchupMs)
+    const n = Math.min(len, Math.max(1, Math.ceil((rate * dtMs) / 1000)))
     return [chars.slice(0, n).join(''), chars.slice(n).join('')]
   }
 
-  function step() {
+  function step(now = performance.now()) {
     frame = 0
+    const dtMs = lastStepAt ? Math.min(Math.max(now - lastStepAt, 8), 500) : 16
+    lastStepAt = now
     for (const [id, d] of pending) {
       const m = msgs.find((x) => x.id === id)
       if (!m) {
         pending.delete(id)
         continue
       }
+      const finishing = finals.has(id)
+      // Once answer content arrives, flush any remaining reasoning immediately
+      // so the reasoning tail never blocks the visible reply.
+      if (d.reasoning && d.content) {
+        m.reasoning = (m.reasoning ?? '') + d.reasoning
+        d.reasoning = ''
+      }
       if (d.reasoning) {
-        const [shown, rest] = take(d.reasoning)
+        const [shown, rest] = take(d.reasoning, dtMs, finishing)
         m.reasoning = (m.reasoning ?? '') + shown
         d.reasoning = rest
       } else if (d.content) {
-        const [shown, rest] = take(d.content)
+        const [shown, rest] = take(d.content, dtMs, finishing)
         m.body += shown
         d.content = rest
       }
@@ -665,12 +680,14 @@
     }
     followAfterRender()
     if (pending.size || finals.size) frame = requestAnimationFrame(step)
+    else lastStepAt = 0
   }
 
   // Drops what was still to be shown, as when another chat opens.
   function dropPending() {
     if (frame) cancelAnimationFrame(frame)
     frame = 0
+    lastStepAt = 0
     pending = new Map()
     finals = new Map()
   }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // agentChat is one chat with an agent, to have it call tools.
@@ -96,6 +97,88 @@ func TestAgentEditsOwn(t *testing.T) {
 		t.Fatal("moderation offered without it turned on")
 	}
 
+}
+
+func TestAgentUpdatesOwnAgentPostWithoutConfirmation(t *testing.T) {
+	s := newAgentSite(t)
+	humanPost := s.post(t, s.user, s.kernel, "人类发的帖子")
+
+	// Agent 1 creates its own post (still requires confirmation to publish).
+	a1ID := s.agent(t, s.user, map[string]any{"name": "资讯助手", "tools": []string{"read", "write", "edit"}})
+	chat1ID := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", a1ID), nil).want(t, 201, "").id()
+	chat1 := agentChat{t: t, c: s.user, path: fmt.Sprintf("/api/v1/agent-chats/%d", chat1ID)}
+
+	waiting, _ := chat1.call("create_post", map[string]any{
+		"forum_id": s.kernel,
+		"title":    "Agent 自发帖",
+		"body":     "这是一篇由 Agent 自己发布的测试正文，长度超过二十个字以通过检查。",
+	})
+	res := chat1.confirm(waiting)
+	var created struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(res), &created); err != nil || created.ID == 0 {
+		t.Fatalf("create_post result: %s", res)
+	}
+
+	// Updating its own post in ordinary chat runs immediately without confirmation.
+	waiting, res = chat1.call("update_post", map[string]any{"id": created.ID, "title": "Agent 自发帖（已更新）"})
+	if waiting != nil {
+		t.Fatalf("updating agent's own post asked for confirmation: %v", waiting)
+	}
+	if !strings.Contains(res, "Agent 自发帖（已更新）") {
+		t.Fatalf("update_post result: %s", res)
+	}
+	if got := s.anon.do("GET", fmt.Sprintf("/api/v1/posts/%d", created.ID), nil).want(t, 200, ""); got.body["title"] != "Agent 自发帖（已更新）" {
+		t.Fatalf("post not updated: %v", got.body)
+	}
+
+	// Updating a human-authored post by the same owner still requires confirmation.
+	waiting, _ = chat1.call("update_post", map[string]any{"id": humanPost, "title": "试图直接改人类帖子"})
+	if waiting == nil {
+		t.Fatal("updating owner's human post skipped confirmation")
+	}
+	if got := s.anon.do("GET", fmt.Sprintf("/api/v1/posts/%d", humanPost), nil).want(t, 200, ""); got.body["title"] != "人类发的帖子" {
+		t.Fatalf("human post changed before confirming: %v", got.body)
+	}
+
+	// Another agent of the same owner still requires confirmation to edit Agent 1's post.
+	chat2 := s.chatWith(t, s.user, s.user, "read", "edit")
+	waiting, _ = chat2.call("update_post", map[string]any{"id": created.ID, "title": "别的 Agent 改的标题"})
+	if waiting == nil {
+		t.Fatal("another agent updating Agent 1's post skipped confirmation")
+	}
+	if got := s.anon.do("GET", fmt.Sprintf("/api/v1/posts/%d", created.ID), nil).want(t, 200, ""); got.body["title"] != "Agent 自发帖（已更新）" {
+		t.Fatalf("post changed by another agent before confirming: %v", got.body)
+	}
+
+	// Scheduled task (even without auto_approve) also skips confirmation for the agent's own post.
+	taskArgs, _ := json.Marshal(map[string]any{"id": created.ID, "title": "定时任务自动更新的标题"})
+	tasksPath := fmt.Sprintf("/api/v1/agents/%d/tasks", a1ID)
+	taskID := s.user.do("POST", tasksPath, map[string]any{
+		"name":         "自动更新榜单",
+		"prompt":       "调用 update_post " + string(taskArgs),
+		"schedule":     "daily",
+		"hour":         8,
+		"enabled":      true,
+		"auto_approve": false,
+	}).want(t, 201, "").id()
+	s.user.do("POST", fmt.Sprintf("/api/v1/agent-tasks/%d/run", taskID), nil).want(t, 202, "")
+	var lastStatus any
+	for range 120 {
+		it := s.user.do("GET", tasksPath, nil).want(t, 200, "").items()[0].(map[string]any)
+		if st, ok := it["last_status"].(string); ok && st != "" {
+			lastStatus = st
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if lastStatus != "done" {
+		t.Fatalf("scheduled update_post on own post status = %v, want done", lastStatus)
+	}
+	if got := s.anon.do("GET", fmt.Sprintf("/api/v1/posts/%d", created.ID), nil).want(t, 200, ""); got.body["title"] != "定时任务自动更新的标题" {
+		t.Fatalf("scheduled task did not update own post: %v", got.body)
+	}
 }
 
 func TestAgentModerates(t *testing.T) {

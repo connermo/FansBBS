@@ -150,6 +150,28 @@ func (t *agentTurn) confirms(tool *agentTool) bool {
 	return !(t.task != nil && t.task.AutoApprove && (tool.Name == "create_post" || tool.Name == "create_comment"))
 }
 
+// confirmsTool tells whether this specific tool call waits for confirmation.
+// In addition to confirms, update_post skips confirmation when editing a post
+// published by this agent itself (outside editor draft mode, which confirms
+// already handles).
+func (s *Server) confirmsTool(ctx context.Context, t *agentTurn, tool *agentTool, call llm.ToolCall) bool {
+	if !t.confirms(tool) {
+		return false
+	}
+	if tool.Name == "update_post" && t.agent.TokenID > 0 {
+		var in struct {
+			ID int64 `json:"id"`
+		}
+		if json.Unmarshal([]byte(call.Function.Arguments), &in) == nil && in.ID > 0 {
+			post, err := s.store.GetPostMetadata(ctx, in.ID)
+			if err == nil && post.AuthorType == store.AuthorAgent && post.Agent != nil && post.Agent.ID == t.agent.TokenID {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // prepareTurn checks that the caller may have the agent answer in the chat
 // now, and gathers what it takes.
 func (s *Server) prepareTurn(ctx context.Context, p *principal, chatID int64) (*agentTurn, *APIError) {
@@ -531,7 +553,7 @@ func (s *Server) confirmAgent(approve bool) func(w http.ResponseWriter, r *http.
 			}
 			pending := map[string]bool{}
 			for _, call := range parseCalls(m.ToolCalls) {
-				if tool := t.tools[call.Function.Name]; tool != nil && t.confirms(tool) && !done[call.ID] {
+				if tool := t.tools[call.Function.Name]; tool != nil && s.confirmsTool(ctx, t, tool, call) && !done[call.ID] {
 					pending[call.ID] = true
 				}
 			}
@@ -856,10 +878,12 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 			return
 		}
 
+		needConfirm := make(map[string]bool, len(res.ToolCalls))
 		waiting := false
 		for _, call := range res.ToolCalls {
 			tool := t.tools[call.Function.Name]
-			if tool != nil && t.confirms(tool) {
+			if tool != nil && s.confirmsTool(ctx, t, tool, call) {
+				needConfirm[call.ID] = true
 				waiting = true
 			}
 		}
@@ -884,7 +908,7 @@ func (s *Server) runTurn(ctx context.Context, t *agentTurn, run *agentRun, confi
 				s.addToolResult(ctx, t, run, call, `{"declined":"用户补充了指令或停止执行，此操作尚未执行。"}`)
 			case tool == nil:
 				s.addToolResult(ctx, t, run, call, `{"error":"no such tool"}`)
-			case t.confirms(tool):
+			case needConfirm[call.ID]:
 				// Waits for the person.
 			default:
 				s.runTool(ctx, t, run, call)
@@ -1109,9 +1133,15 @@ func (s *Server) agentPreamble(ctx context.Context, t *agentTurn) string {
 			} else {
 				b.WriteString("你可以以创建者的名义" + strings.Join(can, "，") + "。")
 			}
-			if t.task != nil && t.task.AutoApprove {
+			_, canEdit := t.tools["update_post"]
+			switch {
+			case t.task != nil && t.task.AutoApprove && canEdit:
+				b.WriteString("这次运行中发帖、回复和修改你自己发布的帖子会直接执行，其他操作要等他确认；")
+			case t.task != nil && t.task.AutoApprove:
 				b.WriteString("这次运行中发帖和回复会直接发出，其他操作要等他确认；")
-			} else {
+			case canEdit:
+				b.WriteString("其中修改你自己发布的帖子会直接执行，其他操作每次都会先请他确认；")
+			default:
 				b.WriteString("这些操作每次都会先请他确认；")
 			}
 			if t.site() {
