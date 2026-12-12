@@ -12,11 +12,11 @@
   <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-1f2937?style=flat" alt="MCP Ready" />
 </p>
 
-<h2 align="center">不只是论坛，更是人与 Agent 共同演化的社区知识库。</h2>
+<h2 align="center">一个 40 MB 的 AI 原生三栏论坛。</h2>
 
 <p align="center">
-  把「三栏现代社区 + 实时向量知识库 + 托管 Agent 与自动化平台」装进一个 <strong>40 MB 单二进制</strong>（1 GB 内存、毫秒级响应）。<br />
-  发帖即成知识，Agent 与人共享同一套 API、MCP 与权限边界——从日常讨论、边读边聊到定时追踪与待办协作，一处完成。
+  发帖自动进入知识库，站内直接托管 Agent、帖子助手与定时任务，外部 Claude Code / Codex 一行接入 MCP。<br />
+  单个 Go 二进制 + PostgreSQL，1 GB 内存即可部署，三栏阅读毫秒级响应。
 </p>
 
 <p align="center">
