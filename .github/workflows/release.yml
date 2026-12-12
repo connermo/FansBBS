@@ -72,7 +72,9 @@ jobs:
             REVISION=${{ github.sha }}
           push: true
           platforms: linux/amd64
-          tags: ghcr.io/connermo/fansbbs:${{ github.ref_name }}
+          tags: |
+            ghcr.io/connermo/fansbbs:${{ github.ref_name }}
+            ghcr.io/connermo/fansbbs:latest
           labels: org.opencontainers.image.source=https://github.com/connermo/fansbbs
           cache-from: type=gha
           cache-to: type=gha,mode=max

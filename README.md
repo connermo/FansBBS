@@ -220,15 +220,17 @@ FANSBBS_PUBLIC_URL=
 # FANSBBS_BOCHA_KEY=
 ```
 
-选择部署规格并启动（首次启动自动构建镜像并完成数据库迁移）：
+选择部署规格并启动（默认直接拉取预构建镜像 `ghcr.io/connermo/fansbbs:latest`，免本地编译；首次启动自动完成数据库迁移）：
 
 ```sh
-# 最小资源部署（1–2 GB 内存服务器推荐：单实例 + PostgreSQL）
-docker compose -f docker-compose.minimal.yml up -d --build
+# 最小资源部署（1 GB 内存服务器推荐：单实例 + PostgreSQL，实测运行内存约 100 MB）
+docker compose -f docker-compose.minimal.yml up -d
 
 # 标准部署（双实例 + nginx + PostgreSQL + Redis + SeaweedFS 对象存储）
-docker compose up -d --build
+docker compose up -d
 ```
+
+> 如需从本地源码构建镜像（建议 2 GB+ 内存），在上面的命令末尾加上 `--build` 即可。
 
 验证服务状态并打开浏览器：
 

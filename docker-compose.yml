@@ -100,6 +100,7 @@ services:
   # the database and Redis, and background work (indexing, mail, webhooks)
   # is claimed through the database so that each job runs once.
   app:
+    image: ${FANSBBS_IMAGE:-ghcr.io/connermo/fansbbs:latest}
     volumes:
       - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
     logging: *logging

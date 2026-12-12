@@ -42,7 +42,7 @@ services:
       retries: 30
 
   app:
-    image: ${FANSBBS_MINIMAL_IMAGE:-fansbbs-app:latest}
+    image: ${FANSBBS_IMAGE:-ghcr.io/connermo/fansbbs:latest}
     build:
       context: .
       args:
