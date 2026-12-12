@@ -315,7 +315,8 @@ func (s *Server) authMiddleware(api huma.API) func(huma.Context, func(huma.Conte
 			s.audit.record(adm.principal, action, adm.err.Status)
 			return
 		}
-		if adm.principal == nil && s.privateRequired(ctx.Context()) && !publicWhenPrivate(action) {
+		private := adm.principal == nil && s.privateRequired(ctx.Context())
+		if private && !publicWhenPrivate(action) {
 			ctx.SetStatus(http.StatusUnauthorized)
 			ctx.SetHeader("Content-Type", "application/json")
 			json.NewEncoder(ctx.BodyWriter()).Encode(newError(http.StatusUnauthorized, "session_required", "sign in to access this site"))
@@ -323,7 +324,7 @@ func (s *Server) authMiddleware(api huma.API) func(huma.Context, func(huma.Conte
 		}
 		if adm.principal != nil {
 			ctx = huma.WithValue(ctx, principalKey{}, adm.principal)
-		} else if action != "get-site" && s.serveCached(ctx, next) {
+		} else if s.serveCached(ctx, private, next) {
 			return
 		}
 		next(ctx)

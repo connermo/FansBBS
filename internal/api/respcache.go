@@ -149,12 +149,16 @@ func (c *capture) BodyWriter() io.Writer {
 
 // serveCached answers an anonymous read from what is kept, or runs it and
 // keeps the answer. It reports false when the request is not one to cache.
-func (s *Server) serveCached(ctx huma.Context, next func(huma.Context)) bool {
+func (s *Server) serveCached(ctx huma.Context, private bool, next func(huma.Context)) bool {
 	if s.responses == nil || ctx.Method() != http.MethodGet || !cachedOperations[ctx.Operation().OperationID] {
 		return false
 	}
 	u := ctx.URL()
-	key := strconv.FormatInt(s.contentVersion(ctx.Context()), 10) + " " + u.RequestURI()
+	scope := "public"
+	if private {
+		scope = "private"
+	}
+	key := strconv.FormatInt(s.contentVersion(ctx.Context()), 10) + " " + scope + " " + u.RequestURI()
 	if e := s.responses.get(key); e != nil {
 		if req := logx.RequestFrom(ctx.Context()); req != nil {
 			req.SetCached()
