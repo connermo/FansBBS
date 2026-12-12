@@ -406,6 +406,7 @@
   }
 
   li a {
+    position: relative;
     display: flex;
     align-items: flex-start;
     gap: 12px;
@@ -480,13 +481,13 @@
   }
 
   .dot {
-    flex: none;
+    position: absolute;
+    left: 10px;
+    top: 30px;
     width: 7px;
     height: 7px;
     border-radius: 50%;
     background: var(--muted);
-    margin-top: 17px;
-    margin-right: -5px;
   }
 
   .dot.idle { visibility: hidden; }
@@ -590,6 +591,7 @@
 
     .search input { height: 36px; font-size: var(--font-size-input, 16px); }
     li a { padding-left: 16px; padding-right: 16px; }
+    .dot { left: 5px; }
     .name { font-size: var(--font-size-body, 16px); }
     .excerpt, .by, .desc { font-size: var(--font-size-secondary, 14px); line-height: 1.5; }
     time, .chat-users, .pending-badge { font-size: var(--font-size-label, 12px); }
