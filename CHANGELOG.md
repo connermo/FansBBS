@@ -2,10 +2,16 @@
 
 本文件记录 FansBBS 的所有重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本约定。
 
-## [Unreleased]
+## [v0.2.2] - 2026-12-12
 
 ### 变更
-- 将项目开源许可证切换为 [Apache License 2.0](LICENSE)。
+- **开源协议切换为 Apache License 2.0**：替换根目录 [LICENSE](LICENSE) 并更新 `web/package.json` 与 `README.md`。
+- **全仓库品牌统一为 FansBBS**：统一默认站点名称、页面标题、默认发件人、链接预览 User-Agent、文档与端到端测试中的项目标识。
+- **开箱即用的预构建镜像**：Release 流水线同步推送 `ghcr.io/connermo/fansbbs:latest`，标准与最小 `docker-compose` 默认直接拉取预构建镜像（免本地编译，1 GB 内存服务器可直接部署）。
+
+### 优化
+- **首屏 `/api/v1/site` 响应提速**：为匿名 `GET /api/v1/site` 启用按 `public`/`private` 作用域隔离的内存响应缓存，本地实测中位延迟从 ~31 ms 降至 ~4 ms，且切为私密站点时绝不命中旧公开缓存。
+- **文档与 README 升级**：重写 [README.md](README.md)（补充实拍产品截图、对比表与生态说明），并按当前实现状态整理归档 [docs/prd.md](docs/prd.md)。
 
 ---
 
