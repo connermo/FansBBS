@@ -4,9 +4,14 @@ WORKDIR /web
 RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 COPY web/patches/ ./patches/
-RUN pnpm install --frozen-lockfile
-COPY web/ ./
-RUN pnpm build
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
+COPY web/scripts/ ./scripts/
+COPY web/src/lib/emojipack.js ./src/lib/emojipack.js
+RUN node scripts/icons.mjs && node scripts/emoji.mjs
+COPY web/index.html web/vite.config.js web/svelte.config.js ./
+COPY web/public/ ./public/
+COPY web/src/ ./src/
+RUN pnpm exec vite build
 
 FROM golang:1.26.10 AS build
 # Where modules are fetched from; FANSBBS_GOPROXY in .env sets it, as to
@@ -17,9 +22,16 @@ ARG GOPROXY=https://proxy.golang.org,direct
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
-COPY . .
+COPY cmd/github-updates/ ./cmd/github-updates/
+COPY internal/githubupdates/ ./internal/githubupdates/
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /github-updates ./cmd/github-updates
+COPY cmd/fansbbs/ ./cmd/fansbbs/
+COPY internal/ ./internal/
+COPY web/embed.go ./web/embed.go
 COPY --from=web /web/dist ./web/dist
-RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.releaseVersion=${VERSION} -X main.releaseRevision=${REVISION}" -o /fansbbs ./cmd/fansbbs && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /github-updates ./cmd/github-updates
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.releaseVersion=${VERSION} -X main.releaseRevision=${REVISION}" -o /fansbbs ./cmd/fansbbs
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /fansbbs /usr/local/bin/fansbbs
