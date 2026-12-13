@@ -515,9 +515,6 @@
 <style>
   .logo-settings { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
   .logo-preview { width: 52px; height: 52px; object-fit: contain; border-radius: 8px; background: var(--tint); }
-  .logo-fallback { display: flex; align-items: center; gap: 8px; width: 168px; min-height: 56px; }
-  .logo-fallback img { width: 30px; height: 30px; object-fit: contain; }
-  .logo-fallback span { overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
   .logo-preview.wide-logo { width: 106px; height: 56px; }
   .logo-caption { color: var(--muted); font-size: var(--font-size-label, 12px); }
   .logo-upload { cursor: pointer; }

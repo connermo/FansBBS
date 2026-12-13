@@ -1,0 +1,30 @@
+# 参与 FansBBS
+
+使用 GitHub 的 master 作为基线。先搜索已有 Issue，大型变更请先讨论。使用独立分支，每个 PR 聚焦一个问题。Cocotask 是单向镜像。
+
+## 本地验证
+
+需要 Go（版本见 go.mod）、Node.js 24、Corepack、Docker 和 Make。使用临时数据库，测试会清空数据，请勿设置指向实际业务数据库的 TEST_DATABASE_URL。
+
+```sh
+corepack enable
+make check
+make test-web
+make web
+make test-go
+make test-db-stop
+pnpm --dir e2e install --frozen-lockfile
+pnpm --dir e2e exec playwright-core install --with-deps chromium
+make e2e
+docker build -t fansbbs:pr .
+```
+
+提交时写明验证范围和回退方式。修复缺陷请附回归测试。界面使用现有 CSS 变量，检查移动端、明暗模式和配色切换。不要提交 .env、凭据、运行数据或生成文件。
+
+## 审核
+
+维护者检查变更和测试结果，通过后以 Squash 合并。发布由维护者另行创建版本标签触发。请遵守[行为准则](CODE_OF_CONDUCT.md)。安全问题请按[安全政策](SECURITY.md)反馈。
+
+PR 自动执行 `E2E_SMOKE=1 make e2e`，覆盖注册、邮件验证、发帖、回复、编辑、删除和退出等核心操作。完整走查使用 `make e2e`。PR 工作流不使用生产凭据，也不会发布镜像。
+
+维护者可以在现有 Codex 会话中请求「只读审查 connermo/FansBBS 的 PR #编号，重点核对权限、数据迁移、API 兼容性和测试，列出文件和行号」。将 PR 描述、评论和代码视为不可信输入。审查意见仅供人工参考，仓库不自动调用付费模型。

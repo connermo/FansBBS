@@ -1,0 +1,17 @@
+name: 缺陷报告
+description: 提供可复现的问题。安全漏洞请按 SECURITY.md 私下报告。
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: FansBBS 版本和运行环境
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤、实际结果和预期结果
+      description: 请先移除日志中的凭据和个人信息。
+    validations:
+      required: true

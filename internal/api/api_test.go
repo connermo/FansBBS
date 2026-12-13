@@ -1,17 +1,15 @@
 package api_test
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"testing"
 
 	"git.cocotask.com/connermo/fansbbs/internal/api"
-	"git.cocotask.com/connermo/fansbbs/internal/store"
 )
 
 func TestForumFlow(t *testing.T) {
-	srv, st := newTestServer(t, api.Config{})
+	srv, _ := newTestServer(t, api.Config{})
 	anon := client{t: t, base: srv.URL}
 
 	alice := anon.as(register(t, anon, "alice"))
@@ -36,12 +34,9 @@ func TestForumFlow(t *testing.T) {
 	anon.do("GET", "/api/v1/me", nil).want(t, 401, "unauthorized")
 	anon.as("fbs_bogus").do("GET", "/api/v1/forums", nil).want(t, 401, "unauthorized")
 
-	// Forums are managed by administrators only.
+	// Alice is the first registrant and becomes admin. Bob is a regular member.
 	forum := map[string]any{"slug": "kernel", "name": "内核技术"}
-	alice.do("POST", "/api/v1/forums", forum).want(t, 403, "forbidden")
-	if _, err := st.SetUserRole(context.Background(), "alice", store.RoleAdmin); err != nil {
-		t.Fatal(err)
-	}
+	bob.do("POST", "/api/v1/forums", forum).want(t, 403, "forbidden")
 	forumID := alice.do("POST", "/api/v1/forums", forum).want(t, 201, "").id()
 	alice.do("PUT", fmt.Sprintf("/api/v1/forums/%d/agent-posts", forumID), map[string]any{"agent_posts": "on"}).want(t, 200, "")
 	alice.do("POST", "/api/v1/forums", forum).want(t, 409, "slug_taken")

@@ -279,7 +279,6 @@
   .brand-wordmark.default-wordmark { width: 106px; height: 40px; }
   .brand-logo.has-wordmark { display: none; }
   .brand-logo { flex: none; object-fit: contain; border-radius: 4px; }
-  .brand-name { overflow: hidden; margin-left: 8px; font-size: var(--font-size-body, 16px); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 
   nav {
     flex: 1;
@@ -584,7 +583,7 @@
     }
 
     .collapsed .brand .brand-logo { display: block; }
-    .collapsed .brand .brand-wordmark, .collapsed .brand .brand-name {
+    .collapsed .brand .brand-wordmark {
       display: none;
     }
 
