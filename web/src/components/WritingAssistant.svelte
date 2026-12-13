@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import { onMount } from 'svelte'
   import X from '@lucide/svelte/icons/x'
   import Select from './Select.svelte'
@@ -7,7 +8,7 @@
   import { api } from '../lib/api.js'
   import { session } from '../lib/session.svelte.js'
 
-  let { postAssistant = false, title = '写作助手', hint = '每次发送会附上当前标题、正文和标签；回答可追加到正文。', appendLabel = '追加到正文', draftId = 'standalone', open, onclose, onavailable, chats = {}, onchat, getContext, onappend, disabled = false, availableWidth = 1200, selection = null, onclearselection, onapply, ondraft } = $props()
+  let { postAssistant = false, title = tr('写作助手'), hint = tr('每次发送会附上当前标题、正文和标签；回答可追加到正文。'), appendLabel = tr('追加到正文'), draftId = 'standalone', open, onclose, onavailable, chats = {}, onchat, getContext, onappend, disabled = false, availableWidth = 1200, selection = null, onclearselection, onapply, ondraft } = $props()
   let items = $state([])
   let selected = $state(null)
   let visits = $state({ draftId: null, agents: [] })
@@ -88,24 +89,24 @@
 {#if items.length}
   <aside data-writing-assistant class:post-assistant={postAssistant} class:closed={!open} class:resizing={!!drag} style:--writing-width="{shownWidth}px" aria-label={title}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Resizable pane separator.) -->
-    <div class="resizer" role="separator" tabindex="0" aria-label="调整写作助手宽度" aria-orientation="vertical"
-      aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={shownWidth} aria-valuetext={`${shownWidth} 像素`}
-      title="拖动调整宽度，双击恢复默认；方向键微调"
+    <div class="resizer" role="separator" tabindex="0" aria-label={tr('调整写作助手宽度')} aria-orientation="vertical"
+      aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={shownWidth} aria-valuetext={tr('{0} 像素', shownWidth)}
+      title={tr('拖动调整宽度，双击恢复默认；方向键微调')}
       onpointerdown={startResize} onpointermove={(event) => { if (drag) resize(drag.width + drag.x - event.clientX, false) }}
       onpointerup={finishResize} onpointercancel={finishResize} onlostpointercapture={finishResize}
       onkeydown={resizeKey} ondblclick={() => resize(defaultWidth)}></div>
     <header>
       {#if !postAssistant}<strong>{title}</strong>{/if}
-      <Select small label={!postAssistant ? '写作 Agent' : '帖子 Agent'} value={selected} options={items.map((a) => ({ value: a.id, label: a.name, agent: a }))} onchange={(id) => selected = id}>
+      <Select small label={!postAssistant ? tr('写作 Agent') : tr('帖子 Agent')} value={selected} options={items.map((a) => ({ value: a.id, label: a.name, agent: a }))} onchange={(id) => selected = id}>
         {#snippet optionAvatar(option)}
           {#if postAssistant}<AgentAvatar agent={option.agent} size={20} />{/if}
         {/snippet}
       </Select>
-      <button type="button" class="icon-btn" aria-label={`收起${title}`} title="收起" onclick={onclose}><X size={18} /></button>
+      <button type="button" class="icon-btn" aria-label={tr('收起{0}', title)} title={tr('收起')} onclick={onclose}><X size={18} /></button>
     </header>
     <p class="hint">{hint}</p>
     {#if draftId === null}
-      <p class="hint" role="status">正在加载帖子…</p>
+      <p class="hint" role="status">{tr('正在加载帖子…')}</p>
     {:else}
       {#each [{ draftId, chats, onchat, getContext, onappend, ondraft }] as draft (draft.draftId)}
         {#each visited as id (id)}

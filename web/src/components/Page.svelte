@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import Menu from '@lucide/svelte/icons/menu'
   // A full-width page beside the forum list: settings and administration.
@@ -11,9 +12,9 @@
 
 <section class="page" aria-label={title}>
   <header>
-    <button class="btn plain small drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={18} /></button>
+    <button class="btn plain small drawer" onclick={() => (ui.drawer = true)} aria-label={tr('打开版块列表')}><Menu size={18} /></button>
     <h1>{title}</h1>
-    <a class="btn small" href="/" onclick={link}><ArrowLeft size={15} />返回论坛</a>
+    <a class="btn small" href="/" onclick={link}><ArrowLeft size={15} />{tr('返回论坛')}</a>
   </header>
   <div class="scroll">
     <div class="inner" class:wide>{@render children()}</div>

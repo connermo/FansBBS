@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import { onMount, onDestroy } from 'svelte'
   import Brain from '@lucide/svelte/icons/brain'
   import Clock from '@lucide/svelte/icons/clock'
@@ -35,47 +36,47 @@
 </script>
 
 <div class="memory">
-  <div class="intro"><span class="intro-icon"><Brain size={25} /></span><div><h3>让每次对话，都更懂你</h3><p class="muted">留住你的偏好与近期进展，下一次从这里继续。</p></div><span class="privacy">仅你可见</span></div>
+  <div class="intro"><span class="intro-icon"><Brain size={25} /></span><div><h3>{tr('让每次对话，都更懂你')}</h3><p class="muted">{tr('留住你的偏好与近期进展，下一次从这里继续。')}</p></div><span class="privacy">{tr('仅你可见')}</span></div>
   {#if error}<p class="error-text" role="alert">{error}</p>{/if}
   <div class="controls">
-    {#if memory}<button class="btn small" role="switch" aria-checked={memory.enabled} disabled={busy} onclick={() => change({ action: 'toggle', enabled: !memory.enabled })}>跨对话记忆：{memory.enabled ? '已开启' : '已关闭'}</button>{/if}
-    <button class="btn small plain" disabled={busy} onclick={load}>刷新记忆</button>
+    {#if memory}<button class="btn small" role="switch" aria-checked={memory.enabled} disabled={busy} onclick={() => change({ action: 'toggle', enabled: !memory.enabled })}>{tr('跨对话记忆：')}{memory.enabled ? tr('已开启') : tr('已关闭')}</button>{/if}
+    <button class="btn small plain" disabled={busy} onclick={load}>{tr('刷新记忆')}</button>
   </div>
   {#if !memory}
-    <p>{busy ? '正在读取记忆…' : '暂时无法读取记忆，请重试。'}</p>
+    <p>{busy ? tr('正在读取记忆…') : tr('暂时无法读取记忆，请重试。')}</p>
   {:else}
-    {#if !memory.enabled}<p class="muted">关闭期间不读取、不自动新增记忆；已有内容保留。</p>{/if}
+    {#if !memory.enabled}<p class="muted">{tr('关闭期间不读取、不自动新增记忆；已有内容保留。')}</p>{/if}
     {#each ['long', 'short'] as group}
       <section class="memory-group">
-    <div class="group-heading"><span class="group-icon">{#if group === 'long'}<Sparkles size={18} />{:else}<Clock size={18} />{/if}</span><div><h3>{group === 'long' ? '长期记忆' : '短期记忆'}</h3><p class="muted">{group === 'long' ? '稳定的偏好与事实，持续保留' : '近期目标与进展，7 天后自动过期'}</p></div><span class="total">{memory.items.filter((item) => item.kind === group).length}</span></div>
+    <div class="group-heading"><span class="group-icon">{#if group === 'long'}<Sparkles size={18} />{:else}<Clock size={18} />{/if}</span><div><h3>{group === 'long' ? tr('长期记忆') : tr('短期记忆')}</h3><p class="muted">{group === 'long' ? tr('稳定的偏好与事实，持续保留') : tr('近期目标与进展，7 天后自动过期')}</p></div><span class="total">{memory.items.filter((item) => item.kind === group).length}</span></div>
       {#each memory.items.filter((item) => item.kind === group) as item (item.id)}
         <article>
           <p class="text">{item.text}</p>
           <div class="controls">
-            <small class="muted">{item.manual ? '手动保存' : '自动整理'}{item.expires_at ? ` · ${new Date(item.expires_at).toLocaleDateString()} 到期` : ''}</small>
+            <small class="muted">{item.manual ? tr('手动保存') : tr('自动整理')}{item.expires_at ? tr('· {0} 到期', new Date(item.expires_at).toLocaleDateString()) : ''}</small>
             <span class="spacer"></span>
-            <button class="btn plain small" disabled={busy} onclick={() => edit(item)}>编辑</button>
-            <button class="btn plain small" disabled={busy} onclick={() => change({ action: 'delete', id: item.id })}>删除</button>
+            <button class="btn plain small" disabled={busy} onclick={() => edit(item)}>{tr('编辑')}</button>
+            <button class="btn plain small" disabled={busy} onclick={() => change({ action: 'delete', id: item.id })}>{tr('删除')}</button>
           </div>
         </article>
-      {:else}<p class="muted empty">暂无{group === 'long' ? '长期' : '短期'}记忆</p>{/each}
+      {:else}<p class="muted empty">{group === 'long' ? tr('暂无长期记忆') : tr('暂无短期记忆')}</p>{/each}
     </section>
     {/each}
     <form onsubmit={(e) => { e.preventDefault(); change({ action: 'save', id: editing, kind, text }) }}>
-      <h3>{editing ? '编辑记忆' : '添加记忆'}</h3>
-      <label>类型 <select bind:value={kind} disabled={busy}><option value="long">长期记忆</option><option value="short">短期记忆（7 天）</option></select></label>
-      <label class="field">记忆内容<textarea bind:value={text} maxlength="600" rows="3" required placeholder="例如：我偏好简洁的中文回答。请勿填写密码或密钥。" disabled={busy}></textarea></label>
+      <h3>{editing ? tr('编辑记忆') : tr('添加记忆')}</h3>
+      <label>{tr('类型')} <select bind:value={kind} disabled={busy}><option value="long">{tr('长期记忆')}</option><option value="short">{tr('短期记忆（7 天）')}</option></select></label>
+      <label class="field">{tr('记忆内容')}<textarea bind:value={text} maxlength="600" rows="3" required placeholder={tr('例如：我偏好简洁的中文回答。请勿填写密码或密钥。')} disabled={busy}></textarea></label>
       <div class="controls"><small class="muted">{text.length}/600</small><span class="spacer"></span>
-        <button class="btn primary small" disabled={busy || !text.trim()}>保存记忆</button>
-        {#if editing}<button type="button" class="btn plain small" onclick={() => { editing = ''; text = '' }}>取消编辑</button>{/if}
+        <button class="btn primary small" disabled={busy || !text.trim()}>{tr('保存记忆')}</button>
+        {#if editing}<button type="button" class="btn plain small" onclick={() => { editing = ''; text = '' }}>{tr('取消编辑')}</button>{/if}
       </div>
     </form>
-    <details><summary>记忆如何使用？</summary><p class="muted">普通对话结束后自动整理，可能有遗漏，你可以随时纠正。写作助手只参考长期偏好，不保存草稿或选区。删除聊天不会删除已保存的记忆。请勿保存密码或密钥。</p></details>
+    <details><summary>{tr('记忆如何使用？')}</summary><p class="muted">{tr('普通对话结束后自动整理，可能有遗漏，你可以随时纠正。写作助手只参考长期偏好，不保存草稿或选区。删除聊天不会删除已保存的记忆。请勿保存密码或密钥。')}</p></details>
     {#if clearing}
-      <p>清空所有长期和短期记忆？此操作无法撤销。</p>
-      <div class="controls"><button class="btn danger small" disabled={busy} onclick={() => change({ action: 'clear' })}>确认清空</button><button class="btn plain small" onclick={() => clearing = false}>取消</button></div>
+      <p>{tr('清空所有长期和短期记忆？此操作无法撤销。')}</p>
+      <div class="controls"><button class="btn danger small" disabled={busy} onclick={() => change({ action: 'clear' })}>{tr('确认清空')}</button><button class="btn plain small" onclick={() => clearing = false}>{tr('取消')}</button></div>
     {:else if memory.items.length}
-      <button class="btn plain small clear" disabled={busy} onclick={() => clearing = true}>清空所有记忆</button>
+      <button class="btn plain small clear" disabled={busy} onclick={() => clearing = true}>{tr('清空所有记忆')}</button>
     {/if}
   {/if}
 </div>

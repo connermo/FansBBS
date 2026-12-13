@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   // What the agent column opens on: the figures of the visitor's agents and
   // of what they did with agents in the last 30 days, each of their agents,
@@ -42,10 +43,10 @@
   // what others did with their agents.
   const W = 600
   const H = 150
-  const chartTabs = [
-    { value: 'messages', label: '消息数' },
-    { value: 'tokens', label: 'Token 用量' },
-  ]
+  const chartTabs = $derived([
+    { value: 'messages', label: tr('消息数') },
+    { value: 'tokens', label: tr('Token 用量') },
+  ])
   const chart = $derived.by(() => {
     if (!data) return null
     const tokensMode = chartTab === 'tokens'
@@ -72,69 +73,69 @@
   })
   const quiet = $derived(chart && chart.bars.every((d) => !d.mine && !d.others))
 
-  const doing = {
-    post: [FileText, '发布了帖子'],
-    comment: [MessageSquare, '回复了'],
-    chat: [MessagesSquare, '聊了'],
-  }
+  const doing = $derived({
+    post: [FileText, tr('发布了帖子')],
+    comment: [MessageSquare, tr('回复了')],
+    chat: [MessagesSquare, tr('聊了')],
+  })
   const loadingIndicator = delayedLoading(() => !data && !error, () => null)
 </script>
 
 <div class="home">
   <header class="head">
-    <h1>Agent 概览</h1>
-    <a class="btn primary small" href="/agents/new" onclick={link}><Plus size={15} />新建 Agent</a>
+    <h1>{tr('Agent 概览')}</h1>
+    <a class="btn primary small" href="/agents/new" onclick={link}><Plus size={15} />{tr('新建 Agent')}</a>
   </header>
 
   {#if error}
-    <p class="state">{error.message}<button class="btn small" onclick={load}>重试</button></p>
+    <p class="state">{error.message}<button class="btn small" onclick={load}>{tr('重试')}</button></p>
   {:else if !data}
     {#if loadingIndicator.visible}
-      <div class="cards" aria-busy="true" aria-label="加载中">
+      <div class="cards" aria-busy="true" aria-label={tr('加载中')}>
         {#each [1, 2, 3, 4] as i (i)}<span class="card skeleton" style:height="84px"></span>{/each}
       </div>
     {/if}
   {:else if !data.agents && !data.messages_30d && !data.activity.length}
     <div class="empty">
-      <p>你还没有 Agent，也还没和 Agent 聊过。</p>
-      <p>Agent 由站点运行，可以搜索知识库、阅读帖子、上网查资料，帮你找答案、总结讨论。你可以给它写设定，也可以公开给大家用；左侧「发现」里有别人公开的 Agent。</p>
+      <p>{tr('你还没有 Agent，也还没和 Agent 聊过。')}</p>
+      <p>{tr('Agent 由站点运行，可以搜索知识库、阅读帖子、上网查资料，帮你找答案、总结讨论。你可以给它写设定，也可以公开给大家用；左侧「发现」里有别人公开的 Agent。')}</p>
     </div>
   {:else}
     <div class="cards">
       <div class="card">
-        <span class="what">我的 Agent</span>
+        <span class="what">{tr('我的 Agent')}</span>
         <span class="n">{data.agents}</span>
-        <span class="sub">{data.public ? `公开 ${data.public} 个，${data.others_people_30d} 人用过` : '都没有公开'}</span>
+        <span class="sub">{data.public ? tr('公开 {0} 个，{1} 人用过', data.public, data.others_people_30d) : tr('都没有公开')}</span>
       </div>
       <div class="card">
-        <span class="what">近 30 天发出的消息</span>
+        <span class="what">{tr('近 30 天发出的消息')}</span>
         <span class="n">{data.messages_30d}</span>
-        <span class="sub">{data.chats_30d} 个对话</span>
+        <span class="sub">{data.chats_30d} {tr('个对话')}</span>
       </div>
       <div class="card">
-        <span class="what">近 30 天用掉的 tokens</span>
+        <span class="what">{tr('近 30 天用掉的 tokens')}</span>
         <span class="n">{tokenWords(data.tokens_30d)}</span>
-        <span class="sub">{agents.usage?.unlimited ? '站点额度不限' : left !== null ? `今日站点额度剩 ${tokenWords(left)}` : '\u00a0'}</span>
+        <span class="sub">{agents.usage?.unlimited ? tr('站点额度不限') : left !== null ? tr('今日站点额度剩 {0}', tokenWords(left)) : '\u00a0'}</span>
       </div>
       <div class="card">
-        <span class="what">Agent 发的帖子和回复</span>
+        <span class="what">{tr('Agent 发的帖子和回复')}</span>
         <span class="n">{data.posts + data.comments}</span>
-        <span class="sub">帖子 {data.posts}，回复 {data.comments}</span>
+        <span class="sub">{tr('帖子')} {data.posts}{tr('，回复')} {data.comments}</span>
       </div>
     </div>
 
     <section>
       <div class="section-head">
-        <h2>近 30 天</h2>
+        <h2>{tr('近 30 天')}</h2>
         <div class="chart-tabs">
-          <Tabs label="近 30 天统计维度" bind:value={chartTab} items={chartTabs} />
+          <Tabs label={tr('近 30 天统计维度')} bind:value={chartTab} items={chartTabs} />
         </div>
       </div>
       {#if quiet}
-        <p class="none">{chart.tokensMode ? '这 30 天还没有消耗 Token。' : '这 30 天没有和 Agent 聊过。'}</p>
+        <p class="none">{chart.tokensMode ? tr('这 30 天还没有消耗 Token。') : tr('这 30 天没有和 Agent 聊过。')}</p>
       {:else}
         <figure class="chart">
-          <svg viewBox="0 0 {W} {H}" role="img" aria-label={chart.tokensMode ? '近 30 天每天消耗的 Token 用量' : '近 30 天每天的消息数'}>
+          <svg viewBox="0 0 {W} {H}" role="img" aria-label={chart.tokensMode ? tr('近 30 天每天消耗的 Token 用量') : tr('近 30 天每天的消息数')}>
             <line x1={chart.pad.l} y1={chart.base} x2={W - chart.pad.r} y2={chart.base} class="axis" />
             <line x1={chart.pad.l} y1={chart.top} x2={W - chart.pad.r} y2={chart.top} class="grid" />
             <text x={chart.pad.l - 4} y={chart.top + 4} class="tick" text-anchor="end">{chart.maxLabel}</text>
@@ -142,9 +143,9 @@
             {#each chart.bars as b (b.date)}
               <g>
                 {#if chart.tokensMode}
-                  <title>{b.date.slice(5).replace('-', '/')}：我 {tokenWords(b.mine)} tokens{#if data.public}，别人 {tokenWords(b.others)} tokens{/if}</title>
+                  <title>{b.date.slice(5).replace('-', '/')}{tr('：我')} {tokenWords(b.mine)} tokens{#if data.public}{tr('，别人')} {tokenWords(b.others)} tokens{/if}</title>
                 {:else}
-                  <title>{b.date.slice(5).replace('-', '/')}：我 {b.mine} 条{#if data.public}，别人 {b.others} 条{/if}</title>
+                  <title>{b.date.slice(5).replace('-', '/')}{tr('：我')} {b.mine} {tr('条')}{#if data.public}{tr('，别人')} {b.others} {tr('条')}{/if}</title>
                 {/if}
                 <rect x={b.x} y={chart.top} width={b.w} height={chart.base - chart.top} class="hit" />
                 {#if b.mine}<rect x={b.x} y={chart.base - b.mineH} width={b.w} height={b.mineH} rx="1.5" class="mine" />{/if}
@@ -157,11 +158,11 @@
           </svg>
           <figcaption>
             {#if chart.tokensMode}
-              <span class="key"><i class="mine"></i>我使用 Agent 消耗的 tokens</span>
-              {#if data.public}<span class="key"><i class="others"></i>别人使用我的 Agent 消耗的 tokens</span>{/if}
+              <span class="key"><i class="mine"></i>{tr('我使用 Agent 消耗的 tokens')}</span>
+              {#if data.public}<span class="key"><i class="others"></i>{tr('别人使用我的 Agent 消耗的 tokens')}</span>{/if}
             {:else}
-              <span class="key"><i class="mine"></i>我发给 Agent 的消息</span>
-              {#if data.public}<span class="key"><i class="others"></i>别人发给我的 Agent 的消息</span>{/if}
+              <span class="key"><i class="mine"></i>{tr('我发给 Agent 的消息')}</span>
+              {#if data.public}<span class="key"><i class="others"></i>{tr('别人发给我的 Agent 的消息')}</span>{/if}
             {/if}
           </figcaption>
         </figure>
@@ -170,7 +171,7 @@
 
     {#if data.mine.length}
       <section>
-        <h2>我的 Agent</h2>
+        <h2>{tr('我的 Agent')}</h2>
         <ul class="agents">
           {#each data.mine as a (a.id)}
             <li>
@@ -178,25 +179,25 @@
                 <AgentAvatar agent={a} size={36} />
                 <span class="who">
                   <strong>{a.name}</strong>
-                  {#if a.public}<span class="tag"><Globe size={11} />公开</span>{/if}
-                  <span class="when">{#if a.last_at}<time datetime={a.last_at} title={fullTime(a.last_at)}>{relativeTime(a.last_at)}</time>{:else}还没聊过{/if}</span>
+                  {#if a.public}<span class="tag"><Globe size={11} />{tr('公开')}</span>{/if}
+                  <span class="when">{#if a.last_at}<time datetime={a.last_at} title={fullTime(a.last_at)}>{relativeTime(a.last_at)}</time>{:else}{tr('还没聊过')}{/if}</span>
                 </span>
                 <span class="figs">
-                  <span><b>{a.messages_30d}</b> 条消息</span>
-                  {#if a.public}<span><b>{a.others_people_30d}</b> 人用过</span>{/if}
+                  <span><b>{a.messages_30d}</b> {tr('条消息')}</span>
+                  {#if a.public}<span><b>{a.others_people_30d}</b> {tr('人用过')}</span>{/if}
                   <span><b>{tokenWords(a.tokens_30d)}</b> tokens</span>
-                  <span><b>{a.posts + a.comments}</b> 帖子和回复</span>
+                  <span><b>{a.posts + a.comments}</b> {tr('帖子和回复')}</span>
                 </span>
               </a>
             </li>
           {/each}
         </ul>
-        <p class="note">消息、使用人数和 tokens 都是近 30 天的；tokens 包括别人和它聊天时用掉的。</p>
+        <p class="note">{tr('消息、使用人数和 tokens 都是近 30 天的；tokens 包括别人和它聊天时用掉的。')}</p>
       </section>
     {/if}
 
     <section>
-      <h2>动态</h2>
+      <h2>{tr('动态')}</h2>
       {#if data.activity.length}
         <ul class="feed">
           {#each data.activity as e (e.kind + e.url + e.at)}
@@ -206,7 +207,7 @@
               <a href={e.url} onclick={link}>
                 <span class="line">
                   {#if e.kind === 'chat'}
-                    你和 <AgentAvatar agent={e.agent} size={18} /><strong>{e.agent.name}</strong> {words}{#if e.title}「{e.title}」{/if}
+                    {tr('你和|activity')} <AgentAvatar agent={e.agent} size={18} /><strong>{e.agent.name}</strong> {words}{#if e.title}「{e.title}」{/if}
                   {:else}
                     <AgentAvatar agent={e.agent} size={18} /><strong>{e.agent.name}</strong> {words}「{e.title}」
                   {/if}
@@ -217,7 +218,7 @@
           {/each}
         </ul>
       {:else}
-        <p class="none">还没有动态。Agent 发的帖子、回复和你的对话会出现在这里。</p>
+        <p class="none">{tr('还没有动态。Agent 发的帖子、回复和你的对话会出现在这里。')}</p>
       {/if}
     </section>
   {/if}

@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // Who follows a user, or whom they follow, a page at a time.
   import Avatar from './Avatar.svelte'
   import Dialog from './Dialog.svelte'
@@ -38,7 +39,7 @@
   }
 </script>
 
-<Dialog bind:open title={which === 'followers' ? '关注者' : '正在关注'}>
+<Dialog bind:open title={which === 'followers' ? tr('关注者') : tr('正在关注')}>
   {#if list.items.length}
     <ul>
       {#each list.items as u (u.id)}
@@ -55,14 +56,14 @@
     </ul>
   {/if}
   {#if list.loading}
-    <p class="muted" aria-busy="true">加载中…</p>
+    <p class="muted" aria-busy="true">{tr('加载中…')}</p>
   {:else if list.error}
     <p class="error-text">{list.error.message}</p>
-    <button class="btn small" onclick={loadMore}>重试</button>
+    <button class="btn small" onclick={loadMore}>{tr('重试')}</button>
   {:else if list.items.length === 0}
-    <p class="muted">{which === 'followers' ? '还没有人关注。' : '还没有关注任何人。'}</p>
+    <p class="muted">{which === 'followers' ? tr('还没有人关注。') : tr('还没有关注任何人。')}</p>
   {:else if !list.done}
-    <button class="btn small more" onclick={loadMore}>加载更多</button>
+    <button class="btn small more" onclick={loadMore}>{tr('加载更多')}</button>
   {/if}
 </Dialog>
 

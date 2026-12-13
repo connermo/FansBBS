@@ -305,7 +305,7 @@
         {@render filling(false)}
       {:else if section.blocks.length === 0}
         <p class="empty" class:hot={dragging?.kind === 'forum' && target?.section === where}>
-          {#if dragging?.kind === 'forum'}{tr('放到这里')}{:else}{groups.length ? tr('这个分组还没有版块，可以把版块拖进来，或') : tr('还没有版块，')}<button
+          {#if dragging?.kind === 'forum'}{tr('放到这里')}{:else}{groups.length ? tr('这个分组还没有版块，可以把版块拖进来，或') : tr('还没有版块，')}{' '}<button
               class="link"
               type="button"
               onclick={() => add({ groupId: where })}>{tr('新建一个')}</button

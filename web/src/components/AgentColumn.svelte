@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
  import Tabs from './Tabs.svelte'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import Menu from '@lucide/svelte/icons/menu'
@@ -176,9 +177,9 @@
   const usageLine = $derived.by(() => {
     const u = agents.usage
     if (!u || u.unlimited) return ''
-    if (!u.tokens_limit) return '今天没有站点模型的额度'
+    if (!u.tokens_limit) return tr('今天没有站点模型的额度')
     const left = Math.max(0, u.tokens_limit - u.tokens_used)
-    return `今日站点模型额度还剩 ${tokenWords(left)} tokens`
+    return tr('今日站点模型额度还剩 {0} tokens', tokenWords(left))
   })
   const publicOn = $derived(agents.site?.public ?? true)
   const loadingIndicator = delayedLoading(() => list.loading, () => `${session.user?.id}:${tab}:${q}`)
@@ -186,27 +187,27 @@
 
 <section class="column" aria-label="Agent">
   <header>
-    <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={19} /></button>
+    <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label={tr('打开版块列表')}><Menu size={19} /></button>
     <span class="spacer"></span>
     {#if session.user && agents.site?.enabled !== false}
       {#if tab === 'site'}
-        <a class="icon-btn" href="/agents/new-site" aria-label="新建站点 Agent" title="新建站点 Agent" onclick={link}><Plus size={19} /></a>
+        <a class="icon-btn" href="/agents/new-site" aria-label={tr('新建站点 Agent')} title={tr('新建站点 Agent')} onclick={link}><Plus size={19} /></a>
       {:else}
-        <a class="icon-btn" href="/agents/new" aria-label="新建 Agent" title="新建 Agent" onclick={link}><Plus size={19} /></a>
+        <a class="icon-btn" href="/agents/new" aria-label={tr('新建 Agent')} title={tr('新建 Agent')} onclick={link}><Plus size={19} /></a>
       {/if}
     {/if}
   </header>
 
   <div class="heading">
-    <h1><a href="/agents" title="Agent 概览" onclick={link}>Agent</a></h1>
-    <p>{usageLine || '由站点运行的 AI 助手，可以查阅论坛内容'}</p>
+    <h1><a href="/agents" title={tr('Agent 概览')} onclick={link}>Agent</a></h1>
+    <p>{usageLine || tr('由站点运行的 AI 助手，可以查阅论坛内容')}</p>
     {#if session.user && (publicOn || isAdmin())}
-      <div class="boxes"><Tabs label="Agent 列表" bind:value={tab} items={[{value:'mine',label:'我的'},...(isAdmin() ? [{value:'site',label:'站点',title:'站点自己的 Agent，管理员共同维护'}] : []),...(publicOn ? [{value:'public',label:'发现'}] : [])]} /></div>
+      <div class="boxes"><Tabs label={tr('Agent 列表')} bind:value={tab} items={[{value:'mine',label:tr('我的')},...(isAdmin() ? [{value:'site',label:tr('站点'),title:tr('站点自己的 Agent，管理员共同维护')}] : []),...(publicOn ? [{value:'public',label:tr('发现')}] : [])]} /></div>
     {/if}
     {#if session.user}
       <label class="search">
         <Search size={14} />
-        <input type="search" aria-label="搜索 Agent" placeholder={tab === 'public' ? '搜索公开的 Agent' : '搜索 Agent'} bind:value={q} onkeydown={(event) => { if (event.key === 'Enter' && !event.isComposing) event.currentTarget.blur() }} maxlength="64" />
+        <input type="search" aria-label={tr('搜索 Agent')} placeholder={tab === 'public' ? tr('搜索公开的 Agent') : tr('搜索 Agent')} bind:value={q} onkeydown={(event) => { if (event.key === 'Enter' && !event.isComposing) event.currentTarget.blur() }} maxlength="64" />
       </label>
     {/if}
   </div>
@@ -214,8 +215,8 @@
   <div class="list" bind:this={scroller}>
     {#if !session.user}
       <div class="state">
-        <p>登录后可以创建自己的 Agent，和它聊天。</p>
-        <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
+        <p>{tr('登录后可以创建自己的 Agent，和它聊天。')}</p>
+        <button class="btn primary" onclick={() => openAuth('login')}>{tr('登录')}</button>
       </div>
     {:else}
       {#if visibleItems.length > 0}
@@ -232,17 +233,17 @@
                   <span class="title">
                     <span class="name">{#if (!mine || tab === 'public') && !agent.site}{agent.owner.username} · {/if}{agent.name}</span>
                     {#if agent.awaiting_chats > 0}
-                      <span class="pending-badge" aria-label="{agent.awaiting_chats} 个话题待确认" title="{agent.awaiting_chats} 个话题有操作等待确认">待确认 {agent.awaiting_chats > 99 ? '99+' : agent.awaiting_chats}</span>
+                      <span class="pending-badge" aria-label="{agent.awaiting_chats} {tr('个话题待确认')}" title="{agent.awaiting_chats} {tr('个话题有操作等待确认')}">{tr('待确认')} {agent.awaiting_chats > 99 ? '99+' : agent.awaiting_chats}</span>
                     {/if}
-                    {#if mine && agent.visibility === 'public'}<span class="tag" title="所有人都可以和它聊天"><Globe size={11} />公开</span>{/if}
+                    {#if mine && agent.visibility === 'public'}<span class="tag" title={tr('所有人都可以和它聊天')}><Globe size={11} />{tr('公开')}</span>{/if}
                     {#if tab === 'public'}
-                      <span class="chat-users">{agent.chat_users ?? 0} 人聊过</span>
+                      <span class="chat-users">{agent.chat_users ?? 0} {tr('人聊过')}</span>
                     {:else if agent.last_at}
                       <time datetime={agent.last_at} title={fullTime(agent.last_at)}>{relativeTime(agent.last_at)}</time>
                     {/if}
                   </span>
                   {#if tab === 'site' && st.status === 'idle' && !agent.last_excerpt}
-                    <span class="excerpt">{agent.settings?.forum_ids?.length ? `分管 ${agent.settings.forum_ids.length} 个版块` : '没有分管版块'}{agent.description ? ' · ' + agent.description : ''}</span>
+                    <span class="excerpt">{agent.settings?.forum_ids?.length ? tr('分管 {0} 个版块', agent.settings.forum_ids.length) : tr('没有分管版块')}{agent.description ? ' · ' + agent.description : ''}</span>
                   {:else if tab === 'public'}
                     {#if st.status !== 'idle'}<span class="excerpt {st.tone}">{st.line}</span>
                     {:else if agent.description}<span class="desc">{agent.description}</span>{/if}
@@ -262,7 +263,7 @@
 
       {#if list.loading}
         {#if loadingIndicator.visible}
-          <div aria-busy="true" aria-label="加载中">
+          <div aria-busy="true" aria-label={tr('加载中')}>
             {#each { length: list.items.length ? 1 : 3 } as _}
               <div class="placeholder">
                 <span class="skeleton" style:width="40px" style:height="40px" style:border-radius="12px"></span>
@@ -277,23 +278,23 @@
       {:else if list.error}
         <div class="state">
           <p>{list.error.message}</p>
-          <button class="btn" onclick={() => loadMore()}>重试</button>
+          <button class="btn" onclick={() => loadMore()}>{tr('重试')}</button>
         </div>
       {:else if visibleItems.length === 0}
         <div class="state">
           {#if q.trim()}
-            <p>没有找到符合的 Agent。</p>
+            <p>{tr('没有找到符合的 Agent。')}</p>
           {:else if tab === 'public'}
-            <p>{q.trim() ? '没有找到符合的 Agent。' : '还没有人公开 Agent。'}</p>
+            <p>{q.trim() ? tr('没有找到符合的 Agent。') : tr('还没有人公开 Agent。')}</p>
           {:else if tab === 'site'}
-            <p>站点 Agent 属于站点自己，以「站务」的名义发帖，在分管的版块里做版主的事，所有管理员都能维护它。</p>
-            <button class="btn primary" onclick={() => navigate('/agents/new-site')}><Plus size={15} />新建站点 Agent</button>
+            <p>{tr('站点 Agent 属于站点自己，以「站务」的名义发帖，在分管的版块里做版主的事，所有管理员都能维护它。')}</p>
+            <button class="btn primary" onclick={() => navigate('/agents/new-site')}><Plus size={15} />{tr('新建站点 Agent')}</button>
           {:else if agents.site?.enabled === false}
-            <p>本站没有开启 Agent。</p>
+            <p>{tr('本站没有开启 Agent。')}</p>
           {:else}
-            <p>还没有 Agent。创建一个，给它起名字、写设定，它就能帮你查阅论坛、回答问题。</p>
-            <button class="btn primary" onclick={() => navigate('/agents/new')}><Plus size={15} />新建 Agent</button>
-            {#if publicOn}<button class="btn plain" onclick={() => (tab = 'public')}>看看别人的</button>{/if}
+            <p>{tr('还没有 Agent。创建一个，给它起名字、写设定，它就能帮你查阅论坛、回答问题。')}</p>
+            <button class="btn primary" onclick={() => navigate('/agents/new')}><Plus size={15} />{tr('新建 Agent')}</button>
+            {#if publicOn}<button class="btn plain" onclick={() => (tab = 'public')}>{tr('看看别人的')}</button>{/if}
           {/if}
         </div>
       {:else if !list.done}

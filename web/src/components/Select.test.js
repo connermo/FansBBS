@@ -119,3 +119,16 @@ it('exposes commands as a menu and releases global listeners when closed',async(
  await fireEvent.keyDown(screen.getByRole('menu'),{key:'Escape'})
  expect(remove.mock.calls.some(([name,,capture])=>name==='scroll' && capture===true)).toBe(true)
 })
+
+it('can show the resolved language while keeping the automatic preference selected', async () => {
+  render(Select, {
+    label: '语言 / Language',
+    value: 'auto',
+    options: [{ value: 'auto', label: '跟随浏览器' }, { value: 'en', label: 'English' }],
+    triggerLabel: 'English',
+  })
+  const trigger = screen.getByRole('button', { name: '语言 / Language：English' })
+  expect(trigger.textContent.trim()).toBe('English')
+  await fireEvent.click(trigger)
+  expect(screen.getByRole('option', { name: '跟随浏览器' }).getAttribute('aria-selected')).toBe('true')
+})

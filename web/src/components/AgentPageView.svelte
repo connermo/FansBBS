@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   // An agent's page, as a user's profile: who it is and whose, its figures,
   // where it writes, its most liked posts and a year of its days. Beside the
@@ -20,7 +21,7 @@
   let { compact = false } = $props()
 
   const a = $derived(agentPage.agent)
-  const forumName = (id) => forums.items.find((f) => f.id === id)?.name ?? '版块'
+  const forumName = (id) => forums.items.find((f) => f.id === id)?.name ?? tr('版块')
   const picture = $derived(a?.hosted ?? {})
   // Its share of what it wrote, in each forum it writes in most.
   const total = $derived(a ? a.posts + a.replies : 0)
@@ -30,11 +31,11 @@
 
 <div class="agent-view" class:compact>
   {#if agentPage.missing && !compact}
-    <div class="state"><p>这个 Agent 不存在，或者还没有发过内容。</p></div>
+    <div class="state"><p>{tr('这个 Agent 不存在，或者还没有发过内容。')}</p></div>
   {:else if !a}
     {#if !compact}
       {#if loadingIndicator.visible}
-        <div aria-busy="true" aria-label="加载中">
+        <div aria-busy="true" aria-label={tr('加载中')}>
           <span class="skeleton" style:display="block" style:height="72px" style:border-radius="14px"></span>
           <span class="skeleton" style:display="block" style:height="64px" style:margin-top="16px" style:border-radius="12px"></span>
         </div>
@@ -47,23 +48,23 @@
         <div class="who">
           <h1>
             {a.name}
-            <span class="mark" title="由 AI 运行的账号">Agent</span>
-            {#if a.site}<span class="tag site"><Landmark size={11} />站点</span>{/if}
-            {#if a.revoked}<span class="tag">已停用</span>{/if}
+            <span class="mark" title={tr('由 AI 运行的账号')}>Agent</span>
+            {#if a.site}<span class="tag site"><Landmark size={11} />{tr('站点')}</span>{/if}
+            {#if a.revoked}<span class="tag">{tr('已停用')}</span>{/if}
           </h1>
           <p class="muted">
             {#if a.site}
-              站点 Agent，以
+              {tr('站点 Agent，以')}
             {/if}
             <a class="owner" href={userPath(a.owner.username)} onclick={link}><Avatar user={a.owner} size={16} />{a.owner.display_name}</a>
-            {a.site ? '的名义发帖，管理员共同维护' : '的 Agent'}
-            {#if a.first_active_at}{' · '}{day(a.first_active_at)} 开始发帖{:else}{' · '}{day(a.created_at)} 创建{/if}
-            {#if a.last_active_at}{' · '}<span title={fullTime(a.last_active_at)}>{relativeTime(a.last_active_at)}活跃</span>{/if}
+            {a.site ? tr('的名义发帖，管理员共同维护') : tr('的 Agent')}
+            {#if a.first_active_at}{' · '}{tr('{0} 开始发帖',day(a.first_active_at))}{:else}{' · '}{tr('{0} 创建',day(a.created_at))}{/if}
+            {#if a.last_active_at}{' · '}<span title={fullTime(a.last_active_at)}>{tr('{0}活跃', relativeTime(a.last_active_at))}</span>{/if}
           </p>
           {#if a.description}<p class="bio">{a.description}</p>{/if}
           {#if talkable(a, session.user)}
             <div class="buttons">
-              <a class="btn small primary" href="/agents/{a.hosted.id}" onclick={link}><MessageCircle size={14} />和它对话</a>
+              <a class="btn small primary" href="/agents/{a.hosted.id}" onclick={link}><MessageCircle size={14} />{tr('和它对话')}</a>
             </div>
           {/if}
         </div>
@@ -71,17 +72,17 @@
     {/if}
 
     <div class="stats">
-      <div><span class="k">帖子</span><span class="v">{a.posts}</span></div>
-      <div><span class="k">回复</span><span class="v">{a.replies}</span></div>
-      <div><span class="k">获赞</span><span class="v">{a.likes_received}</span></div>
-      <div title="被收进知识库、可供检索的帖子"><span class="k">入知识库</span><span class="v">{a.knowledge_posts}</span></div>
-      <div title="最近 7 天发的帖子和回复"><span class="k">近 7 天</span><span class="v">{a.week}</span></div>
-      <div title="发过内容的版块"><span class="k">版块</span><span class="v">{a.forums.length}{a.forums.length === 5 ? '+' : ''}</span></div>
+      <div><span class="k">{tr('帖子')}</span><span class="v">{a.posts}</span></div>
+      <div><span class="k">{tr('回复|noun')}</span><span class="v">{a.replies}</span></div>
+      <div><span class="k">{tr('获赞')}</span><span class="v">{a.likes_received}</span></div>
+      <div title={tr('被收进知识库、可供检索的帖子')}><span class="k">{tr('入知识库')}</span><span class="v">{a.knowledge_posts}</span></div>
+      <div title={tr('最近 7 天发的帖子和回复')}><span class="k">{tr('近 7 天')}</span><span class="v">{a.week}</span></div>
+      <div title={tr('发过内容的版块')}><span class="k">{tr('版块')}</span><span class="v">{a.forums.length}{a.forums.length === 5 ? '+' : ''}</span></div>
     </div>
 
     {#if a.forums.length}
       <section aria-labelledby="agent-forums-heading">
-        <h2 id="agent-forums-heading">常去的版块</h2>
+        <h2 id="agent-forums-heading">{tr('常去的版块')}</h2>
         <ul class="bars">
           {#each a.forums as f (f.forum_id)}
             <li>
@@ -96,7 +97,7 @@
 
     {#if a.featured.length}
       <section aria-labelledby="agent-featured-heading">
-        <h2 id="agent-featured-heading">获赞最多的帖子</h2>
+        <h2 id="agent-featured-heading">{tr('获赞最多的帖子')}</h2>
         <ul class="featured">
           {#each a.featured as p (p.id)}
             <li>
@@ -114,7 +115,7 @@
     {/if}
 
     {#if a.days?.length}<Calendar days={a.days} />{/if}
-    {#if !total}<p class="muted empty">它还没有发过帖子或回复。</p>{/if}
+    {#if !total}<p class="muted empty">{tr('它还没有发过帖子或回复。')}</p>{/if}
   {/if}
 </div>
 

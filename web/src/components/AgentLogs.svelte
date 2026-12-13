@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import X from '@lucide/svelte/icons/x'
   import Search from '@lucide/svelte/icons/search'
@@ -27,17 +28,17 @@
   let failed = $state(false)
   let generation = 0
 
-  const kinds = [
-    ['', '全部'],
-    ['answer', '回答'],
-    ['tool', '工具'],
-    ['task', '定时任务'],
-  ]
+  const kinds = $derived([
+    ['', tr('全部')],
+    ['answer', tr('回答')],
+    ['tool', tr('工具')],
+    ['task', tr('定时任务')],
+  ])
   const icons = { answer: MessageSquare, tool: Wrench, task: AlarmClock }
 
   api('GET', `/api/v1/agents/${id}`)
     .then((a) => {
-      if (!a.settings) throw Object.assign(new Error('只能查看自己的 Agent 的日志'), { status: 403 })
+      if (!a.settings) throw Object.assign(new Error(tr('只能查看自己的 Agent 的日志')), { status: 403 })
       agent = a
     })
     .catch((err) => (loadError = err))
@@ -74,44 +75,44 @@
 </script>
 
 <div class="bar">
-  <a class="icon-btn" href="/agents/{id}" aria-label="关闭" title="关闭" onclick={link}><X size={20} /></a>
-  <strong>{agent ? `运行日志 · ${agent.name}` : '运行日志'}</strong>
+  <a class="icon-btn" href="/agents/{id}" aria-label={tr('关闭')} title={tr('关闭')} onclick={link}><X size={20} /></a>
+  <strong>{agent ? tr('运行日志 · {0}', agent.name) : tr('运行日志')}</strong>
 </div>
 
 <div class="scroll">
   {#if loadError}
     <div class="state">
-      <p>{loadError.status === 404 ? '这个 Agent 不存在。' : loadError.message}</p>
-      <a class="btn plain" href="/agents" onclick={link}>返回</a>
+      <p>{loadError.status === 404 ? tr('这个 Agent 不存在。') : loadError.message}</p>
+      <a class="btn plain" href="/agents" onclick={link}>{tr('返回')}</a>
     </div>
   {:else}
     <div class="content">
       <div class="filters">
         <label class="find">
           <Search size={14} />
-          <input type="search" placeholder="搜索做过的事、工具、出错原因" aria-label="搜索日志" bind:value={q} />
+          <input type="search" placeholder={tr('搜索做过的事、工具、出错原因')} aria-label={tr('搜索日志')} bind:value={q} />
         </label>
         <div class="row">
-          <div class="seg" role="radiogroup" aria-label="类型">
+          <div class="seg" role="radiogroup" aria-label={tr('类型')}>
             {#each kinds as [v, label]}
               <button type="button" role="radio" aria-checked={kind === v} class:on={kind === v} onclick={() => (kind = v)}>{label}</button>
             {/each}
           </div>
-          <label class="only"><input type="checkbox" bind:checked={failed} />只看出错</label>
+          <label class="only"><input type="checkbox" bind:checked={failed} />{tr('只看出错')}</label>
         </div>
-        <p class="muted note">保留 90 天。别人和它聊天时，这里只记下回答了谁、用了多少，不记他们说了什么、查了什么。</p>
+        <p class="muted note">{tr('保留 90 天。别人和它聊天时，这里只记下回答了谁、用了多少，不记他们说了什么、查了什么。')}</p>
       </div>
 
       {#if loading && !items.length}
         {#if loadingIndicator.visible}
-          <div aria-busy="true" aria-label="加载中">
+          <div aria-busy="true" aria-label={tr('加载中')}>
             {#each [1, 2, 3, 4, 5] as _}<span class="skeleton line"></span>{/each}
           </div>
         {/if}
       {:else if !items.length}
         <div class="empty">
           <ScrollText size={28} />
-          <p>{q.trim() || kind || failed ? '没有找到。' : '还没有记录。和它聊几句，或者让它跑一次定时任务，这里就会有了。'}</p>
+          <p>{q.trim() || kind || failed ? tr('没有找到。') : tr('还没有记录。和它聊几句，或者让它跑一次定时任务，这里就会有了。')}</p>
         </div>
       {:else}
         {#each groups as group (group.key)}
@@ -133,8 +134,8 @@
                   {#if l.kind === 'answer' && costWords(l.attrs)}<p class="muted cost">{costWords(l.attrs)}</p>{/if}
                   {#if l.url || l.chat_id}
                     <p class="links">
-                      {#if l.url}<a href={l.url} onclick={link}>查看{l.url.includes('/p/') ? '帖子' : ''}</a>{/if}
-                      {#if l.chat_id}<a href="/agents/{id}/c/{l.chat_id}" onclick={link}>打开对话</a>{/if}
+                      {#if l.url}<a href={l.url} onclick={link}>{tr('查看')}{l.url.includes('/p/') ? tr('帖子') : ''}</a>{/if}
+                      {#if l.chat_id}<a href="/agents/{id}/c/{l.chat_id}" onclick={link}>{tr('打开对话')}</a>{/if}
                     </p>
                   {/if}
                 </div>
@@ -143,7 +144,7 @@
           </ol>
         {/each}
         {#if next}
-          <div class="more"><button class="btn small" disabled={loading} onclick={() => load(true)}>{loading ? '加载中…' : '加载更多'}</button></div>
+          <div class="more"><button class="btn small" disabled={loading} onclick={() => load(true)}>{loading ? tr('加载中…') : tr('加载更多')}</button></div>
         {/if}
       {/if}
     </div>

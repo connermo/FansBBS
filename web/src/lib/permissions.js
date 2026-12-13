@@ -1,16 +1,17 @@
+import { tr } from './i18n.svelte.js'
 // Who may do what in a forum, as the server keeps it: for each action a
 // list of subjects, "everyone", "users", "trust:N" (level N or above) or
 // "group:ID". These help set it: presets for the usual cases, names for
 // what is set, what does not add up, and what it gives one person.
 
 export const actions = [
-  { key: 'view', label: '浏览', hint: '看到版块，阅读帖子' },
-  { key: 'reply', label: '回复', hint: '回复帖子' },
-  { key: 'post', label: '发新帖', hint: '在版块里发布新帖' },
-  { key: 'upload', label: '上传图片和附件', hint: '在这里写的内容里放自己上传的文件' },
+  { key: 'view', get label() { return tr('浏览') }, get hint() { return tr('看到版块，阅读帖子') } },
+  { key: 'reply', get label() { return tr('回复') }, get hint() { return tr('回复帖子') } },
+  { key: 'post', get label() { return tr('发新帖') }, get hint() { return tr('在版块里发布新帖') } },
+  { key: 'upload', get label() { return tr('上传图片和附件') }, get hint() { return tr('在这里写的内容里放自己上传的文件') } },
 ]
 
-const doing = { view: '浏览', reply: '回复', post: '发新帖', upload: '上传' }
+const doing = { get view() { return tr('浏览') }, get reply() { return tr('回复') }, get post() { return tr('发新帖') }, get upload() { return tr('上传') } }
 
 export function blank() {
   return { view: [], reply: [], post: [], upload: [] }
@@ -26,12 +27,12 @@ export function groupOf(subject) {
 
 // groups are { id, name }.
 export function subjectLabel(subject, groups = []) {
-  if (subject === 'everyone') return '所有人'
-  if (subject === 'users') return '登录用户'
+  if (subject === 'everyone') return tr('所有人')
+  if (subject === 'users') return tr('登录用户')
   const level = trustOf(subject)
-  if (level !== null) return `信任 ${level} 级以上`
+  if (level !== null) return tr('信任 {0} 级以上', level)
   const id = groupOf(subject)
-  return groups.find((g) => g.id === id)?.name ?? `群组 #${id}`
+  return groups.find((g) => g.id === id)?.name ?? tr('群组 #{0}', id)
 }
 
 // Everyone first, then those signed in, trust levels upwards, then groups.
@@ -63,12 +64,12 @@ function equal(a, b) {
 // The presets. level is the trust level for threshold, groups the group
 // subjects for private.
 export const presets = [
-  { key: 'public', label: '公开', hint: '所有人可看，登录用户可发帖、回复' },
-  { key: 'announce', label: '公告', hint: '所有人可看，登录用户可回复，只有版主发帖' },
-  { key: 'readonly', label: '只读', hint: '所有人可看，只有版主能发言' },
-  { key: 'threshold', label: '门槛', hint: '所有人可看，达到信任等级才能发帖' },
-  { key: 'private', label: '私有', hint: '只有指定的群组能看到和发言' },
-  { key: 'custom', label: '自定义', hint: '逐项设置谁可以做什么' },
+  { key: 'public', get label() { return tr('公开') }, get hint() { return tr('所有人可看，登录用户可发帖、回复') } },
+  { key: 'announce', get label() { return tr('公告') }, get hint() { return tr('所有人可看，登录用户可回复，只有版主发帖') } },
+  { key: 'readonly', get label() { return tr('只读') }, get hint() { return tr('所有人可看，只有版主能发言') } },
+  { key: 'threshold', get label() { return tr('门槛') }, get hint() { return tr('所有人可看，达到信任等级才能发帖') } },
+  { key: 'private', get label() { return tr('私有') }, get hint() { return tr('只有指定的群组能看到和发言') } },
+  { key: 'custom', get label() { return tr('自定义') }, get hint() { return tr('逐项设置谁可以做什么') } },
 ]
 
 export function preset(key, { level = 2, groups = [] } = {}) {
@@ -109,16 +110,16 @@ export function summary(perms, groups = []) {
     case 'public':
       return ''
     case 'announce':
-      return '公告：只有版主发帖'
+      return tr('公告：只有版主发帖')
     case 'readonly':
-      return '只读'
+      return tr('只读')
     case 'threshold':
-      return `信任 ${found.level} 级以上可发帖`
+      return tr('信任 {0} 级以上可发帖', found.level)
     case 'private':
-      return `私有：${names(found.groups)}`
+      return tr('私有：{0}', names(found.groups))
   }
   const p = normalized(perms)
-  return actions.map(({ key, label }) => `${label}：${p[key].length ? names(p[key]) : '仅版主'}`).join('；')
+  return actions.map(({ key, label }) => `${label}：${p[key].length ? names(p[key]) : tr('仅版主')}`).join('；')
 }
 
 // Whether every person subject a takes in is also taken in by one of list.
@@ -139,7 +140,7 @@ export function problems(perms, groups = []) {
   for (const { key, label } of actions.slice(1)) {
     const left = p[key].filter((s) => !covered(s, p.view))
     if (left.length) {
-      out.push(`${left.map((s) => subjectLabel(s, groups)).join('、')}能${label}，却不能浏览，实际上做不了。`)
+      out.push(tr('{0}能{1}，却不能浏览，实际上做不了。', left.map((s) => subjectLabel(s, groups)).join('、'), label))
     }
   }
   return out
@@ -153,24 +154,24 @@ export function explain(perms, who, groups = []) {
   const gives = (s) =>
     s === 'everyone' || s === 'users' || (trustOf(s) !== null && who.trust_level >= trustOf(s)) || who.group_ids.includes(groupOf(s))
   const reason = (s) => {
-    if (s === 'everyone') return '所有人都可以'
-    if (s === 'users') return '登录用户都可以'
-    if (trustOf(s) !== null) return `信任等级 ${who.trust_level}，达到 ${trustOf(s)} 级`
-    return `在「${subjectLabel(s, groups)}」群组里`
+    if (s === 'everyone') return tr('所有人都可以')
+    if (s === 'users') return tr('登录用户都可以')
+    if (trustOf(s) !== null) return tr('信任等级 {0}，达到 {1} 级', who.trust_level, trustOf(s))
+    return tr('在「{0}」群组里', subjectLabel(s, groups))
   }
   if (who.moderator) {
-    const why = who.role === 'admin' ? '管理员，不受限制' : who.role === 'moderator' ? '全站版主，不受限制' : '这个版块的版主，不受限制'
+    const why = who.role === 'admin' ? tr('管理员，不受限制') : who.role === 'moderator' ? tr('全站版主，不受限制') : tr('这个版块的版主，不受限制')
     return actions.map(({ key, label }) => ({ key, label, ok: true, why }))
   }
   const sees = p.view.find(gives)
   return actions.map(({ key, label }) => {
     const by = p[key].find(gives)
     if (!by) {
-      const why = p[key].length ? `需要：${p[key].map((s) => subjectLabel(s, groups)).join('、')}` : `只有版主能${doing[key]}`
+      const why = p[key].length ? tr('需要：{0}', p[key].map((s) => subjectLabel(s, groups)).join('、')) : tr('只有版主能{0}', doing[key])
       return { key, label, ok: false, why }
     }
-    if (who.parentHidden) return { key, label, ok: false, why: '看不到上级版块' }
-    if (key !== 'view' && !sees) return { key, label, ok: false, why: `${reason(by)}，但不能浏览` }
+    if (who.parentHidden) return { key, label, ok: false, why: tr('看不到上级版块') }
+    if (key !== 'view' && !sees) return { key, label, ok: false, why: tr('{0}，但不能浏览', reason(by)) }
     return { key, label, ok: true, why: reason(by) }
   })
 }

@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // Sets who may do what in a forum: a preset for the usual cases, then
   // each action with who may do it, what does not add up, and what it all
   // gives one person.
@@ -86,7 +87,7 @@
       checked = { user, who: { role: got.role, trust_level: got.trust_level, group_ids: got.group_ids, moderator: got.viewer.moderator, parentHidden } }
     } catch (err) {
       checked = null
-      error = err.status === 404 ? `没有用户「${user.username}」` : err.message
+      error = err.status === 404 ? tr('没有用户「{0}」', user.username) : err.message
     }
   }
 
@@ -105,12 +106,12 @@
   }
 </script>
 
-<Dialog bind:open title="「{forum?.name}」的权限" wide>
+<Dialog bind:open title={tr('「{0}」的权限', forum?.name)} wide>
   <p class="muted">
-    版主和管理员不受这里的限制。未登录的访客最多只能浏览。{forum?.parent_id ? '看不到上级版块的人也看不到这个子版块。' : ''}
+    {tr('版主和管理员不受这里的限制。未登录的访客最多只能浏览。')}{forum?.parent_id ? tr('看不到上级版块的人也看不到这个子版块。') : ''}
   </p>
 
-  <div class="presets" role="radiogroup" aria-label="预设">
+  <div class="presets" role="radiogroup" aria-label={tr('预设')}>
     {#each presets as p (p.key)}
       <button type="button" role="radio" aria-checked={showing === p.key} class:on={showing === p.key} onclick={() => choose(p.key)}>
         <strong>{p.label}</strong>
@@ -121,26 +122,26 @@
 
   {#if showing === 'threshold'}
     <div class="inline">
-      <span>发帖和上传需要信任等级</span>
+      <span>{tr('发帖和上传需要信任等级')}</span>
       <Select
         small
-        label="发帖需要的信任等级"
+        label={tr('发帖需要的信任等级')}
         value={found.level ?? 2}
-        options={[1, 2, 3, 4].map((n) => ({ value: n, label: `${n} 级以上` }))}
+        options={[1, 2, 3, 4].map((n) => ({ value: n, label: tr('{0} 级以上', n) }))}
         onchange={(level) => (perms = preset('threshold', { level }))}
       />
     </div>
   {:else if showing === 'private'}
     <div class="inline">
       {#if groups.length === 0}
-        <span class="muted">还没有群组，请先在「群组」页创建。</span>
+        <span class="muted">{tr('还没有群组，请先在「群组」页创建。')}</span>
       {:else}
-        <span>能看到和发言的群组</span>
+        <span>{tr('能看到和发言的群组')}</span>
         <Select
           small
           action
-          label="添加私有版块的群组"
-          placeholder="+ 群组"
+          label={tr('添加私有版块的群组')}
+          placeholder={tr('+ 群组')}
           options={groupSubjects.filter((s) => !perms.view.includes(s)).map((s) => ({ value: s, label: subjectLabel(s, groups) }))}
           onchange={addPrivate}
         />
@@ -148,24 +149,24 @@
     </div>
   {/if}
 
-  <h3>谁可以</h3>
+  <h3>{tr('谁可以')}</h3>
   <div class="grid">
     {#each actions as a (a.key)}
       <div class="what">
         <strong>{a.label}</strong>
         <span class="muted">{a.hint}</span>
       </div>
-      <div class="who" role="group" aria-label="{a.label}的权限">
+      <div class="who" role="group" aria-label="{tr('{0}的权限', a.label)}">
         {#each perms[a.key] as s (s)}
           <span class="chip"
-            >{subjectLabel(s, groups)}<button type="button" aria-label="{a.label}：移除 {subjectLabel(s, groups)}" onclick={() => remove(a.key, s)}
+            >{subjectLabel(s, groups)}<button type="button" aria-label="{tr('{0}：移除 {1}', a.label, subjectLabel(s, groups))}" onclick={() => remove(a.key, s)}
               ><X size={12} /></button
             ></span
           >
         {:else}
-          <span class="muted none">仅版主</span>
+          <span class="muted none">{tr('仅版主')}</span>
         {/each}
-        <Select small action label="给{a.label}添加" placeholder="+ 添加" options={addable(a.key)} onchange={(s) => add(a.key, s)} />
+        <Select small action label={tr('给{0}添加', a.label)} placeholder={tr('+ 添加')} options={addable(a.key)} onchange={(s) => add(a.key, s)} />
       </div>
     {/each}
   </div>
@@ -176,11 +177,11 @@
     </ul>
   {/if}
 
-  <h3>按用户检查</h3>
-  <p class="muted small">输入用户名，看他按上面的设置（包括还没保存的改动）能做什么。</p>
-  <UserPicker label="检查权限的用户" placeholder="输入用户名或昵称" clear={false} onpick={check} />
+  <h3>{tr('按用户检查')}</h3>
+  <p class="muted small">{tr('输入用户名，看他按上面的设置（包括还没保存的改动）能做什么。')}</p>
+  <UserPicker label={tr('检查权限的用户')} placeholder={tr('输入用户名或昵称')} clear={false} onpick={check} />
   {#if checked}
-    <ul class="results" aria-label="{checked.user.username} 的权限">
+    <ul class="results" aria-label="{checked.user.username} {tr('的权限')}">
       {#each results as r (r.key)}
         <li class:no={!r.ok}>
           {#if r.ok}<Check size={15} />{:else}<X size={15} />{/if}
@@ -195,8 +196,8 @@
     <p class="error-text" role="alert">{error}</p>
   {/if}
   <div class="actions">
-    <button class="btn" onclick={() => (open = false)}>取消</button>
-    <button class="btn primary" disabled={busy} onclick={save}>{busy ? '保存中…' : '保存'}</button>
+    <button class="btn" onclick={() => (open = false)}>{tr('取消')}</button>
+    <button class="btn primary" disabled={busy} onclick={save}>{busy ? tr('保存中…') : tr('保存')}</button>
   </div>
 </Dialog>
 

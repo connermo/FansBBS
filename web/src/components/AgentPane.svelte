@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import X from '@lucide/svelte/icons/x'
   import NotebookText from '@lucide/svelte/icons/notebook-text'
@@ -61,7 +62,7 @@
   } from '../lib/agentchat.js'
 
   // Embedded chats own their selection and never change the forum route.
-  let { embeddedAgentId = null, writingDraftId = 'standalone', initialChatId = null, getWritingContext, onWritingChat, onAppend, appendLabel = '追加到正文', appendDisabled = false, writingSelection = null, onClearWritingSelection, onWritingApply, onWritingDraft } = $props()
+  let { embeddedAgentId = null, writingDraftId = 'standalone', initialChatId = null, getWritingContext, onWritingChat, onAppend, appendLabel = tr('追加到正文'), appendDisabled = false, writingSelection = null, onClearWritingSelection, onWritingApply, onWritingDraft } = $props()
   const embedded = $derived(embeddedAgentId !== null)
   const route = $derived(embedded ? { agentId: embeddedAgentId, chatId: initialChatId } : pageRoute)
 
@@ -171,7 +172,7 @@
       let saved
       try { saved = Number(localStorage.getItem(imageModelKey())) } catch { /* Storage unavailable. */ }
       imageModel = imageModels.find((m) => m.id === saved)?.id ?? imageModels[0]?.id ?? null
-      if (!imageModel) toast('还没有可用的生图模型，请联系管理员配置或开放权限')
+      if (!imageModel) toast(tr('还没有可用的生图模型，请联系管理员配置或开放权限'))
     } catch (err) { toast(err.message) }
     finally { imageLoading = false }
     focusBox()
@@ -183,7 +184,7 @@
 
   async function sendImage(prompt) {
     if (!prompt || !imageModel || imageLoading || imageSubmitting || streaming || running) return
-    if (files.length) { toast('生图暂不支持参考附件，请先移除附件'); return }
+    if (files.length) { toast(tr('生图暂不支持参考附件，请先移除附件')); return }
     imageSubmitting = true
     let id
     try {
@@ -225,7 +226,7 @@
   })
 
   const modelOptions = $derived([
-    { value: 0, label: `${agent?.model_name ?? ''}（默认）` },
+    { value: 0, label: tr('{0}（默认）', agent?.model_name ?? '') },
     ...(agents.site?.items ?? []).filter((m) => m.name !== agent?.model_name).map((m) => ({ value: m.id, label: m.name })),
   ])
 
@@ -358,7 +359,7 @@
           msgs = []
           agent = null
           error = err
-        } else toast('Agent 信息更新失败，暂时显示已加载的内容')
+        } else toast(tr('Agent 信息更新失败，暂时显示已加载的内容'))
       }
       return
     }
@@ -453,7 +454,7 @@
           running = false
           error = err
         } else if (cached) {
-          toast('对话更新失败，暂时显示已加载的消息')
+          toast(tr('对话更新失败，暂时显示已加载的消息'))
           if (running && !streaming) watch(mineGen)
         } else error = err
       }
@@ -786,7 +787,7 @@
     if (!id || instructionBusy || (!words && !files.length)) return
     const originalFiles = files.map(({ name, text }) => ({ name, text }))
     const attached = [...originalFiles]
-    if (getWritingContext) attached.push({ name: '当前文章草稿.md', text: getWritingContext() })
+    if (getWritingContext) attached.push({ name: tr('当前文章草稿.md'), text: getWritingContext() })
     instructionBusy = true
     try {
       const q = await api('POST', `/api/v1/agent-chats/${id}/instructions`, { body: { body: words, attachments: attached, interrupt } })
@@ -826,10 +827,10 @@
     if (getWritingContext) {
       const context = getWritingContext()
       if (attached.length >= maxAttachments || byteLength(context) + attached.reduce((n, f) => n + byteLength(f.text), 0) > maxAttachmentBytes) {
-        toast('草稿和附件过大，请缩短内容或减少附件后再发送')
+        toast(tr('草稿和附件过大，请缩短内容或减少附件后再发送'))
         return
       }
-      attached.push({ name: '当前文章草稿.md', text: context })
+      attached.push({ name: tr('当前文章草稿.md'), text: context })
     }
     const selectedTarget = writingSelection ? structuredClone($state.snapshot(writingSelection)) : null
     const fresh = !msgs.some((m) => m.role === 'user')
@@ -930,7 +931,7 @@
       refreshChats()
     })
   })
-  const chatStates = { running: ['执行中', 'busy'], awaiting: ['待确认', 'wait'], error: ['出错', 'error'], stopped: ['已停止', 'muted'] }
+  const chatStates = $derived({ running: [tr('执行中'), 'busy'], awaiting: [tr('待确认'), 'wait'], error: [tr('出错'), 'error'], stopped: [tr('已停止'), 'muted'] })
 
   function startEdit(m) {
     if (streaming || running) return
@@ -969,20 +970,20 @@
   async function addFiles(list) {
     for (const file of list) {
       if (files.length >= maxAttachments) {
-        toast(`最多附上 ${maxAttachments} 个文件`)
+        toast(tr('最多附上 {0} 个文件', maxAttachments))
         return
       }
       if (!readableFile(file)) {
-        toast(`「${file.name}」不是文本文件。目前只能附上文本、Markdown、代码和日志等文件`)
+        toast(tr('「{0}」不是文本文件。目前只能附上文本、Markdown、代码和日志等文件', file.name))
         continue
       }
       if (file.size > maxAttachmentBytes) {
-        toast(`「${file.name}」太大了，每个文件不超过 ${sizeWords(maxAttachmentBytes)}`)
+        toast(tr('「{0}」太大了，每个文件不超过 {1}', file.name, sizeWords(maxAttachmentBytes)))
         continue
       }
       const words = await file.text()
       if (words.includes('\0')) {
-        toast(`「${file.name}」不是文本文件`)
+        toast(tr('「{0}」不是文本文件', file.name))
         continue
       }
       files.push({ name: file.name, text: words })
@@ -1001,11 +1002,11 @@
     if (words.length > pasteLimit) {
       event.preventDefault()
       if (byteLength(words) > maxAttachmentBytes) {
-        toast(`粘贴的文本太长了，不超过 ${sizeWords(maxAttachmentBytes)}`)
+        toast(tr('粘贴的文本太长了，不超过 {0}', sizeWords(maxAttachmentBytes)))
         return
       }
       if (files.length >= maxAttachments) {
-        toast(`最多附上 ${maxAttachments} 个文件`)
+        toast(tr('最多附上 {0} 个文件', maxAttachments))
         return
       }
       files.push({ name: '', text: words })
@@ -1153,7 +1154,7 @@
 
   const historyGroups = $derived.by(() => {
     const q = historyQuery.trim().toLowerCase()
-    return groupChats(q ? chats.filter((c) => (c.title || '新对话').toLowerCase().includes(q)) : chats)
+    return groupChats(q ? chats.filter((c) => (c.title || tr('新对话')).toLowerCase().includes(q)) : chats)
   })
 
   // An administrator's own agent becomes one of the site's.
@@ -1164,7 +1165,7 @@
       agent = await api('POST', `/api/v1/agents/${agent.id}/to-site`)
       moving.open = false
       agentsChanged()
-      toast(`「${agent.name}」已转为站点 Agent，到「编辑 Agent 设定」里选它分管的版块`)
+      toast(tr('「{0}」已转为站点 Agent，到「编辑 Agent 设定」里选它分管的版块', agent.name))
     } catch (err) {
       toast(err.message)
     } finally {
@@ -1260,7 +1261,7 @@
   }
 
   function forumName(id) {
-    return forums.items.find((f) => f.id === id)?.name ?? `版块 #${id}`
+    return forums.items.find((f) => f.id === id)?.name ?? tr('版块 #{0}', id)
   }
 
   function pretty(body) {
@@ -1278,14 +1279,14 @@
     return { destroy: () => document.removeEventListener('pointerdown', down, true) }
   }
 
-  const placeholder = $derived(imageMode ? '描述你想生成的图片…' : agent ? (shown.length ? `回复 ${agent.name}…` : `给 ${agent.name} 发消息`) : '')
+  const placeholder = $derived(imageMode ? tr('描述你想生成的图片…') : agent ? (shown.length ? tr('回复 {0}…', agent.name) : tr('给 {0} 发消息', agent.name)) : '')
   const blank = $derived(!!agent && !route.agentEdit && !(route.agentTasks || route.agentLogs) && !loading && shown.length === 0)
 
   function thoughtLabel(m, turn) {
     const t = thinking[m.id]
-    if (m.status === 'streaming' && !m.body?.trim() && !turn.calls.length) return t ? `思考中 · ${thoughtWords(now - t.start)}` : '思考中…'
-    if (t?.end) return `已思考 ${thoughtWords(t.end - t.start)}`
-    return '思考过程'
+    if (m.status === 'streaming' && !m.body?.trim() && !turn.calls.length) return t ? tr('思考中 · {0}', thoughtWords(now - t.start)) : tr('思考中…')
+    if (t?.end) return tr('已思考 {0}', thoughtWords(t.end - t.start))
+    return tr('思考过程')
   }
   const initialLoading = delayedLoading(() => !!route.agentId && !agent && !error, () => route.agentId)
   const messagesLoading = delayedLoading(() => loading, () => `${route.agentId}:${chatId}`)
@@ -1340,13 +1341,13 @@
 
 {#snippet toolResult(entry, active)}
   {@const { call, result } = entry}
-  {@const label = embedded && ['create_post', 'update_post'].includes(call.function.name) ? { words: '填入编辑器', detail: '' } : toolLabel(call.function.name, call.function.arguments)}
+  {@const label = embedded && ['create_post', 'update_post'].includes(call.function.name) ? { words: tr('填入编辑器'), detail: '' } : toolLabel(call.function.name, call.function.arguments)}
   <details class="tool" class:failed={result && result.body.startsWith('{"error"')}>
     <summary>
       <Wrench size={13} />
       <span>{label.words}{#if label.detail}「{label.detail}」{/if}</span>
-      {#if !result && active}<span class="spin" aria-label="进行中"></span>{/if}
-      {#if result?.body.startsWith('{"declined"')}<span class="tag">未执行</span>{/if}
+      {#if !result && active}<span class="spin" aria-label={tr('进行中')}></span>{/if}
+      {#if result?.body.startsWith('{"declined"')}<span class="tag">{tr('未执行')}</span>{/if}
       <ChevronDown size={13} />
     </summary>
     {#if webSources(call.function.name, result)}
@@ -1357,7 +1358,7 @@
             <span class="host">{shortLink(src.url) + (src.published ? ` · ${src.published}` : '')}</span>
           </li>
         {:else}
-          <li class="none">没有搜到结果</li>
+          <li class="none">{tr('没有搜到结果')}</li>
         {/each}
       </ul>
     {:else}
@@ -1369,9 +1370,9 @@
 
 {#snippet historyItems(menu = false)}
             {#if chats.length === 0}
-              <p class="none">还没有对话。</p>
+              <p class="none">{tr('还没有对话。')}</p>
             {:else if historyGroups.length === 0}
-              <p class="none">没有找到。</p>
+              <p class="none">{tr('没有找到。')}</p>
             {/if}
             {#each historyGroups as group (group.label)}
               <p class="group">{group.label}</p>
@@ -1380,18 +1381,18 @@
                 <div class="row" class:current={chat.id === chatId} class:unread={chat.unread}>
                   <a role={menu ? 'menuitem' : undefined} aria-current={chat.id === chatId ? 'page' : undefined} href="/agents/{agent.id}/c/{chat.id}" onclick={link}>
                     <span class="history-title">
-                      {#if chat.unread}<span class="chat-unread-dot" role="img" aria-label="有未读消息" title="有未读消息"></span>{/if}
-                      <span class="title" title={chat.title || '新对话'}>{chat.title || '新对话'}</span>
+                      {#if chat.unread}<span class="chat-unread-dot" role="img" aria-label={tr('有未读消息')} title={tr('有未读消息')}></span>{/if}
+                      <span class="title" title={chat.title || tr('新对话')}>{chat.title || tr('新对话')}</span>
                     </span>
                     <span class="history-meta">
-                      {#if chat.unread}<span class="chat-unread-label">未读</span>{/if}
+                      {#if chat.unread}<span class="chat-unread-label">{tr('未读')}</span>{/if}
                       {#if state}<span class="chat-state {state[1]}">{state[0]}</span>{/if}
                       <time datetime={chat.last_message_at} title={fullTime(chat.last_message_at)}>{relativeTime(chat.last_message_at)}</time>
                     </span>
                   </a>
                   <div class="history-actions">
-                    <button class="icon-btn row" aria-label="重命名这个对话" title="重命名" onclick={() => openRename(chat)}><Pencil size={13} /></button>
-                    <button class="icon-btn row danger" aria-label="删除这个对话" title="删除" onclick={() => askRemove(chat)}><Trash2 size={13} /></button>
+                    <button class="icon-btn row" aria-label={tr('重命名这个对话')} title={tr('重命名')} onclick={() => openRename(chat)}><Pencil size={13} /></button>
+                    <button class="icon-btn row danger" aria-label={tr('删除这个对话')} title={tr('删除')} onclick={() => askRemove(chat)}><Trash2 size={13} /></button>
                   </div>
                 </div>
               {/each}
@@ -1402,7 +1403,7 @@
 <svelte:document onvisibilitychange={() => { pageVisible = !document.hidden }} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<section class="pane" class:embedded class:blank aria-label="和 Agent 聊天" ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}>
+<section class="pane" class:embedded class:blank aria-label={tr('和 Agent 聊天')} ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}>
   {#if route.agentEdit}
     {#key route.agentId}
       <AgentEditor agentId={route.agentId} siteAgent={route.siteAgent} />
@@ -1430,22 +1431,22 @@
     <div class="scroll"><AgentHome /></div>
   {:else if !route.agentId}
     <div class="guide state">
-      <p>从左侧选择一个 Agent 开始聊天。</p>
-      <p>Agent 由站点运行，可以搜索知识库、阅读帖子，帮你找答案、总结讨论。你可以给它写设定，也可以公开给大家用。</p>
+      <p>{tr('从左侧选择一个 Agent 开始聊天。')}</p>
+      <p>{tr('Agent 由站点运行，可以搜索知识库、阅读帖子，帮你找答案、总结讨论。你可以给它写设定，也可以公开给大家用。')}</p>
       {#if session.user && agents.site?.enabled !== false}
-        <a class="btn primary" href="/agents/new" onclick={link}><Plus size={15} />新建 Agent</a>
+        <a class="btn primary" href="/agents/new" onclick={link}><Plus size={15} />{tr('新建 Agent')}</a>
       {/if}
     </div>
   {:else if error}
     <div class="guide state">
-      <p>{error.status === 404 ? '这个 Agent 不存在，或者没有公开。' : error.message}</p>
-      {#if !embedded}<a class="btn plain" href="/agents" onclick={link}>返回</a>{/if}
+      <p>{error.status === 404 ? tr('这个 Agent 不存在，或者没有公开。') : error.message}</p>
+      {#if !embedded}<a class="btn plain" href="/agents" onclick={link}>{tr('返回')}</a>{/if}
     </div>
   {:else if !agent}
     <div class="bar">
-      {#if !embedded}<a class="icon-btn" href="/agents" aria-label="返回 Agent 列表" title="关闭" onclick={link}><X size={20} /></a>{/if}
+      {#if !embedded}<a class="icon-btn" href="/agents" aria-label={tr('返回 Agent 列表')} title={tr('关闭')} onclick={link}><X size={20} /></a>{/if}
     </div>
-    <div class="scroll" aria-busy="true" aria-label="加载中">
+    <div class="scroll" aria-busy="true" aria-label={tr('加载中')}>
       {#if initialLoading.visible}
         <div class="content loading">
           <span class="skeleton" style:width="64px" style:height="64px" style:border-radius="20px" style:margin="40px auto 16px"></span>
@@ -1457,24 +1458,24 @@
   {:else}
     <div class="chat-layout" class:history-resizing={!!historyDrag} style:--history-width="{historyShownWidth}px" use:measureHistory>
       {#if !embedded}
-      <aside id="agent-chat-history" class="history-sidebar" aria-label="历史话题">
+      <aside id="agent-chat-history" class="history-sidebar" aria-label={tr('历史话题')}>
         <div class="history-heading">
-          <h2>历史话题</h2>
-          <button class="btn small" onclick={newChat} disabled={!chatId && !msgs.length}><Plus size={15} />新对话</button>
+          <h2>{tr('历史话题')}</h2>
+          <button class="btn small" onclick={newChat} disabled={!chatId && !msgs.length}><Plus size={15} />{tr('新对话')}</button>
         </div>
         <label class="find sidebar-search">
           <Search size={14} />
-          <input type="search" placeholder="搜索历史话题" aria-label="搜索历史话题" bind:value={historyQuery} />
+          <input type="search" placeholder={tr('搜索历史话题')} aria-label={tr('搜索历史话题')} bind:value={historyQuery} />
         </label>
-        <nav class="history history-list" aria-label="选择历史对话">
+        <nav class="history history-list" aria-label={tr('选择历史对话')}>
           {@render historyItems()}
         </nav>
       </aside>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Focusable separators support keyboard resizing.) -->
-      <div class="history-resizer" role="separator" tabindex="0" aria-label="调整历史话题宽度"
+      <div class="history-resizer" role="separator" tabindex="0" aria-label={tr('调整历史话题宽度')}
         aria-orientation="vertical" aria-controls="agent-chat-history" aria-valuemin={historyMinimum}
-        aria-valuemax={historyLimit} aria-valuenow={historyShownWidth} aria-valuetext={`${historyShownWidth} 像素`}
-        title="拖动调整宽度，双击恢复默认；方向键微调"
+        aria-valuemax={historyLimit} aria-valuenow={historyShownWidth} aria-valuetext={tr('{0} 像素', historyShownWidth)}
+        title={tr('拖动调整宽度，双击恢复默认；方向键微调')}
         onpointerdown={startHistoryResize} onpointermove={moveHistoryResize}
         onpointerup={finishHistoryResize} onpointercancel={finishHistoryResize} onlostpointercapture={finishHistoryResize}
         onkeydown={historyResizeKey} ondblclick={() => sizeHistory(historyDefault)}></div>
@@ -1482,24 +1483,24 @@
       <div class="chat-main">
     {#if !embedded}
     <div class="bar">
-      <a class="icon-btn" href="/agents" aria-label="返回 Agent 列表" title="关闭" onclick={link}><X size={20} /></a>
+      <a class="icon-btn" href="/agents" aria-label={tr('返回 Agent 列表')} title={tr('关闭')} onclick={link}><X size={20} /></a>
       <div class="who">
-        {#if agent.profile_url}<a href={agent.profile_url} onclick={link} aria-label="查看 {agent.name} 的主页" title="查看 Agent 主页"><AgentAvatar {agent} size={28} /></a>{:else}<AgentAvatar {agent} size={28} />{/if}
+        {#if agent.profile_url}<a href={agent.profile_url} onclick={link} aria-label="{tr('查看')} {agent.name} {tr('的主页')}" title={tr('查看 Agent 主页')}><AgentAvatar {agent} size={28} /></a>{:else}<AgentAvatar {agent} size={28} />{/if}
         <span class="names">
           <strong>{agent.name}</strong>
           <span class="sub">{currentChat?.title || modelName}{#if !mine && !currentChat?.title} · @{agent.owner.username}{/if}</span>
         </span>
       </div>
       <span class="spacer"></span>
-      <button class="icon-btn compact-new" aria-label="新对话" title="新对话" onclick={newChat} disabled={!chatId && !msgs.length}><Plus size={19} /></button>
+      <button class="icon-btn compact-new" aria-label={tr('新对话')} title={tr('新对话')} onclick={newChat} disabled={!chatId && !msgs.length}><Plus size={19} /></button>
       <div class="menu-wrap compact-history" use:outside={() => (historyOpen = false)}>
-        <button class="icon-btn" aria-label="历史对话" title="历史对话" aria-expanded={historyOpen} onclick={() => (historyOpen = !historyOpen)}><History size={18} /></button>
+        <button class="icon-btn" aria-label={tr('历史对话')} title={tr('历史对话')} aria-expanded={historyOpen} onclick={() => (historyOpen = !historyOpen)}><History size={18} /></button>
         {#if historyOpen}
           <div class="menu history" role="menu">
             {#if chats.length > 6}
               <label class="find">
                 <Search size={13} />
-                <input type="search" placeholder="搜索对话" aria-label="搜索对话" bind:value={historyQuery} />
+                <input type="search" placeholder={tr('搜索对话')} aria-label={tr('搜索对话')} bind:value={historyQuery} />
               </label>
             {/if}
             {@render historyItems(true)}
@@ -1508,24 +1509,24 @@
       </div>
       {#if agent}
         <div class="menu-wrap" use:outside={() => (menuOpen = false)}>
-          <button class="icon-btn" aria-label="更多" title="更多" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}><Ellipsis size={19} /></button>
+          <button class="icon-btn" aria-label={tr('更多')} title={tr('更多')} aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}><Ellipsis size={19} /></button>
           {#if menuOpen}
             <div class="menu" role="menu">
-              <button role="menuitem" onclick={() => { menuOpen = false; memoryOpen = true }}><Brain size={15} />跨对话记忆</button>
+              <button role="menuitem" onclick={() => { menuOpen = false; memoryOpen = true }}><Brain size={15} />{tr('跨对话记忆')}</button>
               {#if currentChat}
-                <button role="menuitem" onclick={() => openRename(currentChat)}><Pencil size={15} />重命名对话</button>
-                <button role="menuitem" onclick={exportChat} disabled={!msgs.length}><Download size={15} />导出为 Markdown</button>
-                <button role="menuitem" class="danger" onclick={() => askRemove(currentChat)}><Trash2 size={15} />删除对话</button>
+                <button role="menuitem" onclick={() => openRename(currentChat)}><Pencil size={15} />{tr('重命名对话')}</button>
+                <button role="menuitem" onclick={exportChat} disabled={!msgs.length}><Download size={15} />{tr('导出为 Markdown')}</button>
+                <button role="menuitem" class="danger" onclick={() => askRemove(currentChat)}><Trash2 size={15} />{tr('删除对话')}</button>
               {/if}
               {#if currentChat && mine}<hr />{/if}
               {#if mine}
-                <a role="menuitem" href="/agents/{agent.id}/edit" onclick={(e) => ((menuOpen = false), link(e))}><Pencil size={15} />编辑 Agent 设定</a>
-                <a role="menuitem" href="/agents/{agent.id}/tasks" onclick={(e) => ((menuOpen = false), link(e))}><AlarmClock size={15} />定时任务</a>
-                <a role="menuitem" href="/agents/{agent.id}/logs" onclick={(e) => ((menuOpen = false), link(e))}><ScrollText size={15} />运行日志</a>
+                <a role="menuitem" href="/agents/{agent.id}/edit" onclick={(e) => ((menuOpen = false), link(e))}><Pencil size={15} />{tr('编辑 Agent 设定')}</a>
+                <a role="menuitem" href="/agents/{agent.id}/tasks" onclick={(e) => ((menuOpen = false), link(e))}><AlarmClock size={15} />{tr('定时任务')}</a>
+                <a role="menuitem" href="/agents/{agent.id}/logs" onclick={(e) => ((menuOpen = false), link(e))}><ScrollText size={15} />{tr('运行日志')}</a>
                 {#if ownedByMe && !agent.site && isAdmin()}
-                  <button role="menuitem" onclick={() => ((menuOpen = false), (moving = { open: true, busy: false }))}><Landmark size={15} />转为站点 Agent</button>
+                  <button role="menuitem" onclick={() => ((menuOpen = false), (moving = { open: true, busy: false }))}><Landmark size={15} />{tr('转为站点 Agent')}</button>
                 {/if}
-                <button role="menuitem" class="danger" onclick={() => ((menuOpen = false), (deleting = { open: true, busy: false }))}><Trash2 size={15} />删除 Agent</button>
+                <button role="menuitem" class="danger" onclick={() => ((menuOpen = false), (deleting = { open: true, busy: false }))}><Trash2 size={15} />{tr('删除 Agent')}</button>
               {/if}
             </div>
           {/if}
@@ -1539,14 +1540,14 @@
       onwheel={(event) => { if (event.deltaY < 0) pauseFollowing() }}
       ontouchstart={(event) => touchY = event.touches[0]?.clientY ?? null}
       ontouchmove={touchMoved} ontouchend={() => touchY = null} ontouchcancel={() => touchY = null}
-      onkeydown={readingKeys} tabindex="0" role="region" aria-label="Agent 对话内容">
+      onkeydown={readingKeys} tabindex="0" role="region" aria-label={tr('Agent 对话内容')}>
       <div class="content" bind:this={content} style:padding-bottom={blank ? undefined : `${composeHeight + 16}px`}>
         {#if agent.disabled}
-          <p class="notice">这个 Agent 已被管理员停用，不能再聊天。</p>
+          <p class="notice">{tr('这个 Agent 已被管理员停用，不能再聊天。')}</p>
         {/if}
         {#if loading}
           {#if messagesLoading.visible}
-            <div class="loading" aria-busy="true" aria-label="加载中">
+            <div class="loading" aria-busy="true" aria-label={tr('加载中')}>
               {#each [1, 3, 1, 4] as lines, i}
                 <span class="skeleton" class:right={i % 2 === 0} style:height="{24 + lines * 16}px"></span>
               {/each}
@@ -1557,8 +1558,8 @@
             <AgentAvatar {agent} size={68} />
             <h1>{agent.name}</h1>
             <p class="by">
-              {#if agent.site}站点 Agent · 管理员共同维护{:else if mine}你的 Agent{:else}@{agent.owner.username} 创建{/if} · {agent.model_name}
-              {#if agent.visibility === 'public'} · <Globe size={11} /> 公开{/if}
+              {#if agent.site}{tr('站点 Agent · 管理员共同维护')}{:else if mine}{tr('你的 Agent')}{:else}@{agent.owner.username} {tr('创建')}{/if} · {agent.model_name}
+              {#if agent.visibility === 'public'} · <Globe size={11} /> {tr('公开')}{/if}
             </p>
             {#if agent.description}<p class="desc">{agent.description}</p>{/if}
             {#if agent.starters?.length}
@@ -1571,7 +1572,7 @@
           </div>
         {:else}
           {#if more}
-            <button class="btn plain small earlier" onclick={loadEarlier}>加载更早的消息</button>
+            <button class="btn plain small earlier" onclick={loadEarlier}>{tr('加载更早的消息')}</button>
           {/if}
           <ol>
             {#each shown as turn, index (turn.m.id)}
@@ -1581,7 +1582,7 @@
               {#if m.id === summedBefore}
                 <li class="summed">
                   <details>
-                    <summary><NotebookText size={14} />较早的对话已整理成摘要，Agent 按摘要记得其中的要点</summary>
+                    <summary><NotebookText size={14} />{tr('较早的对话已整理成摘要，Agent 按摘要记得其中的要点')}</summary>
                     <div class="summary-text"><Markdown source={currentChat.summary} /></div>
                   </details>
                 </li>
@@ -1604,24 +1605,24 @@
                   {#if editing.id === m.id}
                     <div class="edit">
                       <!-- svelte-ignore a11y_autofocus -->
-                      <textarea aria-label="修改这条消息" maxlength="8000" autofocus bind:value={editing.text} onkeydown={(e) => editKeys(e, m)}></textarea>
+                      <textarea aria-label={tr('修改这条消息')} maxlength="8000" autofocus bind:value={editing.text} onkeydown={(e) => editKeys(e, m)}></textarea>
                       <div class="edit-actions">
-                        <span class="note">修改后会从这里重新回答，之后的对话将被替换。</span>
-                        <button class="btn small" onclick={() => (editing = { id: 0, text: '' })}>取消</button>
-                        <button class="btn primary small" disabled={streaming || (!editing.text.trim() && !m.attachments?.length)} onclick={() => saveEdit(m)}>发送</button>
+                        <span class="note">{tr('修改后会从这里重新回答，之后的对话将被替换。')}</span>
+                        <button class="btn small" onclick={() => (editing = { id: 0, text: '' })}>{tr('取消')}</button>
+                        <button class="btn primary small" disabled={streaming || (!editing.text.trim() && !m.attachments?.length)} onclick={() => saveEdit(m)}>{tr('发送')}</button>
                       </div>
                     </div>
                   {:else}
                     {#if m.body}<div class="bubble" title={fullTime(m.created_at)}>{m.body}</div>{/if}
-                    {#if receivedInstructionIds.has(m.id)}<span class="instruction-status">补充指令 · 已接收</span>{/if}
+                    {#if receivedInstructionIds.has(m.id)}<span class="instruction-status">{tr('补充指令 · 已接收')}</span>{/if}
                     <div class="tools-row hover" class:gone={m.local}>
                       {#if m.body}
-                        <button class="icon-btn row" title={copied === m.id ? '已复制' : '复制'} aria-label="复制" onclick={() => copy(m)}>
+                        <button class="icon-btn row" title={copied === m.id ? tr('已复制') : tr('复制')} aria-label={tr('复制')} onclick={() => copy(m)}>
                           {#if copied === m.id}<Check size={14} />{:else}<Copy size={14} />{/if}
                         </button>
                       {/if}
                       {#if !streaming && !running && !agent.disabled && !m.image_generated}
-                        <button class="icon-btn row" title="修改" aria-label="修改" onclick={() => startEdit(m)}><Pencil size={14} /></button>
+                        <button class="icon-btn row" title={tr('修改')} aria-label={tr('修改')} onclick={() => startEdit(m)}><Pencil size={14} /></button>
                       {/if}
                     </div>
                   {/if}
@@ -1629,7 +1630,7 @@
               {:else if hasBody || turn.toolGroup || turn.pending.length || m.status === 'error' || m.status === 'stopped' || m.error || (m.status === 'streaming' && m.image_generated)}
                 <li class="agent" class:follow={!turn.first} data-mid={m.id > 0 ? m.id : undefined}>
                   {#if turn.first}
-                    <a class="face" href={agent.profile_url || "/agents"} onclick={link} title="查看 {agent.name} 的主页" aria-label="查看 {agent.name} 的主页"><AgentAvatar {agent} size={44} /></a>
+                    <a class="face" href={agent.profile_url || "/agents"} onclick={link} title="{tr('查看')} {agent.name} {tr('的主页')}" aria-label="{tr('查看')} {agent.name} {tr('的主页')}"><AgentAvatar {agent} size={44} /></a>
                   {/if}
                   {#if turn.toolGroup}
                     {@const active = (streaming || running) && turn.toolGroup.userID === lastUserId}
@@ -1638,8 +1639,8 @@
                     <details class="tool-group" class:failed={activity.failed > 0}>
                       <summary>
                         <Brain size={13} />
-                        <span>思考过程{#if activity.total} · 工具调用 {activity.total} 次{/if}{#if activity.running} · {activity.running} 项执行中{/if}{#if activity.failed} · {activity.failed} 项失败{/if}{#if activity.declined} · {activity.declined} 项未执行{/if}{#if activity.unfinished} · {activity.unfinished} 项未完成{/if}</span>
-                        {#if activity.running || thinkingNow}<span class="spin" aria-label="处理中"></span>{/if}
+                        <span>{tr('思考过程')}{#if activity.total} {tr('· 工具调用')} {activity.total} {tr('次')}{/if}{#if activity.running} · {activity.running} {tr('项执行中')}{/if}{#if activity.failed} · {activity.failed} {tr('项失败')}{/if}{#if activity.declined} · {activity.declined} {tr('项未执行')}{/if}{#if activity.unfinished} · {activity.unfinished} {tr('项未完成')}{/if}</span>
+                        {#if activity.running || thinkingNow}<span class="spin" aria-label={tr('处理中')}></span>{/if}
                         <ChevronDown size={13} />
                       </summary>
                       <div class="tool-group-details">
@@ -1647,7 +1648,7 @@
                           {#if entry.kind === 'thought'}
                             {#if entry.m.reasoning?.trim()}
                               <details class="thinking">
-                                <summary><Brain size={13} /><span class:live={entry.m.status === 'streaming'}>第 {entry.round} 轮 · {thoughtLabel(entry.m, { calls: [] })}</span><ChevronDown size={13} /></summary>
+                                <summary><Brain size={13} /><span class:live={entry.m.status === 'streaming'}>{tr('第 {0} 轮 ·', entry.round)} {thoughtLabel(entry.m, { calls: [] })}</span><ChevronDown size={13} /></summary>
                                 <div class="thought">{entry.m.reasoning}</div>
                               </details>
                             {/if}
@@ -1661,14 +1662,14 @@
                   {#if hasBody}
                     <div class="answer" class:typing={m.status === 'streaming'} title={m.status === 'streaming' ? undefined : fullTime(m.updated_at)}><Markdown source={m.body} /></div>
                   {:else if m.status === 'streaming' && !hasReasoning && !turn.calls.length && !turn.toolGroup}
-                    {#if m.image_generated}<p class="image-status" role="status">正在生成图片…</p>{:else}<div class="dots" aria-label="正在回答"><span></span><span></span><span></span></div>{/if}
+                    {#if m.image_generated}<p class="image-status" role="status">{tr('正在生成图片…')}</p>{:else}<div class="dots" aria-label={tr('正在回答')}><span></span><span></span><span></span></div>{/if}
                   {/if}
                   {#if turn.pending.length > 1}
                     <div class="batch-heading">
-                      <strong>待确认的动作（{turn.pending.length} 项）</strong>
+                      <strong>{tr('待确认的动作（{0} 项）', turn.pending.length)}</strong>
                       <label><input type="checkbox" checked={selectedActions(turn).length === turn.pending.length}
                         indeterminate={selectedActions(turn).length > 0 && selectedActions(turn).length < turn.pending.length}
-                        disabled={streaming} onchange={(event) => confirmationSelection[m.id] = event.currentTarget.checked ? turn.pending.map((call) => call.id) : []} />全选</label>
+                        disabled={streaming} onchange={(event) => confirmationSelection[m.id] = event.currentTarget.checked ? turn.pending.map((call) => call.id) : []} />{tr('全选')}</label>
                     </div>
                   {/if}
                   {#each turn.pending as call (call.id)}
@@ -1676,14 +1677,14 @@
                     {@const a = args(call)}
                     {#if m.status === 'awaiting' && !result && waits(call.function.name)}
                       {@const name = call.function.name}
-                      {@const ask = embedded && ['create_post', 'update_post'].includes(name) ? { what: '填入文章编辑器', button: '填入编辑器', danger: false } : askFor(name)}
+                      {@const ask = embedded && ['create_post', 'update_post'].includes(name) ? { what: tr('填入文章编辑器'), button: tr('填入编辑器'), danger: false } : askFor(name)}
                       <div class="confirm" class:danger={ask.danger}>
                         {#if turn.pending.length > 1}
                           <label class="ask"><input type="checkbox" checked={selectedActions(turn).includes(call.id)} disabled={streaming}
                             onchange={(event) => selectAction(turn, call.id, event.currentTarget.checked)} />
-                            <span>{agent.name} 想以你的名义{ask.what}{!embedded && (name === 'create_post' || name === 'create_comment') ? '，内容会标注为 Agent 发布' : ''}：</span></label>
+                            <span>{agent.name} {tr('想以你的名义')}{ask.what}{!embedded && (name === 'create_post' || name === 'create_comment') ? tr('，内容会标注为 Agent 发布') : ''}：</span></label>
                         {:else}
-                          <p class="ask">{agent.name} 想以你的名义{ask.what}{!embedded && (name === 'create_post' || name === 'create_comment') ? '，内容会标注为 Agent 发布' : ''}：</p>
+                          <p class="ask">{agent.name} {tr('想以你的名义')}{ask.what}{!embedded && (name === 'create_post' || name === 'create_comment') ? tr('，内容会标注为 Agent 发布') : ''}：</p>
                         {/if}
                         <div class="draft">
                           {#if name === 'create_post'}
@@ -1691,60 +1692,60 @@
                             <h3>{a.title}</h3>
                             <Markdown source={a.body ?? ''} />
                           {:else if name === 'create_comment'}
-                            <p class="where">回复帖子 #{a.post_id}</p>
+                            <p class="where">{tr('回复帖子 #')}{a.post_id}</p>
                             <Markdown source={a.body ?? ''} />
                           {:else if name === 'update_post'}
-                            <p class="where">帖子 #{a.id}{a.tags ? ` · 标签改为 ${a.tags.join('、') || '无'}` : ''}</p>
+                            <p class="where">{tr('帖子 #')}{a.id}{a.tags ? tr('· 标签改为 {0}', a.tags.join(tr('、|list')) || '无') : ''}</p>
                             {#if a.title}<h3>{a.title}</h3>{/if}
-                            {#if a.body}<Markdown source={a.body} />{:else if !a.title && !a.tags}<p class="where">（没有要改的内容）</p>{/if}
+                            {#if a.body}<Markdown source={a.body} />{:else if !a.title && !a.tags}<p class="where">{tr('（没有要改的内容）')}</p>{/if}
                           {:else if name === 'update_comment'}
-                            <p class="where">回复 #{a.id}</p>
+                            <p class="where">{tr('回复 #')}{a.id}</p>
                             <Markdown source={a.body ?? ''} />
                           {:else if name === 'delete_post' || name === 'delete_comment'}
-                            <p class="where">{name === 'delete_post' ? '帖子' : '回复'} #{a.id}，删除后不能恢复</p>
+                            <p class="where">{name === 'delete_post' ? tr('帖子') : tr('回复')} #{a.id}{tr('，删除后不能恢复')}</p>
                           {:else if name === 'moderate_post'}
-                            <p class="where">帖子 #{a.id}</p>
-                            <p>{moderationWords(a, forumName).join('，') || '（没有要改的）'}</p>
+                            <p class="where">{tr('帖子 #')}{a.id}</p>
+                            <p>{moderationWords(a, forumName).join('，') || tr('（没有要改的）')}</p>
                           {:else if name === 'watch'}
-                            <p>{a.forum_id ? `版块「${forumName(a.forum_id)}」` : `帖子 #${a.post_id}`}：{watchWords(a.level)}</p>
+                            <p>{a.forum_id ? tr('版块「{0}」', forumName(a.forum_id)) : tr('帖子 #{0}', a.post_id)}：{watchWords(a.level)}</p>
                           {:else if name === 'send_message'}
-                            <p class="where">{a.conversation_id ? `回复私信 #${a.conversation_id}` : `发给 ${[...(a.usernames ?? []).map((u) => '@' + u), ...(a.group_ids ?? []).map((g) => `用户组 #${g}`)].join('、')}`}</p>
+                            <p class="where">{a.conversation_id ? tr('回复私信 #{0}', a.conversation_id) : tr('发给 {0}', [...(a.usernames ?? []).map((u) => '@' + u), ...(a.group_ids ?? []).map((g) => `用户组 #${g}`)].join(tr('、|list')))}</p>
                             {#if a.title}<h3>{a.title}</h3>{/if}
                             <Markdown source={a.body ?? ''} />
                           {:else if name === 'create_todo' || name === 'update_todo'}
-                            <p class="where">{name === 'create_todo' ? `版块「${forumName(a.forum_id)}」` : `待办 #${a.id} · 版本 ${a.version}`}</p>
+                            <p class="where">{name === 'create_todo' ? tr('版块「{0}」', forumName(a.forum_id)) : tr('待办 #{0} · 版本 {1}', a.id, a.version)}</p>
                             {#if a.title}<h3>{a.title}</h3>{/if}
-                            {#if a.assignees || a.assignee}<p>负责人：{(a.assignees || [a.assignee]).map((u) => '@' + u).join('、')}</p>{/if}
-                            {#if a.tags}<p>待办标签：{a.tags.join('、') || '无'}</p>{/if}
-                            {#if a.due_at !== undefined}<p>截止时间：{a.due_at || '未设置'}</p>{/if}
-                            {#if a.post_id !== undefined}<p>关联帖子：{a.post_id ? '#' + a.post_id : '无'}</p>{/if}
+                            {#if a.assignees || a.assignee}<p>{tr('负责人：')}{(a.assignees || [a.assignee]).map((u) => '@' + u).join(tr('、|list'))}</p>{/if}
+                            {#if a.tags}<p>{tr('待办标签：')}{a.tags.join(tr('、|list')) || tr('无')}</p>{/if}
+                            {#if a.due_at !== undefined}<p>{tr('截止时间：')}{a.due_at || tr('未设置')}</p>{/if}
+                            {#if a.post_id !== undefined}<p>{tr('关联帖子：')}{a.post_id ? '#' + a.post_id : tr('无')}</p>{/if}
                             {#if a.body}<Markdown source={a.body} />{/if}
                           {:else if name === 'delete_todo'}
-                            <p class="where">待办 #{a.id} · 版本 {a.version}，将连同回复、处理记录和提醒一起删除，无法恢复。</p>
+                            <p class="where">{tr('待办 #')}{a.id} {tr('· 版本')} {a.version}{tr('，将连同回复、处理记录和提醒一起删除，无法恢复。')}</p>
                           {:else if name === 'act_on_todo'}
-                            <p class="where">待办 #{a.id} · {{comment:'回复',accept:'接收任务',reject:'拒绝任务',submit:'提交成果',approve:'验收通过',return:'退回补充',cancel:'取消任务'}[a.action] || a.action}</p>
+                            <p class="where">{tr('待办 #')}{a.id} · {{comment:tr('回复'),accept:tr('接收任务'),reject:tr('拒绝任务'),submit:tr('提交成果|verb'),approve:tr('验收通过'),return:tr('退回补充'),cancel:tr('取消任务')}[a.action] || a.action}</p>
                             {#if a.body}<Markdown source={a.body} />{/if}
                           {:else if name === 'create_task' || name === 'update_task'}
                             <h3>{a.name}</h3>
-                            <p class="where">{scheduleWords({ hour: 0, minute: 0, interval_hours: 24, ...a })}（北京时间）{a.auto_approve ? ' · 发帖和回复不用等你确认' : ''}{a.enabled === false ? ' · 先不启用' : ''}</p>
+                            <p class="where">{scheduleWords({ hour: 0, minute: 0, interval_hours: 24, ...a })}{tr('（北京时间）')}{a.auto_approve ? tr('· 发帖和回复不用等你确认') : ''}{a.enabled === false ? tr('· 先不启用') : ''}</p>
                             <p>{a.prompt}</p>
                           {:else if name === 'delete_task'}
-                            <p class="where">定时任务 #{a.id}，它的对话会保留</p>
+                            <p class="where">{tr('定时任务 #')}{a.id}{tr('，它的对话会保留')}</p>
                           {:else if name === 'create_forum_group'}
                             <h3>{a.name}</h3>
-                            <p class="where">版块组 · 排序 {a.position ?? 0}</p>
+                            <p class="where">{tr('版块组 · 排序')} {a.position ?? 0}</p>
                           {:else if name === 'create_forum'}
                             <h3>{a.name}</h3>
-                            <p class="where">/{a.slug}{a.group_id ? ` · 分组 #${a.group_id}` : ''}{a.parent_id ? ` · 放在「${forumName(a.parent_id)}」下` : ''}</p>
+                            <p class="where">/{a.slug}{a.group_id ? tr('· 分组 #{0}', a.group_id) : ''}{a.parent_id ? tr('· 放在「{0}」下', forumName(a.parent_id)) : ''}</p>
                             {#if a.description}<p>{a.description}</p>{/if}
                           {:else}
-                            {#if name === 'update_forum'}<p class="where">版块「{forumName(a.id)}」</p>{/if}
+                            {#if name === 'update_forum'}<p class="where">{tr('版块「{0}」',forumName(a.id))}</p>{/if}
                             <pre>{pretty(call.function.arguments)}</pre>
                           {/if}
                         </div>
                         {#if turn.pending.length === 1}
                           <div class="actions">
-                            <button class="btn" disabled={streaming} onclick={() => confirm(m, false)}>取消</button>
+                            <button class="btn" disabled={streaming} onclick={() => confirm(m, false)}>{tr('取消')}</button>
                             <button class="btn primary" class:danger={ask.danger} disabled={streaming} onclick={() => confirm(m, true)}><Check size={15} />{ask.button}</button>
                           </div>
                         {/if}
@@ -1753,30 +1754,30 @@
                   {/each}
                   {#if turn.pending.length > 1}
                     <div class="batch-footer">
-                      <p>已选 {selectedActions(turn).length} / {turn.pending.length} 项。未勾选的动作将取消，不会执行。</p>
+                      <p>{tr('已选 {0} / {1} 项。未勾选的动作将取消，不会执行。', selectedActions(turn).length, turn.pending.length)}</p>
                       <div class="actions">
-                        <button class="btn" disabled={streaming} onclick={() => confirm(m, false)}>全部取消</button>
+                        <button class="btn" disabled={streaming} onclick={() => confirm(m, false)}>{tr('全部取消')}</button>
                         <button class="btn primary" class:danger={turn.pending.some((call) => selectedActions(turn).includes(call.id) && askFor(call.function.name).danger)}
                           disabled={streaming || !selectedActions(turn).length} onclick={() => confirm(m, true, selectedActions(turn))}>
-                          <Check size={15} />确认执行所选（{selectedActions(turn).length}）</button>
+                          <Check size={15} />{tr('确认执行所选（{0}）',selectedActions(turn).length)}</button>
                       </div>
                     </div>
                   {/if}
                   {#if m.status === 'error' || m.error}
-                    <p class="failed-line">{m.error || '回复出错了'}{#if m.id === lastAgentId && !streaming && chatId && !m.image_generated}<button class="btn plain small" onclick={regenerate}>重试</button>{/if}</p>
+                    <p class="failed-line">{m.error || tr('回复出错了')}{#if m.id === lastAgentId && !streaming && chatId && !m.image_generated}<button class="btn plain small" onclick={regenerate}>{tr('重试')}</button>{/if}</p>
                   {:else if m.status === 'stopped'}
-                    <p class="note">已停止</p>
+                    <p class="note">{tr('已停止')}</p>
                   {/if}
                   {#if hasBody && !turn.calls.length && (m.status === 'done' || m.status === 'stopped') && !(m.id === lastAgentId && streaming)}
                     <div class="tools-row" class:hover={m.id !== lastAgentId}>
-                      <button class="icon-btn row" title={copied === m.id ? '已复制' : '复制'} aria-label="复制" onclick={() => copy(m)}>
+                      <button class="icon-btn row" title={copied === m.id ? tr('已复制') : tr('复制')} aria-label={tr('复制')} onclick={() => copy(m)}>
                         {#if copied === m.id}<Check size={14} />{:else}<Copy size={14} />{/if}
                       </button>
                       {#if onAppend && !m.image_generated}
                         <button class="btn plain small" disabled={appendDisabled} onclick={() => onAppend(m.body)}>{appendLabel}</button>
                       {/if}
                       {#if m.id === lastAgentId && !running && !agent.disabled && !m.image_generated}
-                        <button class="icon-btn row" title="重新回答" aria-label="重新回答" onclick={regenerate}><RefreshCw size={14} /></button>
+                        <button class="icon-btn row" title={tr('重新回答')} aria-label={tr('重新回答')} onclick={regenerate}><RefreshCw size={14} /></button>
                       {/if}
                     </div>
                   {/if}
@@ -1790,36 +1791,36 @@
 
     <form class="compose" class:float={!blank} bind:offsetHeight={composeHeight} onsubmit={(e) => (e.preventDefault(), send())}>
     {#if pendingInstructions.length}
-      <div class="instruction-queue" aria-label="待接收的补充指令" aria-live="polite">
+      <div class="instruction-queue" aria-label={tr('待接收的补充指令')} aria-live="polite">
         {#each pendingInstructions as q (q.id)}
           <div class="queued-instruction">
-            <span class="instruction-status">{q.interrupt ? '停止并发送' : '补充指令'} · 等待接收</span>
+            <span class="instruction-status">{q.interrupt ? tr('停止并发送') : tr('补充指令')} {tr('· 等待接收')}</span>
             {#if instructionEdit.id === q.id}
-              <textarea class="input" aria-label="修改补充指令" maxlength="8000" bind:value={instructionEdit.body}></textarea>
-              <div class="queue-actions"><button type="button" class="btn small plain" onclick={() => instructionEdit = { id: 0, body: '' }}>取消</button><button type="button" class="btn small" disabled={instructionBusy || !instructionEdit.body.trim()} onclick={() => changeInstruction(q)}>保存</button></div>
+              <textarea class="input" aria-label={tr('修改补充指令')} maxlength="8000" bind:value={instructionEdit.body}></textarea>
+              <div class="queue-actions"><button type="button" class="btn small plain" onclick={() => instructionEdit = { id: 0, body: '' }}>{tr('取消')}</button><button type="button" class="btn small" disabled={instructionBusy || !instructionEdit.body.trim()} onclick={() => changeInstruction(q)}>{tr('保存')}</button></div>
             {:else}
-              <p>{q.body || '附件指令'}{q.attachments?.length ? `（${q.attachments.length} 个附件）` : ''}</p>
-              <div class="queue-actions"><button type="button" class="btn small plain" disabled={instructionBusy} onclick={() => instructionEdit = { id: q.id, body: q.body }}>修改</button><button type="button" class="btn small plain" disabled={instructionBusy} onclick={() => changeInstruction(q, true)}>撤回</button></div>
+              <p>{q.body || tr('附件指令')}{q.attachments?.length ? tr('（{0} 个附件）', q.attachments.length) : ''}</p>
+              <div class="queue-actions"><button type="button" class="btn small plain" disabled={instructionBusy} onclick={() => instructionEdit = { id: q.id, body: q.body }}>{tr('修改')}</button><button type="button" class="btn small plain" disabled={instructionBusy} onclick={() => changeInstruction(q, true)}>{tr('撤回')}</button></div>
             {/if}
           </div>
         {/each}
-        {#if !streaming && !running}<button type="button" class="btn small" onclick={() => run(`/api/v1/agent-chats/${chatId}/messages`, { body: '继续处理尚未接收的补充指令' })}>继续处理</button>{/if}
+        {#if !streaming && !running}<button type="button" class="btn small" onclick={() => run(`/api/v1/agent-chats/${chatId}/messages`, { body: tr('继续处理尚未接收的补充指令') })}>{tr('继续处理')}</button>{/if}
       </div>
     {/if}
       {#if jumpOffered && !blank}
-        <button type="button" class="to-bottom" onclick={() => toBottom()}><ChevronsDown size={17} strokeWidth={2.4} />跳转到最新消息</button>
+        <button type="button" class="to-bottom" onclick={() => toBottom()}><ChevronsDown size={17} strokeWidth={2.4} />{tr('跳转到最新消息')}</button>
       {/if}
       {#if longShown && !streaming}
         <div class="long">
-          <span>这个对话已经很长，较早的内容已整理成摘要。开个新对话，回答更准，也更省额度。</span>
-          <button type="button" class="btn small" onclick={newChat}>新对话</button>
-          <button type="button" class="icon-btn" aria-label="不再提示" title="不再提示" onclick={putLongAway}><X size={14} /></button>
+          <span>{tr('这个对话已经很长，较早的内容已整理成摘要。开个新对话，回答更准，也更省额度。')}</span>
+          <button type="button" class="btn small" onclick={newChat}>{tr('新对话')}</button>
+          <button type="button" class="icon-btn" aria-label={tr('不再提示')} title={tr('不再提示')} onclick={putLongAway}><X size={14} /></button>
         </div>
       {/if}
       {#if writingSelection}
         <div class="writing-selection" role="status">
-          <span>已选择 {writingSelection.chars} 字{#if writingSelection.images} / {writingSelection.images} 张图片{/if} · 回复后自动修改</span>
-          <button type="button" class="icon-btn" aria-label="清除文章选区" onclick={onClearWritingSelection}><X size={14} /></button>
+          <span>{tr('已选择')} {writingSelection.chars} {tr('字')}{#if writingSelection.images} / {writingSelection.images} {tr('张图片')}{/if} {tr('· 回复后自动修改')}</span>
+          <button type="button" class="icon-btn" aria-label={tr('清除文章选区')} onclick={onClearWritingSelection}><X size={14} /></button>
         </div>
       {/if}
       <div class="field">
@@ -1830,7 +1831,7 @@
                 <button type="button" class="open" onclick={() => (preview = { open: true, name: attachmentName(f, i), text: f.text })}>
                   <FileText size={15} /><span class="fname">{attachmentName(f, i)}</span><span class="fsize">{sizeWords(byteLength(f.text))}</span>
                 </button>
-                <button type="button" class="remove" aria-label="移除 {attachmentName(f, i)}" title="移除" onclick={() => files.splice(i, 1)}><X size={12} /></button>
+                <button type="button" class="remove" aria-label="{tr('移除')} {attachmentName(f, i)}" title={tr('移除')} onclick={() => files.splice(i, 1)}><X size={12} /></button>
               </span>
             {/each}
           </div>
@@ -1849,10 +1850,10 @@
         <div class="controls">
           <Select
             icon={Plus}
-            label="添加"
-            title="生成图片"
+            label={tr('添加')}
+            title={tr('生成图片')}
             action
-            options={[{ value: 'image', label: '生成图片', icon: ImagePlus }]}
+            options={[{ value: 'image', label: tr('生成图片'), icon: ImagePlus }]}
             disabled={agent.disabled || streaming || running || imageSubmitting}
             onchange={enterImageMode}
           />
@@ -1860,37 +1861,37 @@
             type="file"
             multiple
             hidden
-            aria-label="选择文本文件"
+            aria-label={tr('选择文本文件')}
             bind:this={fileInput}
             onchange={(e) => (addFiles([...e.currentTarget.files]), (e.currentTarget.value = ''))}
           />
           {#if imageMode}
-            <button type="button" class="btn plain small image-mode" aria-label="退出生图" disabled={imageSubmitting || streaming || running} onclick={() => (imageMode = false)}><ImagePlus size={14} />生成图片<X size={12} /></button>
+            <button type="button" class="btn plain small image-mode" aria-label={tr('退出生图')} disabled={imageSubmitting || streaming || running} onclick={() => (imageMode = false)}><ImagePlus size={14} />{tr('生成图片')}<X size={12} /></button>
           {/if}
           <span class="spacer"></span>
           {#if imageMode}
             <span class="model">
-              <Select small label="生图模型" title="生成图片使用的模型" bind:value={imageModel} options={imageModels.map((m) => ({ value: m.id, label: m.name }))} placeholder={imageLoading ? '加载中…' : '暂无可用模型'} disabled={imageLoading || imageSubmitting || streaming || running} onchange={rememberImageModel} />
+              <Select small label={tr('生图模型')} title={tr('生成图片使用的模型')} bind:value={imageModel} options={imageModels.map((m) => ({ value: m.id, label: m.name }))} placeholder={imageLoading ? tr('加载中…') : tr('暂无可用模型')} disabled={imageLoading || imageSubmitting || streaming || running} onchange={rememberImageModel} />
             </span>
           {:else if modelOptions.length > 1}
             <span class="model">
-              <Select small label="模型" title="这个对话用的模型" bind:value={chatModel} options={modelOptions} disabled={streaming || running} onchange={pickModel} />
+              <Select small label={tr('模型')} title={tr('这个对话用的模型')} bind:value={chatModel} options={modelOptions} disabled={streaming || running} onchange={pickModel} />
             </span>
           {/if}
           {#if streaming || running}
             {#if !imageMode && (text.trim() || files.length)}
-              <button type="button" class="btn small plain" disabled={instructionBusy || agent.disabled} onclick={() => queueInstruction(true)}>停止并发送</button>
-              <button type="button" class="btn small" disabled={instructionBusy || agent.disabled} onclick={() => queueInstruction()}>补充指令</button>
+              <button type="button" class="btn small plain" disabled={instructionBusy || agent.disabled} onclick={() => queueInstruction(true)}>{tr('停止并发送')}</button>
+              <button type="button" class="btn small" disabled={instructionBusy || agent.disabled} onclick={() => queueInstruction()}>{tr('补充指令')}</button>
             {/if}
-            <button type="button" class="send stop" aria-label="停止" title="停止（Esc）" onclick={stop}><Square size={13} fill="currentColor" /></button>
+            <button type="button" class="send stop" aria-label={tr('停止')} title={tr('停止（Esc）')} onclick={stop}><Square size={13} fill="currentColor" /></button>
           {:else}
-            <button class="send" aria-label="发送" title="发送（Enter）" disabled={(!text.trim() && !files.length) || agent.disabled || imageSubmitting || (imageMode && (imageLoading || !imageModel || !text.trim()))}><ArrowUp size={17} /></button>
+            <button class="send" aria-label={tr('发送')} title={tr('发送（Enter）')} disabled={(!text.trim() && !files.length) || agent.disabled || imageSubmitting || (imageMode && (imageLoading || !imageModel || !text.trim()))}><ArrowUp size={17} /></button>
           {/if}
         </div>
       </div>
     </form>
     {#if dragging}
-      <div class="drop" aria-hidden="true"><Paperclip size={22} /><span>松开以附上文件</span></div>
+      <div class="drop" aria-hidden="true"><Paperclip size={22} /><span>{tr('松开以附上文件')}</span></div>
     {/if}
       </div>
     </div>
@@ -1899,7 +1900,7 @@
 
 {#if agent}
   {#key agent.id}
-    <Dialog bind:open={memoryOpen} title="跨对话记忆" wide>
+    <Dialog bind:open={memoryOpen} title={tr('跨对话记忆')} wide>
       {#await import('./AgentMemory.svelte') then { default: AgentMemory }}
         <AgentMemory agentId={agent.id} />
       {/await}
@@ -1907,39 +1908,39 @@
   {/key}
 {/if}
 
-<Dialog bind:open={moving.open} title="转为站点 Agent">
-  <p>「{agent?.name}」将属于站点自己，不再属于你：之后以「站务」的名义发帖，所有管理员都能修改它、和它对话，它的定时任务也会交给管理员们共同查看。</p>
-  <p>它以前发的内容仍然署你的名字，你和它的对话也仍然只有你能看到。转过去以后，它只在分管的版块里有版主权限，记得去设定里选版块。</p>
+<Dialog bind:open={moving.open} title={tr('转为站点 Agent')}>
+  <p>{tr('「{0}」将属于站点自己，不再属于你：之后以「站务」的名义发帖，所有管理员都能修改它、和它对话，它的定时任务也会交给管理员们共同查看。', agent?.name)}</p>
+  <p>{tr('它以前发的内容仍然署你的名字，你和它的对话也仍然只有你能看到。转过去以后，它只在分管的版块里有版主权限，记得去设定里选版块。')}</p>
   <div class="actions">
-    <button class="btn" onclick={() => (moving.open = false)}>取消</button>
-    <button class="btn primary" disabled={moving.busy} onclick={moveToSite}>转为站点 Agent</button>
+    <button class="btn" onclick={() => (moving.open = false)}>{tr('取消')}</button>
+    <button class="btn primary" disabled={moving.busy} onclick={moveToSite}>{tr('转为站点 Agent')}</button>
   </div>
 </Dialog>
 
-<Dialog bind:open={deleting.open} title="删除 Agent">
-  <p>删除「{agent?.name}」后，你和别人与它的对话都会消失；它发过的帖子和回复会保留。</p>
+<Dialog bind:open={deleting.open} title={tr('删除 Agent')}>
+  <p>{tr('删除「{0}」后，你和别人与它的对话都会消失；它发过的帖子和回复会保留。', agent?.name)}</p>
   <div class="actions">
-    <button class="btn" onclick={() => (deleting.open = false)}>取消</button>
-    <button class="btn danger" disabled={deleting.busy} onclick={removeAgent}>删除</button>
+    <button class="btn" onclick={() => (deleting.open = false)}>{tr('取消')}</button>
+    <button class="btn danger" disabled={deleting.busy} onclick={removeAgent}>{tr('删除')}</button>
   </div>
 </Dialog>
 
-<Dialog bind:open={renaming.open} title="重命名对话">
+<Dialog bind:open={renaming.open} title={tr('重命名对话')}>
   <form onsubmit={(e) => (e.preventDefault(), rename())}>
     <!-- svelte-ignore a11y_autofocus -->
-    <input class="input" maxlength="80" aria-label="对话名称" autofocus bind:value={renaming.title} />
+    <input class="input" maxlength="80" aria-label={tr('对话名称')} autofocus bind:value={renaming.title} />
     <div class="actions">
-      <button type="button" class="btn" onclick={() => (renaming.open = false)}>取消</button>
-      <button class="btn primary" disabled={renaming.busy || !renaming.title.trim()}>保存</button>
+      <button type="button" class="btn" onclick={() => (renaming.open = false)}>{tr('取消')}</button>
+      <button class="btn primary" disabled={renaming.busy || !renaming.title.trim()}>{tr('保存')}</button>
     </div>
   </form>
 </Dialog>
 
-<Dialog bind:open={removing.open} title="删除对话">
-  <p>删除「{removing.chat?.title || '新对话'}」后不能恢复。</p>
+<Dialog bind:open={removing.open} title={tr('删除对话')}>
+  <p>{tr('删除「{0}」后不能恢复。', removing.chat?.title || tr('新对话'))}</p>
   <div class="actions">
-    <button class="btn" onclick={() => (removing.open = false)}>取消</button>
-    <button class="btn danger" disabled={removing.busy} onclick={removeChat}>删除</button>
+    <button class="btn" onclick={() => (removing.open = false)}>{tr('取消')}</button>
+    <button class="btn danger" disabled={removing.busy} onclick={removeChat}>{tr('删除')}</button>
   </div>
 </Dialog>
 

@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // A table of records for the admin pages: a header, one row per record,
   // the states of a list being loaded, and a footer to load more.
   //
@@ -13,7 +14,7 @@
     actions = null,
     loading = false,
     error = null,
-    empty = '没有记录。',
+    empty = tr('没有记录。'),
     more = false,
     onmore = null,
     onretry = null,
@@ -28,7 +29,7 @@
         {#each columns as col (col.key)}
           <th scope="col" style:width={col.width} class:right={col.align === 'right'}>{col.label}</th>
         {/each}
-        {#if actions}<th scope="col" class="actions"><span class="sr">操作</span></th>{/if}
+        {#if actions}<th scope="col" class="actions"><span class="sr">{tr('操作')}</span></th>{/if}
       </tr>
     </thead>
     <tbody>
@@ -43,13 +44,13 @@
     </tbody>
   </table>
   {#if loading}
-    <p class="state" aria-busy="true">加载中…</p>
+    <p class="state" aria-busy="true">{tr('加载中…')}</p>
   {:else if error}
-    <p class="state">{error.message}{#if onretry}<button class="btn small" onclick={onretry}>重试</button>{/if}</p>
+    <p class="state">{error.message}{#if onretry}<button class="btn small" onclick={onretry}>{tr('重试')}</button>{/if}</p>
   {:else if rows.length === 0}
     <p class="state">{empty}</p>
   {:else if more && onmore}
-    <div class="foot"><button class="btn small" onclick={onmore}>加载更多</button></div>
+    <div class="foot"><button class="btn small" onclick={onmore}>{tr('加载更多')}</button></div>
   {/if}
 </div>
 

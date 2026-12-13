@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // One account in full: who they are, what they have done, what they
   // belong to, and what was done to them.
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
@@ -47,15 +48,15 @@
   }
 
   const forumName = (id) => forums.items.find((f) => f.id === id)?.name ?? `#${id}`
-  const until = (time) => (time ? `至 ${fullTime(time).slice(0, 16)}` : '直到手动解除')
+  const until = (time) => (time ? tr('至 {0}', fullTime(time).slice(0, 16)) : tr('直到手动解除'))
 </script>
 
-<p class="back"><a href="/admin/users" onclick={link}><ArrowLeft size={14} />用户列表</a></p>
+<p class="back"><a href="/admin/users" onclick={link}><ArrowLeft size={14} />{tr('用户列表')}</a></p>
 
 {#if error}
-  <p class="state">{error.status === 404 ? '没有这个用户。' : error.message}</p>
+  <p class="state">{error.status === 404 ? tr('没有这个用户。') : error.message}</p>
 {:else if !user}
-  <p class="state" aria-busy="true">加载中…</p>
+  <p class="state" aria-busy="true">{tr('加载中…')}</p>
 {:else}
   <header class="head">
     <Avatar {user} size={56} />
@@ -63,14 +64,14 @@
       <h2>
         {user.display_name}
         <span class="tag">{roles[user.role]}</span>
-        {#if user.anonymized}<span class="tag">已注销</span>{/if}
-        {#if muted(user)}<span class="tag warn" title={user.mute_reason}>禁言{until(user.muted_until)}</span>{/if}
-        {#if suspended(user)}<span class="tag danger" title={user.suspend_reason}>已暂停{until(user.suspended_until)}</span>{/if}
+        {#if user.anonymized}<span class="tag">{tr('已注销')}</span>{/if}
+        {#if muted(user)}<span class="tag warn" title={user.mute_reason}>{tr('禁言')}{until(user.muted_until)}</span>{/if}
+        {#if suspended(user)}<span class="tag danger" title={user.suspend_reason}>{tr('已暂停')}{until(user.suspended_until)}</span>{/if}
       </h2>
       <p class="muted">
         <a href={userPath(user.username)} onclick={link}>@{user.username}</a>
-        · 注册于 {fullTime(user.created_at).slice(0, 10)}
-        {#if user.stats.last_active_at}· 最近活动 {relativeTime(user.stats.last_active_at)}{/if}
+        {tr('· 注册于')} {fullTime(user.created_at).slice(0, 10)}
+        {#if user.stats.last_active_at}{tr('· 最近活动')} {relativeTime(user.stats.last_active_at)}{/if}
       </p>
     </div>
     <div class="acts"><UserActions {user} onchange={changed} onclosed={load} wide /></div>
@@ -78,48 +79,48 @@
 
   <div class="columns">
     <section>
-      <h3>账号</h3>
+      <h3>{tr('账号')}</h3>
       <dl>
-        <div><dt>邮箱</dt><dd>{user.email} {#if !user.email_verified}<span class="tag">未验证</span>{/if}</dd></div>
-        <div><dt>信任等级</dt><dd>{user.trust_level} 级</dd></div>
-        <div><dt>注册地址</dt><dd>{user.signup_ip || '未记录'}</dd></div>
-        <div><dt>登录中的设备</dt><dd>{user.stats.sessions}</dd></div>
-        <div><dt>Agent 令牌</dt><dd>{user.stats.agent_tokens}</dd></div>
-        {#if muted(user)}<div><dt>禁言原因</dt><dd>{user.mute_reason || '未填'}</dd></div>{/if}
-        {#if suspended(user)}<div><dt>暂停原因</dt><dd>{user.suspend_reason || '未填'}</dd></div>{/if}
-        <div><dt>群组</dt><dd>{user.groups.length ? user.groups.map((g) => g.name).join('、') : '无'}</dd></div>
-        <div><dt>勋章</dt><dd>{user.badges.length ? user.badges.map((b) => b.name).join('、') : '无'}</dd></div>
-        <div><dt>管理的版块</dt><dd>{user.moderated_forums.length ? user.moderated_forums.map(forumName).join('、') : '无'}</dd></div>
+        <div><dt>{tr('邮箱')}</dt><dd>{user.email} {#if !user.email_verified}<span class="tag">{tr('未验证')}</span>{/if}</dd></div>
+        <div><dt>{tr('信任等级')}</dt><dd>{tr('{0} 级', user.trust_level)}</dd></div>
+        <div><dt>{tr('注册地址')}</dt><dd>{user.signup_ip || tr('未记录')}</dd></div>
+        <div><dt>{tr('登录中的设备')}</dt><dd>{user.stats.sessions}</dd></div>
+        <div><dt>{tr('Agent 令牌')}</dt><dd>{user.stats.agent_tokens}</dd></div>
+        {#if muted(user)}<div><dt>{tr('禁言原因')}</dt><dd>{user.mute_reason || tr('未填')}</dd></div>{/if}
+        {#if suspended(user)}<div><dt>{tr('暂停原因')}</dt><dd>{user.suspend_reason || tr('未填')}</dd></div>{/if}
+        <div><dt>{tr('群组')}</dt><dd>{user.groups.length ? user.groups.map((g) => g.name).join('、') : tr('无')}</dd></div>
+        <div><dt>{tr('勋章')}</dt><dd>{user.badges.length ? user.badges.map((b) => b.name).join('、') : tr('无')}</dd></div>
+        <div><dt>{tr('管理的版块')}</dt><dd>{user.moderated_forums.length ? user.moderated_forums.map(forumName).join('、') : tr('无')}</dd></div>
       </dl>
     </section>
 
     <section>
-      <h3>活动</h3>
+      <h3>{tr('活动')}</h3>
       <dl>
-        <div><dt>帖子</dt><dd>{user.stats.posts}</dd></div>
-        <div><dt>回复</dt><dd>{user.stats.comments}</dd></div>
-        <div><dt>点赞</dt><dd>给出 {user.stats.likes_given}，收到 {user.stats.likes_received}</dd></div>
-        <div><dt>举报</dt><dd>提出 {user.stats.reports_made}（被驳回 {user.stats.reports_dismissed}），被举报 {user.stats.reports_received}</dd></div>
+        <div><dt>{tr('帖子')}</dt><dd>{user.stats.posts}</dd></div>
+        <div><dt>{tr('回复')}</dt><dd>{user.stats.comments}</dd></div>
+        <div><dt>{tr('点赞')}</dt><dd>{tr('给出')} {user.stats.likes_given}{tr('，收到')} {user.stats.likes_received}</dd></div>
+        <div><dt>{tr('举报')}</dt><dd>{tr('提出')} {user.stats.reports_made}{tr('（被驳回')} {user.stats.reports_dismissed}{tr('），被举报')} {user.stats.reports_received}</dd></div>
       </dl>
     </section>
   </div>
 
   <section class="record">
-    <h3>管理记录</h3>
+    <h3>{tr('管理记录')}</h3>
     {#if actions.items.length === 0}
-      <p class="muted">没有针对这个账号的管理操作。</p>
+      <p class="muted">{tr('没有针对这个账号的管理操作。')}</p>
     {:else}
       <ul>
         {#each actions.items as a (a.id)}
           <li>
             <span class="when" title={fullTime(a.created_at)}>{fullTime(a.created_at).slice(0, 16)}</span>
-            <span class="who">{a.actor ? a.actor.display_name : '系统'}</span>
+            <span class="who">{a.actor ? a.actor.display_name : tr('系统')}</span>
             <span class="verb">{verbs[a.action] ?? a.action}</span>
             <span class="muted">{describe(a)}</span>
           </li>
         {/each}
       </ul>
-      {#if actions.cursor}<button class="btn small" onclick={loadActions}>加载更多</button>{/if}
+      {#if actions.cursor}<button class="btn small" onclick={loadActions}>{tr('加载更多')}</button>{/if}
     {/if}
   </section>
 {/if}

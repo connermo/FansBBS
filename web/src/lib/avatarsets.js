@@ -1,3 +1,4 @@
+import { tr } from './i18n.svelte.js'
 import { Avatar, Style } from '@dicebear/core'
 import thumbs from '@dicebear/styles/thumbs.json'
 import shapes from '@dicebear/styles/shapes.json'
@@ -16,9 +17,9 @@ export async function avatarFile(source) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 256
   const context = canvas.getContext('2d')
-  if (!context) throw new Error('浏览器暂时无法处理头像，请尝试上传图片')
+  if (!context) throw new Error(tr('浏览器暂时无法处理头像，请尝试上传图片'))
   context.drawImage(image, 0, 0, 256, 256)
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
-  if (!blob) throw new Error('头像转换失败，请重试')
+  if (!blob) throw new Error(tr('头像转换失败，请重试'))
   return new File([blob], 'avatar.png', { type: 'image/png' })
 }

@@ -1,4 +1,5 @@
 <script>
+  import LanguageSelect from './LanguageSelect.svelte'
   import { tr } from '../lib/i18n.svelte.js'
   import { untrack } from 'svelte'
   import Dialog from './Dialog.svelte'
@@ -118,7 +119,10 @@
 {#snippet authContent()}
   {#if inline}
     <div class="inline-heading">
-      <p>{setup ? 'GET STARTED' : 'WELCOME BACK'}</p>
+      <div class="auth-toolbar">
+        <p>{setup ? 'GET STARTED' : 'WELCOME BACK'}</p>
+        <div class="language"><LanguageSelect showLabel /></div>
+      </div>
       <h1>{setup ? tr('创建账号') : forgot ? tr('找回密码') : registering ? tr('创建账号') : tr('登录账号')}</h1>
       <span>{setup ? tr('填写下面的信息，开启你的 FansBBS 社区。') : forgot ? tr('输入账号信息以重设密码。') : registering ? tr('加入这里，开始交流。') : tr('欢迎回来，请输入账号信息。')}</span>
     </div>
@@ -241,7 +245,9 @@
 <style>
   .inline-auth { width: 100%; max-width: 360px; }
   .inline-heading { margin-bottom: 32px; }
-  .inline-heading p { margin: 0 0 12px; color: #63806e; font-size: var(--font-size-caption, 11px); font-weight: 700; letter-spacing: .16em; }
+  .auth-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .language { font-size: var(--font-size-body, 14px); }
+  .inline-heading p { margin: 0; color: #63806e; font-size: var(--font-size-caption, 11px); font-weight: 700; letter-spacing: .16em; }
   .inline-heading h1 { margin: 0 0 8px; color: var(--text); font-size: 30px; letter-spacing: -.03em; }
   .inline-heading span { color: var(--muted); font-size: var(--font-size-body, 14px); }
   .auth-intro {

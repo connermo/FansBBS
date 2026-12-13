@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import Award from '@lucide/svelte/icons/award'
   import BotMessageSquare from '@lucide/svelte/icons/bot-message-square'
   import Bot from '@lucide/svelte/icons/bot'
@@ -37,41 +38,41 @@
 
   // Moderators handle reports and review, site moderators tags too; the
   // rest is for administrators.
-  const sections = [
+  const sections = $derived([
     {
       title: '',
-      tabs: [{ tab: 'overview', label: '概览', icon: Gauge, admin: false, staff: true }],
+      tabs: [{ tab: 'overview', label: tr('概览'), icon: Gauge, admin: false, staff: true }],
     },
     {
-      title: '内容',
+      title: tr('内容'),
       tabs: [
-        { tab: 'forums', label: '版块', icon: LayoutList, admin: true },
-        { tab: 'tags', label: '标签', icon: Tags, admin: false, staff: true },
-        { tab: 'reports', label: '举报', icon: Flag, admin: false },
-        { tab: 'review', label: '审核', icon: ClipboardCheck, admin: false, count: () => unread.review },
-        { tab: 'words', label: '敏感词', icon: ShieldAlert, admin: true },
+        { tab: 'forums', label: tr('版块'), icon: LayoutList, admin: true },
+        { tab: 'tags', label: tr('标签'), icon: Tags, admin: false, staff: true },
+        { tab: 'reports', label: tr('举报|admin'), icon: Flag, admin: false },
+        { tab: 'review', label: tr('审核|admin'), icon: ClipboardCheck, admin: false, count: () => unread.review },
+        { tab: 'words', label: tr('敏感词'), icon: ShieldAlert, admin: true },
       ],
     },
     {
-      title: '成员',
+      title: tr('成员'),
       tabs: [
-        { tab: 'users', label: '用户', icon: UserRound, admin: true },
-        { tab: 'groups', label: '群组', icon: UsersRound, admin: true },
-        { tab: 'badges', label: '勋章', icon: Award, admin: true },
+        { tab: 'users', label: tr('用户'), icon: UserRound, admin: true },
+        { tab: 'groups', label: tr('群组'), icon: UsersRound, admin: true },
+        { tab: 'badges', label: tr('勋章'), icon: Award, admin: true },
       ],
     },
     {
-      title: '系统',
+      title: tr('系统'),
       tabs: [
-        { tab: 'agents', label: '托管 Agent', icon: BotMessageSquare, admin: true },
-        { tab: 'tokens', label: 'Agent 令牌', icon: Bot, admin: true },
-        { tab: 'site', label: '站点', icon: Settings, admin: true },
-        { tab: 'mail', label: '邮件', icon: Mail, admin: true },
-        { tab: 'actions', label: '操作日志', icon: History, admin: true },
-        { tab: 'logs', label: '日志', icon: ScrollText, admin: true },
+        { tab: 'agents', label: tr('托管 Agent'), icon: BotMessageSquare, admin: true },
+        { tab: 'tokens', label: tr('Agent 令牌'), icon: Bot, admin: true },
+        { tab: 'site', label: tr('站点'), icon: Settings, admin: true },
+        { tab: 'mail', label: tr('邮件'), icon: Mail, admin: true },
+        { tab: 'actions', label: tr('操作日志'), icon: History, admin: true },
+        { tab: 'logs', label: tr('日志'), icon: ScrollText, admin: true },
       ],
     },
-  ]
+  ])
   const current = $derived(sections.flatMap((s) => s.tabs).find((t) => t.tab === route.tab))
   const may = (t) => (t.admin ? isAdmin() : t.staff ? isStaff() : true)
 
@@ -104,17 +105,17 @@
   }
 </script>
 
-<Page title="管理后台" wide>
+<Page title={tr('管理后台')} wide>
   {#if !session.user}
     <div class="state">
-      <p>请先登录管理员或版主账号。</p>
-      <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
+      <p>{tr('请先登录管理员或版主账号。')}</p>
+      <button class="btn primary" onclick={() => openAuth('login')}>{tr('登录')}</button>
     </div>
   {:else if !moderatesAny()}
-    <div class="state"><p>只有管理员和版主可以进入管理后台。</p></div>
+    <div class="state"><p>{tr('只有管理员和版主可以进入管理后台。')}</p></div>
   {:else}
     <div class="console" style:--admin-nav-width="{navWidth}px">
-      <nav aria-label="管理后台">
+      <nav aria-label={tr('管理后台')}>
         {#each sections as section (section.title)}
           {#if section.tabs.some(may)}
             {#if section.title}<h2>{section.title}</h2>{/if}
@@ -131,12 +132,12 @@
         {/each}
       </nav>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-      <div class="nav-divider" role="separator" aria-label="调整管理菜单宽度" aria-orientation="vertical" aria-valuenow={navWidth} aria-valuemin={minNav} aria-valuemax={maxNav} tabindex="0" title="拖动调整宽度，双击恢复默认" onpointerdown={startResize} onpointermove={resize} onpointerup={() => dragStart = null} onpointercancel={() => dragStart = null} ondblclick={() => setNavWidth(defaultNav)} onkeydown={resizeKey}></div>
+      <div class="nav-divider" role="separator" aria-label={tr('调整管理菜单宽度')} aria-orientation="vertical" aria-valuenow={navWidth} aria-valuemin={minNav} aria-valuemax={maxNav} tabindex="0" title={tr('拖动调整宽度，双击恢复默认')} onpointerdown={startResize} onpointermove={resize} onpointerup={() => dragStart = null} onpointercancel={() => dragStart = null} ondblclick={() => setNavWidth(defaultNav)} onkeydown={resizeKey}></div>
       <div class="content">
         {#if current?.admin && !isAdmin()}
-          <div class="state"><p>这一页只有管理员可以使用。</p></div>
+          <div class="state"><p>{tr('这一页只有管理员可以使用。')}</p></div>
         {:else if current && !may(current)}
-          <div class="state"><p>这一页只有管理员和全站版主可以使用。</p></div>
+          <div class="state"><p>{tr('这一页只有管理员和全站版主可以使用。')}</p></div>
         {:else if route.tab === 'overview'}
           <OverviewAdmin />
         {:else if route.tab === 'forums'}

@@ -1,5 +1,4 @@
 <script>
-  import LanguageSelect from './components/LanguageSelect.svelte'
   import { tr } from './lib/i18n.svelte.js'
   import { todoView } from './lib/todos.svelte.js'
   import { tick, untrack } from 'svelte'
@@ -209,7 +208,7 @@
       {/if}
       <div class="private-footer">{tr('一个属于彼此交流的空间')} <span> /  {site.name || 'FansBBS'}</span></div>
     </div>
-    <div class="private-form"><LanguageSelect /><AuthDialog inline /></div>
+    <div class="private-form"><AuthDialog inline /></div>
     </div>
   </main>
 {:else}

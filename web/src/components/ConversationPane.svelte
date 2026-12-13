@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import LogOut from '@lucide/svelte/icons/log-out'
   import Send from '@lucide/svelte/icons/send'
@@ -128,7 +129,7 @@
         body: { usernames: adding.people.map((u) => u.username), group_ids: adding.groupIds },
       })
       adding.open = false
-      toast('已加入对话')
+      toast(tr('已加入对话'))
       messagesChanged()
     } catch (err) {
       adding.error = errorText(err)
@@ -142,7 +143,7 @@
     try {
       await api('DELETE', `/api/v1/messages/${conv.id}/participants/me`)
       leaving = { open: false, busy: false }
-      toast('已离开对话')
+      toast(tr('已离开对话'))
       messagesChanged()
       navigate('/messages')
     } catch (err) {
@@ -160,32 +161,32 @@
   export function errorText(err) {
     switch (err.code) {
       case 'unknown_user':
-        return '有用户名不存在，请检查拼写'
+        return tr('有用户名不存在，请检查拼写')
       case 'group_closed':
-        return '这个群组只接受成员的私信'
+        return tr('这个群组只接受成员的私信')
       default:
         return err.message
     }
   }
 </script>
 
-<section class="pane" aria-label="对话">
+<section class="pane" aria-label={tr('对话')}>
   {#if !route.conversationId}
     <div class="guide state">
-      <p>从左侧选择一个对话。</p>
-      <p>私信只有参与对话的人能看到，不会出现在帖子列表、检索、事件流和 Webhook 里。</p>
+      <p>{tr('从左侧选择一个对话。')}</p>
+      <p>{tr('私信只有参与对话的人能看到，不会出现在帖子列表、检索、事件流和 Webhook 里。')}</p>
     </div>
   {:else if error}
     <div class="guide state">
-      <p>{error.status === 404 ? '这个对话不存在，或者你不在其中。' : error.message}</p>
-      <a class="btn plain" href="/messages" onclick={link}>返回私信</a>
+      <p>{error.status === 404 ? tr('这个对话不存在，或者你不在其中。') : error.message}</p>
+      <a class="btn plain" href="/messages" onclick={link}>{tr('返回私信')}</a>
     </div>
   {:else if !conv}
     <!-- Laid out as the conversation will be. -->
     <div class="bar">
-      <a class="icon-btn" href="/messages" aria-label="返回私信" title="关闭" onclick={link}><X size={20} /></a>
+      <a class="icon-btn" href="/messages" aria-label={tr('返回私信')} title={tr('关闭')} onclick={link}><X size={20} /></a>
     </div>
-    <div class="scroll" aria-busy="true" aria-label="加载中">
+    <div class="scroll" aria-busy="true" aria-label={tr('加载中')}>
       {#if initialLoading.visible}
         <div class="content loading">
           <span class="skeleton title"></span>
@@ -198,11 +199,11 @@
     </div>
   {:else}
     <div class="bar">
-      <a class="icon-btn" href="/messages" aria-label="返回私信" title="关闭" onclick={link}><X size={20} /></a>
+      <a class="icon-btn" href="/messages" aria-label={tr('返回私信')} title={tr('关闭')} onclick={link}><X size={20} /></a>
       <span class="spacer"></span>
-      <button class="icon-btn" aria-label="添加成员" title="添加成员" onclick={openAdding}><UserPlus size={19} /></button>
+      <button class="icon-btn" aria-label={tr('添加成员')} title={tr('添加成员')} onclick={openAdding}><UserPlus size={19} /></button>
       {#if named}
-        <button class="icon-btn" aria-label="离开对话" title="离开对话" onclick={() => (leaving = { open: true, busy: false })}><LogOut size={19} /></button>
+        <button class="icon-btn" aria-label={tr('离开对话')} title={tr('离开对话')} onclick={() => (leaving = { open: true, busy: false })}><LogOut size={19} /></button>
       {/if}
     </div>
 
@@ -210,7 +211,7 @@
       <div class="content">
         <h1>{conv.title}</h1>
         <p class="people">
-          {conv.users.map((u) => u.display_name).join('、')}{#each conv.groups as g}<span class="group">{g.name}</span>{/each}
+          {conv.users.map((u) => u.display_name).join(tr('、|list'))}{#each conv.groups as g}<span class="group">{g.name}</span>{/each}
         </p>
 
         <ol>
@@ -221,11 +222,11 @@
                 <Byline item={message} linked />
                 <time datetime={message.created_at} title={fullTime(message.created_at)}>{relativeTime(message.created_at)}</time>
                 {#if message.author.id === session.user?.id && !message.deleted}
-                  <button class="text" aria-label="删除这条私信" onclick={() => remove(message)}><Trash size={13} />删除</button>
+                  <button class="text" aria-label={tr('删除这条私信')} onclick={() => remove(message)}><Trash size={13} />{tr('删除')}</button>
                 {/if}
               </div>
               {#if message.deleted}
-                <p class="deleted">这条消息已删除。</p>
+                <p class="deleted">{tr('这条消息已删除。')}</p>
               {:else}
                 <Markdown source={message.body} />
               {/if}
@@ -233,9 +234,9 @@
           {/each}
         </ol>
         {#if msgs.loading}
-          {#if messagesLoading.visible}<p class="muted" aria-busy="true">加载中…</p>{/if}
+          {#if messagesLoading.visible}<p class="muted" aria-busy="true">{tr('加载中…')}</p>{/if}
         {:else if !msgs.done}
-          <button class="btn small" onclick={() => loadMore()}>加载更多</button>
+          <button class="btn small" onclick={() => loadMore()}>{tr('加载更多')}</button>
         {/if}
 
         <form
@@ -249,8 +250,8 @@
             class="input"
             rows="3"
             maxlength="20000"
-            placeholder="回复这个对话，支持 Markdown"
-            aria-label="私信内容"
+            placeholder={tr('回复这个对话，支持 Markdown')}
+            aria-label={tr('私信内容')}
             bind:this={replyBox}
             bind:value={reply.body}
             onkeydown={replyKey}
@@ -260,8 +261,8 @@
           {/if}
           <div class="send">
             <EmojiPicker class="icon-btn emoji" onpick={(char) => insertAtCaret(replyBox, char)} />
-            <span class="muted">Ctrl+Enter 发送</span>
-            <button class="btn primary small" disabled={reply.busy || !reply.body.trim()}><Send size={14} />{reply.busy ? '发送中…' : '发送'}</button>
+            <span class="muted">{tr('Ctrl+Enter 发送')}</span>
+            <button class="btn primary small" disabled={reply.busy || !reply.body.trim()}><Send size={14} />{reply.busy ? tr('发送中…') : tr('发送')}</button>
           </div>
         </form>
       </div>
@@ -269,41 +270,41 @@
   {/if}
 </section>
 
-<Dialog bind:open={adding.open} title="添加成员">
-  <p class="muted">加入的人能看到整个对话，包括之前的消息。</p>
+<Dialog bind:open={adding.open} title={tr('添加成员')}>
+  <p class="muted">{tr('加入的人能看到整个对话，包括之前的消息。')}</p>
   <div class="field">
-    <span>用户</span>
+    <span>{tr('用户')}</span>
     {#if adding.people.length}
       <div class="chips">
         {#each adding.people as user, i (user.username)}
-          <span class="chip">{user.display_name || '@' + user.username}<button type="button" aria-label="移除 {user.username}" onclick={() => adding.people.splice(i, 1)}
+          <span class="chip">{user.display_name || '@' + user.username}<button type="button" aria-label="{tr('移除')} {user.username}" onclick={() => adding.people.splice(i, 1)}
               ><X size={12} /></button
             ></span>
         {/each}
       </div>
     {/if}
     <UserPicker
-      label="要加入的用户"
+      label={tr('要加入的用户')}
       exclude={[...adding.people.map((u) => u.username), ...(conv?.users.map((u) => u.username) ?? [])]}
       onpick={(user) => adding.people.push(user)}
     />
   </div>
   {#if adding.groups.length}
     <div class="field">
-      <span>群组</span>
+      <span>{tr('群组')}</span>
       <div class="chips">
         {#each adding.groupIds as id, i (id)}
           <span class="chip">{adding.groups.find((g) => g.id === id)?.name}<button
               type="button"
-              aria-label="移除群组"
+              aria-label={tr('移除群组')}
               onclick={() => adding.groupIds.splice(i, 1)}><X size={12} /></button
             ></span>
         {/each}
         <Select
           small
           action
-          label="添加群组"
-          placeholder="+ 群组"
+          label={tr('添加群组')}
+          placeholder={tr('+ 群组')}
           options={adding.groups.filter((g) => !adding.groupIds.includes(g.id) && !conv?.groups.some((c) => c.id === g.id)).map((g) => ({ value: g.id, label: g.name }))}
           onchange={(id) => adding.groupIds.push(id)}
         />
@@ -314,18 +315,18 @@
     <p class="error-text" role="alert">{adding.error}</p>
   {/if}
   <div class="actions">
-    <button class="btn" onclick={() => (adding.open = false)}>取消</button>
+    <button class="btn" onclick={() => (adding.open = false)}>{tr('取消')}</button>
     <button class="btn primary" disabled={adding.busy || (!adding.people.length && !adding.groupIds.length)} onclick={addParticipants}>
-      {adding.busy ? '请稍候…' : '添加'}
+      {adding.busy ? tr('请稍候…') : tr('添加')}
     </button>
   </div>
 </Dialog>
 
-<Dialog bind:open={leaving.open} title="离开对话">
-  <p>离开后你不再收到这个对话的消息，也看不到它。{conv?.groups.length ? '如果你在参与对话的群组里，仍然能通过群组看到。' : ''}</p>
+<Dialog bind:open={leaving.open} title={tr('离开对话')}>
+  <p>{tr('离开后你不再收到这个对话的消息，也看不到它。')}{conv?.groups.length ? ' ' + tr('如果你在参与对话的群组里，仍然能通过群组看到。') : ''}</p>
   <div class="actions">
-    <button class="btn" onclick={() => (leaving.open = false)}>取消</button>
-    <button class="btn danger" disabled={leaving.busy} onclick={leave}>离开</button>
+    <button class="btn" onclick={() => (leaving.open = false)}>{tr('取消')}</button>
+    <button class="btn danger" disabled={leaving.busy} onclick={leave}>{tr('离开')}</button>
   </div>
 </Dialog>
 

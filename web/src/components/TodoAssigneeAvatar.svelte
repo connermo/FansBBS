@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import UserRound from '@lucide/svelte/icons/user-round'
   import Clock3 from '@lucide/svelte/icons/clock-3'
   import { todoLabels, todoAssignees } from '../lib/todos.svelte.js'
@@ -9,12 +10,12 @@
 
 <span class="todo-picture">
 {#if members.length}
-  <span class="claimed" class:group={members.length > 1} title={`接单人：${members.map((u) => u.display_name || u.username).join('、')}`}>
+  <span class="claimed" class:group={members.length > 1} title={tr('接单人：{0}', members.map((u) => u.display_name || u.username).join('、'))}>
     {#each members.slice(0,2) as member (member.id)}<span class="member"><Avatar user={member} size={members.length > 1 ? 28 : 40} /></span>{/each}
     {#if members.length > 2}<span class="more">+{members.length - 2}</span>{/if}
   </span>
 {:else}
-  <span class="unclaimed" role="img" aria-label={todo.status === 'pending' ? '等待接单' : todo.status === 'cancelled' ? '已取消' : '未接单'} title={todo.status === 'pending' ? '等待接单' : todo.status === 'cancelled' ? '已取消' : '未接单'}>
+  <span class="unclaimed" role="img" aria-label={todo.status === 'pending' ? tr('等待接单') : todo.status === 'cancelled' ? tr('已取消') : tr('未接单')} title={todo.status === 'pending' ? tr('等待接单') : todo.status === 'cancelled' ? tr('已取消') : tr('未接单')}>
     <UserRound size={21} strokeWidth={1.6} />
     <span class="clock"><Clock3 size={12} strokeWidth={1.8} /></span>
   </span>

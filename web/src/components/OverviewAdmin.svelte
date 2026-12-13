@@ -1,4 +1,5 @@
 <script>
+  import { language, tr } from '../lib/i18n.svelte.js'
   import Activity from '@lucide/svelte/icons/activity'
   import ArrowDownRight from '@lucide/svelte/icons/arrow-down-right'
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right'
@@ -40,48 +41,49 @@
     }
   }
 
-  const metrics = [
-    { key: 'signups', label: '注册' },
-    { key: 'posts', label: '发帖' },
-    { key: 'comments', label: '回复' },
-    { key: 'likes', label: '点赞' },
-    { key: 'active', label: '活跃用户' },
-  ]
-  const periods = [
-    { key: 'today', label: '今天' },
-    { key: 'week', label: '7 天' },
-    { key: 'month', label: '30 天' },
-  ]
-  const roles = { admin: '管理员', moderator: '版主', user: '普通用户' }
+  const metrics = $derived([
+    { key: 'signups', label: tr('注册|metric') },
+    { key: 'posts', label: tr('发帖|metric') },
+    { key: 'comments', label: tr('回复|noun') },
+    { key: 'likes', label: tr('点赞') },
+    { key: 'active', label: tr('活跃用户') },
+  ])
+  const periods = $derived([
+    { key: 'today', label: tr('今天') },
+    { key: 'week', label: tr('7 天') },
+    { key: 'month', label: tr('30 天') },
+  ])
+  const roles = $derived({ admin: tr('管理员'), moderator: tr('版主'), user: tr('普通用户') })
 
   function waitingSince(since) {
     const hours = Math.max(0, Math.floor((Date.parse(data.generated_at) - Date.parse(since)) / 3600000))
-    if (hours < 1) return '不到 1 小时'
-    if (hours < 24) return `${hours} 小时`
+    if (hours < 1) return tr('不到 1 小时')
+    if (hours < 24) return tr('{0} 小时', hours)
     const days = Math.floor(hours / 24)
-    return hours % 24 ? `${days} 天 ${hours % 24} 小时` : `${days} 天`
+    return hours % 24 ? tr('{0} 天 {1} 小时', days, hours % 24) : tr('{0} 天', days)
   }
 
   function change(current, previous) {
-    if (current === previous) return '持平'
+    if (current === previous) return tr('持平')
     if (!previous) return `+${current}`
-    const percent = ((current - previous) / previous * 100).toLocaleString('zh-CN', { maximumFractionDigits: 1 })
+    const percent = ((current - previous) / previous * 100).toLocaleString(language.locale, { maximumFractionDigits: 1 })
     return `${current > previous ? '+' : ''}${percent}%`
   }
 
-  const series = [
-    { key: 'active', label: '活跃用户', icon: Activity, color: 'var(--dashboard-green)' },
-    { key: 'posts', label: '发帖', icon: FileText, color: 'var(--dashboard-blue)' },
-    { key: 'comments', label: '回复', icon: MessageSquare, color: 'var(--dashboard-purple)' },
-    { key: 'signups', label: '注册', icon: UserPlus, color: 'var(--dashboard-orange)' },
-  ]
-  const queues = [
-    { key: 'reports', label: '举报待处理', icon: Flag, href: '/admin/reports', oldest: 'oldest_report_at' },
-    { key: 'review', label: '待审核', icon: ClipboardCheck, href: '/admin/review', oldest: 'oldest_review_at' },
-    { key: 'mail_failed', label: '邮件发送失败', icon: Mail, href: '/admin/mail', admin: true },
-  ]
-  const formatNumber = new Intl.NumberFormat('zh-CN').format
-  const formatUpdated = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: tz }).format
+  const series = $derived([
+    { key: 'active', label: tr('活跃用户'), icon: Activity, color: 'var(--dashboard-green)' },
+    { key: 'posts', label: tr('发帖|metric'), icon: FileText, color: 'var(--dashboard-blue)' },
+    { key: 'comments', label: tr('回复|noun'), icon: MessageSquare, color: 'var(--dashboard-purple)' },
+    { key: 'signups', label: tr('注册|metric'), icon: UserPlus, color: 'var(--dashboard-orange)' },
+  ])
+  const queues = $derived([
+    { key: 'reports', label: tr('举报待处理'), icon: Flag, href: '/admin/reports', oldest: 'oldest_report_at' },
+    { key: 'review', label: tr('待审核'), icon: ClipboardCheck, href: '/admin/review', oldest: 'oldest_review_at' },
+    { key: 'mail_failed', label: tr('邮件发送失败'), icon: Mail, href: '/admin/mail', admin: true },
+  ])
+  const formatDay = $derived(new Intl.DateTimeFormat(language.locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format)
+  const formatNumber = $derived(new Intl.NumberFormat(language.locale).format)
+  const formatUpdated = $derived(new Intl.DateTimeFormat(language.locale, { hour: '2-digit', minute: '2-digit', timeZone: tz }).format)
   const participation = $derived(data?.newcomers.eligible ? data.newcomers.participated / data.newcomers.eligible : null)
   const maxForumActivity = $derived(Math.max(1, ...(data?.forums ?? []).map((forum) => forum.posts + forum.comments)))
 
@@ -128,28 +130,28 @@
 <div class="dashboard">
   <header class="masthead">
     <div>
-      <h2>运营概览</h2>
-      <p>按当前时区统计，周对比采用完整自然日。</p>
+      <h2>{tr('运营概览')}</h2>
+      <p>{tr('按当前时区统计，周对比采用完整自然日。')}</p>
     </div>
     <div class="masthead-actions">
-      {#if data}<time datetime={data.generated_at}>更新于 {formatUpdated(new Date(data.generated_at))}</time>{/if}
-      <button type="button" onclick={load} disabled={loading}><RefreshCw size={15} />刷新数据</button>
+      {#if data}<time datetime={data.generated_at}>{tr('更新于')} {formatUpdated(new Date(data.generated_at))}</time>{/if}
+      <button type="button" onclick={load} disabled={loading}><RefreshCw size={15} />{tr('刷新数据')}</button>
     </div>
   </header>
 
   {#if error}
     <p class="panel notice" role="alert">{error.message}</p>
   {:else if !data}
-    <p class="panel notice" aria-busy="true">正在加载运营数据…</p>
+    <p class="panel notice" aria-busy="true">{tr('正在加载运营数据…')}</p>
   {/if}
 
   {#if data}
     {@const day = chart.days[focusedDay ?? chart.days.length - 1]}
-    <div class="kpis" aria-label="近 7 天关键指标">
+    <div class="kpis" aria-label={tr('近 7 天关键指标')}>
       {#each series as metric (metric.key)}
         {@const current = data.week_comparison.current[metric.key]}
         {@const previous = data.week_comparison.previous[metric.key]}
-        <section class="panel kpi" style:--metric={metric.color} aria-label={`近 7 天${metric.label}`}>
+        <section class="panel kpi" style:--metric={metric.color} aria-label={tr('近 7 天{0}', metric.label)}>
           <div class="kpi-top">
             <h3>{metric.label}</h3>
             <span class="metric-icon"><metric.icon size={17} /></span>
@@ -160,7 +162,7 @@
               {#if current > previous}<ArrowUpRight size={13} />{:else if current < previous}<ArrowDownRight size={13} />{/if}
               {change(current, previous)}
             </span>
-            <span>对比前 7 天 · {formatNumber(previous)}</span>
+            <span>{tr('对比前 7 天 ·')} {formatNumber(previous)}</span>
           </div>
         </section>
       {/each}
@@ -170,16 +172,16 @@
       <section class="panel chart-panel">
         <header class="panel-head">
           <div>
-            <h3>社区趋势</h3>
-            <p>{chartDays === 7 ? '最近 7 个完整自然日' : '最近 30 个自然日，含今天'}</p>
+            <h3>{tr('社区趋势')}</h3>
+            <p>{chartDays === 7 ? tr('最近 7 个完整自然日') : tr('最近 30 个自然日，含今天')}</p>
           </div>
-          <div class="segmented" role="group" aria-label="趋势图时间范围">
-            <button type="button" aria-pressed={chartDays === 7} onclick={() => setChartDays(7)}>7 天</button>
-            <button type="button" aria-pressed={chartDays === 30} onclick={() => setChartDays(30)}>30 天</button>
+          <div class="segmented" role="group" aria-label={tr('趋势图时间范围')}>
+            <button type="button" aria-pressed={chartDays === 7} onclick={() => setChartDays(7)}>{tr('7 天')}</button>
+            <button type="button" aria-pressed={chartDays === 30} onclick={() => setChartDays(30)}>{tr('30 天')}</button>
           </div>
         </header>
-        <div class="legend" role="group" aria-label="筛选趋势指标">
-          <button type="button" aria-pressed={chartMetric === 'all'} onclick={() => chartMetric = 'all'}>全部</button>
+        <div class="legend" role="group" aria-label={tr('筛选趋势指标')}>
+          <button type="button" aria-pressed={chartMetric === 'all'} onclick={() => chartMetric = 'all'}>{tr('全部')}</button>
           {#each series as metric (metric.key)}
             <button type="button" style:--metric={metric.color} aria-pressed={chartMetric === metric.key}
               onclick={() => chartMetric = metric.key}>
@@ -188,7 +190,7 @@
           {/each}
         </div>
         <figure>
-          <svg viewBox="0 0 {W} {H}" role="img" aria-label={`最近 ${chartDays} 天的社区活动趋势`} onpointermove={pickDay} onpointerleave={() => hoverDay = null}>
+          <svg viewBox="0 0 {W} {H}" role="img" aria-label={tr('最近 {0} 天的社区活动趋势', chartDays)} onpointermove={pickDay} onpointerleave={() => hoverDay = null}>
             {#each chart.levels as level (level)}
               <line x1={pad.l} x2={W - pad.r} y1={chart.y(level)} y2={chart.y(level)} class="gridline" />
               <text x={pad.l - 9} y={chart.y(level)} class="tick" text-anchor="end" dominant-baseline="middle">{formatNumber(level)}</text>
@@ -213,10 +215,10 @@
             {/if}
           </svg>
           <figcaption>
-            <select aria-label="查看单日数据" value={focusedDay ?? chart.days.length - 1}
+            <select aria-label={tr('查看单日数据')} value={focusedDay ?? chart.days.length - 1}
               onchange={(event) => selectedDay = Number(event.currentTarget.value)}>
               {#each chart.days as entry, index (entry.day)}
-                <option value={index}>{entry.day.slice(5).replace('-', ' 月 ')} 日</option>
+                <option value={index}>{formatDay(new Date(entry.day))}</option>
               {/each}
             </select>
             {#each chart.lines as line (line.key)}
@@ -226,9 +228,9 @@
         </figure>
       </section>
 
-      <aside class="side-stack" aria-label="运营待办和新人参与">
+      <aside class="side-stack" aria-label={tr('运营待办和新人参与')}>
         <section class="panel queue-panel">
-          <header class="panel-head"><h3>待处理事项</h3></header>
+          <header class="panel-head"><h3>{tr('待处理事项')}</h3></header>
           <ul class="queue">
             {#each queues as queue (queue.key)}
               {#if !queue.admin || isAdmin()}
@@ -237,7 +239,7 @@
                   <a href={queue.href} onclick={link} class:has-pending={count > 0}>
                     <span class="queue-icon"><queue.icon size={17} /></span>
                     <span class="queue-label">{queue.label}
-                      {#if data.pending[queue.oldest]}<small>最久 {waitingSince(data.pending[queue.oldest])}</small>{/if}
+                      {#if data.pending[queue.oldest]}<small>{tr('最久')} {waitingSince(data.pending[queue.oldest])}</small>{/if}
                     </span>
                     <strong>{formatNumber(count)}</strong>
                     <ChevronRight size={15} class="muted" />
@@ -249,17 +251,17 @@
         </section>
 
         <section class="panel newcomer">
-          <header class="panel-head"><div><h3>新人首周参与</h3><p>注册后 7 天内发帖或回复</p></div><span class="metric-icon"><UserPlus size={17} /></span></header>
+          <header class="panel-head"><div><h3>{tr('新人首周参与')}</h3><p>{tr('注册后 7 天内发帖或回复')}</p></div><span class="metric-icon"><UserPlus size={17} /></span></header>
           {#if participation !== null}
             <div class="newcomer-value">
-              <strong>{participation.toLocaleString('zh-CN', { style: 'percent', maximumFractionDigits: 1 })}</strong>
-              <span>{formatNumber(data.newcomers.participated)} / {formatNumber(data.newcomers.eligible)} 人</span>
+              <strong>{participation.toLocaleString(language.locale, { style: 'percent', maximumFractionDigits: 1 })}</strong>
+              <span>{formatNumber(data.newcomers.participated)} / {formatNumber(data.newcomers.eligible)} {tr('人')}</span>
             </div>
-            <progress value={data.newcomers.participated} max={data.newcomers.eligible} aria-label="新人首周参与率"></progress>
+            <progress value={data.newcomers.participated} max={data.newcomers.eligible} aria-label={tr('新人首周参与率')}></progress>
           {:else}
-            <p class="empty-note">暂无完成首周观察的新用户。</p>
+            <p class="empty-note">{tr('暂无完成首周观察的新用户。')}</p>
           {/if}
-          <p class="panel-note">统计最近 30 个已完成首周观察的注册日。</p>
+          <p class="panel-note">{tr('统计最近 30 个已完成首周观察的注册日。')}</p>
         </section>
       </aside>
     </div>
@@ -267,8 +269,8 @@
     <div class="detail-grid">
       <section class="panel">
         <header class="panel-head">
-          <div><h3>待回复帖子</h3><p>发布超过 24 小时，仍可回复</p></div>
-          <span class="total-pill">{formatNumber(data.unanswered.total)} 篇</span>
+          <div><h3>{tr('待回复帖子')}</h3><p>{tr('发布超过 24 小时，仍可回复')}</p></div>
+          <span class="total-pill">{formatNumber(data.unanswered.total)} {tr('篇')}</span>
         </header>
         {#if data.unanswered.items.length}
           <ul class="unanswered">
@@ -282,18 +284,18 @@
               </li>
             {/each}
           </ul>
-          {#if data.unanswered.total > data.unanswered.items.length}<p class="panel-note">显示最新 {data.unanswered.items.length} 篇</p>{/if}
+          {#if data.unanswered.total > data.unanswered.items.length}<p class="panel-note">{tr('显示最新')} {data.unanswered.items.length} {tr('篇')}</p>{/if}
         {:else}
-          <div class="empty"><Check size={18} /><span>暂无待回复帖子</span></div>
+          <div class="empty"><Check size={18} /><span>{tr('暂无待回复帖子')}</span></div>
         {/if}
       </section>
 
       <section class="panel">
-        <header class="panel-head"><div><h3>版块活跃</h3><p>最近 7 个完整自然日 · 按发帖与回复总数排序</p></div></header>
+        <header class="panel-head"><div><h3>{tr('版块活跃')}</h3><p>{tr('最近 7 个完整自然日 · 按发帖与回复总数排序')}</p></div></header>
         {#if data.forums.length}
           <div class="table-scroll">
-            <table aria-label="近 7 天版块活跃">
-              <thead><tr><th scope="col">版块</th><th scope="col">发帖</th><th scope="col">回复</th><th scope="col">参与人数</th></tr></thead>
+            <table aria-label={tr('近 7 天版块活跃')}>
+              <thead><tr><th scope="col">{tr('版块')}</th><th scope="col">{tr('发帖|metric')}</th><th scope="col">{tr('回复|noun')}</th><th scope="col">{tr('参与人数')}</th></tr></thead>
               <tbody>
                 {#each data.forums as forum (forum.id)}
                   <tr>
@@ -308,17 +310,17 @@
             </table>
           </div>
         {:else}
-          <p class="empty-note">暂无可见版块。</p>
+          <p class="empty-note">{tr('暂无可见版块。')}</p>
         {/if}
       </section>
     </div>
 
     <div class="detail-grid">
       <section class="panel">
-        <header class="panel-head"><h3>站点活动统计</h3></header>
+        <header class="panel-head"><h3>{tr('站点活动统计')}</h3></header>
         <div class="table-scroll">
-          <table aria-label="站点活动统计">
-            <thead><tr><th scope="col">指标</th>{#each periods as period (period.key)}<th scope="col">{period.label}</th>{/each}</tr></thead>
+          <table aria-label={tr('站点活动统计')}>
+            <thead><tr><th scope="col">{tr('指标')}</th>{#each periods as period (period.key)}<th scope="col">{period.label}</th>{/each}</tr></thead>
             <tbody>
               {#each metrics as metric (metric.key)}
                 <tr>
@@ -332,19 +334,19 @@
       </section>
 
       <section class="panel">
-        <header class="panel-head"><h3>站点总量</h3></header>
+        <header class="panel-head"><h3>{tr('站点总量')}</h3></header>
         <dl class="totals">
-          <div><dt>用户</dt><dd>{formatNumber(data.totals.users)}</dd></div>
-          <div><dt>帖子</dt><dd>{formatNumber(data.totals.posts)}</dd></div>
-          <div><dt>回复</dt><dd>{formatNumber(data.totals.comments)}</dd></div>
+          <div><dt>{tr('用户')}</dt><dd>{formatNumber(data.totals.users)}</dd></div>
+          <div><dt>{tr('帖子')}</dt><dd>{formatNumber(data.totals.posts)}</dd></div>
+          <div><dt>{tr('回复|noun')}</dt><dd>{formatNumber(data.totals.comments)}</dd></div>
         </dl>
         <dl class="distribution">
-          <div><dt>管理角色</dt><dd>{Object.entries(roles).filter(([role]) => role !== 'user').map(([role, label]) => `${label} ${formatNumber(data.roles[role] ?? 0)}`).join(' · ')}</dd></div>
-          <div><dt>信任等级</dt><dd>{data.trust_levels.map((n, i) => `${i} 级 ${formatNumber(n)}`).join(' · ')}</dd></div>
+          <div><dt>{tr('管理角色')}</dt><dd>{Object.entries(roles).filter(([role]) => role !== 'user').map(([role, label]) => `${label} ${formatNumber(data.roles[role] ?? 0)}`).join(' · ')}</dd></div>
+          <div><dt>{tr('信任等级')}</dt><dd>{data.trust_levels.map((n, i) => tr('{0} 级 {1}', i, formatNumber(n))).join(' · ')}</dd></div>
         </dl>
       </section>
     </div>
-    <footer>论坛软件版本 <code>{data.version || '开发版本'}</code></footer>
+    <footer>{tr('论坛软件版本')} <code>{data.version || tr('开发版本')}</code></footer>
   {/if}
 </div>
 

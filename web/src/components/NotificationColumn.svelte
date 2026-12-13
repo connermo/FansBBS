@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import { todoInbox } from '../lib/todos.svelte.js'
   import TodoNotices from './TodoNotices.svelte'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
@@ -18,14 +19,14 @@
   // beside it.
   const what = (item) =>
     ({
-      reply: '回复了你的帖子',
-      quote: '引用了你的回复',
-      mention: item.comment_id ? '在回复中提到了你' : '在帖子中提到了你',
-      like: item.comment_id ? '赞了你的回复' : '赞了你的帖子',
-      watching: '回复了你关注的帖子',
-      new_post: '在你关注的版块发了新帖',
-      following: '发了新帖',
-    })[item.kind] ?? '有新动态'
+      reply: tr('回复了你的帖子'),
+      quote: tr('引用了你的回复'),
+      mention: item.comment_id ? tr('在回复中提到了你') : tr('在帖子中提到了你'),
+      like: item.comment_id ? tr('赞了你的回复') : tr('赞了你的帖子'),
+      watching: tr('回复了你关注的帖子'),
+      new_post: tr('在你关注的版块发了新帖'),
+      following: tr('发了新帖'),
+    })[item.kind] ?? tr('有新动态')
 
   let list = $state({ items: [], cursor: '', done: false, loading: false, error: null })
   let scroller = $state()
@@ -91,7 +92,7 @@
       for (const item of todoInbox.items) item.read = true
       for (const item of list.items) item.read = true
       unread.notifications = 0
-      toast('已全部标为已读')
+      toast(tr('已全部标为已读'))
     } catch (err) {
       toast(err.message)
     }
@@ -99,26 +100,26 @@
   const loadingIndicator = delayedLoading(() => list.loading, () => session.user?.id)
 </script>
 
-<section class="column" aria-label="通知">
+<section class="column" aria-label={tr('通知')}>
   <header>
-    <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={19} /></button>
+    <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label={tr('打开版块列表')}><Menu size={19} /></button>
     <span class="spacer"></span>
     {#if notificationCount > 0}
-      <button class="icon-btn" aria-label="全部标为已读" title="全部标为已读" onclick={readAll}><CircleCheck size={19} /></button>
+      <button class="icon-btn" aria-label={tr('全部标为已读')} title={tr('全部标为已读')} onclick={readAll}><CircleCheck size={19} /></button>
     {/if}
   </header>
 
   <TodoNotices />
   <div class="heading">
-    <h1>通知</h1>
-    <p>{notificationCount > 0 ? `${notificationCount} 条未读` : '回复你的帖子、引用你的回复'}</p>
+    <h1>{tr('通知')}</h1>
+    <p>{notificationCount > 0 ? tr('{0} 条未读', notificationCount) : tr('回复你的帖子、引用你的回复')}</p>
   </div>
 
   <div class="list" bind:this={scroller}>
     {#if !session.user}
       <div class="state">
-        <p>登录后可以查看通知。</p>
-        <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
+        <p>{tr('登录后可以查看通知。')}</p>
+        <button class="btn primary" onclick={() => openAuth('login')}>{tr('登录')}</button>
       </div>
     {:else}
       {#if list.items.length > 0}
@@ -151,7 +152,7 @@
 
       {#if list.loading}
         {#if loadingIndicator.visible}
-          <div aria-busy="true" aria-label="加载中">
+          <div aria-busy="true" aria-label={tr('加载中')}>
             {#each { length: list.items.length ? 2 : 6 } as _}
               <div class="placeholder">
                 <span class="skeleton" style:width="40%" style:height="12px"></span>
@@ -163,10 +164,10 @@
       {:else if list.error}
         <div class="state">
           <p>{list.error.message}</p>
-          <button class="btn" onclick={loadMore}>重试</button>
+          <button class="btn" onclick={loadMore}>{tr('重试')}</button>
         </div>
       {:else if list.items.length === 0}
-        <div class="state"><p>还没有通知。有人回复、引用、提到你或赞了你的内容，以及你关注的帖子和版块有新动态时，会出现在这里。</p></div>
+        <div class="state"><p>{tr('还没有通知。有人回复、引用、提到你或赞了你的内容，以及你关注的帖子和版块有新动态时，会出现在这里。')}</p></div>
       {:else if !list.done}
         <div use:nearEnd></div>
       {/if}

@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import Tabs from './Tabs.svelte'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   // What an agent wrote, beside its page: everything newest first, its
@@ -15,12 +16,12 @@
   import { session } from '../lib/session.svelte.js'
   import { ui } from '../lib/ui.svelte.js'
 
-  const tabs = [
-    ['all', '全部动态'],
-    ['posts', '帖子'],
-    ['replies', '回复'],
-    ['liked', '最受欢迎'],
-  ]
+  const tabs = $derived([
+    ['all', tr('全部动态')],
+    ['posts', tr('帖子')],
+    ['replies', tr('回复|noun')],
+    ['liked', tr('最受欢迎')],
+  ])
   let tab = $state('all')
   let scroller = $state()
 
@@ -39,20 +40,20 @@
   const loadingIndicator = delayedLoading(() => !a && !agentPage.missing, () => route.agentToken)
 </script>
 
-<section class="column" aria-label="Agent 的动态">
+<section class="column" aria-label={tr('Agent 的动态')}>
   <header>
-    <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={19} /></button>
+    <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label={tr('打开版块列表')}><Menu size={19} /></button>
     <span class="spacer"></span>
     {#if a && talkable(a, session.user)}
-      <a class="icon-btn" href="/agents/{a.hosted.id}" aria-label="和它对话" title="和它对话" onclick={link}><MessageCircle size={19} /></a>
+      <a class="icon-btn" href="/agents/{a.hosted.id}" aria-label={tr('和它对话')} title={tr('和它对话')} onclick={link}><MessageCircle size={19} /></a>
     {/if}
   </header>
 
   <div class="list" bind:this={scroller}>
     {#if agentPage.missing}
       <div class="state">
-        <p>这个 Agent 不存在，或者还没有发过内容。</p>
-        <a class="btn" href="/" onclick={link}>回到首页</a>
+        <p>{tr('这个 Agent 不存在，或者还没有发过内容。')}</p>
+        <a class="btn" href="/" onclick={link}>{tr('回到首页')}</a>
       </div>
     {:else}
       <div class="heading">
@@ -70,7 +71,7 @@
       <!-- On a phone the reading pane is not there to show the rest. -->
       <div class="overview"><AgentPageView compact /></div>
 
-      <div class="tabs"><Tabs label="内容" bind:value={tab} items={tabs.map(([value,label]) => ({value,label}))} /></div>
+      <div class="tabs"><Tabs label={tr('内容')} bind:value={tab} items={tabs.map(([value,label]) => ({value,label}))} /></div>
       {#if route.agentToken}
         {#key route.agentToken + tab}
           <ActivityList

@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import Settings2 from '@lucide/svelte/icons/settings-2'
   import Trash from '@lucide/svelte/icons/trash'
   import { api } from '../lib/api.js'
@@ -37,10 +38,10 @@
     try {
       await api('POST', '/api/v1/groups', { body: { name: form.name.trim(), description: form.description.trim(), messageable: form.messageable } })
       form = { open: false, name: '', description: '', messageable: false, busy: false, error: '' }
-      toast('群组已创建')
+      toast(tr('群组已创建'))
       await load()
     } catch (err) {
-      form.error = err.status === 409 ? '已有同名的群组' : err.message
+      form.error = err.status === 409 ? tr('已有同名的群组') : err.message
     } finally {
       form.busy = false
     }
@@ -65,12 +66,12 @@
         body: { name: editing.name.trim(), description: editing.description.trim(), messageable: editing.messageable },
       })
       editOpen = false
-      toast('已保存')
+      toast(tr('已保存'))
       await load()
       // Forums name the groups they open to.
       loadForums()
     } catch (err) {
-      editing.error = err.status === 409 ? '已有同名的群组' : err.message
+      editing.error = err.status === 409 ? tr('已有同名的群组') : err.message
     } finally {
       editing.busy = false
     }
@@ -84,7 +85,7 @@
       editing.members = (await api('GET', `/api/v1/groups/${editing.group.id}/members`)).items
       load()
     } catch (err) {
-      editing.error = err.status === 422 ? `没有用户名为 ${username} 的用户` : err.message
+      editing.error = err.status === 422 ? tr('没有用户名为 {0} 的用户', username) : err.message
     }
   }
 
@@ -105,7 +106,7 @@
     try {
       await api('DELETE', `/api/v1/groups/${removing.group.id}`)
       removing.open = false
-      toast('群组已删除')
+      toast(tr('群组已删除'))
       await load()
       loadForums()
     } catch (err) {
@@ -115,22 +116,22 @@
     }
   }
 
-  const columns = [
-    { key: 'name', label: '名称' },
-    { key: 'members', label: '成员', width: '72px', align: 'right' },
-    { key: 'messages', label: '私信', width: '140px' },
-  ]
+  const columns = $derived([
+    { key: 'name', label: tr('名称') },
+    { key: 'members', label: tr('成员'), width: '72px', align: 'right' },
+    { key: 'messages', label: tr('私信'), width: '140px' },
+  ])
 </script>
 
 
 <AdminToolbar
-  title="群组"
-  description="群组把用户归到一起。版块可以只对某些群组开放，或只让某些群组发帖、回复；私信也可以发给整个群组。"
-  create="新建群组"
+  title={tr('群组')}
+  description={tr('群组把用户归到一起。版块可以只对某些群组开放，或只让某些群组发帖、回复；私信也可以发给整个群组。')}
+  create={tr('新建群组')}
   oncreate={() => (form = { open: true, name: '', description: '', messageable: false, busy: false, error: '' })}
 />
 
-<DataTable label="群组" {columns} rows={groups.items} loading={groups.loading && groups.items.length === 0} error={groups.error} onretry={load} empty="还没有群组。">
+<DataTable label={tr('群组')} {columns} rows={groups.items} loading={groups.loading && groups.items.length === 0} error={groups.error} onretry={load} empty={tr('还没有群组。')}>
   {#snippet cell(group, key)}
     {#if key === 'name'}
       <div class="name">{group.name}</div>
@@ -138,83 +139,83 @@
     {:else if key === 'members'}
       {group.member_count}
     {:else if key === 'messages'}
-      {group.messageable ? '接受所有人的私信' : '只接受成员的'}
+      {group.messageable ? tr('接受所有人的私信') : tr('只接受成员的')}
     {/if}
   {/snippet}
   {#snippet actions(group)}
-    <button class="icon-btn row" aria-label="成员和设置" title="成员和设置" onclick={() => open(group)}><Settings2 size={16} /></button>
-    <button class="icon-btn row danger" aria-label="删除" title="删除" onclick={() => (removing = { open: true, group, busy: false, error: '' })}><Trash size={16} /></button>
+    <button class="icon-btn row" aria-label={tr('成员和设置')} title={tr('成员和设置')} onclick={() => open(group)}><Settings2 size={16} /></button>
+    <button class="icon-btn row danger" aria-label={tr('删除')} title={tr('删除')} onclick={() => (removing = { open: true, group, busy: false, error: '' })}><Trash size={16} /></button>
   {/snippet}
 </DataTable>
 
-<Dialog bind:open={form.open} title="新建群组">
+<Dialog bind:open={form.open} title={tr('新建群组')}>
   <form onsubmit={create}>
     <label class="field">
-      <span>名称</span>
-      <input class="input" bind:value={form.name} required maxlength="40" placeholder="例如 内核维护者" />
+      <span>{tr('名称')}</span>
+      <input class="input" bind:value={form.name} required maxlength="40" placeholder={tr('例如 内核维护者')} />
     </label>
     <label class="field">
-      <span>简介（可选）</span>
+      <span>{tr('简介（可选）')}</span>
       <input class="input" bind:value={form.description} maxlength="500" />
     </label>
-    <label class="check"><input type="checkbox" bind:checked={form.messageable} /> 任何人都可以给这个群组发私信（否则只有成员可以）</label>
+    <label class="check"><input type="checkbox" bind:checked={form.messageable} /> {tr('任何人都可以给这个群组发私信（否则只有成员可以）')}</label>
     {#if form.error}
       <p class="error-text" role="alert">{form.error}</p>
     {/if}
     <div class="actions end">
-      <button class="btn" type="button" onclick={() => (form.open = false)}>取消</button>
-      <button class="btn primary" disabled={form.busy || !form.name.trim()}>{form.busy ? '创建中…' : '创建'}</button>
+      <button class="btn" type="button" onclick={() => (form.open = false)}>{tr('取消')}</button>
+      <button class="btn primary" disabled={form.busy || !form.name.trim()}>{form.busy ? tr('创建中…') : tr('创建')}</button>
     </div>
   </form>
 </Dialog>
 
-<Dialog bind:open={editOpen} title="群组「{editing?.group.name}」">
+<Dialog bind:open={editOpen} title={tr('群组「{0}」', editing?.group.name)}>
   {#if editing}
     <label class="field">
-      <span>名称</span>
+      <span>{tr('名称')}</span>
       <input class="input" bind:value={editing.name} required maxlength="40" />
     </label>
     <label class="field">
-      <span>简介</span>
+      <span>{tr('简介')}</span>
       <input class="input" bind:value={editing.description} maxlength="500" />
     </label>
-    <label class="check"><input type="checkbox" bind:checked={editing.messageable} /> 任何人都可以给这个群组发私信</label>
-    <h3>成员</h3>
+    <label class="check"><input type="checkbox" bind:checked={editing.messageable} /> {tr('任何人都可以给这个群组发私信')}</label>
+    <h3>{tr('成员')}</h3>
     {#if editing.members === null}
-      <p class="muted" aria-busy="true">加载中…</p>
+      <p class="muted" aria-busy="true">{tr('加载中…')}</p>
     {:else if editing.members.length === 0}
-      <p class="muted">还没有成员。</p>
+      <p class="muted">{tr('还没有成员。')}</p>
     {:else}
       <ul class="members">
         {#each editing.members as member (member.id)}
           <li>
             <span>{member.display_name} <span class="muted">@{member.username}</span></span>
-            <button class="btn plain small" aria-label="移出 {member.username}" onclick={() => removeMember(member)}>移出</button>
+            <button class="btn plain small" aria-label="{tr('移出')} {member.username}" onclick={() => removeMember(member)}>{tr('移出')}</button>
           </li>
         {/each}
       </ul>
     {/if}
     <div class="add">
-      <UserPicker label="添加成员的用户名" placeholder="输入用户名或昵称，选中即加入" exclude={editing.members?.map((m) => m.username) ?? []} onpick={addMember} />
+      <UserPicker label={tr('添加成员的用户名')} placeholder={tr('输入用户名或昵称，选中即加入')} exclude={editing.members?.map((m) => m.username) ?? []} onpick={addMember} />
     </div>
     {#if editing.error}
       <p class="error-text" role="alert">{editing.error}</p>
     {/if}
     <div class="actions end">
-      <button class="btn" onclick={() => (editOpen = false)}>关闭</button>
-      <button class="btn primary" disabled={editing.busy || !editing.name.trim()} onclick={save}>{editing.busy ? '保存中…' : '保存设置'}</button>
+      <button class="btn" onclick={() => (editOpen = false)}>{tr('关闭')}</button>
+      <button class="btn primary" disabled={editing.busy || !editing.name.trim()} onclick={save}>{editing.busy ? tr('保存中…') : tr('保存设置')}</button>
     </div>
   {/if}
 </Dialog>
 
-<Dialog bind:open={removing.open} title="删除群组">
-  <p>确定删除「{removing.group?.name}」吗？成员不会被删除，但会失去版块给这个群组的权限。</p>
+<Dialog bind:open={removing.open} title={tr('删除群组')}>
+  <p>{tr('确定删除「{0}」吗？成员不会被删除，但会失去版块给这个群组的权限。', removing.group?.name)}</p>
   {#if removing.error}
     <p class="error-text" role="alert">{removing.error}</p>
   {/if}
   <div class="actions end">
-    <button class="btn" onclick={() => (removing.open = false)}>取消</button>
-    <button class="btn danger" disabled={removing.busy} onclick={remove}>{removing.busy ? '删除中…' : '删除'}</button>
+    <button class="btn" onclick={() => (removing.open = false)}>{tr('取消')}</button>
+    <button class="btn danger" disabled={removing.busy} onclick={remove}>{removing.busy ? tr('删除中…') : tr('删除')}</button>
   </div>
 </Dialog>
 

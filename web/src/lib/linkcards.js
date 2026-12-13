@@ -1,3 +1,4 @@
+import { language, tr } from './i18n.svelte.js'
 // Cards for links on a line of their own: where the link leads, as the
 // server fetched it. The page asks only the site; until there is an answer,
 // or if there is none, the link stays a plain link.
@@ -96,7 +97,7 @@ function el(tag, attrs = {}, ...children) {
   return node
 }
 
-const compact = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 })
+const compact = () => new Intl.NumberFormat(language.locale, { notation: 'compact', maximumFractionDigits: 1 })
 
 export function duration(seconds) {
   const s = Math.max(0, Math.round(seconds || 0))
@@ -110,14 +111,14 @@ export function duration(seconds) {
 export function githubState(kind, d) {
   switch (d.state) {
     case 'merged':
-      return ['已合并', 'merged']
+      return [tr('已合并'), 'merged']
     case 'draft':
-      return ['草稿', 'draft']
+      return [tr('草稿'), 'draft']
     case 'open':
-      return ['开启', 'open']
+      return [tr('开启'), 'open']
     case 'closed':
-      if (kind === 'github_issue' && d.state_reason === 'not_planned') return ['不处理', 'draft']
-      return [kind === 'github_issue' ? '已完成' : '已关闭', kind === 'github_issue' ? 'merged' : 'closed']
+      if (kind === 'github_issue' && d.state_reason === 'not_planned') return [tr('不处理'), 'draft']
+      return [kind === 'github_issue' ? tr('已完成') : tr('已关闭'), kind === 'github_issue' ? 'merged' : 'closed']
   }
   return [d.state ?? '', 'draft']
 }
@@ -131,10 +132,10 @@ export function linkCard(href, item) {
   switch (item.kind) {
     case 'github_repo':
       shape = 'avatar'
-      meta.push(el('span', {}, `★ ${compact.format(d.stars ?? 0)}`))
+      meta.push(el('span', {}, `★ ${compact().format(d.stars ?? 0)}`))
       if (d.language) meta.push(el('span', {}, d.language))
       if (d.license) meta.push(el('span', {}, d.license))
-      if (d.archived) meta.push(el('span', { 'data-card-state': 'draft' }, '已归档'))
+      if (d.archived) meta.push(el('span', { 'data-card-state': 'draft' }, tr('已归档')))
       break
     case 'github_issue':
     case 'github_pull': {
@@ -143,7 +144,7 @@ export function linkCard(href, item) {
       const [words, tone] = githubState(item.kind, d)
       meta.push(el('span', { 'data-card-state': tone }, words))
       if (d.author) meta.push(el('span', {}, d.author))
-      if (d.comments) meta.push(el('span', {}, `${d.comments} 条评论`))
+      if (d.comments) meta.push(el('span', {}, tr('{0} 条评论', d.comments)))
       for (const label of d.labels ?? []) meta.push(el('span', { 'data-card-label': true }, label))
       break
     }
@@ -163,7 +164,7 @@ export function linkCard(href, item) {
 // videoFacts are who made a video, how long it is and how often it was played.
 export function videoFacts(item) {
   const d = item.details ?? {}
-  return [d.author, d.duration ? duration(d.duration) : '', d.views ? `${compact.format(d.views)} 次播放` : ''].filter(Boolean)
+  return [d.author, d.duration ? duration(d.duration) : '', d.views ? tr('{0} 次播放', compact().format(d.views)) : ''].filter(Boolean)
 }
 
 // dressVideo gives a video card its title and cover.
@@ -173,7 +174,7 @@ export function dressVideo(figure, item) {
   if (!play || !site || (item.kind !== 'bilibili' && item.kind !== 'youtube')) return
   if (item.image_url) play.prepend(el('img', { 'data-video-cover': true, src: item.image_url, alt: '' }))
   play.querySelector('[data-video-label]').textContent = item.title
-  play.querySelector('[data-video-note]').textContent = [...videoFacts(item), `点击播放，将连接 ${site.host}`].join(' · ')
-  play.setAttribute('aria-label', `播放 ${site.label}：${item.title}`)
+  play.querySelector('[data-video-note]').textContent = [...videoFacts(item), tr('点击播放，将连接 {0}', site.host)].join(' · ')
+  play.setAttribute('aria-label', tr('播放 {0}：{1}', site.label, item.title))
   figure.dataset.videoDressed = ''
 }

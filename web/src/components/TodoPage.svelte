@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
  import Tabs from './Tabs.svelte'
  import Avatar from './Avatar.svelte'
  import TodoAssigneeAvatar from './TodoAssigneeAvatar.svelte'
@@ -25,17 +26,18 @@
  import { session, openAuth, moderatesForum } from '../lib/session.svelte.js'
  import { forums } from '../lib/feed.svelte.js'
  import { ui, toast } from '../lib/ui.svelte.js'
- import { todoLabels, todoActions, todoPath, loadTodoInbox, todoView, todoListMemory, matchesTodoSearch, mergeTodoDescription, todoAssignees, assignedTo } from '../lib/todos.svelte.js'
+ import { todoLabels, todoActionLabel, todoActivityText, todoPath, loadTodoInbox, todoView, todoListMemory, matchesTodoSearch, mergeTodoDescription, todoAssignees, assignedTo } from '../lib/todos.svelte.js'
  import Markdown from './Markdown.svelte'
- import { todoLabelOptions, isTodoPriority, replaceTodoPriority } from '../lib/todo-labels.js'
+ import { displayTodoTag, todoLabelOptions, isTodoPriority, replaceTodoPriority } from '../lib/todo-labels.js'
  import { tags, loadTags } from '../lib/todo-tags.svelte.js'
  loadTags()
  const categoryItems = $derived(tags.items.filter((t) => !isTodoPriority(t,tags.groups)))
  const priorityItems = $derived(tags.items.filter((t) => isTodoPriority(t,tags.groups)))
  const tagOptions = $derived(todoLabelOptions(categoryItems,tags.groups,form.tags))
+ const tagName = name => displayTodoTag(tags.items.find(t => t.name === name) || {name}).name
  const categoryNames = $derived(form.tags.filter((name) => !priorityItems.some((t) => t.name.toLowerCase() === name.toLowerCase())))
  const priority = $derived(priorityItems.find((t) => form.tags.some((name) => name.toLowerCase() === t.name.toLowerCase()))?.name || 'P1')
- const priorityOptions = $derived(priorityItems.map((t) => ({value:t.name,label:({P0:'P0 · 紧急',P1:'P1 · 高',P2:'P2 · 正常',P3:'P3 · 低'})[t.name.toUpperCase()] || t.name})))
+ const priorityOptions = $derived(priorityItems.map((t) => ({value:t.name,label:({P0:tr('P0 · 紧急'),P1:tr('P1 · 高'),P2:tr('P2 · 正常'),P3:tr('P3 · 低')})[t.name.toUpperCase()] || t.name})))
  $effect(() => { form.title; const box = titleInput; if (box) tick().then(() => { if (box !== titleInput) return; box.style.height='auto'; box.style.height=box.scrollHeight+'px' }) })
  import MultiUserPicker from './MultiUserPicker.svelte'
 
@@ -78,8 +80,8 @@
  const myTask = $derived(assignedTo(task,session.user?.id))
  const isOpen = $derived(!!route.todoId || mode === 'create')
  const overdue = (t) => t.due_at && new Date(t.due_at) < new Date() && ['pending', 'active'].includes(t.status)
- const deadlineLabel = (t) => { if (overdue(t)) return `${fullTime(t.due_at).slice(5,10)} 已逾期`; const full = fullTime(t.due_at); return full ? `${new Date(t.due_at).getFullYear() === new Date().getFullYear() ? full.slice(5,10) : full.slice(0,10)} 截止` : '' }
- const date = (v) => fullTime(v) || '未设截止时间'
+ const deadlineLabel = (t) => { if (overdue(t)) return tr('{0} 已逾期', fullTime(t.due_at).slice(5,10)); const full = fullTime(t.due_at); return full ? tr('{0} 截止', new Date(t.due_at).getFullYear() === new Date().getFullYear() ? full.slice(5,10) : full.slice(0,10)) : '' }
+ const date = (v) => fullTime(v) || tr('未设截止时间')
  function emptyForm() { return { title: '', body: '', tags: ['P1'], assignees: [], due_at: '', post_id: '' } }
  function localDate(v) { if (!v) return ''; const d = new Date(v); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
  let listGeneration = 0, detailGeneration = 0
@@ -129,7 +131,7 @@
  function restoreDraft(key) {
   restoredDraft = false
   draftKey = key
-  try { const saved = JSON.parse(localStorage.getItem(key)); if (saved && (mode === 'create' || saved.version === savedVersion)) { restoredDraft = true; form = { ...saved.form, tags:saved.form.tags || [], body: mergeTodoDescription(saved.form.body,saved.form.requirements) }; delete form.requirements; form.assignees = saved.form.assignees || (saved.form.assignee ? [{username:saved.form.assignee}] : []); delete form.assignee; formForum = saved.forumId; toast('已恢复待办草稿') } } catch {}
+  try { const saved = JSON.parse(localStorage.getItem(key)); if (saved && (mode === 'create' || saved.version === savedVersion)) { restoredDraft = true; form = { ...saved.form, tags:saved.form.tags || [], body: mergeTodoDescription(saved.form.body,saved.form.requirements) }; delete form.requirements; form.assignees = saved.form.assignees || (saved.form.assignee ? [{username:saved.form.assignee}] : []); delete form.assignee; formForum = saved.forumId; toast(tr('已恢复待办草稿')) } } catch {}
   initialForm = formSignature()
  }
  function create() { form = emptyForm(); formForum = String(route.forumId || forums.items.find((f) => moderatesForum(f.id))?.id || ''); mode = 'create'; actionError = ''; restoreDraft(`fansbbs.todo-draft:${session.user.id}:${route.forumId || 'all'}:new`) }
@@ -138,12 +140,12 @@
   event.preventDefault(); busy = true; actionError = ''
   const editing = mode === 'edit', id = task?.id
   try {
-   if (!form.assignees.length) throw new Error('请至少添加一位负责人')
+   if (!form.assignees.length) throw new Error(tr('请至少添加一位负责人'))
    const body = { title: form.title.trim(), body: form.body, tags:replaceTodoPriority(form.tags,tags.items,tags.groups,priority), assignees: form.assignees.map((u) => u.username), due_at: form.due_at ? new Date(form.due_at).toISOString() : null, post_id: form.post_id ? Number(form.post_id) : null }
    if (editing) body.version = savedVersion
    const result = await api(editing ? 'PUT' : 'POST', editing ? `/api/v1/todos/${id}` : `/api/v1/forums/${formForum}/todos`, { body })
    try { localStorage.removeItem(draftKey) } catch {}
-   mode = ''; detail = result; navigate(todoPath(route.forumId, result.todo.id)); await reload(session.user?.id, route.forumId, true); await loadTodoInbox(); toast(editing ? '任务已更新' : '任务已派发')
+   mode = ''; detail = result; navigate(todoPath(route.forumId, result.todo.id)); await reload(session.user?.id, route.forumId, true); await loadTodoInbox(); toast(editing ? tr('任务已更新') : tr('任务已派发'))
   } catch (e) { actionError = e.message } finally { busy = false }
  }
  function requestStatus(next, action = '') {
@@ -151,21 +153,21 @@
  }
  async function confirmStatus() {
   if (busy) return
-  if (statusAction === 'return' && !statusReason.trim()) { statusError = '请填写退回原因'; return }
+  if (statusAction === 'return' && !statusReason.trim()) { statusError = tr('请填写退回原因'); return }
   busy = true; statusError = ''
   const id = task.id, version = task.version
   try {
    detail = await api('POST', statusAction ? `/api/v1/todos/${id}/actions` : `/api/v1/todos/${id}/status`, { body: statusAction ? { action: statusAction,version,body:statusReason } : { status:statusChoice,version,confirmed:true,reason:statusReason } })
-   statusConfirm = false; statusMenuKey++; note = ''; await reload(session.user?.id,route.forumId,true); await loadTodoInbox(); toast('状态已更新')
+   statusConfirm = false; statusMenuKey++; note = ''; await reload(session.user?.id,route.forumId,true); await loadTodoInbox(); toast(tr('状态已更新'))
   } catch (e) { statusError = e.message; if (e.code === 'todo_conflict') await loadDetail(id,session.user?.id) }
   finally { busy = false }
  }
  async function act(action) {
   if (busy) return
   if (['approve','return','cancel'].includes(action)) { requestStatus({approve:'done',return:'active',cancel:'cancelled'}[action],action); return }
-  if (['reject', 'submit', 'return', 'comment'].includes(action) && !note.trim()) { actionError = action === 'comment' ? '请先填写回复内容' : '请先填写成果或原因'; return }
+  if (['reject', 'submit', 'return', 'comment'].includes(action) && !note.trim()) { actionError = action === 'comment' ? tr('请先填写回复内容') : tr('请先填写成果或原因'); return }
   busy = true; actionError = ''; const id = task.id
-  try { detail = await api('POST', `/api/v1/todos/${id}/actions`, { body: { action, version: task.version, body: note } }); if (action !== 'accept') note = ''; if (action === 'comment') { activityTab = 'replies'; replyPreview = false }; await reload(session.user?.id, route.forumId, true); await loadTodoInbox(); toast(todoActions[action]) }
+  try { detail = await api('POST', `/api/v1/todos/${id}/actions`, { body: { action, version: task.version, body: note } }); if (action !== 'accept') note = ''; if (action === 'comment') { activityTab = 'replies'; replyPreview = false }; await reload(session.user?.id, route.forumId, true); await loadTodoInbox(); toast(todoActionLabel(action)) }
   catch (e) { actionError = e.message; if (e.code === 'todo_conflict') await loadDetail(id, session.user?.id) }
   finally { busy = false }
  }
@@ -179,13 +181,13 @@
   try {
    await api('DELETE', `/api/v1/todos/${task.id}`, {query:{version:task.version}})
    deleteConfirm = false; mode = ''; detail = null; navigate(base)
-   await reload(session.user?.id,route.forumId,true); await loadTodoInbox(); toast('待办已删除')
+   await reload(session.user?.id,route.forumId,true); await loadTodoInbox(); toast(tr('待办已删除'))
   } catch(e) { deleteConfirm = false; actionError = e.message }
   finally { busy = false }
  }
  async function saveSettings(event) {
   event.preventDefault(); busy = true
-  try { settings = await api('PUT', '/api/v1/me/todo-settings', { body: { auto_accept: settings.auto_accept, agent_id: settings.agent_id ? Number(settings.agent_id) : null } }); showSettings = false; toast('接单设置已保存') }
+  try { settings = await api('PUT', '/api/v1/me/todo-settings', { body: { auto_accept: settings.auto_accept, agent_id: settings.agent_id ? Number(settings.agent_id) : null } }); showSettings = false; toast(tr('接单设置已保存')) }
   catch (e) { toast(e.message) } finally { busy = false }
  }
  function keys(event) {
@@ -193,140 +195,140 @@
   if (event.key === 'Escape') close()
   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && mode) { event.preventDefault(); document.getElementById('todo-editor')?.requestSubmit() }
  }
- async function share() { try { await copyText(location.href); toast('任务链接已复制') } catch { toast('复制失败，请复制地址栏链接') } }
+ async function share() { try { await copyText(location.href); toast(tr('任务链接已复制')) } catch { toast(tr('复制失败，请复制地址栏链接')) } }
 
 </script>
 
 <svelte:window onkeydown={keys} />
 {#snippet taskFilters()}
- <Select value={filter} options={[{value:'all',label:'全部待办'}, ...(route.forumId && moderatesForum(route.forumId) ? [{value:'mine',label:'分配给我'}] : []), ...Object.entries(todoLabels).map(([value,label]) => ({value,label}))]} label="筛选待办" icon={ArrowUpDown} onchange={(value) => filter = value} />
+ <Select value={filter} options={[{value:'all',label:tr('全部待办')}, ...(route.forumId && moderatesForum(route.forumId) ? [{value:'mine',label:tr('分配给我')}] : []), ...Object.entries(todoLabels).map(([value,label]) => ({value,label}))]} label={tr('筛选待办')} icon={ArrowUpDown} onchange={(value) => filter = value} />
 {/snippet}
 
-<section class="column" aria-label="待办列表">
+<section class="column" aria-label={tr('待办列表')}>
  {#if route.forumId}
   <ForumListHeader forumId={route.forumId} active="todos" bind:query={search} oncreate={create} canCreate={canCreate}>
    {#snippet filters()}{@render taskFilters()}{/snippet}
-   {#snippet settings()}<button class="icon-btn" title="接单设置" aria-label="接单设置" onclick={configure}><Settings size={19} /></button>{/snippet}
+   {#snippet settings()}<button class="icon-btn" title={tr('接单设置')} aria-label={tr('接单设置')} onclick={configure}><Settings size={19} /></button>{/snippet}
   </ForumListHeader>
  {:else}
  <header class="list-header">
-  <button class="icon-btn drawer" onclick={() => ui.drawer = true} aria-label="打开版块列表"><Menu size={19} /></button>
-  <div class="search"><Search size={15} /><input type="search" placeholder="搜索待办" aria-label="搜索待办" bind:value={search} /></div>
+  <button class="icon-btn drawer" onclick={() => ui.drawer = true} aria-label={tr('打开版块列表')}><Menu size={19} /></button>
+  <div class="search"><Search size={15} /><input type="search" placeholder={tr('搜索待办')} aria-label={tr('搜索待办')} bind:value={search} /></div>
   {@render taskFilters()}
-  {#if session.user}<button class="icon-btn" title="接单设置" aria-label="接单设置" onclick={configure}><Settings size={18} /></button>{/if}
-  {#if canCreate}<button class="icon-btn" title="新建待办" aria-label="新建待办" onclick={create}><SquarePen size={19} /></button>{/if}
+  {#if session.user}<button class="icon-btn" title={tr('接单设置')} aria-label={tr('接单设置')} onclick={configure}><Settings size={18} /></button>{/if}
+  {#if canCreate}<button class="icon-btn" title={tr('新建待办')} aria-label={tr('新建待办')} onclick={create}><SquarePen size={19} /></button>{/if}
  </header>
- <div class="heading"><h1>我的待办</h1><p>各版块分配给我的任务</p></div>
+ <div class="heading"><h1>{tr('我的待办')}</h1><p>{tr('各版块分配给我的任务')}</p></div>
  {/if}
  <div class="task-list" bind:this={listScroller} onscroll={(event) => listScroll = event.currentTarget.scrollTop}>
- {#if !session.user}<div class="state"><p>登录后查看分配给你的任务。</p><button class="btn" onclick={() => openAuth()}>登录</button></div>
- {:else if error}<div class="state" role="alert">{error}<button class="btn" onclick={() => reload()}>重试</button></div>
- {:else if loading}<div class="state" role="status">正在加载待办…</div>
+ {#if !session.user}<div class="state"><p>{tr('登录后查看分配给你的任务。')}</p><button class="btn" onclick={() => openAuth()}>{tr('登录')}</button></div>
+ {:else if error}<div class="state" role="alert">{error}<button class="btn" onclick={() => reload()}>{tr('重试')}</button></div>
+ {:else if loading}<div class="state" role="status">{tr('正在加载待办…')}</div>
  {:else}
   {#each visible as t (t.id)}
    <a class="task-row" class:open-task={['pending','active','review'].includes(t.status)} class:current={route.todoId === t.id} href={todoPath(route.forumId,t.id)} onclick={link} aria-current={route.todoId === t.id ? 'page' : undefined}>
     <TodoAssigneeAvatar todo={t} />
     <div class="row-text">
-     <div class="row-meta"><span class="assignee" title={todoAssignees(t).map((u) => `${u.display_name || u.username}（@${u.username}）`).join('、')}>{todoAssignees(t).map((u) => u.username).join('、')}</span><time datetime={t.due_at || undefined} title={t.due_at ? `截止时间：${fullTime(t.due_at)}` : '未设截止时间'} class:overdue={overdue(t)}>{t.due_at ? deadlineLabel(t) : '无截止时间'}</time></div>
+     <div class="row-meta"><span class="assignee" title={todoAssignees(t).map((u) => `${u.display_name || u.username}（@${u.username}）`).join(tr('、|list'))}>{todoAssignees(t).map((u) => u.username).join(tr('、|list'))}</span><time datetime={t.due_at || undefined} title={t.due_at ? tr('截止时间：{0}', fullTime(t.due_at)) : tr('未设截止时间')} class:overdue={overdue(t)}>{t.due_at ? deadlineLabel(t) : tr('无截止时间')}</time></div>
      <h2 title={t.title}>{t.title}</h2>
-     <p class="preview">{!route.forumId ? `${t.forum_name} · ` : ''}{t.excerpt || '暂无简介'}</p>
+     <p class="preview">{!route.forumId ? `${t.forum_name} · ` : ''}{t.excerpt || tr('暂无简介')}</p>
     </div>
    </a>
-  {:else}<div class="state empty"><ClipboardList size={28} /><p>{search || filter !== 'all' ? '没有符合条件的待办。' : '还没有待办。'}</p>{#if canCreate && !search && filter === 'all'}<button class="btn primary" onclick={create}>新建待办</button>{/if}</div>{/each}
+  {:else}<div class="state empty"><ClipboardList size={28} /><p>{search || filter !== 'all' ? tr('没有符合条件的待办。') : tr('还没有待办。')}</p>{#if canCreate && !search && filter === 'all'}<button class="btn primary" onclick={create}>{tr('新建待办')}</button>{/if}</div>{/each}
  {/if}
  </div>
 </section>
 
-<section class="pane" aria-label={mode === 'create' ? '新建待办' : mode === 'edit' ? '编辑待办' : '待办详情'} tabindex="-1" bind:this={panel}>
+<section class="pane" aria-label={mode === 'create' ? tr('新建待办') : mode === 'edit' ? tr('编辑待办') : tr('待办详情')} tabindex="-1" bind:this={panel}>
  {#if isOpen}
    <div class="bar">
-    <button class="icon-btn" aria-label="返回列表" title="关闭" onclick={close} disabled={busy}><X size={20} /></button>
+    <button class="icon-btn" aria-label={tr('返回列表')} title={tr('关闭')} onclick={close} disabled={busy}><X size={20} /></button>
     {#if !mode}
-     <button class="icon-btn" aria-label="上一项待办" title="上一项" disabled={selectedIndex <= 0} onclick={() => navigate(todoPath(route.forumId,visible[selectedIndex-1].id))}><ChevronUp size={20} /></button>
-     <button class="icon-btn" aria-label="下一项待办" title="下一项" disabled={selectedIndex < 0 || selectedIndex >= visible.length-1} onclick={() => navigate(todoPath(route.forumId,visible[selectedIndex+1].id))}><ChevronDown size={20} /></button>
-    {:else}<strong>{mode === 'create' ? '新建待办' : '编辑待办'}</strong>{/if}
+     <button class="icon-btn" aria-label={tr('上一项待办')} title={tr('上一项')} disabled={selectedIndex <= 0} onclick={() => navigate(todoPath(route.forumId,visible[selectedIndex-1].id))}><ChevronUp size={20} /></button>
+     <button class="icon-btn" aria-label={tr('下一项待办')} title={tr('下一项')} disabled={selectedIndex < 0 || selectedIndex >= visible.length-1} onclick={() => navigate(todoPath(route.forumId,visible[selectedIndex+1].id))}><ChevronDown size={20} /></button>
+    {:else}<strong>{mode === 'create' ? tr('新建待办') : tr('编辑待办')}</strong>{/if}
     <span class="spacer"></span>
     {#if mode}
-     <div class="modes"><Tabs label="编辑方式" value={editorMode} onchange={setEditorMode} items={[{value:'rich',label:'所见即所得'},{value:'markdown',label:'Markdown'}]} /></div>
-     <button type="submit" class="btn primary small" form="todo-editor" disabled={busy}>{busy ? '保存中…' : mode === 'edit' ? '保存修改' : '派发任务'}</button>
-    {:else if task}<button class="icon-btn" aria-label="复制任务链接" title="复制链接" onclick={share}><Share size={19} /></button>{#if detail.can_moderate && !['done','cancelled'].includes(task.status)}<button class="icon-btn" aria-label="编辑待办" title="编辑 / 改派" onclick={edit}><SquarePen size={19} /></button>{/if}{#if detail.can_moderate}<Select icon={Ellipsis} label="待办更多操作" action options={[...(!['done','cancelled'].includes(task.status) ? [{value:'cancel',label:'取消任务'}] : []),{value:'delete',label:'删除任务'}]} disabled={busy} onchange={(value) => value === 'delete' ? deleteConfirm = true : act('cancel')} />{/if}{/if}
+     <div class="modes"><Tabs label={tr('编辑方式')} value={editorMode} onchange={setEditorMode} items={[{value:'rich',label:tr('所见即所得')},{value:'markdown',label:'Markdown'}]} /></div>
+     <button type="submit" class="btn primary small" form="todo-editor" disabled={busy}>{busy ? tr('保存中…') : mode === 'edit' ? tr('保存修改') : tr('派发任务')}</button>
+    {:else if task}<button class="icon-btn" aria-label={tr('复制任务链接')} title={tr('复制链接')} onclick={share}><Share size={19} /></button>{#if detail.can_moderate && !['done','cancelled'].includes(task.status)}<button class="icon-btn" aria-label={tr('编辑待办')} title={tr('编辑 / 改派')} onclick={edit}><SquarePen size={19} /></button>{/if}{#if detail.can_moderate}<Select icon={Ellipsis} label={tr('待办更多操作')} action options={[...(!['done','cancelled'].includes(task.status) ? [{value:'cancel',label:tr('取消任务')}] : []),{value:'delete',label:tr('删除任务')}]} disabled={busy} onchange={(value) => value === 'delete' ? deleteConfirm = true : act('cancel')} />{/if}{/if}
    </div>
    <div class="detail-scroll"><div class="detail-content">
    {#if mode === 'create' || mode === 'edit'}
     <form id="todo-editor" onsubmit={save}>
-     <p class="dateline">{#if mode === 'edit'}正在编辑 · 修改草稿自动保存在本机{:else}<span>发布到</span><Select small label="版块" bind:value={formForum} options={forums.items.filter((f) => moderatesForum(f.id)).map((f) => ({value:String(f.id),label:f.name}))} /><span>· 草稿自动保存在本机</span>{/if}</p>
-     <textarea class="title-input" aria-label="标题" bind:this={titleInput} placeholder="标题" rows="1" required maxlength="200" bind:value={form.title} onkeydown={(event) => { if (event.key === 'Enter' && !event.isComposing && !event.ctrlKey && !event.metaKey) { event.preventDefault(); if (editorMode === 'rich') richEditor?.focus(); else bodyInput?.focus() } }}></textarea>
-     <div class="tagline" aria-label="分类和优先级">
-      {#each categoryNames as name}<span class="chip">#{name}<button type="button" aria-label={`去掉分类标签 ${name}`} onclick={() => form.tags = form.tags.filter((n) => n !== name)}><X size={12} /></button></span>{/each}
-      <Select small action label="选择分类标签" placeholder="+ 分类标签" options={tagOptions} disabled={categoryNames.length >= 4 || !tagOptions.length} onchange={(name) => form.tags = [...form.tags,name]} />
-      <Select small label="优先级" value={priority} placeholder="优先级" options={priorityOptions} onchange={(name) => form.tags = replaceTodoPriority(form.tags,tags.items,tags.groups,name)} />
+     <p class="dateline">{#if mode === 'edit'}{tr('正在编辑 · 修改草稿自动保存在本机')}{:else}<span>{tr('发布到')}</span><Select small label={tr('版块')} bind:value={formForum} options={forums.items.filter((f) => moderatesForum(f.id)).map((f) => ({value:String(f.id),label:f.name}))} /><span>{tr('· 草稿自动保存在本机')}</span>{/if}</p>
+     <textarea class="title-input" aria-label={tr('标题')} bind:this={titleInput} placeholder={tr('标题')} rows="1" required maxlength="200" bind:value={form.title} onkeydown={(event) => { if (event.key === 'Enter' && !event.isComposing && !event.ctrlKey && !event.metaKey) { event.preventDefault(); if (editorMode === 'rich') richEditor?.focus(); else bodyInput?.focus() } }}></textarea>
+     <div class="tagline" aria-label={tr('分类和优先级')}>
+      {#each categoryNames as name}<span class="chip">#{tagName(name)}<button type="button" aria-label={tr('去掉分类标签 {0}', tagName(name))} onclick={() => form.tags = form.tags.filter((n) => n !== name)}><X size={12} /></button></span>{/each}
+      <Select small action label={tr('选择分类标签')} placeholder={tr('+ 分类标签')} options={tagOptions} disabled={categoryNames.length >= 4 || !tagOptions.length} onchange={(name) => form.tags = [...form.tags,name]} />
+      <Select small label={tr('优先级')} value={priority} placeholder={tr('优先级')} options={priorityOptions} onchange={(name) => form.tags = replaceTodoPriority(form.tags,tags.items,tags.groups,name)} />
      </div>
-     <div class="body-editor">{#if editorMode === 'rich'}{#await import('./RichEditor.svelte') then { default: RichEditor }}<RichEditor bind:this={richEditor} bind:value={form.body} placeholder="输入待办内容…" />{/await}{:else}<textarea bind:this={bodyInput} class="input markdown-input" aria-label="待办描述" rows="10" maxlength="30000" bind:value={form.body}></textarea>{/if}</div>
-     <div class="assignee-picker"><span class="field-label">负责人</span><MultiUserPicker label="负责人" bind:value={form.assignees} /></div>
-     <label>截止时间<input class="input" type="datetime-local" bind:value={form.due_at} /></label>
+     <div class="body-editor">{#if editorMode === 'rich'}{#await import('./RichEditor.svelte') then { default: RichEditor }}<RichEditor bind:this={richEditor} bind:value={form.body} placeholder={tr('输入待办内容…')} />{/await}{:else}<textarea bind:this={bodyInput} class="input markdown-input" aria-label={tr('待办描述')} rows="10" maxlength="30000" bind:value={form.body}></textarea>{/if}</div>
+     <div class="assignee-picker"><span class="field-label">{tr('负责人')}</span><MultiUserPicker label={tr('负责人')} bind:value={form.assignees} /></div>
+     <label>{tr('截止时间')}<input class="input" type="datetime-local" bind:value={form.due_at} /></label>
 
-     <label>关联帖子编号（选填）<input class="input" type="number" min="1" bind:value={form.post_id} /></label>
+     <label>{tr('关联帖子编号（选填）')}<input class="input" type="number" min="1" bind:value={form.post_id} /></label>
      {#if actionError}<p class="error" role="alert">{actionError}</p>{/if}
-     <div class="draft-note">草稿自动保存 · Ctrl / ⌘ + Enter 提交</div>{#if mode === 'edit'}<button type="button" class="btn" disabled={busy} onclick={() => mode = ''}>返回详情</button>{/if}
+     <div class="draft-note">{tr('草稿自动保存 · Ctrl / ⌘ + Enter 提交')}</div>{#if mode === 'edit'}<button type="button" class="btn" disabled={busy} onclick={() => mode = ''}>{tr('返回详情')}</button>{/if}
     </form>
-   {:else if detailLoading}<p role="status">正在加载详情…</p>
-   {:else if detailError}<p class="error" role="alert">{detailError}</p><button class="btn" onclick={() => loadDetail(route.todoId, session.user?.id)}>重试</button>
+   {:else if detailLoading}<p role="status">{tr('正在加载详情…')}</p>
+   {:else if detailError}<p class="error" role="alert">{detailError}</p><button class="btn" onclick={() => loadDetail(route.todoId, session.user?.id)}>{tr('重试')}</button>
    {:else if task}
     <h2 class="task-title">{task.title}</h2>
-    <div class="issue-byline"><Avatar user={{id:task.creator_id,username:task.creator_username,display_name:task.creator_name || task.creator_username,avatar_url:task.creator_avatar_url}} size={36} /><div class="issue-author"><a href={`/u/${task.creator_username}`} onclick={link}>{task.creator_name || task.creator_username}</a><time datetime={task.created_at}>发布于 {fullTime(task.created_at)}</time></div></div>
+    <div class="issue-byline"><Avatar user={{id:task.creator_id,username:task.creator_username,display_name:task.creator_name || task.creator_username,avatar_url:task.creator_avatar_url}} size={36} /><div class="issue-author"><a href={`/u/${task.creator_username}`} onclick={link}>{task.creator_name || task.creator_username}</a><time datetime={task.created_at}>{tr('发布于')} {fullTime(task.created_at)}</time></div></div>
     <div class="issue-meta">
-     {#if detail.can_moderate}{#key `${task.version}:${statusMenuKey}`}<Select small value={task.status} options={Object.entries(todoLabels).map(([value,label]) => ({value,label}))} label="更新待办状态" onchange={(value) => requestStatus(value)} />{/key}{:else}<span class="issue-status">{todoLabels[task.status]}</span>{/if}
-     <span class="issue-assignees" aria-label="负责人">{#each todoAssignees(task) as member (member.id)}<a class="issue-assignee" href={`/u/${member.username}`} onclick={link} title={`@${member.username} · ${member.accepted ? '已接收' : '待接收'}`}><Avatar user={member} size={22} />{member.display_name || member.username}</a>{/each}</span>
-     <time class:overdue={overdue(task)} datetime={task.due_at || undefined}>{task.due_at ? `截止 ${fullTime(task.due_at)}` : '未设截止时间'}</time>
+     {#if detail.can_moderate}{#key `${task.version}:${statusMenuKey}`}<Select small value={task.status} options={Object.entries(todoLabels).map(([value,label]) => ({value,label}))} label={tr('更新待办状态')} onchange={(value) => requestStatus(value)} />{/key}{:else}<span class="issue-status">{todoLabels[task.status]}</span>{/if}
+     <span class="issue-assignees" aria-label={tr('负责人')}>{#each todoAssignees(task) as member (member.id)}<a class="issue-assignee" href={`/u/${member.username}`} onclick={link} title={`@${member.username} · ${member.accepted ? tr('已接收') : tr('待接收')}`}><Avatar user={member} size={22} />{member.display_name || member.username}</a>{/each}</span>
+     <time class:overdue={overdue(task)} datetime={task.due_at || undefined}>{task.due_at ? tr('截止 {0}', fullTime(task.due_at)) : tr('未设截止时间')}</time>
      <a href={`/f/${task.forum_id}`} onclick={link}>{task.forum_name}</a>
-     {#if task.post_id}<a href={`/f/${task.forum_id}/p/${task.post_id}`} onclick={link}>关联帖子 #{task.post_id} ↗</a>{/if}
+     {#if task.post_id}<a href={`/f/${task.forum_id}/p/${task.post_id}`} onclick={link}>{tr('关联帖子 #')}{task.post_id} ↗</a>{/if}
     </div>
-    {#if task.tags?.length}<div class="tagline detail-tags" aria-label="标签">{#each task.tags as name}<span class="chip">#{name}</span>{/each}</div>{/if}
-    <div class="issue-description prose" aria-label="待办描述"><Markdown source={mergeTodoDescription(task.body,task.requirements) || '暂无描述'} /></div>
+    {#if task.tags?.length}<div class="tagline detail-tags" aria-label={tr('标签')}>{#each task.tags as name}<span class="chip">#{tagName(name)}</span>{/each}</div>{/if}
+    <div class="issue-description prose" aria-label={tr('待办描述')}><Markdown source={mergeTodoDescription(task.body,task.requirements,tr('验收要求')) || tr('暂无描述')} /></div>
 
-    <div class="activity-tabs"><Tabs label="待办动态" bind:value={activityTab} items={[{value:'replies',label:'回复',count:replies.length},{value:'records',label:'处理记录',count:records.length}]} /></div>
+    <div class="activity-tabs"><Tabs label={tr('待办动态')} bind:value={activityTab} items={[{value:'replies',label:tr('回复|noun'),count:replies.length},{value:'records',label:tr('处理记录'),count:records.length}]} /></div>
     <ol class="history" class:reply-list={activityTab === 'replies'}>
      {#each activityItems as a (a.id)}
       <li class="event" class:reply-event={activityTab === 'replies'}>
-       <Avatar user={a.action === 'opinion_migrated' ? {id:0,username:'system',display_name:'系统迁移'} : {id:a.actor_id || 0,username:a.actor_username || a.actor,display_name:a.actor,avatar_url:a.actor_avatar_url}} size={activityTab === 'replies' ? 40 : 28} />
-       <div class="event-text"><div class="event-head">{#if a.action === 'opinion_migrated'}<strong>系统迁移</strong>{:else}<a href={`/u/${a.actor_username}`} onclick={link}>{a.actor}</a>{/if}{#if activityTab === 'records'}<span> · {todoActions[a.action] || a.action}</span>{/if}<time datetime={a.created_at}>{date(a.created_at)}</time></div>
-        {#if a.body}<div class="prose"><Markdown source={a.body} /></div>{/if}
+       <Avatar user={a.action === 'opinion_migrated' ? {id:0,username:'system',display_name:tr('系统迁移')} : {id:a.actor_id || 0,username:a.actor_username || a.actor,display_name:a.actor,avatar_url:a.actor_avatar_url}} size={activityTab === 'replies' ? 40 : 28} />
+       <div class="event-text"><div class="event-head">{#if a.action === 'opinion_migrated'}<strong>{tr('系统迁移')}</strong>{:else}<a href={`/u/${a.actor_username}`} onclick={link}>{a.actor}</a>{/if}{#if activityTab === 'records'}<span> · {todoActionLabel(a.action)}</span>{/if}<time datetime={a.created_at}>{date(a.created_at)}</time></div>
+        {#if a.body}<div class="prose"><Markdown source={todoActivityText(a)} /></div>{/if}
        </div>
       </li>
-     {:else}<li class="no-events">{activityTab === 'replies' ? '暂无回复，欢迎补充进展或处理意见。' : '暂无处理记录。'}</li>{/each}
+     {:else}<li class="no-events">{activityTab === 'replies' ? tr('暂无回复，欢迎补充进展或处理意见。') : tr('暂无处理记录。')}</li>{/each}
     </ol>
     {#if activityTab === 'replies' && (myTask || detail.can_moderate)}
-     <form class="todo-reply" aria-label="回复待办" onsubmit={(event) => { event.preventDefault(); act('comment') }}>
-      <div class="reply-heading"><Avatar user={session.user} size={32} /><strong>回复</strong><div class="modes"><Tabs label="回复编辑方式" bind:value={replyPreview} items={[{value:false,label:'编写'},{value:true,label:'预览'}]} /></div></div>
-      {#if replyPreview}<div class="prose reply-preview"><Markdown source={note || '暂无内容'} /></div>{:else}<textarea class="input" aria-label="回复内容" rows="4" maxlength="20000" disabled={busy} placeholder="写下你的回复，支持 Markdown" bind:value={note} onkeydown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {event.preventDefault(); if (note.trim()) act('comment')} }}></textarea>{/if}
+     <form class="todo-reply" aria-label={tr('回复待办')} onsubmit={(event) => { event.preventDefault(); act('comment') }}>
+      <div class="reply-heading"><Avatar user={session.user} size={32} /><strong>{tr('回复')}</strong><div class="modes"><Tabs label={tr('回复编辑方式')} bind:value={replyPreview} items={[{value:false,label:tr('编写')},{value:true,label:tr('预览')}]} /></div></div>
+      {#if replyPreview}<div class="prose reply-preview"><Markdown source={note || tr('暂无内容')} /></div>{:else}<textarea class="input" aria-label={tr('回复内容')} rows="4" maxlength="20000" disabled={busy} placeholder={tr('写下你的回复，支持 Markdown')} bind:value={note} onkeydown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {event.preventDefault(); if (note.trim()) act('comment')} }}></textarea>{/if}
       {#if actionError}<p class="error" role="alert">{actionError}</p>{/if}
-    <div class="reply-status" role="status">{#if task.status === 'review'}已提交验收，截止提醒已暂停。{:else if ['done','cancelled','rejected'].includes(task.status)}{todoLabels[task.status]}，截止提醒已停止。{:else if task.agent_id}{task.agent_available ? 'Agent 已接管提醒。' : 'Agent 提醒已暂停，站内提醒仍会送达。'}{#if myTask && task.chat_id}<a href={`/agents/${task.agent_id}/c/${task.chat_id}`} onclick={link}>打开任务对话 ↗</a>{/if}{:else}{myTask ? '你的 Agent 尚未接管，站内提醒仍会送达。' : '各负责人会收到站内提醒，并由各自的 Agent 接管。'}{/if}</div>
-      <div class="reply-send"><span>Ctrl / ⌘ + Enter 发送</span><div class="reply-buttons">{#if myTask && ['pending','active'].includes(task.status) && !todoAssignees(task).find((u) => u.id === session.user.id)?.accepted}<button type="button" class="btn primary" disabled={busy} onclick={() => act('accept')}>接收任务</button>{#if task.status === 'pending'}<button type="button" class="btn" disabled={busy} onclick={() => act('reject')}>拒绝任务</button>{/if}{/if}
-     {#if detail.can_moderate && task.status === 'review'}<button type="button" class="btn primary" disabled={busy} onclick={() => act('approve')}>验收通过</button><button type="button" class="btn" disabled={busy} onclick={() => act('return')}>退回补充</button>{/if}<button class="btn primary" disabled={busy || !note.trim()}><Send size={15} />{busy ? '发送中…' : '回复'}</button></div></div>
+    <div class="reply-status" role="status">{#if task.status === 'review'}{tr('已提交验收，截止提醒已暂停。')}{:else if ['done','cancelled','rejected'].includes(task.status)}{tr('{0}，截止提醒已停止。',todoLabels[task.status])}{:else if task.agent_id}{task.agent_available ? tr('Agent 已接管提醒。') : tr('Agent 提醒已暂停，站内提醒仍会送达。')}{#if myTask && task.chat_id}<a href={`/agents/${task.agent_id}/c/${task.chat_id}`} onclick={link}>{tr('打开任务对话 ↗')}</a>{/if}{:else}{myTask ? tr('你的 Agent 尚未接管，站内提醒仍会送达。') : tr('各负责人会收到站内提醒，并由各自的 Agent 接管。')}{/if}</div>
+      <div class="reply-send"><span>{tr('Ctrl / ⌘ + Enter 发送')}</span><div class="reply-buttons">{#if myTask && ['pending','active'].includes(task.status) && !todoAssignees(task).find((u) => u.id === session.user.id)?.accepted}<button type="button" class="btn primary" disabled={busy} onclick={() => act('accept')}>{tr('接收任务')}</button>{#if task.status === 'pending'}<button type="button" class="btn" disabled={busy} onclick={() => act('reject')}>{tr('拒绝任务')}</button>{/if}{/if}
+     {#if detail.can_moderate && task.status === 'review'}<button type="button" class="btn primary" disabled={busy} onclick={() => act('approve')}>{tr('验收通过')}</button><button type="button" class="btn" disabled={busy} onclick={() => act('return')}>{tr('退回补充')}</button>{/if}<button class="btn primary" disabled={busy || !note.trim()}><Send size={15} />{busy ? tr('发送中…') : tr('回复')}</button></div></div>
      </form>
     {/if}
    {/if}
    </div></div>
  {:else}
-  <div class="guide"><ClipboardList size={32} /><h2>{route.forumId ? forum?.name || '版块待办' : '我的待办'}</h2><p>从左侧选择一项待办，查看详情和处理进度。</p>{#if canCreate}<button class="btn primary" onclick={create}><SquarePen size={15} />新建待办</button>{/if}</div>
+  <div class="guide"><ClipboardList size={32} /><h2>{route.forumId ? forum?.name || tr('版块待办') : tr('我的待办')}</h2><p>{tr('从左侧选择一项待办，查看详情和处理进度。')}</p>{#if canCreate}<button class="btn primary" onclick={create}><SquarePen size={15} />{tr('新建待办')}</button>{/if}</div>
  {/if}
 </section>
 {#if showSettings}
- <Dialog bind:open={showSettings} title="接单设置"><form onsubmit={saveSettings}><label class="check"><input type="checkbox" bind:checked={settings.auto_accept} />让我的 Agent 自动接收新任务</label><label>接单 Agent<select class="input" bind:value={settings.agent_id} required={settings.auto_accept}><option value={null}>选择 Agent</option>{#each agents as a}<option value={a.id}>{a.name}</option>{/each}</select></label>
-  <p class="hint">自动接收并安排提醒，发布内容仍需确认。默认在截止前 24 小时、截止时及逾期后每天提醒，逾期最多 3 次。</p>{#if !agents.length}<a href="/agents/new" onclick={link}>先创建一个 Agent ↗</a>{/if}<div class="actions"><button class="btn primary" disabled={busy}>保存</button><button class="btn" type="button" disabled={busy} onclick={() => showSettings = false}>关闭</button></div></form>
+ <Dialog bind:open={showSettings} title={tr('接单设置')}><form onsubmit={saveSettings}><label class="check"><input type="checkbox" bind:checked={settings.auto_accept} />{tr('让我的 Agent 自动接收新任务')}</label><label>{tr('接单 Agent')}<select class="input" bind:value={settings.agent_id} required={settings.auto_accept}><option value={null}>{tr('选择 Agent')}</option>{#each agents as a}<option value={a.id}>{a.name}</option>{/each}</select></label>
+  <p class="hint">{tr('自动接收并安排提醒，发布内容仍需确认。默认在截止前 24 小时、截止时及逾期后每天提醒，逾期最多 3 次。')}</p>{#if !agents.length}{' '}<a href="/agents/new" onclick={link}>{tr('先创建一个 Agent ↗')}</a>{/if}<div class="actions"><button class="btn primary" disabled={busy}>{tr('保存')}</button><button class="btn" type="button" disabled={busy} onclick={() => showSettings = false}>{tr('关闭')}</button></div></form>
  </Dialog>
 {/if}
 
-<Dialog bind:open={closingDraft} title="保存这篇草稿吗？">
- <p>保存后可以下次继续写；放弃草稿会清除已填写的待办内容。</p>
- <div class="actions"><button class="btn" onclick={() => closingDraft = false}>继续编辑</button><button class="btn danger" onclick={() => { try { localStorage.removeItem(draftKey) } catch {}; closingDraft = false; finishClose(); toast('草稿已丢弃') }}>放弃草稿</button><button class="btn primary" onclick={() => { try { localStorage.setItem(draftKey,JSON.stringify({form,forumId:formForum,version:savedVersion})) } catch {}; closingDraft = false; finishClose() }}>保存草稿</button></div>
+<Dialog bind:open={closingDraft} title={tr('保存这篇草稿吗？')}>
+ <p>{tr('保存后可以下次继续写；放弃草稿会清除已填写的待办内容。')}</p>
+ <div class="actions"><button class="btn" onclick={() => closingDraft = false}>{tr('继续编辑')}</button><button class="btn danger" onclick={() => { try { localStorage.removeItem(draftKey) } catch {}; closingDraft = false; finishClose(); toast(tr('草稿已丢弃')) }}>{tr('放弃草稿')}</button><button class="btn primary" onclick={() => { try { localStorage.setItem(draftKey,JSON.stringify({form,forumId:formForum,version:savedVersion})) } catch {}; closingDraft = false; finishClose() }}>{tr('保存草稿')}</button></div>
 </Dialog>
 
-<Dialog bind:open={statusConfirm} title="确认修改待办状态" onclosed={() => statusMenuKey++}>
- <p>将「{task?.title}」从「{todoLabels[task?.status]}」改为「{todoLabels[statusChoice]}」。提醒安排会随状态调整，并通知相关用户。</p>
- <label>处理说明{statusAction === 'return' ? '（必填）' : '（选填）'}<textarea class="input" rows="3" maxlength="4000" bind:value={statusReason}></textarea></label>
+<Dialog bind:open={statusConfirm} title={tr('确认修改待办状态')} onclosed={() => statusMenuKey++}>
+ <p>{tr('将「{0}」从「{1}」改为「{2}」。提醒安排会随状态调整，并通知相关用户。',task?.title,todoLabels[task?.status],todoLabels[statusChoice])}</p>
+ <label>{tr('处理说明')}{statusAction === 'return' ? tr('（必填）') : tr('（选填）')}<textarea class="input" rows="3" maxlength="4000" bind:value={statusReason}></textarea></label>
  {#if statusError}<p class="error" role="alert">{statusError}</p>{/if}
- <div class="actions"><button class="btn" disabled={busy} onclick={() => { statusConfirm = false; statusMenuKey++ }}>取消</button><button class="btn primary" disabled={busy} onclick={confirmStatus}>{busy ? '更新中…' : '确认修改'}</button></div>
+ <div class="actions"><button class="btn" disabled={busy} onclick={() => { statusConfirm = false; statusMenuKey++ }}>{tr('取消')}</button><button class="btn primary" disabled={busy} onclick={confirmStatus}>{busy ? tr('更新中…') : tr('确认修改')}</button></div>
 </Dialog>
 
 <style>
@@ -402,7 +404,7 @@
  .reply-send span { color:var(--muted); font-size:12px; }
 </style>
 
-<Dialog bind:open={deleteConfirm} title="删除待办">
- <p>确认删除「{task?.title || ''}」？待办、回复、处理记录和提醒会一并删除，此操作无法恢复。</p>
- <div class="actions"><button class="btn" disabled={busy} onclick={() => deleteConfirm = false}>保留待办</button><button class="btn danger" disabled={busy} onclick={deleteTask}>{busy ? '删除中…' : '确认删除'}</button></div>
+<Dialog bind:open={deleteConfirm} title={tr('删除待办')}>
+ <p>{tr('确认删除「{0}」？待办、回复、处理记录和提醒会一并删除，此操作无法恢复。',task?.title || '')}</p>
+ <div class="actions"><button class="btn" disabled={busy} onclick={() => deleteConfirm = false}>{tr('保留待办')}</button><button class="btn danger" disabled={busy} onclick={deleteTask}>{busy ? tr('删除中…') : tr('确认删除')}</button></div>
 </Dialog>

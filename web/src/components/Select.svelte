@@ -10,7 +10,7 @@
   // onchange and leaves nothing selected. small is the compact form used
   // inside a line of text. icon, an icon component, makes the button that
   // icon alone, as in the actions at the end of a table row.
-  let { value = $bindable(), options, label = '', placeholder = '', disabled = false, title = '', small = false, action = false, icon = null, align = 'start', optionAvatar, onchange } = $props()
+  let { value = $bindable(), options, label = '', triggerLabel, placeholder = '', disabled = false, title = '', small = false, action = false, icon = null, align = 'start', optionAvatar, onchange } = $props()
 
   const listId = $props.id()
   let open = $state(false)
@@ -142,13 +142,13 @@
       aria-haspopup={action ? "menu" : "listbox"}
       aria-controls={open ? listId : undefined}
       aria-expanded={open}
-      aria-label={label ? `${label}：${current?.label ?? placeholder}` : undefined}
+      aria-label={label ? `${label}：${triggerLabel ?? current?.label ?? placeholder}` : undefined}
       {disabled}
       {title}
       onclick={() => (open ? close() : show())}
     >
       {#if current && optionAvatar}{@render optionAvatar(current)}{/if}
-      <span class="value" class:empty={!current}>{current?.label ?? placeholder}</span>
+      <span class="value" class:empty={!current}>{triggerLabel ?? current?.label ?? placeholder}</span>
       <ChevronDown size={small ? 13 : 15} />
     </button>
   {/if}

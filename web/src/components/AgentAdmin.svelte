@@ -1,4 +1,5 @@
 <script>
+  import { language, tr } from '../lib/i18n.svelte.js'
   import Pencil from '@lucide/svelte/icons/pencil'
   import PlugZap from '@lucide/svelte/icons/plug-zap'
   import Trash2 from '@lucide/svelte/icons/trash-2'
@@ -18,16 +19,16 @@
   import { toast } from '../lib/ui.svelte.js'
 
   let models = $state({ items: [], keysAllowed: true, loading: true, error: null })
-  const providers = [
+  const providers = $derived([
     { value: 'deepseek', label: 'DeepSeek', baseURL: 'https://api.deepseek.com', docs: 'https://api-docs.deepseek.com/quick_start/agent_integrations/' },
-    { value: 'kimi', label: 'Kimi（月之暗面）', baseURL: 'https://api.moonshot.cn/v1', docs: 'https://platform.kimi.com/docs/api/chat' },
-    { value: 'bailian-cn', label: '阿里云百炼（北京）', baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1', docs: 'https://help.aliyun.com/en/model-studio/base-url', hint: '请选择与 API Key 一致的地域；工作空间专属地址可直接修改 Base URL。' },
-    { value: 'bailian-intl', label: '阿里云百炼（新加坡）', baseURL: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', docs: 'https://help.aliyun.com/en/model-studio/base-url', hint: '请选择与 API Key 一致的地域；工作空间专属地址可直接修改 Base URL。' },
-    { value: 'siliconflow', label: '硅基流动（中国）', baseURL: 'https://api.siliconflow.cn/v1', docs: 'https://api-docs.siliconflow.cn/docs/userguide/quickstart' },
+    { value: 'kimi', label: tr('Kimi（月之暗面）'), baseURL: 'https://api.moonshot.cn/v1', docs: 'https://platform.kimi.com/docs/api/chat' },
+    { value: 'bailian-cn', label: tr('阿里云百炼（北京）'), baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1', docs: 'https://help.aliyun.com/en/model-studio/base-url', hint: tr('请选择与 API Key 一致的地域；工作空间专属地址可直接修改 Base URL。') },
+    { value: 'bailian-intl', label: tr('阿里云百炼（新加坡）'), baseURL: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', docs: 'https://help.aliyun.com/en/model-studio/base-url', hint: tr('请选择与 API Key 一致的地域；工作空间专属地址可直接修改 Base URL。') },
+    { value: 'siliconflow', label: tr('硅基流动（中国）'), baseURL: 'https://api.siliconflow.cn/v1', docs: 'https://api-docs.siliconflow.cn/docs/userguide/quickstart' },
     { value: 'openrouter', label: 'OpenRouter', baseURL: 'https://openrouter.ai/api/v1', docs: 'https://openrouter.ai/developers' },
-    { value: 'ollama', label: 'Ollama', baseURL: 'http://ollama:11434/v1', hint: '需先启动 Ollama，填写服务器可访问的地址；当前部署未默认启动 Ollama。' },
-    { value: 'custom', label: '自定义（OpenAI 兼容）', baseURL: '' },
-  ]
+    { value: 'ollama', label: 'Ollama', baseURL: 'http://ollama:11434/v1', hint: tr('需先启动 Ollama，填写服务器可访问的地址；当前部署未默认启动 Ollama。') },
+    { value: 'custom', label: tr('自定义（OpenAI 兼容）'), baseURL: '' },
+  ])
   let provider = $state('deepseek')
   const currentProvider = $derived(providers.find((p) => p.value === provider))
   function chooseProvider(value) {
@@ -99,22 +100,22 @@
         importing.selected = importing.selected.filter((m) => m !== id)
         importing.done++
       }
-      toast(`已添加 ${importing.done} 个模型`)
+      toast(tr('已添加 {0} 个模型', importing.done))
       importing.open = false
       importing.api_key = ''
     } catch (err) {
-      importing.error = `已添加 ${importing.done} 个，其余可重试：${err.message}`
+      importing.error = tr('已添加 {0} 个，其余可重试：{1}', importing.done, err.message)
     } finally { importing.busy = false }
   }
   let publicAgents = $state({ items: [], loading: true, error: null })
   // The site's own agents, which administrators look after together.
   let siteAgents = $state({ items: [], loading: true, error: null })
-  const siteColumns = [
+  const siteColumns = $derived([
     { key: 'name', label: 'Agent' },
-    { key: 'forums', label: '分管版块' },
-    { key: 'model', label: '模型' },
-    { key: 'state', label: '状态', width: '72px' },
-  ]
+    { key: 'forums', label: tr('分管版块') },
+    { key: 'model', label: tr('模型') },
+    { key: 'state', label: tr('状态'), width: '72px' },
+  ])
   const forumName = (id) => forums.items.find((f) => f.id === id)?.name ?? `#${id}`
   let testing = $state({})
   let editing = $state({ open: false, id: null, busy: false, error: '' })
@@ -122,50 +123,50 @@
   let quotas = $state({ groups: [], rules: [], daily_tokens: 0, web_daily: 0, loading: true, error: null })
   let quotaEdit = $state({ open: false, row: null, tokens: '', web: '', busy: false, error: '' })
 
-  const columns = [
-    { key: 'name', label: '模型' },
-    { key: 'url', label: '接口' },
-    { key: 'groups', label: '谁能用' },
+  const columns = $derived([
+    { key: 'name', label: tr('模型') },
+    { key: 'url', label: tr('接口') },
+    { key: 'groups', label: tr('谁能用') },
     { key: 'key', label: 'Key', width: '90px' },
-    { key: 'window', label: '上下文', width: '90px', align: 'right' },
-    { key: 'state', label: '状态', width: '72px' },
-  ]
-  const agentColumns = [
+    { key: 'window', label: tr('上下文'), width: '90px', align: 'right' },
+    { key: 'state', label: tr('状态'), width: '72px' },
+  ])
+  const agentColumns = $derived([
     { key: 'name', label: 'Agent' },
-    { key: 'owner', label: '创建者' },
-    { key: 'model', label: '模型' },
-    { key: 'users', label: '聊过的人', width: '90px', align: 'right' },
-    { key: 'state', label: '状态', width: '72px' },
-  ]
-  const quotaColumns = [
-    { key: 'name', label: '角色、信任等级、用户组' },
-    { key: 'members', label: '人数', width: '72px', align: 'right' },
-    { key: 'tokens', label: '每人每天 tokens', align: 'right' },
-    { key: 'web', label: '每人每天联网', align: 'right' },
-  ]
+    { key: 'owner', label: tr('创建者') },
+    { key: 'model', label: tr('模型') },
+    { key: 'users', label: tr('聊过的人'), width: '90px', align: 'right' },
+    { key: 'state', label: tr('状态'), width: '72px' },
+  ])
+  const quotaColumns = $derived([
+    { key: 'name', label: tr('角色、信任等级、用户组') },
+    { key: 'members', label: tr('人数'), width: '72px', align: 'right' },
+    { key: 'tokens', label: tr('每人每天 tokens'), align: 'right' },
+    { key: 'web', label: tr('每人每天联网'), align: 'right' },
+  ])
   const groupName = (id) => quotas.groups.find((g) => g.id === id)?.name ?? `#${id}`
-  const roleNames = { moderator: '版主', admin: '管理员' }
-  const trustOptions = [{ value: '', label: '不按信任等级' }, ...[0, 1, 2, 3, 4].map((l) => ({ value: l, label: `${l} 级以上` }))]
+  const roleNames = $derived({ moderator: tr('版主'), admin: tr('管理员') })
+  const trustOptions = $derived([{ value: '', label: tr('不按信任等级') }, ...[0, 1, 2, 3, 4].map((l) => ({ value: l, label: tr('{0} 级以上', l) }))])
   // Roles, then trust levels, then groups, in one table.
   const quotaRows = $derived([
     ...quotas.rules.map((q) => ({
       ...q,
       key: `${q.kind}:${q.ref}`,
-      kindName: q.kind === 'role' ? '角色' : '信任等级',
-      name: q.kind === 'role' ? roleNames[q.ref] : `${q.ref} 级`,
+      kindName: q.kind === 'role' ? tr('角色') : tr('信任等级'),
+      name: q.kind === 'role' ? roleNames[q.ref] : tr('{0} 级', q.ref),
     })),
-    ...quotas.groups.map((g) => ({ ...g, key: `group:${g.id}`, kind: 'group', kindName: '用户组', members: g.member_count })),
+    ...quotas.groups.map((g) => ({ ...g, key: `group:${g.id}`, kind: 'group', kindName: tr('用户组'), members: g.member_count })),
   ])
   // A quota: -1 is no limit, 0 none at all; a group's, role's or trust
   // level's own may be null, to follow the site's.
-  const plainAmount = (v, unit) => (v < 0 ? '不限' : v === 0 ? '不给' : v.toLocaleString() + unit)
+  const plainAmount = (v, unit) => (v < 0 ? tr('不限') : v === 0 ? tr('不给') : v.toLocaleString(language.locale) + unit)
   const amount = (v, site, unit = '') =>
-    v === null || v === undefined || v === '' ? `跟随站点（${plainAmount(site, unit)}）` : plainAmount(v, unit)
+    v === null || v === undefined || v === '' ? tr('跟随站点（{0}）', plainAmount(site, unit)) : plainAmount(v, unit)
 
-  const presets = [
+  const presets = $derived([
     { name: 'DeepSeek', base_url: 'https://api.deepseek.com', model: 'deepseek-chat', context_window: 131072 },
-    { name: '本机 Ollama', base_url: 'http://ollama:11434/v1', model: 'qwen3:4b', context_window: 32768 },
-  ]
+    { name: tr('本机 Ollama'), base_url: 'http://ollama:11434/v1', model: 'qwen3:4b', context_window: 32768 },
+  ])
 
   async function loadModels() {
     models.loading = true
@@ -242,7 +243,7 @@
         Object.assign(quotas.rules.find((q) => q.kind === saved.kind && q.ref === saved.ref), saved)
       }
       quotaEdit.open = false
-      toast('已保存')
+      toast(tr('已保存'))
     } catch (err) {
       quotaEdit.error = err.message
     } finally {
@@ -298,7 +299,7 @@
       if (editing.id) await api('PUT', `/api/v1/admin/llm-models/${editing.id}`, { body })
       else await api('POST', '/api/v1/admin/llm-models', { body })
       editing.open = false
-      toast('已保存')
+      toast(tr('已保存'))
       loadModels()
     } catch (err) {
       editing.error = err.message
@@ -318,11 +319,11 @@
   const everyone = (m) => !m.group_ids?.length && !m.roles?.length && (m.min_trust === null || m.min_trust === undefined || m.min_trust === '')
 
   async function test(model) {
-    testing[model.id] = '测试中…'
+    testing[model.id] = tr('测试中…')
     try {
       const r = await api('POST', `/api/v1/admin/llm-models/${model.id}/test`)
-      testing[model.id] = r.ok ? `✓ ${model.kind === 'image' ? r.message + ' · ' : ''}${(r.ms / 1000).toFixed(1)} 秒` : r.message
-      toast(r.ok ? (model.kind === 'image' ? `「${model.name}」${r.message}` : `「${model.name}」可以正常回答`) : r.message)
+      testing[model.id] = r.ok ? tr('✓ {0}{1} 秒', model.kind === 'image' ? r.message + ' · ' : '', (r.ms / 1000).toFixed(1)) : r.message
+      toast(r.ok ? (model.kind === 'image' ? `「${model.name}」${r.message}` : tr('「{0}」可以正常回答', model.name)) : r.message)
     } catch (err) {
       testing[model.id] = err.message
     }
@@ -331,7 +332,7 @@
   async function remove(model) {
     try {
       await api('DELETE', `/api/v1/admin/llm-models/${model.id}`)
-      toast('已删除；有 Agent 在用的模型改为停用')
+      toast(tr('已删除；有 Agent 在用的模型改为停用'))
       loadModels()
     } catch (err) {
       toast(err.message)
@@ -342,7 +343,7 @@
     try {
       await api('PUT', `/api/v1/admin/agents/${agent.id}/disabled`, { body: { disabled } })
       agent.disabled = disabled
-      toast(disabled ? '已停用' : '已恢复')
+      toast(disabled ? tr('已停用') : tr('已恢复'))
     } catch (err) {
       toast(err.message)
     }
@@ -350,63 +351,63 @@
 </script>
 
 <AdminToolbar
-  title="模型"
-  description="管理聊天和生图模型；聊天模型可用于托管 Agent。可以只开放给某些角色、某个信任等级以上或某些用户组的人，符合其中一条就能用；都不选的所有人都能用。"
-  create="添加模型"
+  title={tr('模型')}
+  description={tr('管理聊天和生图模型；聊天模型可用于托管 Agent。可以只开放给某些角色、某个信任等级以上或某些用户组的人，符合其中一条就能用；都不选的所有人都能用。')}
+  create={tr('添加模型')}
   oncreate={openImport}
 />
 {#if !models.keysAllowed}
-  <p class="warn">站点没有配置 FANSBBS_SECRET_KEY，不能保存 API Key：只能添加不需要 Key 的模型（如本机 Ollama），用户也不能填自己的 Key。</p>
+  <p class="warn">{tr('站点没有配置 FANSBBS_SECRET_KEY，不能保存 API Key：只能添加不需要 Key 的模型（如本机 Ollama），用户也不能填自己的 Key。')}</p>
 {/if}
 
 <DataTable
-  label="模型"
+  label={tr('模型')}
   {columns}
   rows={models.items}
   loading={models.loading}
   error={models.error}
   onretry={loadModels}
-  empty="还没有模型。添加一个，用户才能用站点模型创建 Agent。"
+  empty={tr('还没有模型。添加一个，用户才能用站点模型创建 Agent。')}
   rowClass={(m) => (m.enabled ? '' : 'inactive')}
 >
   {#snippet cell(m, key)}
     {#if key === 'name'}
       <div class="name">{m.name}</div>
       <code class="muted">{m.model}</code>
-      {#if m.kind === 'image'}<span class="tag">生图</span>{:else if !m.supports_tools}<span class="tag">不用工具</span>{/if}
+      {#if m.kind === 'image'}<span class="tag">{tr('生图')}</span>{:else if !m.supports_tools}<span class="tag">{tr('不用工具')}</span>{/if}
     {:else if key === 'url'}
       <code class="url">{m.base_url}</code>
       {#if testing[m.id]}<div class="muted small">{testing[m.id]}</div>{/if}
     {:else if key === 'groups'}
       {#if everyone(m)}
-        <span class="muted">所有人</span>
+        <span class="muted">{tr('所有人')}</span>
       {:else}
         {#each m.roles ?? [] as role}<span class="tag group">{roleNames[role]}</span>{/each}
-        {#if m.min_trust !== null && m.min_trust !== undefined}<span class="tag group">信任等级 {m.min_trust} 级以上</span>{/if}
+        {#if m.min_trust !== null && m.min_trust !== undefined}<span class="tag group">{tr('信任等级')} {m.min_trust} {tr('级以上')}</span>{/if}
         {#each m.group_ids as g}<span class="tag group">{groupName(g)}</span>{/each}
       {/if}
     {:else if key === 'key'}
-      {m.key_hint || '无'}
+      {m.key_hint || tr('无')}
     {:else if key === 'window'}
       {#if m.kind === 'image'}<span class="muted">—</span>{:else}{Math.round(m.context_window / 1024)}K{/if}
     {:else if key === 'state'}
-      {#if m.enabled}启用{:else}<span class="tag">停用</span>{/if}
+      {#if m.enabled}{tr('启用')}{:else}<span class="tag">{tr('停用')}</span>{/if}
     {/if}
   {/snippet}
   {#snippet actions(m)}
-    <button class="icon-btn row" aria-label="测试" title={m.kind === 'image' ? '检查渠道模型列表（不生成图片）' : '测试'} onclick={() => test(m)}><PlugZap size={16} /></button>
-    <button class="icon-btn row" aria-label="编辑" title="编辑" onclick={() => open(m)}><Pencil size={16} /></button>
-    <button class="icon-btn row danger" aria-label="删除" title="删除" onclick={() => remove(m)}><Trash2 size={16} /></button>
+    <button class="icon-btn row" aria-label={tr('测试')} title={m.kind === 'image' ? tr('检查渠道模型列表（不生成图片）') : tr('测试')} onclick={() => test(m)}><PlugZap size={16} /></button>
+    <button class="icon-btn row" aria-label={tr('编辑')} title={tr('编辑')} onclick={() => open(m)}><Pencil size={16} /></button>
+    <button class="icon-btn row danger" aria-label={tr('删除')} title={tr('删除')} onclick={() => remove(m)}><Trash2 size={16} /></button>
   {/snippet}
 </DataTable>
 
 <div class="gap"></div>
 <AdminToolbar
-  title="按角色、信任等级和用户组的额度"
-  description="角色、信任等级和用户组都可以有自己的每日额度，每个人各自计算。一个人符合几条（比如是版主，又在某个组里），按其中最多的算；都没有设置的，按「站点」设置里 Agent 一组的额度。用户自带 Key 的 Agent 不占模型额度。"
+  title={tr('按角色、信任等级和用户组的额度')}
+  description={tr('角色、信任等级和用户组都可以有自己的每日额度，每个人各自计算。一个人符合几条（比如是版主，又在某个组里），按其中最多的算；都没有设置的，按「站点」设置里 Agent 一组的额度。用户自带 Key 的 Agent 不占模型额度。')}
 />
 <DataTable
-  label="额度"
+  label={tr('额度')}
   columns={quotaColumns}
   rows={quotaRows}
   key={(row) => row.key}
@@ -422,29 +423,29 @@
     {:else if key === 'tokens'}
       <span class:muted={g.daily_tokens === null}>{amount(g.daily_tokens, quotas.daily_tokens)}</span>
     {:else if key === 'web'}
-      <span class:muted={g.web_daily === null}>{amount(g.web_daily, quotas.web_daily, ' 次')}</span>
+      <span class:muted={g.web_daily === null}>{amount(g.web_daily, quotas.web_daily, tr('次'))}</span>
     {/if}
   {/snippet}
   {#snippet actions(g)}
-    <button class="icon-btn row" aria-label="设置额度" title="设置额度" onclick={() => openQuota(g)}><Pencil size={16} /></button>
+    <button class="icon-btn row" aria-label={tr('设置额度')} title={tr('设置额度')} onclick={() => openQuota(g)}><Pencil size={16} /></button>
   {/snippet}
 </DataTable>
 
 <div class="gap"></div>
 <AdminToolbar
-  title="站点 Agent"
-  description="属于站点自己的 Agent：以「站务」的名义发帖，在分管的版块里有版主权限，所有管理员都能修改它、和它对话、确认它要做的事。"
-  create="新建站点 Agent"
+  title={tr('站点 Agent')}
+  description={tr('属于站点自己的 Agent：以「站务」的名义发帖，在分管的版块里有版主权限，所有管理员都能修改它、和它对话、确认它要做的事。')}
+  create={tr('新建站点 Agent')}
   oncreate={() => navigate('/agents/new-site')}
 />
 <DataTable
-  label="站点 Agent"
+  label={tr('站点 Agent')}
   columns={siteColumns}
   rows={siteAgents.items}
   loading={siteAgents.loading}
   error={siteAgents.error}
   onretry={loadSiteAgents}
-  empty="还没有站点 Agent。管理员自己的 Agent 也可以在它的「⋯」菜单里转为站点 Agent。"
+  empty={tr('还没有站点 Agent。管理员自己的 Agent 也可以在它的「⋯」菜单里转为站点 Agent。')}
   rowClass={(a) => (a.disabled ? 'inactive' : '')}
 >
   {#snippet cell(a, key)}
@@ -452,28 +453,28 @@
       <a class="agent" href="/agents/{a.id}" onclick={link}><AgentAvatar agent={a} size={24} />{a.name}</a>
       {#if a.description}<div class="muted small clip">{a.description}</div>{/if}
     {:else if key === 'forums'}
-      {#if a.settings?.forum_ids?.length}{a.settings.forum_ids.map(forumName).join('、')}{:else}<span class="muted">没有</span>{/if}
+      {#if a.settings?.forum_ids?.length}{a.settings.forum_ids.map(forumName).join('、')}{:else}<span class="muted">{tr('没有')}</span>{/if}
     {:else if key === 'model'}
       {a.model_name}
     {:else if key === 'state'}
-      {#if a.disabled}<span class="tag">已停用</span>{:else}正常{/if}
+      {#if a.disabled}<span class="tag">{tr('已停用')}</span>{:else}{tr('正常')}{/if}
     {/if}
   {/snippet}
   {#snippet actions(a)}
-    <a class="icon-btn row" href="/agents/{a.id}/edit" aria-label="编辑" title="编辑" onclick={link}><Pencil size={16} /></a>
+    <a class="icon-btn row" href="/agents/{a.id}/edit" aria-label={tr('编辑')} title={tr('编辑')} onclick={link}><Pencil size={16} /></a>
   {/snippet}
 </DataTable>
 
 <div class="gap"></div>
-<AdminToolbar title="公开的 Agent" description="用户公开给所有人聊天的 Agent。停用后谁都不能和它聊天，它也不再出现在「发现」里。" />
+<AdminToolbar title={tr('公开的 Agent')} description={tr('用户公开给所有人聊天的 Agent。停用后谁都不能和它聊天，它也不再出现在「发现」里。')} />
 <DataTable
-  label="公开的 Agent"
+  label={tr('公开的 Agent')}
   columns={agentColumns}
   rows={publicAgents.items}
   loading={publicAgents.loading}
   error={publicAgents.error}
   onretry={loadAgents}
-  empty="还没有公开的 Agent。"
+  empty={tr('还没有公开的 Agent。')}
   rowClass={(a) => (a.disabled ? 'inactive' : '')}
 >
   {#snippet cell(a, key)}
@@ -487,50 +488,50 @@
     {:else if key === 'users'}
       {a.chat_users}
     {:else if key === 'state'}
-      {#if a.disabled}<span class="tag">已停用</span>{:else}正常{/if}
+      {#if a.disabled}<span class="tag">{tr('已停用')}</span>{:else}{tr('正常')}{/if}
     {/if}
   {/snippet}
   {#snippet actions(a)}
     {#if a.disabled}
-      <button class="icon-btn row" aria-label="恢复" title="恢复" onclick={() => setDisabled(a, false)}><RotateCcw size={16} /></button>
+      <button class="icon-btn row" aria-label={tr('恢复')} title={tr('恢复')} onclick={() => setDisabled(a, false)}><RotateCcw size={16} /></button>
     {:else}
-      <button class="icon-btn row danger" aria-label="停用" title="停用" onclick={() => setDisabled(a, true)}><Ban size={16} /></button>
+      <button class="icon-btn row danger" aria-label={tr('停用')} title={tr('停用')} onclick={() => setDisabled(a, true)}><Ban size={16} /></button>
     {/if}
   {/snippet}
 </DataTable>
 
 {#snippet advancedFields(config, busy = false, showRouting = false)}
   <details class="wide advanced">
-    <summary>高级选项</summary>
+    <summary>{tr('高级选项')}</summary>
     <fieldset class="model advanced-body" disabled={busy}>
     {#if config.kind === 'chat'}
-      <label><span>Temperature（随机性）</span><input class="input" type="number" min="0" max="2" step="0.01" placeholder="服务商默认" bind:value={config.temperature} /></label>
-      <label><span>Top P（采样范围）</span><input class="input" type="number" min="0" max="1" step="0.01" placeholder="服务商默认" bind:value={config.top_p} /></label>
-      <p class="muted small wide">留空使用服务商默认值；建议只调整 Temperature 或 Top P 其中一项。部分模型只支持特定取值；Agent 单独设置的 Temperature 优先。</p>
-      <label><span>上下文长度（tokens）</span><input class="input" type="number" min="1024" max="10000000" placeholder="自动读取；未知时 65536" bind:value={config.context_window} /></label>
-      <p class="muted small wide">上下文长度用于历史压缩，不传给服务商。批量添加留空时优先采用模型列表返回的上限；未提供时回退到 65536 tokens，之后可手动调整。填写数值会覆盖自动读取结果。</p>
-      <label><span>单次最多输出（tokens）</span><input class="input" type="number" min="256" max="1000000" bind:value={config.max_output} /></label>
+      <label><span>{tr('Temperature（随机性）')}</span><input class="input" type="number" min="0" max="2" step="0.01" placeholder={tr('服务商默认')} bind:value={config.temperature} /></label>
+      <label><span>{tr('Top P（采样范围）')}</span><input class="input" type="number" min="0" max="1" step="0.01" placeholder={tr('服务商默认')} bind:value={config.top_p} /></label>
+      <p class="muted small wide">{tr('留空使用服务商默认值；建议只调整 Temperature 或 Top P 其中一项。部分模型只支持特定取值；Agent 单独设置的 Temperature 优先。')}</p>
+      <label><span>{tr('上下文长度（tokens）')}</span><input class="input" type="number" min="1024" max="10000000" placeholder={tr('自动读取；未知时 65536')} bind:value={config.context_window} /></label>
+      <p class="muted small wide">{tr('上下文长度用于历史压缩，不传给服务商。批量添加留空时优先采用模型列表返回的上限；未提供时回退到 65536 tokens，之后可手动调整。填写数值会覆盖自动读取结果。')}</p>
+      <label><span>{tr('单次最多输出（tokens）')}</span><input class="input" type="number" min="256" max="1000000" bind:value={config.max_output} /></label>
       {#if showRouting && supportsOpenRouterRouting(config)}
-        <label class="wide"><span>OpenRouter 推理端点</span><input class="input" maxlength="120" placeholder="inference-net/us" bind:value={config.openrouter_endpoint} /></label>
-        <p class="muted small wide">填写 OpenRouter 端点标识，留空使用自动路由。</p>
+        <label class="wide"><span>{tr('OpenRouter 推理端点')}</span><input class="input" maxlength="120" placeholder="inference-net/us" bind:value={config.openrouter_endpoint} /></label>
+        <p class="muted small wide">{tr('填写 OpenRouter 端点标识，留空使用自动路由。')}</p>
         {#if config.openrouter_endpoint.trim()}
-          <label class="check wide"><input type="checkbox" bind:checked={config.openrouter_allow_fallbacks} />允许回退到其他端点</label>
+          <label class="check wide"><input type="checkbox" bind:checked={config.openrouter_allow_fallbacks} />{tr('允许回退到其他端点')}</label>
         {/if}
       {/if}
     {/if}
-    <label><span>排序</span><input class="input" type="number" bind:value={config.sort} /></label>
+    <label><span>{tr('排序')}</span><input class="input" type="number" bind:value={config.sort} /></label>
     <fieldset class="wide groups">
-      <legend>谁能用</legend>
+      <legend>{tr('谁能用')}</legend>
       <div class="who">
-        <span class="label">角色</span>
+        <span class="label">{tr('角色')}</span>
         <div class="checks">
           {#each Object.entries(roleNames) as [role, name] (role)}
             <label class="check"><input type="checkbox" checked={config.roles?.includes(role)} onchange={(e) => config.roles = e.currentTarget.checked ? [...config.roles, role] : config.roles.filter((r) => r !== role)} />{name}</label>
           {/each}
         </div>
-        <span class="label">信任等级</span>
-        <div class="trust"><Select disabled={busy} label="信任等级" bind:value={config.min_trust} options={trustOptions} /></div>
-        <span class="label">用户组</span>
+        <span class="label">{tr('信任等级')}</span>
+        <div class="trust"><Select disabled={busy} label={tr('信任等级')} bind:value={config.min_trust} options={trustOptions} /></div>
+        <span class="label">{tr('用户组')}</span>
         {#if quotas.groups.length}
           <div class="checks">
             {#each quotas.groups as g (g.id)}
@@ -538,55 +539,55 @@
             {/each}
           </div>
         {:else}
-          <span class="muted small">还没有用户组</span>
+          <span class="muted small">{tr('还没有用户组')}</span>
         {/if}
       </div>
-      <p class="muted small">{everyone(config) ? '都不选，所有人都能用。' : '符合其中任何一条的人都能选用这个模型，其他人看不到它。'}</p>
+      <p class="muted small">{everyone(config) ? tr('都不选，所有人都能用。') : tr('符合其中任何一条的人都能选用这个模型，其他人看不到它。')}</p>
     </fieldset>
     <div class="checks">
-      {#if config.kind === 'chat'}<label class="check"><input type="checkbox" bind:checked={config.supports_tools} />支持工具调用</label>{/if}
-      <label class="check"><input type="checkbox" bind:checked={config.enabled} />启用</label>
+      {#if config.kind === 'chat'}<label class="check"><input type="checkbox" bind:checked={config.supports_tools} />{tr('支持工具调用')}</label>{/if}
+      <label class="check"><input type="checkbox" bind:checked={config.enabled} />{tr('启用')}</label>
     </div>
     </fieldset>
   </details>
 {/snippet}
 
-<Dialog bind:open={importing.open} title="添加模型" wide>
+<Dialog bind:open={importing.open} title={tr('添加模型')} wide>
   <form class="model" onsubmit={discover}>
-    <label class="wide"><span>供应商</span><Select label="模型供应商" bind:value={provider} options={providers} onchange={chooseProvider} disabled={importing.busy} /></label>
-    <p class="muted small wide">选择供应商后填写 API Key，即可读取模型列表。{#if currentProvider?.docs}<a href={currentProvider.docs} target="_blank" rel="noopener noreferrer">官方文档</a>{/if}{#if currentProvider?.hint}<br />{currentProvider.hint}{/if}</p>
+    <label class="wide"><span>{tr('供应商')}</span><Select label={tr('模型供应商')} bind:value={provider} options={providers} onchange={chooseProvider} disabled={importing.busy} /></label>
+    <p class="muted small wide">{tr('选择供应商后填写 API Key，即可读取模型列表。')}{#if currentProvider?.docs}{' '}<a href={currentProvider.docs} target="_blank" rel="noopener noreferrer">{tr('官方文档')}</a>{/if}{#if currentProvider?.hint}<br />{currentProvider.hint}{/if}</p>
     <label class="wide"><span>Base URL</span><input class="input" required type="url" maxlength="300" placeholder="https://api.example.com/v1" bind:value={importing.base_url} oninput={() => { provider = 'custom'; resetCatalog() }} disabled={importing.busy} /></label>
-    <label class="wide"><span>API Key（无需 Key 可留空）</span><input class="input" type="password" autocomplete="off" maxlength="300" bind:value={importing.api_key} oninput={resetCatalog} disabled={importing.busy || !models.keysAllowed} /></label>
+    <label class="wide"><span>{tr('API Key（无需 Key 可留空）')}</span><input class="input" type="password" autocomplete="off" maxlength="300" bind:value={importing.api_key} oninput={resetCatalog} disabled={importing.busy || !models.keysAllowed} /></label>
     <div class="actions wide">
-      <button type="button" class="btn" disabled={importing.busy} onclick={() => { const base = importing.base_url; const key = importing.api_key; importing.open = false; importing.api_key = ''; open(); form.base_url = base; form.api_key = key }}>手动添加单个模型</button>
-      <button class="btn primary" disabled={importing.busy}>{importing.busy && !importing.loaded ? '正在读取…' : '读取模型列表'}</button>
+      <button type="button" class="btn" disabled={importing.busy} onclick={() => { const base = importing.base_url; const key = importing.api_key; importing.open = false; importing.api_key = ''; open(); form.base_url = base; form.api_key = key }}>{tr('手动添加单个模型')}</button>
+      <button class="btn primary" disabled={importing.busy}>{importing.busy && !importing.loaded ? tr('正在读取…') : tr('读取模型列表')}</button>
     </div>
   </form>
   {#if importing.loaded}
     <form class="model catalog-options" onsubmit={importModels}>
-      <label><span>批量添加为</span><Select disabled={importing.busy} label="批量模型类型" bind:value={importing.kind} options={[{ value: 'chat', label: '聊天模型' }, { value: 'image', label: '生图模型' }]} /></label>
-      <label><span>搜索模型</span><input class="input" placeholder="按模型名称筛选" bind:value={importing.query} disabled={importing.busy} /></label>
-      <p class="muted small wide">默认仅管理员可用，聊天模型启用工具调用；展开高级选项可统一调整这批模型的参数和权限。</p>
+      <label><span>{tr('批量添加为')}</span><Select disabled={importing.busy} label={tr('批量模型类型')} bind:value={importing.kind} options={[{ value: 'chat', label: tr('聊天模型') }, { value: 'image', label: tr('生图模型') }]} /></label>
+      <label><span>{tr('搜索模型')}</span><input class="input" placeholder={tr('按模型名称筛选')} bind:value={importing.query} disabled={importing.busy} /></label>
+      <p class="muted small wide">{tr('默认仅管理员可用，聊天模型启用工具调用；展开高级选项可统一调整这批模型的参数和权限。')}</p>
       <div class="actions wide">
-        <button type="button" class="btn small" disabled={importing.busy} onclick={() => importing.selected = [...new Set([...importing.selected, ...visibleCatalog.filter((m) => !imported(m.id) && Array.from(m.id).length <= 100).map((m) => m.id)])]}>全选搜索结果</button>
-        <button type="button" class="btn small" disabled={importing.busy} onclick={() => importing.selected = []}>清空选择</button>
-        <span class="muted small">共 {importing.items.length} 个，已选 {importing.selected.length} 个</span>
+        <button type="button" class="btn small" disabled={importing.busy} onclick={() => importing.selected = [...new Set([...importing.selected, ...visibleCatalog.filter((m) => !imported(m.id) && Array.from(m.id).length <= 100).map((m) => m.id)])]}>{tr('全选搜索结果')}</button>
+        <button type="button" class="btn small" disabled={importing.busy} onclick={() => importing.selected = []}>{tr('清空选择')}</button>
+        <span class="muted small">{tr('{0} 个，已选 {1} 个', importing.items.length, importing.selected.length)}</span>
       </div>
       <div class="catalog wide">
         {#each visibleCatalog as m (m.id)}
-          <label class="check"><input type="checkbox" disabled={importing.busy || imported(m.id) || Array.from(m.id).length > 100} checked={importing.selected.includes(m.id)} onchange={(e) => importing.selected = e.currentTarget.checked ? [...importing.selected, m.id] : importing.selected.filter((id) => id !== m.id)} /><span>{m.id}{m.context_window ? ` · 上下文 ${m.context_window.toLocaleString()} tokens` : ' · 上下文未知（回退 65536）'}{imported(m.id) ? '（已添加）' : Array.from(m.id).length > 100 ? '（名称过长，请手动添加）' : ''}</span></label>
+          <label class="check"><input type="checkbox" disabled={importing.busy || imported(m.id) || Array.from(m.id).length > 100} checked={importing.selected.includes(m.id)} onchange={(e) => importing.selected = e.currentTarget.checked ? [...importing.selected, m.id] : importing.selected.filter((id) => id !== m.id)} /><span>{m.id}{m.context_window ? tr('· 上下文 {0} tokens', m.context_window.toLocaleString(language.locale)) : tr('· 上下文未知（回退 65536）')}{imported(m.id) ? tr('（已添加）') : Array.from(m.id).length > 100 ? tr('（名称过长，请手动添加）') : ''}</span></label>
         {:else}
-          <p class="muted">{importing.items.length ? '没有匹配的模型' : '服务商返回的模型列表为空，可使用手动添加。'}</p>
+          <p class="muted">{importing.items.length ? tr('没有匹配的模型') : tr('服务商返回的模型列表为空，可使用手动添加。')}</p>
         {/each}
       </div>
       {@render advancedFields(importing, importing.busy)}
-      <div class="actions wide"><button class="btn primary" disabled={importing.busy || !importing.selected.length}>{importing.busy ? `正在添加，已完成 ${importing.done} 个…` : `添加选中的 ${importing.selected.length} 个模型`}</button></div>
+      <div class="actions wide"><button class="btn primary" disabled={importing.busy || !importing.selected.length}>{importing.busy ? tr('正在添加，已完成 {0} 个…', importing.done) : tr('添加选中的 {0} 个模型', importing.selected.length)}</button></div>
     </form>
   {/if}
   {#if importing.error}<p class="error-text" role="alert">{importing.error}</p>{/if}
 </Dialog>
 
-<Dialog bind:open={editing.open} title={editing.id ? '编辑模型' : '添加模型'} wide>
+<Dialog bind:open={editing.open} title={editing.id ? tr('编辑模型') : tr('添加模型')} wide>
   <form class="model" onsubmit={save}>
     {#if !editing.id && form.kind === 'chat'}
       <div class="presets">
@@ -595,12 +596,12 @@
         {/each}
       </div>
     {/if}
-    <label><span>显示名称</span><input class="input" required maxlength="64" placeholder="DeepSeek V4 Flash" bind:value={form.name} /></label>
-    <label><span>模型名</span><input class="input" required maxlength="100" placeholder="deepseek-chat" bind:value={form.model} /></label>
-    <label class="wide"><span>模型类型</span><Select
-      label="模型类型"
+    <label><span>{tr('显示名称')}</span><input class="input" required maxlength="64" placeholder="DeepSeek V4 Flash" bind:value={form.name} /></label>
+    <label><span>{tr('模型名')}</span><input class="input" required maxlength="100" placeholder="deepseek-chat" bind:value={form.model} /></label>
+    <label class="wide"><span>{tr('模型类型')}</span><Select
+      label={tr('模型类型')}
       bind:value={form.kind}
-      options={[{ value: 'chat', label: '聊天' }, { value: 'image', label: '生图' }]}
+      options={[{ value: 'chat', label: tr('聊天') }, { value: 'image', label: tr('生图') }]}
       onchange={(kind) => {
         if (kind === 'chat') {
           form.context_window ||= 65536
@@ -609,21 +610,21 @@
         }
       }}
     /></label>
-    <label class="wide"><span>接口地址（到 /v1 为止）</span><input class="input" required maxlength="300" placeholder="https://api.deepseek.com" bind:value={form.base_url} /></label>
+    <label class="wide"><span>{tr('接口地址（到 /v1 为止）')}</span><input class="input" required maxlength="300" placeholder="https://api.deepseek.com" bind:value={form.base_url} /></label>
     <label class="wide">
       <span>API Key</span>
-      <input class="input" type="password" autocomplete="off" maxlength="300" disabled={!models.keysAllowed} placeholder={form.key_hint ? `已保存 ${form.key_hint}，留空不变` : '不需要 Key 的留空'} bind:value={form.api_key} />
+      <input class="input" type="password" autocomplete="off" maxlength="300" disabled={!models.keysAllowed} placeholder={form.key_hint ? tr('已保存 {0}，留空不变', form.key_hint) : tr('不需要 Key 的留空')} bind:value={form.api_key} />
     </label>
     {@render advancedFields(form, editing.busy, true)}
     {#if editing.error}<p class="error-text wide">{editing.error}</p>{/if}
     <div class="actions wide">
-      <button type="button" class="btn" onclick={() => (editing.open = false)}>取消</button>
-      <button class="btn primary" disabled={editing.busy}>保存</button>
+      <button type="button" class="btn" onclick={() => (editing.open = false)}>{tr('取消')}</button>
+      <button class="btn primary" disabled={editing.busy}>{tr('保存')}</button>
     </div>
   </form>
 </Dialog>
 
-<Dialog bind:open={quotaEdit.open} title={`${quotaEdit.row?.kindName ?? ''}「${quotaEdit.row?.name ?? ''}」的额度`}>
+<Dialog bind:open={quotaEdit.open} title={tr('{0}「{1}」的额度', quotaEdit.row?.kindName ?? '', quotaEdit.row?.name ?? '')}>
   <form class="model" onsubmit={saveQuota}>
     {#snippet amountField(name, field, max, site, unit)}
       {@const v = quotaValue(quotaEdit[field])}
@@ -636,25 +637,25 @@
             type="number"
             min="-1"
             {max}
-            placeholder={`跟随站点（${plainAmount(site, unit)}）`}
+            placeholder={tr('跟随站点（{0}）', plainAmount(site, unit))}
             value={v ?? ''}
             oninput={(e) => (quotaEdit[field] = e.currentTarget.value === '' ? '' : Number(e.currentTarget.value))}
           />
-          <button type="button" class="btn small" class:on={v === null} onclick={() => (quotaEdit[field] = '')}>跟随站点</button>
-          <button type="button" class="btn small" class:on={v !== null && v < 0} onclick={() => (quotaEdit[field] = -1)}>不限</button>
+          <button type="button" class="btn small" class:on={v === null} onclick={() => (quotaEdit[field] = '')}>{tr('跟随站点')}</button>
+          <button type="button" class="btn small" class:on={v !== null && v < 0} onclick={() => (quotaEdit[field] = -1)}>{tr('不限')}</button>
         </div>
         <p class="muted small">
-          {v === null ? `跟随站点：${plainAmount(site, unit)}` : v < 0 ? '不限' : v === 0 ? '不给：只符合这一条的人不能用；还符合别的、给得更多的，按更多的算' : `每人每天 ${v.toLocaleString()}${unit}`}
+          {v === null ? tr('跟随站点：{0}', plainAmount(site, unit)) : v < 0 ? tr('不限') : v === 0 ? tr('不给：只符合这一条的人不能用；还符合别的、给得更多的，按更多的算') : tr('每人每天 {0}{1}', v.toLocaleString(language.locale), unit)}
         </p>
       </div>
     {/snippet}
-    {@render amountField('每人每天的模型额度（tokens）', 'tokens', 1000000000, quotas.daily_tokens, '')}
-    {@render amountField('每人每天的联网次数', 'web', 100000, quotas.web_daily, ' 次')}
-    <p class="muted small wide">-1 不限，0 不给，留空跟随站点。</p>
+    {@render amountField(tr('每人每天的模型额度（tokens）'), 'tokens', 1000000000, quotas.daily_tokens, '')}
+    {@render amountField(tr('每人每天的联网次数'), 'web', 100000, quotas.web_daily, tr('次'))}
+    <p class="muted small wide">{tr('-1 不限，0 不给，留空跟随站点。')}</p>
     {#if quotaEdit.error}<p class="error-text wide">{quotaEdit.error}</p>{/if}
     <div class="actions wide">
-      <button type="button" class="btn" onclick={() => (quotaEdit.open = false)}>取消</button>
-      <button class="btn primary" disabled={quotaEdit.busy}>保存</button>
+      <button type="button" class="btn" onclick={() => (quotaEdit.open = false)}>{tr('取消')}</button>
+      <button class="btn primary" disabled={quotaEdit.busy}>{tr('保存')}</button>
     </div>
   </form>
 </Dialog>

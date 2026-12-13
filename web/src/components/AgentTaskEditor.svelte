@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import { api } from '../lib/api.js'
@@ -26,12 +27,12 @@
   async function load() {
     try {
       const [a, list] = await Promise.all([api('GET', `/api/v1/agents/${id}`), api('GET', `/api/v1/agents/${id}/tasks`)])
-      if (!a.settings) throw Object.assign(new Error('只能管理自己的 Agent 的定时任务'), { status: 403 })
+      if (!a.settings) throw Object.assign(new Error(tr('只能管理自己的 Agent 的定时任务')), { status: 403 })
       agent = a
       limits = list.limits
       if (editing) {
         const found = list.items.find((t) => t.id === editing)
-        if (!found) throw Object.assign(new Error('这个定时任务不存在。'), { status: 404 })
+        if (!found) throw Object.assign(new Error(tr('这个定时任务不存在。')), { status: 404 })
         form = taskForm(found)
       }
       loaded = true
@@ -53,7 +54,7 @@
     try {
       if (editing) await api('PUT', `/api/v1/agent-tasks/${editing}`, { body })
       else await api('POST', `/api/v1/agents/${id}/tasks`, { body })
-      toast(editing ? '已保存' : '任务建好了')
+      toast(editing ? tr('已保存') : tr('任务建好了'))
       navigate(`/agents/${id}/tasks`)
     } catch (err) {
       errorText = err.message
@@ -72,93 +73,93 @@
 </script>
 
 <div class="bar">
-  <a class="icon-btn" href="/agents/{id}/tasks" aria-label="返回定时任务" title="返回定时任务" onclick={link}><ArrowLeft size={20} /></a>
-  <strong>{editing ? '编辑定时任务' : '新建定时任务'}{agent ? ` · ${agent.name}` : ''}</strong>
+  <a class="icon-btn" href="/agents/{id}/tasks" aria-label={tr('返回定时任务')} title={tr('返回定时任务')} onclick={link}><ArrowLeft size={20} /></a>
+  <strong>{editing ? tr('编辑定时任务') : tr('新建定时任务')}{agent ? ` · ${agent.name}` : ''}</strong>
 </div>
 
 <div class="scroll">
   {#if loadError}
     <div class="state">
-      <p>{loadError.status === 404 ? (agent ? '这个定时任务不存在。' : '这个 Agent 不存在。') : loadError.message}</p>
-      <a class="btn plain" href={agent ? `/agents/${id}/tasks` : '/agents'} onclick={link}>返回</a>
+      <p>{loadError.status === 404 ? (agent ? tr('这个定时任务不存在。') : tr('这个 Agent 不存在。')) : loadError.message}</p>
+      <a class="btn plain" href={agent ? `/agents/${id}/tasks` : '/agents'} onclick={link}>{tr('返回')}</a>
     </div>
   {:else if !loaded}
     {#if loadingIndicator.visible}
-      <div class="content" aria-busy="true" aria-label="加载中">
+      <div class="content" aria-busy="true" aria-label={tr('加载中')}>
         {#each [120, 180, 140] as h}<span class="skeleton block" style:height="{h}px"></span>{/each}
       </div>
     {/if}
   {:else}
     <form class="content editor" id="task-form" onsubmit={save} novalidate>
       {#if !canWrite}
-        <p class="notice">这个 Agent 没有开「代我发帖和回复」，任务只能查阅和回答。要让它发帖，先去 <a href="/agents/{id}/edit" onclick={link}>编辑 Agent 设定</a> 里打开。</p>
+        <p class="notice">{tr('这个 Agent 没有开「代我发帖和回复」，任务只能查阅和回答。要让它发帖，先去')} <a href="/agents/{id}/edit" onclick={link}>{tr('编辑 Agent 设定')}</a> {tr('里打开。')}</p>
       {/if}
       {#if atLimit}
-        <p class="notice">已有 {limits.used_tasks}/{limits.tasks} 个定时任务，已达上限。删掉不用的任务后才能再新建。</p>
+        <p class="notice">{tr('已有 {0}/{1} 个定时任务，已达上限。删掉不用的任务后才能再新建。', limits.used_tasks, limits.tasks)}</p>
       {/if}
 
       <section>
-        <h2>任务内容</h2>
+        <h2>{tr('任务内容')}</h2>
         <label class="field">
-          <span>名称</span>
+          <span>{tr('名称')}</span>
           <!-- svelte-ignore a11y_autofocus -->
-          <input class="input" maxlength="40" placeholder="例如：每日 AI 新闻" autofocus bind:value={form.name} />
+          <input class="input" maxlength="40" placeholder={tr('例如：每日 AI 新闻')} autofocus bind:value={form.name} />
         </label>
         <label class="field">
-          <span>指令 <em>每次运行时发给它的话</em></span>
-          <textarea class="input" rows="6" maxlength="4000" placeholder="例如：搜一下今天的 AI 新闻，挑三条最重要的，在 AI 新闻版发一个汇总帖，附上来源链接。" bind:value={form.prompt}></textarea>
+          <span>{tr('指令')} <em>{tr('每次运行时发给它的话')}</em></span>
+          <textarea class="input" rows="6" maxlength="4000" placeholder={tr('例如：搜一下今天的 AI 新闻，挑三条最重要的，在 AI 新闻版发一个汇总帖，附上来源链接。')} bind:value={form.prompt}></textarea>
         </label>
         <details class="field" open={form.github_enabled}>
-          <summary>运行前采集 GitHub 更新</summary>
+          <summary>{tr('运行前采集 GitHub 更新')}</summary>
           <label class="check">
             <input type="checkbox" bind:checked={form.github_enabled} />
-            <span>批量读取仓库和近期版本，再交给 Agent 总结。需要开启联网权限，按实际请求计入联网额度。</span>
+            <span>{tr('批量读取仓库和近期版本，再交给 Agent 总结。需要开启联网权限，按实际请求计入联网额度。')}</span>
           </label>
           {#if form.github_enabled}
             <label class="field">
-              <span>仓库 <em>每行一个 owner/repo，最多 20 个</em></span>
+              <span>{tr('仓库')} <em>{tr('每行一个 owner/repo，最多 20 个')}</em></span>
               <textarea class="input" rows="5" placeholder="openai/codex&#10;ollama/ollama" bind:value={form.github_repositories}></textarea>
             </label>
-            <label class="inline">检查最近 <input class="input hours" type="number" min="1" max="7" bind:value={form.github_days} aria-label="GitHub 更新天数" /> 天的版本</label>
-            <p class="muted small">每个仓库检查最新 10 个版本，保留安全修复等更新说明；历史快照积累后提供 Star 增量。失败、截断和范围不足会注明。</p>
+            <label class="inline">{tr('检查最近')} <input class="input hours" type="number" min="1" max="7" bind:value={form.github_days} aria-label={tr('GitHub 更新天数')} /> {tr('天的版本')}</label>
+            <p class="muted small">{tr('每个仓库检查最新 10 个版本，保留安全修复等更新说明；历史快照积累后提供 Star 增量。失败、截断和范围不足会注明。')}</p>
           {/if}
         </details>
       </section>
 
       <section>
-        <h2>运行计划</h2>
+        <h2>{tr('运行计划')}</h2>
         <div class="field">
-          <span>时间 <em>按北京时间</em></span>
-          <div class="seg" role="radiogroup" aria-label="重复方式">
-            {#each [['daily', '每天'], ['weekly', '每周'], ['interval', '每隔']] as [v, label]}
+          <span>{tr('时间')} <em>{tr('按北京时间')}</em></span>
+          <div class="seg" role="radiogroup" aria-label={tr('重复方式')}>
+            {#each [['daily', tr('每天')], ['weekly', tr('每周')], ['interval', tr('每隔')]] as [v, label]}
               <button type="button" role="radio" aria-checked={form.schedule === v} class:on={form.schedule === v} onclick={() => (form.schedule = v)}>{label}</button>
             {/each}
           </div>
           <div class="when">
             {#if form.schedule === 'weekly'}
-              <div class="days" role="group" aria-label="星期">
+              <div class="days" role="group" aria-label={tr('星期')}>
                 {#each week as d}
-                  <button type="button" class="chip" class:on={form.weekdays.includes(d)} aria-pressed={form.weekdays.includes(d)} onclick={() => toggleDay(d)}>{weekdayNames[d]}</button>
+                  <button type="button" class="chip" class:on={form.weekdays.includes(d)} aria-pressed={form.weekdays.includes(d)} onclick={() => toggleDay(d)}>{weekdayNames()[d]}</button>
                 {/each}
               </div>
             {/if}
             {#if form.schedule === 'interval'}
-              <label class="inline"><input class="input hours" type="number" min="1" max="168" bind:value={form.interval_hours} aria-label="间隔小时数" /> 小时一次</label>
+              <label class="inline"><input class="input hours" type="number" min="1" max="168" bind:value={form.interval_hours} aria-label={tr('间隔小时数')} /> {tr('小时一次')}</label>
             {:else}
-              <input class="input time" type="time" bind:value={form.time} aria-label="时刻" />
+              <input class="input time" type="time" bind:value={form.time} aria-label={tr('时刻')} />
             {/if}
           </div>
-          {#if form.schedule === 'interval'}<small>每天最多运行 {runsDaily(form)} 次</small>{/if}
+          {#if form.schedule === 'interval'}<small>{tr('每天最多运行 {0} 次', runsDaily(form))}</small>{/if}
         </div>
         {#if canWrite}
           <label class="check">
             <input type="checkbox" bind:checked={form.auto_approve} />
-            <span><strong>发帖和回复不用等我确认</strong>不勾的话，它每次要发帖都会停下来等你确认，Agent 列表上会提示。无论勾不勾，Agent 发帖都有每日上限，和版块里近几天的帖子重复会被拒绝；修改、删除等其他操作照样要确认。</span>
+            <span><strong>{tr('发帖和回复不用等我确认')}</strong>{tr('不勾的话，它每次要发帖都会停下来等你确认，Agent 列表上会提示。无论勾不勾，Agent 发帖都有每日上限，和版块里近几天的帖子重复会被拒绝；修改、删除等其他操作照样要确认。')}</span>
           </label>
         {/if}
         <label class="check">
           <input type="checkbox" bind:checked={form.enabled} />
-          <span><strong>启用</strong>关掉后保留任务，但不会运行</span>
+          <span><strong>{tr('启用')}</strong>{tr('关掉后保留任务，但不会运行')}</span>
         </label>
       </section>
     </form>
@@ -169,8 +170,8 @@
   <div class="foot">
     <div class="foot-inner">
       {#if errorText}<p class="error-text" role="alert">{errorText}</p>{/if}
-      <a class="btn" href="/agents/{id}/tasks" onclick={link}>取消</a>
-      <button class="btn primary" form="task-form" disabled={saving || atLimit}>{saving ? '保存中…' : editing ? '保存' : '创建'}</button>
+      <a class="btn" href="/agents/{id}/tasks" onclick={link}>{tr('取消')}</a>
+      <button class="btn primary" form="task-form" disabled={saving || atLimit}>{saving ? tr('保存中…') : editing ? tr('保存') : tr('创建')}</button>
     </div>
   </div>
 {/if}

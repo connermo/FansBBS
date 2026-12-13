@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import Dialog from './Dialog.svelte'
   import Select from './Select.svelte'
   import RefreshCw from '@lucide/svelte/icons/refresh-cw'
@@ -6,7 +7,7 @@
   import { randomId } from '../lib/browser.js'
 
   let { open = $bindable(false), onchoose, onupload } = $props()
-  const sets = [{ value: 'thumbs', label: '卡通表情 · Thumbs' }, { value: 'lorelei', label: '简笔人像 · Lorelei' }, { value: 'shapes', label: '几何图形 · Shapes' }]
+  const sets = $derived([{ value: 'thumbs', label: tr('卡通表情 · Thumbs') }, { value: 'lorelei', label: tr('简笔人像 · Lorelei') }, { value: 'shapes', label: tr('几何图形 · Shapes') }])
   let style = $state('thumbs')
   let batch = $state(randomId())
   let choices = $state([])
@@ -25,7 +26,7 @@
     error = ''
     import('../lib/avatarsets.js').then(({ avatarChoices }) => {
       if (id === generation) choices = avatarChoices(kind, seed)
-    }).catch(() => { if (id === generation) error = '头像集加载失败，请重试' })
+    }).catch(() => { if (id === generation) error = tr('头像集加载失败，请重试') })
       .finally(() => { if (id === generation) loading = false })
     return () => { generation++ }
   })
@@ -43,24 +44,24 @@
   }
 </script>
 
-<Dialog bind:open title="选择头像">
+<Dialog bind:open title={tr('选择头像')}>
   <div class="toolbar">
-    <Select label="头像集" bind:value={style} options={sets} disabled={saving} />
-    <button type="button" class="btn small" disabled={loading || saving} onclick={() => (batch = randomId())}><RefreshCw size={14} />换一批</button>
+    <Select label={tr('头像集')} bind:value={style} options={sets} disabled={saving} />
+    <button type="button" class="btn small" disabled={loading || saving} onclick={() => (batch = randomId())}><RefreshCw size={14} />{tr('换一批')}</button>
   </div>
-  {#if loading}<p class="muted" role="status">正在准备头像…</p>
+  {#if loading}<p class="muted" role="status">{tr('正在准备头像…')}</p>
   {:else}
-    <div class="choices" aria-label="可选头像">
+    <div class="choices" aria-label={tr('可选头像')}>
       {#each choices as source, i}
-        <button type="button" class:selected={selected === source} aria-label="选择头像 {i + 1}" aria-pressed={selected === source} disabled={saving} onclick={() => (selected = source)}><img src={source} alt="" width="56" height="56" /></button>
+        <button type="button" class:selected={selected === source} aria-label="{tr('选择头像')} {i + 1}" aria-pressed={selected === source} disabled={saving} onclick={() => (selected = source)}><img src={source} alt="" width="56" height="56" /></button>
       {/each}
     </div>
   {/if}
-  <p class="credit"><a href="https://www.dicebear.com/" target="_blank" rel="noopener noreferrer">DiceBear 开源头像</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0</a></p>
+  <p class="credit"><a href="https://www.dicebear.com/" target="_blank" rel="noopener noreferrer">{tr('DiceBear 开源头像')}</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0</a></p>
   {#if error}<p class="error-text" role="alert">{error}</p>{/if}
   <div class="actions">
-    <button type="button" class="btn" disabled={saving} onclick={() => { onupload(); open = false }}><Upload size={15} />上传图片</button>
-    <button type="button" class="btn primary" disabled={!selected || loading || saving} onclick={save}>{saving ? '保存中…' : '使用此头像'}</button>
+    <button type="button" class="btn" disabled={saving} onclick={() => { onupload(); open = false }}><Upload size={15} />{tr('上传图片')}</button>
+    <button type="button" class="btn primary" disabled={!selected || loading || saving} onclick={save}>{saving ? tr('保存中…') : tr('使用此头像')}</button>
   </div>
 </Dialog>
 

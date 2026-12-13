@@ -1,5 +1,4 @@
 <script>
-  import LanguageSelect from './LanguageSelect.svelte'
   import { tr } from '../lib/i18n.svelte.js'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import ClipboardList from '@lucide/svelte/icons/clipboard-list'
@@ -101,7 +100,6 @@
   <div class="brand-row">
     <a class="brand" href="/" title={tip(site.name || 'FansBBS')} onclick={go}><img class="brand-logo" class:has-wordmark={true} src={site.logo || logo} srcset={site.logo ? undefined : `${logo} 1x, ${logo2x} 2x`} alt="" width="30" height="30" /><img class="brand-wordmark" class:default-wordmark={!site.wordmark} src={site.wordmark || defaultWordmark} srcset={site.wordmark ? undefined : `${defaultWordmark} 1x, ${defaultWordmark2x} 2x`} alt={site.name || 'FansBBS'} /></a>
     <div class="appearance">
-      <LanguageSelect />
       <Select
         value={theme.palette}
         options={palettes}
@@ -168,7 +166,7 @@
       </div>
     {:else if forums.items.length === 0}
       <p class="note">
-        {tr('还没有版块。')}{#if isAdmin()}<a href="/admin/forums" onclick={go}>{tr('去创建')}</a>{:else}{tr('管理员可以在管理后台里创建。')}{/if}
+        {tr('还没有版块。')}{' '}{#if isAdmin()}<a href="/admin/forums" onclick={go}>{tr('去创建')}</a>{:else}{tr('管理员可以在管理后台里创建。')}{/if}
       </p>
     {:else}
       {#each sections as section (section.group?.id ?? 0)}

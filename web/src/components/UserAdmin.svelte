@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import Download from '@lucide/svelte/icons/download'
   import { api, download } from '../lib/api.js'
   import AdminToolbar from './AdminToolbar.svelte'
@@ -11,15 +12,15 @@
   import { fullTime } from '../lib/time.js'
   import { roles, muted, suspended } from '../lib/users.js'
 
-  const filters = [
-    { value: '', label: '全部用户' },
-    { value: 'new', label: '最近 7 天注册' },
-    { value: 'staff', label: '版主和管理员' },
-    { value: 'muted', label: '已禁言' },
-    { value: 'suspended', label: '已暂停' },
-    { value: 'unverified', label: '邮箱未验证' },
-    { value: 'closed', label: '已注销' },
-  ]
+  const filters = $derived([
+    { value: '', label: tr('全部用户') },
+    { value: 'new', label: tr('最近 7 天注册') },
+    { value: 'staff', label: tr('版主和管理员') },
+    { value: 'muted', label: tr('已禁言') },
+    { value: 'suspended', label: tr('已暂停') },
+    { value: 'unverified', label: tr('邮箱未验证') },
+    { value: 'closed', label: tr('已注销') },
+  ])
 
   let query = $state('')
   let filter = $state('')
@@ -55,7 +56,7 @@
     exporting = true
     try {
       await download('/api/v1/admin/users/export', `users-${fullTime(new Date()).slice(0, 10)}.csv`)
-      toast('已导出')
+      toast(tr('已导出'))
     } catch (err) {
       toast(err.message)
     } finally {
@@ -63,37 +64,37 @@
     }
   }
 
-  const until = (time) => (time ? `至 ${fullTime(time).slice(0, 16)}` : '')
+  const until = (time) => (time ? tr('至 {0}', fullTime(time).slice(0, 16)) : '')
 
-  const columns = [
-    { key: 'user', label: '用户', width: '22%' },
-    { key: 'email', label: '邮箱' },
-    { key: 'role', label: '角色', width: '96px' },
-    { key: 'trust', label: '信任', width: '64px', align: 'right' },
-    { key: 'state', label: '状态', width: '150px' },
-    { key: 'joined', label: '注册', width: '100px' },
-  ]
+  const columns = $derived([
+    { key: 'user', label: tr('用户'), width: '22%' },
+    { key: 'email', label: tr('邮箱') },
+    { key: 'role', label: tr('角色'), width: '96px' },
+    { key: 'trust', label: tr('信任'), width: '64px', align: 'right' },
+    { key: 'state', label: tr('状态'), width: '150px' },
+    { key: 'joined', label: tr('注册'), width: '100px' },
+  ])
 </script>
 
 <AdminToolbar
-  title="用户"
-  description="角色为「版主」的是全站版主，管理所有版块；只管某个版块的版主在「版块」页指定。信任等级由系统按参与情况提升，也可以手动设置，手动设过的不再自动调整。点用户的名字看详情。"
+  title={tr('用户')}
+  description={tr('角色为「版主」的是全站版主，管理所有版块；只管某个版块的版主在「版块」页指定。信任等级由系统按参与情况提升，也可以手动设置，手动设过的不再自动调整。点用户的名字看详情。')}
   bind:search={query}
-  searchLabel="搜索用户名、昵称或邮箱"
+  searchLabel={tr('搜索用户名、昵称或邮箱')}
   onsearch={() => load(true)}
 >
-  <Select label="筛选用户" bind:value={filter} options={filters} onchange={() => load(true)} />
-  <button class="btn" disabled={exporting} onclick={exportUsers}><Download size={15} />{exporting ? '导出中…' : '导出 CSV'}</button>
+  <Select label={tr('筛选用户')} bind:value={filter} options={filters} onchange={() => load(true)} />
+  <button class="btn" disabled={exporting} onclick={exportUsers}><Download size={15} />{exporting ? tr('导出中…') : tr('导出 CSV')}</button>
 </AdminToolbar>
 
 <DataTable
-  label="用户"
+  label={tr('用户')}
   {columns}
   rows={list.items}
   loading={list.loading}
   error={list.error}
   onretry={() => load(false)}
-  empty="没有找到用户。"
+  empty={tr('没有找到用户。')}
   more={!!list.cursor}
   onmore={() => load(false)}
   rowClass={(user) => (user.anonymized ? 'inactive' : '')}
@@ -109,16 +110,16 @@
       </div>
     {:else if key === 'email'}
       <span class="email">{user.email}</span>
-      {#if !user.email_verified}<span class="tag">未验证</span>{/if}
+      {#if !user.email_verified}<span class="tag">{tr('未验证')}</span>{/if}
     {:else if key === 'role'}
       {roles[user.role]}
     {:else if key === 'trust'}
       {user.trust_level}
     {:else if key === 'state'}
-      {#if user.anonymized}<span class="tag">已注销</span>{/if}
-      {#if muted(user)}<span class="tag warn" title={user.mute_reason}>禁言{until(user.muted_until)}</span>{/if}
-      {#if suspended(user)}<span class="tag danger" title={user.suspend_reason}>已暂停{until(user.suspended_until)}</span>{/if}
-      {#if !user.anonymized && !muted(user) && !suspended(user)}<span class="muted">正常</span>{/if}
+      {#if user.anonymized}<span class="tag">{tr('已注销')}</span>{/if}
+      {#if muted(user)}<span class="tag warn" title={user.mute_reason}>{tr('禁言')}{until(user.muted_until)}</span>{/if}
+      {#if suspended(user)}<span class="tag danger" title={user.suspend_reason}>{tr('已暂停')}{until(user.suspended_until)}</span>{/if}
+      {#if !user.anonymized && !muted(user) && !suspended(user)}<span class="muted">{tr('正常')}</span>{/if}
     {:else if key === 'joined'}
       <span class="date" title={fullTime(user.created_at)}>{fullTime(user.created_at).slice(0, 10)}</span>
     {/if}

@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // The line above an admin table: what the page is, a search box when the
   // records can be searched, filters, and the button that makes a new one,
   // with any lesser buttons (actions) before it.
@@ -9,7 +10,7 @@
     title,
     description = '',
     search = $bindable(null),
-    searchLabel = '搜索',
+    searchLabel = tr('搜索'),
     onsearch = null,
     create = '',
     oncreate = null,
@@ -81,6 +82,12 @@
 
   .acts :global(.btn) {
     gap: 4px;
+  }
+
+  @media (max-width: 767px) {
+    .head { flex-direction: column; gap: 10px; }
+    .acts { flex-wrap: wrap; max-width: 100%; }
+    .text { overflow-wrap: anywhere; }
   }
 
   .bar {

@@ -355,7 +355,7 @@
         }
         continue
       }
-      const mark = `![上传中 ${randomId().slice(0, 8)}…]()`
+      const mark = `![${tr('上传中 {0}…',randomId().slice(0, 8))}]()`
       const at = bodyBox?.selectionStart ?? form.body.length
       const before = form.body.slice(0, at)
       const lead = before && !before.endsWith('\n') ? '\n' : ''

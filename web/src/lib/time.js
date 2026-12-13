@@ -1,4 +1,4 @@
-import { tr } from './i18n.svelte.js'
+import { language, tr } from './i18n.svelte.js'
 const pad = (n) => String(n).padStart(2, '0')
 
 export function fullTime(iso) {
@@ -27,6 +27,11 @@ export function chatTime(iso, now = new Date()) {
   const days = calendarDay(now) - calendarDay(d)
   if (days === 0) return clock
   if (days === 1) return tr('昨天 {0}', clock)
+  if (language.locale === 'en') {
+    const options = days > 1 && days < 7 ? { weekday: 'long' }
+      : { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }
+    return d.toLocaleDateString(language.locale, options) + ' ' + clock
+  }
   if (days > 1 && days < 7) return `星期${'日一二三四五六'[d.getDay()]} ${clock}`
   const date = `${d.getMonth() + 1}月${d.getDate()}日`
   return `${d.getFullYear() === now.getFullYear() ? '' : d.getFullYear() + '年'}${date} ${clock}`
