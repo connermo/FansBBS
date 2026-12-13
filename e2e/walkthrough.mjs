@@ -459,13 +459,14 @@ await page.goto(B + `/p/${fresh.id}`)
 await page.locator('.pane article h1').waitFor()
 step('unread: badge per forum and dot in the list, both gone after opening, also after a reload')
 
-// Only unread: the forum's count opens it filtered; opened posts stay in view.
+// Only unread: select the filter in the sort menu; opened posts stay in view.
 const newA = await call('POST', '/api/v1/posts', { forum_id: forums[0].id, title: '未读筛选 甲', body: '甲' }, admin.token)
 const newB = await call('POST', '/api/v1/posts', { forum_id: forums[0].id, title: '未读筛选 乙', body: '乙' }, admin.token)
 await page.goto(B + '/')
 const kernelItem = page.locator('aside nav a.item', { hasText: '内核技术' })
 await kernelItem.locator('.count', { hasText: '2' }).click()
 await page.waitForURL(B + `/f/${forums[0].id}`)
+await sortBy('只看未读')
 await page.locator('.active-filters .filter', { hasText: '只看未读' }).waitFor()
 await page.locator('.column li', { hasText: '未读筛选 甲' }).waitFor()
 assert.equal(await page.locator('.column li').count(), 2)
@@ -484,7 +485,8 @@ await kernelItem.locator('.count', { hasText: '2' }).waitFor()
 await page.locator('.column li', { hasText: '未读筛选 乙' }).locator('.post-card.unread').waitFor()
 
 // Mark all read, then undo it from the toast.
-await page.getByRole('button', { name: '全部标为已读' }).click()
+await page.getByRole('button', { name: '排序' }).click()
+await page.getByRole('menuitem', { name: '全部标为已读' }).click()
 await page.getByText('已将「内核技术」里 2 篇帖子标为已读').waitFor()
 await page.waitForFunction(() => document.querySelectorAll('aside nav .count').length === 0)
 await shot('10-read-all-undo')
@@ -494,9 +496,11 @@ await kernelItem.locator('.count', { hasText: '2' }).waitFor()
 await page.locator('.column li', { hasText: '未读筛选 甲' }).locator('.post-card.unread').waitFor()
 
 // All read: an empty filtered list says so and offers the rest.
-await page.getByRole('button', { name: '全部标为已读' }).click()
+await page.getByRole('button', { name: '排序' }).click()
+await page.getByRole('menuitem', { name: '全部标为已读' }).click()
 await page.waitForFunction(() => document.querySelectorAll('aside nav .count').length === 0)
 await page.reload()
+await sortBy('只看未读')
 await page.getByText('没有未读的帖子了').waitFor()
 await page.getByRole('button', { name: '查看全部帖子' }).click()
 await page.locator('.column li', { hasText: '未读筛选 甲' }).waitFor()
@@ -505,7 +509,7 @@ await call('DELETE', `/api/v1/posts/${newA.id}`, undefined, admin.token)
 await call('DELETE', `/api/v1/posts/${newB.id}`, undefined, admin.token)
 await page.goto(B + `/p/${fresh.id}`)
 await page.locator('.pane article h1').waitFor()
-step('only unread: from the count, opened posts stay listed; mark unread; mark all read with undo')
+step('only unread: from the sort menu, opened posts stay listed; mark unread; mark all read with undo')
 
 // Like, bookmark, share.
 await page.locator('.actions-row').getByRole('button', { name: '赞', exact: true }).click()
@@ -655,6 +659,7 @@ await page.getByLabel('标题', { exact: true }).fill('')
 await page.getByLabel('正文').fill('')
 await page.waitForFunction(() => localStorage.getItem('fansbbs.draft') === null)
 await page.getByRole('button', { name: '取消' }).click()
+await page.getByRole('dialog', { name: '保存这篇草稿吗？' }).getByRole('button', { name: '放弃草稿' }).click()
 step('draft: kept across a reload, cleared when emptied')
 
 // Profile.
