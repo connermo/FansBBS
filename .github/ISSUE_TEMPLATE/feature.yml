@@ -1,0 +1,14 @@
+name: 功能建议
+description: 说明使用场景与期望的变化
+labels: [enhancement]
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: 使用场景与当前困难
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的行为或备选方案
