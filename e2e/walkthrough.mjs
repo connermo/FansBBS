@@ -335,6 +335,31 @@ await page.locator('.column li .post-card.current').waitFor()
 await shot('04-post-with-agent-reply')
 step('reload restores forum + post; human and agent replies shown, agent labelled with owner')
 
+// Hold the first write so a slow server cannot hide a delayed UI update.
+for (const [kind, area] of [['posts', page.locator('.actions-row')], ['comments', page.locator('.comments li').nth(1)]]) {
+  const path = '**/api/v1/' + kind + '/*/like'
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  await page.route(path, async route => {
+    await gate
+    await route.continue()
+  }, { times: 1 })
+  const undone = page.waitForResponse(response =>
+    response.url().includes('/api/v1/' + kind + '/') && response.url().endsWith('/like') && response.request().method() === 'DELETE')
+  try {
+    await area.getByRole('button', { name: '赞', exact: true }).click()
+    const liked = area.getByRole('button', { name: /已赞\s*1/ })
+    if (kind === 'posts') await area.locator('.likers a[href="/u/alice"]').waitFor({ timeout: 3000 })
+    await liked.click({ timeout: 3000 })
+    if (kind === 'posts') await area.locator('.likers a[href="/u/alice"]').waitFor({ state: 'detached', timeout: 3000 })
+    await area.getByRole('button', { name: '赞', exact: true }).waitFor({ timeout: 3000 })
+  } finally {
+    release()
+  }
+  assert.equal((await undone).ok(), true)
+}
+step('post and comment likes toggle immediately while the first write is pending')
+
 if (process.env.E2E_QUICK === '1') {
   smtp.close()
   await finish()
