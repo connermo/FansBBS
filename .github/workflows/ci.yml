@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
+  backend:
     if: github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -30,14 +30,55 @@ jobs:
           package-manager-cache: false
       - run: corepack enable
       - run: make check
-      - run: make test-web
-      - run: pnpm --dir web build
-      - run: pnpm --dir web size
+      - run: make web
       - run: make test-go
-      - run: docker build --tag fansbbs:pr .
-      - run: pnpm --dir e2e install --frozen-lockfile
-      - run: pnpm --dir e2e exec playwright-core install --with-deps chromium
+
+  browser:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: corepack enable
+      - run: make test-web
+      - run: pnpm install --frozen-lockfile
+        working-directory: e2e
+      - run: pnpm exec playwright-core install --with-deps chromium
+        working-directory: e2e
       - run: E2E_SMOKE=1 make e2e
+      - run: pnpm size
+        working-directory: web
+
+  image:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: docker build --tag fansbbs:pr .
+
+  verify:
+    if: always() && github.event.repository.private == false
+    needs: [backend, browser, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require all test and build jobs
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
 
   dependencies:
     if: github.event_name == 'pull_request' && github.event.repository.private == false

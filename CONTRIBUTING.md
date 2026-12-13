@@ -13,8 +13,8 @@ make test-web
 make web
 make test-go
 make test-db-stop
-pnpm --dir e2e install --frozen-lockfile
-pnpm --dir e2e exec playwright-core install --with-deps chromium
+(cd e2e && pnpm install --frozen-lockfile)
+(cd e2e && pnpm exec playwright-core install --with-deps chromium)
 make e2e
 docker build -t fansbbs:pr .
 ```
