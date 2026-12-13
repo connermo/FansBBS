@@ -19,28 +19,7 @@ import (
 //go:embed quickjs.wasm
 var engine []byte
 var compiledCache = wazero.NewCompilationCache()
-var compileOnce sync.Once
-var compiledEngine wazero.CompiledModule
-var compilerRuntime wazero.Runtime
-var compileError error
-var engineReady = make(chan struct{})
 var engineConfig = wazero.NewRuntimeConfig().WithMemoryLimitPages(MemoryPages).WithCloseOnContextDone(true).WithCompilationCache(compiledCache).WithDebugInfoEnabled(false)
-
-func prepareEngine(ctx context.Context) error {
-	compileOnce.Do(func() {
-		go func() {
-			compilerRuntime = wazero.NewRuntimeWithConfig(context.Background(), engineConfig)
-			compiledEngine, compileError = compilerRuntime.CompileModule(context.Background(), engine)
-			close(engineReady)
-		}()
-	})
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-engineReady:
-		return compileError
-	}
-}
 
 type vm struct {
 	ctx        context.Context
@@ -67,10 +46,12 @@ func newVM(ctx context.Context, tool Tool) (v *vm, err error) {
 			allocated.close()
 		}
 	}()
-	if err = prepareEngine(ctx); err != nil {
+	// Share the machine code cache, but resolve module type IDs in this runtime.
+	v.runtime = wazero.NewRuntimeWithConfig(ctx, engineConfig)
+	compiledEngine, err := v.runtime.CompileModule(ctx, engine)
+	if err != nil {
 		return nil, fmt.Errorf("初始化脚本引擎失败：%w", err)
 	}
-	v.runtime = wazero.NewRuntimeWithConfig(ctx, engineConfig)
 	// No FSConfig, env variables, args, stdin, stdout, network or preopened files.
 	if _, err = wasi_snapshot_preview1.Instantiate(ctx, v.runtime); err != nil {
 		return nil, err
