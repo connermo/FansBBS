@@ -65,15 +65,15 @@ curl http://localhost:8080/healthz
 
 小变更只提交、同步和按需部署，不单独打版本标签；累积到正式版本后再发版。
 
-推送 `vMAJOR.MINOR.PATCH` 标签会触发 `.github/workflows/release.yml`：运行前后端测试、发布 amd64 镜像到 GHCR、创建 GitHub Release，再部署到 `199.102.216.212`。服务器按镜像摘要拉取，使用 `/home/connermo/work/fansbbs` 下的标准与 HTTPS Compose 配置；现有数据卷和密钥保留。
+合并到 master 后，Release candidate 并行运行测试和构建 amd64 镜像。发布前先在 CHANGELOG.md 顶部添加待发布版本并合并，工作流会将版本和提交写入镜像。验证成功后保存摘要记录 3 天。
 
-日常发版（示例版本号每次递增）：
+在对应提交上推送版本标签。Release 会核对 master 上的工作流、提交、版本和镜像摘要，再将同一镜像发布到 GHCR 的版本标签和 latest。缺少匹配记录时，会并行重跑测试和构建。以下示例假设 origin 指向 GitHub。
 
 ```sh
-git push github master
-git tag -a v0.1.1 -m 'Release v0.1.1'
-git push github v0.1.1
-git push origin master --tags
+git switch master
+git pull --ff-only origin master
+git tag -a v0.2.4 -m 'Release v0.2.4'
+git push origin v0.2.4
 gh run list --workflow release.yml
 gh run watch
 ```

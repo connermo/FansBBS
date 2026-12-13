@@ -29,10 +29,16 @@ compose=(docker compose -f docker-compose.yml -f docker-compose.public.yml -f "$
 for attempt in $(seq 1 60); do
   healthy=true
   for container in $("${compose[@]}" ps -q app); do
+    [[ $(docker inspect --format '{{.Config.Image}}' "$container") == "$image" ]] || healthy=false
+    [[ $(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container") == "$release_commit" ]] || healthy=false
+    [[ $(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$container") == "$release_tag" ]] || healthy=false
     address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$container")
     curl -fsS --max-time 3 "http://$address:8080/healthz" >/dev/null 2>&1 || healthy=false
   done
-  if [[ $("${compose[@]}" ps -q app | wc -l) -gt 0 ]] && $healthy && curl -fsS --max-time 3 http://127.0.0.1:8080/healthz >/dev/null; then
+  if [[ $("${compose[@]}" ps -q app | wc -l) -gt 0 ]] && $healthy &&
+    curl -fsS --max-time 3 http://127.0.0.1:8080/healthz >/dev/null &&
+    curl -fsS --max-time 3 http://127.0.0.1:8080/api/v1/site >/dev/null &&
+    curl -fsS --max-time 3 http://127.0.0.1:8080/ >/dev/null; then
     printf '%s %s %s\n' "$release_tag" "$release_commit" "$image" > "$release_state/current"
     echo "Deployed $release_tag ($release_commit)"
     exit 0

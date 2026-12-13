@@ -13,71 +13,69 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
+  lookup:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:pg18
-        env:
-          POSTGRES_PASSWORD: test
-          POSTGRES_DB: fansbbs_test
-        ports:
-          - 55432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d fansbbs_test"
-          --health-interval 5s --health-timeout 5s --health-retries 20
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      digest: ${{ steps.find.outputs.digest }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: go.mod
-          cache: true
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
-        working-directory: web
-      - run: pnpm test
-        working-directory: web
-      - run: pnpm build
-        working-directory: web
-      - run: go test ./... -count=1 -p 1
+          fetch-depth: 0
+          persist-credentials: false
+      - id: find
         env:
-          TEST_DATABASE_URL: postgres://postgres:test@127.0.0.1:55432/fansbbs_test
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/find-candidate.sh
+
+  rebuild:
+    needs: lookup
+    if: needs.lookup.outputs.digest == ''
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/candidate.yml
 
   publish:
-    needs: test
+    needs: [lookup, rebuild]
+    if: >-
+      !cancelled() && needs.lookup.result == 'success' &&
+      (needs.rebuild.result == 'success' || needs.lookup.outputs.digest != '')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       packages: write
     outputs:
-      digest: ${{ steps.build.outputs.digest }}
+      digest: ${{ steps.promote.outputs.digest }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and publish image
-        id: build
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
-        with:
-          context: .
-          build-args: |
-            VERSION=${{ github.ref_name }}
-            REVISION=${{ github.sha }}
-          push: true
-          platforms: linux/amd64
-          tags: |
-            ghcr.io/connermo/fansbbs:${{ github.ref_name }}
-            ghcr.io/connermo/fansbbs:latest
-          labels: org.opencontainers.image.source=https://github.com/connermo/fansbbs
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - name: Promote the verified image by digest
+        id: promote
+        env:
+          DIGEST: ${{ needs.lookup.outputs.digest || needs.rebuild.outputs.digest }}
+        shell: bash
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          image=ghcr.io/connermo/fansbbs
+          docker buildx imagetools create --prefer-index=false \
+            -t "$image:$GITHUB_REF_NAME" -t "$image:latest" "$image@$DIGEST"
+          for tag in "$GITHUB_REF_NAME" latest; do
+            actual=$(docker buildx imagetools inspect "$image:$tag" --format '{{.Manifest.Digest}}')
+            [[ "$actual" == "$DIGEST" ]]
+          done
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -102,6 +100,7 @@ jobs:
   deploy:
     environment: production
     needs: publish
+    if: "!cancelled() && needs.publish.result == 'success'"
     runs-on: ubuntu-latest
     permissions:
       contents: read
