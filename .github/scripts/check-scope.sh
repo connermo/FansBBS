@@ -10,7 +10,7 @@ full_suite() { backend=true; browser=true; web=true; image=true; }
 if [[ -n ${BASE_SHA:-} ]] && git diff --no-renames --name-only -z "$BASE_SHA" HEAD > "$RUNNER_TEMP/changes"; then
   while IFS= read -r -d '' file; do
     case "$file" in
-      docs/*|README.md|CHANGELOG.md|CONTRIBUTING.md|CODE_OF_CONDUCT.md|SECURITY.md) ;;
+      docs/*|AGENTS.md|README.md|CHANGELOG.md|CONTRIBUTING.md|CODE_OF_CONDUCT.md|SECURITY.md) ;;
       Dockerfile|.dockerignore) image=true ;;
       web/src/*|web/public/*|web/index.html) web=true; browser=true ;;
       web/embed.go|go.mod|go.sum|internal/*|cmd/*|bench/*) backend=true; browser=true; image=true ;;
