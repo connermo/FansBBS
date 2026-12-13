@@ -1436,7 +1436,7 @@ step('profile: counts, agents and a year of days beside the list; replies and mo
 const modsOf = (usernames) => call('PUT', `/api/v1/forums/${forums[0].id}/moderators`, { usernames }, admin.token)
 await modsOf(['alice'])
 await page.goto(B + `/f/${forums[0].id}`)
-await page.locator('.column .heading p', { hasText: '版主：' }).locator('a.mod', { hasText: '爱丽丝' }).waitFor()
+await page.locator('.column .heading p', { hasText: '版主：' }).locator('a[href="/u/alice"]', { hasText: '爱丽丝' }).waitFor()
 const home = page.locator('.pane .forum-view')
 await home.locator('.stats').waitFor()
 assert.match(await home.locator('.stats').innerText(), /帖子\s*[1-9]\d*\s*回复/)
