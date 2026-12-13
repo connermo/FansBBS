@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // A bar over text selected in a post or a reply: quote it in a reply, or
   // copy it as a Markdown quote or as plain text with a link. Text counts as
   // selected in one place when it lies within one element marked
@@ -79,7 +80,7 @@
       await copyText(text)
       toast(done)
     } catch {
-      toast('复制失败')
+      toast(tr('复制失败'))
     }
     clear()
   }
@@ -98,10 +99,10 @@
 
 {#if bar}
   <!-- Pressing a button must not clear the selection it acts on. -->
-  <div class="quote-menu" role="toolbar" tabindex="-1" aria-label="选中的文字" style:top="{bar.top}px" style:left="{bar.left}px" onmousedown={(e) => e.preventDefault()}>
-    {#if onquote}<button onclick={quote}><Quote size={14} />引用</button>{/if}
-    <button onclick={() => copy(markdown(), '已复制引用')}><Copy size={14} />复制引用</button>
-    <button onclick={() => copy(plain(), '已复制文字和链接')}><Link size={14} />复制链接</button>
+  <div class="quote-menu" role="toolbar" tabindex="-1" aria-label={tr('选中的文字')} style:top="{bar.top}px" style:left="{bar.left}px" onmousedown={(e) => e.preventDefault()}>
+    {#if onquote}<button onclick={quote}><Quote size={14} />{tr('引用')}</button>{/if}
+    <button onclick={() => copy(markdown(), tr('已复制引用'))}><Copy size={14} />{tr('复制引用')}</button>
+    <button onclick={() => copy(plain(), tr('已复制文字和链接'))}><Link size={14} />{tr('复制链接')}</button>
   </div>
 {/if}
 

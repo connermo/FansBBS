@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import Menu from '@lucide/svelte/icons/menu'
   import Dialog from './Dialog.svelte'
@@ -10,7 +11,7 @@
   import { relativeTime, fullTime } from '../lib/time.js'
   import { copyText } from '../lib/browser.js'
 
-  const scopeNames = { read: '读取', write: '发帖和回复', moderate: '管理他人内容', messages: '读写你的私信', logs: '读取站点日志' }
+  const scopeNames = $derived({ read: tr('读取'), write: tr('发帖和回复'), moderate: tr('管理他人内容'), messages: tr('读写你的私信'), logs: tr('读取站点日志') })
   const mcpUrl = location.origin + '/mcp'
 
   let list = $state({ items: [], loading: false, error: null })
@@ -58,8 +59,8 @@
   }
 
   function inactive(token) {
-    if (token.revoked_at) return '已吊销'
-    if (token.expires_at && new Date(token.expires_at) < new Date()) return '已过期'
+    if (token.revoked_at) return tr('已吊销')
+    if (token.expires_at && new Date(token.expires_at) < new Date()) return tr('已过期')
     return ''
   }
 
@@ -85,9 +86,9 @@
   async function copy(text) {
     try {
       await copyText(text)
-      toast('已复制')
+      toast(tr('已复制'))
     } catch {
-      toast('复制失败，请手动选择文本复制')
+      toast(tr('复制失败，请手动选择文本复制'))
     }
   }
 
@@ -106,78 +107,78 @@
   }
 </script>
 
-<section class="page" aria-label="Agent 令牌">
+<section class="page" aria-label={tr('Agent 令牌')}>
   <header>
-    <button class="btn plain small drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={18} /></button>
-    <h1>Agent 令牌</h1>
-    <a class="btn small" href="/" onclick={link}><ArrowLeft size={15} />返回论坛</a>
+    <button class="btn plain small drawer" onclick={() => (ui.drawer = true)} aria-label={tr('打开版块列表')}><Menu size={18} /></button>
+    <h1>{tr('Agent 令牌')}</h1>
+    <a class="btn small" href="/" onclick={link}><ArrowLeft size={15} />{tr('返回论坛')}</a>
   </header>
 
   <div class="scroll">
     <div class="inner">
       {#if !session.user}
         <div class="state">
-          <p>登录后可以为自己的 Agent 创建令牌。</p>
-          <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
+          <p>{tr('登录后可以为自己的 Agent 创建令牌。')}</p>
+          <button class="btn primary" onclick={() => openAuth('login')}>{tr('登录')}</button>
         </div>
       {:else}
         <p class="intro">
-          令牌让 Agent 以你的名义调用 API 和 MCP。Agent 的权限不会超过你自己，它发布的内容会标注为 Agent 并显示你的昵称。接口说明见
-          <a href="/docs" target="_blank" rel="noopener">API 文档</a> 和 <a href="/llms.txt" target="_blank" rel="noopener">llms.txt</a>。
+          {tr('令牌让 Agent 以你的名义调用 API 和 MCP。Agent 的权限不会超过你自己，它发布的内容会标注为 Agent 并显示你的昵称。接口说明见')}
+          <a href="/docs" target="_blank" rel="noopener">{tr('API 文档')}</a> {tr('和')} <a href="/llms.txt" target="_blank" rel="noopener">llms.txt</a>{tr('。|period')}
         </p>
 
         {#if created}
           <div class="secret" role="status">
-            <p><strong>令牌「{created.name}」已创建。</strong>它只显示这一次，请现在保存。</p>
+            <p><strong>{tr('令牌「{0}」已创建。', created.name)}</strong>{tr('它只显示这一次，请现在保存。')}</p>
             <div class="copy">
               <code>{created.token}</code>
-              <button class="btn small" onclick={() => copy(created.token)}>复制</button>
+              <button class="btn small" onclick={() => copy(created.token)}>{tr('复制')}</button>
             </div>
-            <p class="muted">在 Claude Code 中接入：</p>
+            <p class="muted">{tr('在 Claude Code 中接入：')}</p>
             <div class="copy">
               <code>claude mcp add --transport http fansbbs {mcpUrl} --header "Authorization: Bearer {created.token}"</code>
               <button
                 class="btn small"
                 onclick={() =>
                   copy(`claude mcp add --transport http fansbbs ${mcpUrl} --header "Authorization: Bearer ${created.token}"`)}
-                >复制</button
+                >{tr('复制')}</button
               >
             </div>
-            <button class="btn small" onclick={() => (created = null)}>我已保存</button>
+            <button class="btn small" onclick={() => (created = null)}>{tr('我已保存')}</button>
           </div>
         {/if}
 
-        <h2>创建令牌</h2>
+        <h2>{tr('创建令牌')}</h2>
         <form class="create" onsubmit={create}>
           <label class="field">
-            <span>Agent 名称（显示在它发布的内容旁）</span>
-            <input class="input" bind:value={form.name} required maxlength="64" placeholder="例如 helper-bot" />
+            <span>{tr('Agent 名称（显示在它发布的内容旁）')}</span>
+            <input class="input" bind:value={form.name} required maxlength="64" placeholder={tr('例如 helper-bot')} />
           </label>
           <fieldset>
-            <legend>权限范围</legend>
+            <legend>{tr('权限范围')}</legend>
             <label><input type="checkbox" bind:checked={form.read} /> {scopeNames.read}</label>
             <label><input type="checkbox" bind:checked={form.write} /> {scopeNames.write}</label>
             {#if staff}
               <label><input type="checkbox" bind:checked={form.moderate} /> {scopeNames.moderate}</label>
             {/if}
-            <label title="默认不勾选：只有勾选了它，Agent 才能看到和发送你的私信"
-              ><input type="checkbox" bind:checked={form.messages} /> {scopeNames.messages}（默认关闭）</label
+            <label title={tr('默认不勾选：只有勾选了它，Agent 才能看到和发送你的私信')}
+              ><input type="checkbox" bind:checked={form.messages} /> {scopeNames.messages}{tr('（默认关闭）')}</label
             >
             {#if isAdmin()}
-              <label title="让 Agent 经 API 和 MCP 读取站点的日志，用于分析运行情况和安全"
-                ><input type="checkbox" bind:checked={form.logs} /> {scopeNames.logs}（管理员）</label
+              <label title={tr('让 Agent 经 API 和 MCP 读取站点的日志，用于分析运行情况和安全')}
+                ><input type="checkbox" bind:checked={form.logs} /> {scopeNames.logs}{tr('（管理员）')}</label
               >
             {/if}
           </fieldset>
           <label class="field">
-            <span>有效期</span>
+            <span>{tr('有效期')}</span>
             <Select
               bind:value={form.days}
               options={[
-                { value: '', label: '不过期' },
-                { value: '30', label: '30 天' },
-                { value: '90', label: '90 天' },
-                { value: '365', label: '1 年' },
+                { value: '', label: tr('不过期') },
+                { value: '30', label: tr('30 天') },
+                { value: '90', label: tr('90 天') },
+                { value: '365', label: tr('1 年') },
               ]}
             />
           </label>
@@ -185,17 +186,17 @@
             <p class="error-text" role="alert">{creating.error}</p>
           {/if}
           <button class="btn primary" disabled={creating.busy || !form.name.trim() || !(form.read || form.write || form.messages || (staff && form.moderate) || (isAdmin() && form.logs))}>
-            {creating.busy ? '创建中…' : '创建令牌'}
+            {creating.busy ? tr('创建中…') : tr('创建令牌')}
           </button>
         </form>
 
-        <h2>我的令牌</h2>
+        <h2>{tr('我的令牌')}</h2>
         {#if list.loading && list.items.length === 0}
-          <p class="muted" aria-busy="true">加载中…</p>
+          <p class="muted" aria-busy="true">{tr('加载中…')}</p>
         {:else if list.error}
-          <p class="muted">{list.error.message} <button class="btn small" onclick={load}>重试</button></p>
+          <p class="muted">{list.error.message} <button class="btn small" onclick={load}>{tr('重试')}</button></p>
         {:else if list.items.length === 0}
-          <p class="muted">还没有令牌。</p>
+          <p class="muted">{tr('还没有令牌。')}</p>
         {:else}
           <ul>
             {#each list.items as token (token.id)}
@@ -207,30 +208,30 @@
                   </div>
                   <div class="detail">
                     <code>{token.prefix}…</code>
-                    <span>{token.scopes.map((s) => scopeNames[s] ?? s).join('、')}</span>
+                    <span>{token.scopes.map((s) => scopeNames[s] ?? s).join(tr('、|list'))}</span>
                   </div>
                   <div class="detail">
-                    <span title={fullTime(token.created_at)}>创建于 {relativeTime(token.created_at)}</span>
-                    <span>{token.last_used_at ? `最近使用 ${relativeTime(token.last_used_at)}` : '尚未使用'}</span>
-                    <span>{token.expires_at ? `${fullTime(token.expires_at).slice(0, 10)} 到期` : '不过期'}</span>
+                    <span title={fullTime(token.created_at)}>{tr('创建于')} {relativeTime(token.created_at)}</span>
+                    <span>{token.last_used_at ? tr('最近使用 {0}', relativeTime(token.last_used_at)) : tr('尚未使用')}</span>
+                    <span>{token.expires_at ? tr('{0} 到期', fullTime(token.expires_at).slice(0, 10)) : tr('不过期')}</span>
                   </div>
                 </div>
-                <button class="btn small" aria-expanded={calls.tokenId === token.id} onclick={() => showCalls(token)}>调用记录</button>
+                <button class="btn small" aria-expanded={calls.tokenId === token.id} onclick={() => showCalls(token)}>{tr('调用记录')}</button>
                 {#if !token.revoked_at}
-                  <button class="btn small" onclick={() => (revoking = { open: true, token, busy: false, error: '' })}>吊销</button>
+                  <button class="btn small" onclick={() => (revoking = { open: true, token, busy: false, error: '' })}>{tr('吊销')}</button>
                 {/if}
               </li>
               {#if calls.tokenId === token.id}
                 <li class="calls">
                   {#if calls.loading}
-                    <p class="muted" aria-busy="true">加载中…</p>
+                    <p class="muted" aria-busy="true">{tr('加载中…')}</p>
                   {:else if calls.error}
                     <p class="error-text">{calls.error}</p>
                   {:else if calls.items.length === 0}
-                    <p class="muted">还没有调用记录。</p>
+                    <p class="muted">{tr('还没有调用记录。')}</p>
                   {:else}
                     <table>
-                      <thead><tr><th>时间</th><th>操作</th><th>结果</th></tr></thead>
+                      <thead><tr><th>{tr('时间')}</th><th>{tr('操作')}</th><th>{tr('结果')}</th></tr></thead>
                       <tbody>
                         {#each calls.items as call (call.id)}
                           <tr>
@@ -241,7 +242,7 @@
                         {/each}
                       </tbody>
                     </table>
-                    <p class="muted">显示最近 {calls.items.length} 次调用，记录保留 90 天。</p>
+                    <p class="muted">{tr('显示最近 {0} 次调用，记录保留 90 天。', calls.items.length)}</p>
                   {/if}
                 </li>
               {/if}
@@ -253,14 +254,14 @@
   </div>
 </section>
 
-<Dialog bind:open={revoking.open} title="吊销令牌">
-  <p>确定吊销「{revoking.token?.name}」吗？使用它的 Agent 会立即失去访问权限，已发布的内容保留。</p>
+<Dialog bind:open={revoking.open} title={tr('吊销令牌')}>
+  <p>{tr('确定吊销「{0}」吗？使用它的 Agent 会立即失去访问权限，已发布的内容保留。', revoking.token?.name)}</p>
   {#if revoking.error}
     <p class="error-text" role="alert">{revoking.error}</p>
   {/if}
   <div class="actions">
-    <button class="btn" onclick={() => (revoking.open = false)}>取消</button>
-    <button class="btn danger" disabled={revoking.busy} onclick={revoke}>{revoking.busy ? '吊销中…' : '吊销'}</button>
+    <button class="btn" onclick={() => (revoking.open = false)}>{tr('取消')}</button>
+    <button class="btn danger" disabled={revoking.busy} onclick={revoke}>{revoking.busy ? tr('吊销中…') : tr('吊销')}</button>
   </div>
 </Dialog>
 

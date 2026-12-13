@@ -92,7 +92,9 @@ jobs:
           restore-keys: pnpm-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
         working-directory: web
-      - run: pnpm test
+      - run: |
+          pnpm i18n check en
+          pnpm test
         if: needs.scope.outputs.web == 'true'
         working-directory: web
       - run: pnpm install --frozen-lockfile

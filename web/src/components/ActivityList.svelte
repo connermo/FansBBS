@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   // What a user posted and replied on their page: newest first, or what
   // was liked most first. kind narrows to their replies.
@@ -47,7 +48,7 @@
       <li>
         <a href={postHref(item.post.id)} class:current={route.postId === item.post.id} onclick={link}>
           <span class="meta">
-            {#if item.kind === 'reply'}<MessageSquare size={13} />回复了{:else}<FileText size={13} />发布了{/if}
+            {#if item.kind === 'reply'}<MessageSquare size={13} />{tr('回复了')}{:else}<FileText size={13} />{tr('发布了')}{/if}
             {#if item.agent && !agentId}<span class="agent">（{item.agent.name}）</span>{/if}
             {#if order === 'likes'}<span class="likes"><ThumbsUp size={12} />{item.like_count}</span>{/if}
             <time datetime={item.created_at} title={fullTime(item.created_at)}>{relativeTime(item.created_at)}</time>
@@ -60,15 +61,15 @@
   </ul>
 {/if}
 {#if list.loading}
-  {#if loadingIndicator.visible}<p class="state" aria-busy="true">加载中…</p>{/if}
+  {#if loadingIndicator.visible}<p class="state" aria-busy="true">{tr('加载中…')}</p>{/if}
 {:else if list.error}
   <div class="state">
     <p>{list.error.message}</p>
-    <button class="btn" onclick={loadMore}>重试</button>
+    <button class="btn" onclick={loadMore}>{tr('重试')}</button>
   </div>
 {:else if list.items.length === 0}
   <div class="state">
-    <p>{order === 'likes' ? '还没有获得过赞。' : kind === 'reply' ? '还没有回复过。' : '还没有发过帖子或回复。'}</p>
+    <p>{order === 'likes' ? tr('还没有获得过赞。') : kind === 'reply' ? tr('还没有回复过。') : tr('还没有发过帖子或回复。')}</p>
   </div>
 {:else if !list.done}
   <div use:nearEnd></div>

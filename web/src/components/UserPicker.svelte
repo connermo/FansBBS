@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // A box to pick a person by typing part of their name: matches show below
   // it as one types. Enter or a click picks the one highlighted; with no
   // match shown yet, Enter takes the one match, or the name as typed.
@@ -8,7 +9,7 @@
 
   // onpick gets { username, display_name, ... }. exclude are usernames not
   // to offer, those already chosen.
-  let { onpick, label = '用户名', placeholder = '输入用户名或昵称搜索', exclude = [], clear = true, showSelected = false, value = $bindable('') } = $props()
+  let { onpick, label = tr('用户名'), placeholder = tr('输入用户名或昵称搜索'), exclude = [], clear = true, showSelected = false, value = $bindable('') } = $props()
 
   let input = $state(), changeButton = $state(), selected = $state(null)
   let matches = $state([])
@@ -129,10 +130,10 @@
 <svelte:window onresize={() => open && measure()} onscroll={() => open && measure()} />
 
 {#if showSelected && selected && !clear}
- <div class="selected-user" aria-label={`已选${label}`}>
+ <div class="selected-user" aria-label={tr('已选{0}', label)}>
   <Avatar user={selected} size={32} />
   <span class="selected-names"><strong>{selected.display_name || selected.username}</strong><span>@{selected.username}</span></span>
-  <button class="change-user" type="button" bind:this={changeButton} aria-label={`更换${label}`} onclick={clearSelected}>更换</button>
+  <button class="change-user" type="button" bind:this={changeButton} aria-label={tr('更换{0}', label)} onclick={clearSelected}>{tr('更换')}</button>
  </div>
 {:else}
 <input
@@ -155,7 +156,7 @@
 />
 {/if}
 {#if open && offered.length > 0}
-  <ul class="matches" id={id} role="listbox" aria-label="匹配的用户" style:top="{place.top}px" style:left="{place.left}px" style:width="{place.width}px">
+  <ul class="matches" id={id} role="listbox" aria-label={tr('匹配的用户')} style:top="{place.top}px" style:left="{place.left}px" style:width="{place.width}px">
     {#each offered as user, i (user.id)}
       <li id="{id}-{i}" role="option" aria-selected={i === at}>
         <button type="button" tabindex="-1" class:on={i === at} onmousedown={(event) => event.preventDefault()} onclick={() => pick(user)}>

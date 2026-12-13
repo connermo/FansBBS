@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import X from '@lucide/svelte/icons/x'
   // A modal on the native <dialog>, which traps focus and closes on Escape.
   // It rises in and sinks away as its backdrop fades; large is for the few
@@ -52,7 +53,7 @@
   }} oncancel={cancel} onanimationend={gone} aria-label={title} tabindex="-1">
   <header>
     <h2>{title}</h2>
-    <button class="btn plain small" type="button" bind:this={closeButton} onclick={() => (open = false)} aria-label="关闭"><X size={large ? 20 : 16} /></button>
+    <button class="btn plain small" type="button" bind:this={closeButton} onclick={() => (open = false)} aria-label={tr('关闭')}><X size={large ? 20 : 16} /></button>
   </header>
   {#if open || closing}
     <div class="body">{@render children()}</div>

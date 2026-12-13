@@ -1,10 +1,11 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
  import { untrack } from 'svelte'
  import X from '@lucide/svelte/icons/x'
  import Avatar from './Avatar.svelte'
  import UserPicker from './UserPicker.svelte'
  import { api } from '../lib/api.js'
- let { value = $bindable([]), label = '负责人', limit = 20 } = $props()
+ let { value = $bindable([]), label = tr('负责人'), limit = 20 } = $props()
  let error = $state('')
  // Older local drafts contain usernames only. Resolve their profile without
  // putting a removed member back when a request finishes late.
@@ -19,7 +20,7 @@
  })
  function add(user) {
   error = ''
-  if (!user.id) { error = '未找到该用户，请从搜索结果中选择'; return }
+  if (!user.id) { error = tr('未找到该用户，请从搜索结果中选择'); return }
   if (value.some((u) => u.username.toLowerCase() === user.username.toLowerCase())) return
   if (value.length < limit) value = [...value,user]
  }
@@ -27,13 +28,13 @@
 </script>
 
 <div class="multi-picker">
- {#if value.length}<ul class="selected-users" aria-label={`已选${label}`}>
+ {#if value.length}<ul class="selected-users" aria-label={tr('已选{0}', label)}>
   {#each value as user (user.username)}
-   <li><Avatar user={{...user,id:user.id || 0}} size={28} /><span class="names"><strong>{user.display_name || user.username}</strong><span>@{user.username}</span></span><button type="button" class="icon-btn" aria-label={`移除负责人 @${user.username}`} onclick={() => remove(user.username)}><X size={15} /></button></li>
+   <li><Avatar user={{...user,id:user.id || 0}} size={28} /><span class="names"><strong>{user.display_name || user.username}</strong><span>@{user.username}</span></span><button type="button" class="icon-btn" aria-label={tr('移除负责人 @{0}', user.username)} onclick={() => remove(user.username)}><X size={15} /></button></li>
   {/each}
  </ul>{/if}
- {#if value.length < limit}<UserPicker {label} placeholder={value.length ? '继续添加负责人…' : '输入用户名或昵称，可添加多人'} exclude={value.map((u) => u.username)} onpick={add} />{/if}
- <div class="hint">{value.length} / {limit} 人 · 共同处理，任一负责人可提交成果</div>
+ {#if value.length < limit}<UserPicker {label} placeholder={value.length ? tr('继续添加负责人…') : tr('输入用户名或昵称，可添加多人')} exclude={value.map((u) => u.username)} onpick={add} />{/if}
+ <div class="hint">{value.length} / {limit} {tr('人 · 共同处理，任一负责人可提交成果')}</div>
  {#if error}<p class="error" role="alert">{error}</p>{/if}
 </div>
 

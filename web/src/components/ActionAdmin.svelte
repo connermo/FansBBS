@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // What administrators and moderators did, newest first: who, what, to
   // whom or what, and what changed.
   import AdminToolbar from './AdminToolbar.svelte'
@@ -11,36 +12,36 @@
 
   import { verbs, targetKinds, describe, targetHref } from '../lib/actions.js'
 
-  const kinds = [
-    { value: '', label: '全部操作' },
-    { value: 'user.', label: '用户' },
-    { value: 'post.', label: '帖子' },
-    { value: 'comment.', label: '回复' },
-    { value: 'report.', label: '举报' },
-    { value: 'review.', label: '审核' },
-    { value: 'forum.', label: '版块' },
-    { value: 'group.', label: '群组' },
-    { value: 'badge.', label: '勋章' },
-    { value: 'tag.', label: '标签' },
-    { value: 'setting.', label: '设置' },
-    { value: 'invite.', label: '邀请' },
-    { value: 'token.', label: '令牌' },
-    { value: 'word.', label: '敏感词' },
-    { value: 'mail.', label: '邮件' },
-    { value: 'auto.', label: '系统自动' },
-  ]
+  const kinds = $derived([
+    { value: '', label: tr('全部操作') },
+    { value: 'user.', label: tr('用户') },
+    { value: 'post.', label: tr('帖子') },
+    { value: 'comment.', label: tr('回复') },
+    { value: 'report.', label: tr('举报') },
+    { value: 'review.', label: tr('审核') },
+    { value: 'forum.', label: tr('版块') },
+    { value: 'group.', label: tr('群组') },
+    { value: 'badge.', label: tr('勋章') },
+    { value: 'tag.', label: tr('标签') },
+    { value: 'setting.', label: tr('设置') },
+    { value: 'invite.', label: tr('邀请') },
+    { value: 'token.', label: tr('令牌') },
+    { value: 'word.', label: tr('敏感词') },
+    { value: 'mail.', label: tr('邮件') },
+    { value: 'auto.', label: tr('系统自动') },
+  ])
 
   let kind = $state('')
   let actor = $state('')
   let list = $state({ items: [], cursor: '', loading: false, error: null })
   let generation = 0
-  const columns = [
-    { key: 'time', label: '时间', width: '110px' },
-    { key: 'actor', label: '操作人', width: '160px' },
-    { key: 'action', label: '动作', width: '130px' },
-    { key: 'target', label: '对象', width: '22%' },
-    { key: 'details', label: '详情' },
-  ]
+  const columns = $derived([
+    { key: 'time', label: tr('时间'), width: '110px' },
+    { key: 'actor', label: tr('操作人'), width: '160px' },
+    { key: 'action', label: tr('动作'), width: '130px' },
+    { key: 'target', label: tr('对象'), width: '22%' },
+    { key: 'details', label: tr('详情') },
+  ])
 
   load(true)
 
@@ -66,23 +67,23 @@
 </script>
 
 <AdminToolbar
-  title="操作日志"
-  description="管理员和版主做过的每一件事：改角色、禁言、处理帖子、改设置等，以及系统按规则自动做的处理。"
+  title={tr('操作日志')}
+  description={tr('管理员和版主做过的每一件事：改角色、禁言、处理帖子、改设置等，以及系统按规则自动做的处理。')}
   bind:search={actor}
-  searchLabel="按操作人用户名筛选"
+  searchLabel={tr('按操作人用户名筛选')}
   onsearch={() => load(true)}
 >
-  <Select label="操作类型" bind:value={kind} options={kinds} onchange={() => load(true)} />
+  <Select label={tr('操作类型')} bind:value={kind} options={kinds} onchange={() => load(true)} />
 </AdminToolbar>
 
 <DataTable
-  label="操作日志"
+  label={tr('操作日志')}
   {columns}
   rows={list.items}
   loading={list.loading}
   error={list.error}
   onretry={() => load(false)}
-  empty="还没有记录。"
+  empty={tr('还没有记录。')}
   more={!!list.cursor}
   onmore={() => load(false)}
 >
@@ -93,7 +94,7 @@
       {#if a.actor}
         <span class="who"><Avatar user={a.actor} size={20} /><a href={userPath(a.actor.username)} onclick={link}>{a.actor.display_name}</a></span>
       {:else}
-        <span class="muted">系统</span>
+        <span class="muted">{tr('系统')}</span>
       {/if}
     {:else if key === 'action'}
       {verbs[a.action] ?? a.action}

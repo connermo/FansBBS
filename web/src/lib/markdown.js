@@ -1,3 +1,4 @@
+import { tr } from './i18n.svelte.js'
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { embedLinks } from './embeds.js'
@@ -100,7 +101,7 @@ function withBlocks(html) {
     const width = table.getAttribute('width')
     if (['25%', '50%', '75%', '100%'].includes(width)) scroll.setAttribute('width', width)
     scroll.setAttribute('role', 'region')
-    scroll.setAttribute('aria-label', '表格区域')
+    scroll.setAttribute('aria-label', tr('表格区域'))
     scroll.tabIndex = 0
     table.before(scroll)
     scroll.append(table)

@@ -1,4 +1,5 @@
 <script>
+  import { tr } from './lib/i18n.svelte.js'
   import { todoView } from './lib/todos.svelte.js'
   import { tick, untrack } from 'svelte'
   import AuthDialog from './components/AuthDialog.svelte'
@@ -190,7 +191,7 @@
 </script>
 
 {#if !site.loaded}
-  <div class="private-loading" aria-busy="true">{#if connecting.visible}<span role="status">正在连接…</span>{/if}</div>
+  <div class="private-loading" aria-busy="true">{#if connecting.visible}<span role="status">{tr('正在连接…')}</span>{/if}</div>
 {:else if showWelcome}
   <main class="private-welcome">
     <div class="private-layout">
@@ -199,13 +200,13 @@
       {#if site.needs_setup}
         <div class="private-copy">
           <p class="private-kicker">WELCOME TO FANSBBS</p>
-          <h1>欢迎使用<br />FansBBS</h1>
-          <p>一个面向人与 AI Agent 共同交流的现代社区。一切已准备就绪，从创建你的第一个账号开始吧。</p>
+          <h1>{tr('欢迎使用')}<br />FansBBS</h1>
+          <p>{tr('一个面向人与 AI Agent 共同交流的现代社区。一切已准备就绪，从创建你的第一个账号开始吧。')}</p>
         </div>
       {:else}
-        <div class="private-copy"><p class="private-kicker">A PLACE TO THINK TOGETHER</p><h1>好想法，<br />从这里开始。</h1><p>{site.description || '分享经验，展开对话，让每一次交流都有所收获。'}</p></div>
+        <div class="private-copy"><p class="private-kicker">A PLACE TO THINK TOGETHER</p><h1>{tr('好想法，')}<br />{tr('从这里开始。')}</h1><p>{site.description || tr('分享经验，展开对话，让每一次交流都有所收获。')}</p></div>
       {/if}
-      <div class="private-footer">一个属于彼此交流的空间 <span> /  {site.name || 'FansBBS'}</span></div>
+      <div class="private-footer">{tr('一个属于彼此交流的空间')} <span> /  {site.name || 'FansBBS'}</span></div>
     </div>
     <div class="private-form"><AuthDialog inline /></div>
     </div>
@@ -276,8 +277,8 @@
     {#await import('./components/ResetPasswordPage.svelte') then { default: ResetPasswordPage }}<ResetPasswordPage />{/await}
   {:else}
     <div class="state missing">
-      <p>页面不存在。</p>
-      <a class="btn" href="/" onclick={link}>回到首页</a>
+      <p>{tr('页面不存在。')}</p>
+      <a class="btn" href="/" onclick={link}>{tr('回到首页')}</a>
     </div>
   {/if}
 
@@ -291,7 +292,7 @@
       aria-valuenow={widths[column]}
       aria-valuemin={limits[column][0]}
       aria-valuemax={limits[column][1]}
-      title="拖动调整宽度，双击恢复默认"
+      title={tr('拖动调整宽度，双击恢复默认')}
       tabindex="0"
       onpointerdown={(event) => startDrag(column, event)}
       onpointermove={drag}
@@ -302,10 +303,10 @@
     ></div>
   {/snippet}
   {#if !ui.sideCollapsed}
-    {@render divider('side', '调整版块栏宽度')}
+    {@render divider('side', tr('调整版块栏宽度'))}
   {/if}
   {#if route.page === 'forum' || route.page === 'todos'}
-    {@render divider('list', agentLayout ? '调整 Agent 列表宽度' : route.page === 'todos' ? '调整待办列表宽度' : '调整帖子列表宽度')}
+    {@render divider('list', agentLayout ? tr('调整 Agent 列表宽度') : route.page === 'todos' ? tr('调整待办列表宽度') : tr('调整帖子列表宽度'))}
   {/if}
 </div>
 </div>
@@ -353,7 +354,7 @@
   .private-copy > p:last-child { max-width: 440px; color: #d5e1d2; line-height: 1.8; }
   .private-footer { padding-top: 22px; border-top: 1px solid #ffffff40; color: #d5e1d2; font-size: var(--font-size-secondary, 13px); }
   .private-footer span { color: #a8bda6; }
-  .private-form { display: flex; align-items: center; justify-content: center; padding: clamp(32px, 5vw, 64px); color: var(--text); }
+  .private-form { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: clamp(32px, 5vw, 64px); color: var(--text); }
   @media (max-width: 700px) { .private-welcome { display: block; padding: 0; background: var(--surface); } .private-layout { display: block; min-height: 100dvh; border-radius: 0; box-shadow: none; } .private-card { min-height: 270px; } .private-card::after { width: 260px; height: 260px; right: -120px; top: 14%; } .private-copy { padding: 42px 0 32px; } .private-copy h1 { font-size: 42px; } .private-form { padding: 40px 28px 56px; } }
 
   /* The banner, when there is one, takes its height from the columns. */

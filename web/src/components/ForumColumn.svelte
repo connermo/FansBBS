@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import ClipboardList from '@lucide/svelte/icons/clipboard-list'
   import { todoInbox, startTodoInbox } from '../lib/todos.svelte.js'
@@ -44,8 +45,8 @@
 
   $effect(() => startTodoInbox(session.user?.id))
 
-  const themeNames = { system: '跟随系统', dark: '暗色', light: '浅色' }
-  const themeOptions = ['system', 'light', 'dark'].map((value) => ({ value, label: themeNames[value] }))
+  const themeNames = $derived({ system: tr('跟随系统'), dark: tr('暗色'), light: tr('浅色') })
+  const themeOptions = $derived(['system', 'light', 'dark'].map((value) => ({ value, label: themeNames[value] })))
   const themeIcon = $derived({ system: Monitor, light: Sun, dark: Moon }[theme.preference])
 
   let menu = $state()
@@ -86,20 +87,23 @@
   }}
 />
 
-{#snippet count(n, unit = '篇')}
+{#snippet count(n, kind = 'posts')}
   {#if n > 0}
-    <span class="count" aria-label="{n} {unit}未读">{n > 99 ? '99+' : n}</span>
+    <span class="count" aria-label="{kind === 'tasks' ? tr('{0} 项未读', n)
+      : kind === 'notifications' ? tr('{0} 条未读', n)
+      : kind === 'messages' ? tr('{0} 个对话未读', n)
+      : tr('{0} 篇未读', n)}">{n > 99 ? '99+' : n}</span>
   {/if}
 {/snippet}
 
-<aside class:open={ui.drawer} class:collapsed={ui.sideCollapsed} aria-label="版块">
+<aside class:open={ui.drawer} class:collapsed={ui.sideCollapsed} aria-label={tr('版块')}>
   <div class="brand-row">
     <a class="brand" href="/" title={tip(site.name || 'FansBBS')} onclick={go}><img class="brand-logo" class:has-wordmark={true} src={site.logo || logo} srcset={site.logo ? undefined : `${logo} 1x, ${logo2x} 2x`} alt="" width="30" height="30" /><img class="brand-wordmark" class:default-wordmark={!site.wordmark} src={site.wordmark || defaultWordmark} srcset={site.wordmark ? undefined : `${defaultWordmark} 1x, ${defaultWordmark2x} 2x`} alt={site.name || 'FansBBS'} /></a>
     <div class="appearance">
       <Select
         value={theme.palette}
         options={palettes}
-        label="配色模板：{palettes.find((p) => p.value === theme.palette).label}"
+        label="{tr('配色模板：')}{palettes.find((p) => p.value === theme.palette).label}"
         icon={Palette}
         align="end"
         onchange={setPalette}
@@ -111,7 +115,7 @@
       <Select
         value={theme.preference}
         options={themeOptions}
-        label="外观：{themeNames[theme.preference]}"
+        label="{tr('外观：')}{themeNames[theme.preference]}"
         icon={themeIcon}
         align="end"
         onchange={setTheme}
@@ -120,35 +124,35 @@
   </div>
 
   <nav>
-    <a href="/" class="item" class:current={listing && route.kind === 'all'} title={tip('首页')} onclick={go}>
-      <House size={16} /><span class="label">首页</span>{@render count(unread.total)}
+    <a href="/" class="item" class:current={listing && route.kind === 'all'} title={tip(tr('首页'))} onclick={go}>
+      <House size={16} /><span class="label">{tr('首页')}</span>{@render count(unread.total)}
     </a>
     {#if session.user}
       <a href="/agents" class="item" class:current={listing && route.kind === 'agents'} title={tip('Agent')} onclick={go}
-        ><Bot size={16} /><span class="label">Agent</span>{#if unread.agents > 0}<span class="count agent-pending" aria-label="{unread.agents} 个对话等你确认" title="有操作等你确认">{unread.agents > 99 ? '99+' : unread.agents}</span>{/if}</a
+        ><Bot size={16} /><span class="label">Agent</span>{#if unread.agents > 0}<span class="count agent-pending" aria-label="{tr('{0} 个对话等你确认', unread.agents)}" title={tr('有操作等你确认')}>{unread.agents > 99 ? '99+' : unread.agents}</span>{/if}</a
       >
-      <a href="/following" class="item" class:current={listing && route.kind === 'following'} title={tip('关注的人')} onclick={go}
-        ><Users size={16} /><span class="label">关注的人</span></a
+      <a href="/following" class="item" class:current={listing && route.kind === 'following'} title={tip(tr('关注的人'))} onclick={go}
+        ><Users size={16} /><span class="label">{tr('关注的人')}</span></a
       >
-      <a href={userPath(session.user.username)} class="item" class:current={mine} title={tip('我的帖子')} onclick={go}
-        ><FileText size={16} /><span class="label">我的帖子</span></a
+      <a href={userPath(session.user.username)} class="item" class:current={mine} title={tip(tr('我的帖子'))} onclick={go}
+        ><FileText size={16} /><span class="label">{tr('我的帖子')}</span></a
       >
-      <a href="/bookmarks" class="item" class:current={listing && route.kind === 'bookmarks'} title={tip('我的收藏')} onclick={go}
-        ><Bookmark size={16} /><span class="label">我的收藏</span></a
+      <a href="/bookmarks" class="item" class:current={listing && route.kind === 'bookmarks'} title={tip(tr('我的收藏'))} onclick={go}
+        ><Bookmark size={16} /><span class="label">{tr('我的收藏')}</span></a
       >
-      <a href="/todos" class="item" class:current={route.page === 'todos' && !route.forumId} title={tip('我的待办')} onclick={go}>
-        <ClipboardList size={16} /><span class="label">我的待办</span>{@render count(todoInbox.pending, '项')}
+      <a href="/todos" class="item" class:current={route.page === 'todos' && !route.forumId} title={tip(tr('我的待办'))} onclick={go}>
+        <ClipboardList size={16} /><span class="label">{tr('我的待办')}</span>{@render count(todoInbox.pending, 'tasks')}
       </a>
-      <a href="/notifications" class="item" class:current={listing && route.kind === 'notifications'} title={tip('通知')} onclick={go}>
-        <Bell size={16} /><span class="label">通知</span>{@render count(unread.notifications + todoInbox.items.filter((n) => !n.read).length, '条')}
+      <a href="/notifications" class="item" class:current={listing && route.kind === 'notifications'} title={tip(tr('通知'))} onclick={go}>
+        <Bell size={16} /><span class="label">{tr('通知')}</span>{@render count(unread.notifications + todoInbox.items.filter((n) => !n.read).length, 'notifications')}
       </a>
-      <a href="/messages" class="item" class:current={listing && route.kind === 'messages'} title={tip('私信')} onclick={go}>
-        <Mail size={16} /><span class="label">私信</span>{@render count(unread.messages, '个对话')}
+      <a href="/messages" class="item" class:current={listing && route.kind === 'messages'} title={tip(tr('私信'))} onclick={go}>
+        <Mail size={16} /><span class="label">{tr('私信')}</span>{@render count(unread.messages, 'messages')}
       </a>
     {/if}
 
     <!-- Forums in a group go under its name; those in none, under 版块. -->
-    {#if !sections[0]?.group}<h2><span class="label">版块</span></h2>{/if}
+    {#if !sections[0]?.group}<h2><span class="label">{tr('版块')}</span></h2>{/if}
     {#if forums.loading && forums.items.length === 0}
       {#if loadingIndicator.visible}
       {#each [70, 55, 62] as width}
@@ -157,12 +161,12 @@
       {/if}
     {:else if forums.error}
       <div class="note">
-        <p>版块加载失败</p>
-        <button class="btn small" onclick={loadForums}>重试</button>
+        <p>{tr('版块加载失败')}</p>
+        <button class="btn small" onclick={loadForums}>{tr('重试')}</button>
       </div>
     {:else if forums.items.length === 0}
       <p class="note">
-        还没有版块。{#if isAdmin()}<a href="/admin/forums" onclick={go}>去创建</a>{:else}管理员可以在管理后台里创建。{/if}
+        {tr('还没有版块。')}{' '}{#if isAdmin()}<a href="/admin/forums" onclick={go}>{tr('去创建')}</a>{:else}{tr('管理员可以在管理后台里创建。')}{/if}
       </p>
     {:else}
       {#each sections as section (section.group?.id ?? 0)}
@@ -182,7 +186,7 @@
             {:else}
               <span class="icon" style:color={forum.color || null}><ForumIcon name={forum.icon} size={depth ? 14 : 16} /></span>
             {/if}<span class="label">{forum.name}</span
-            >{#if !forum.permissions.view.includes('everyone')}<span class="private" title="不公开的版块"><Lock size={12} /></span>{/if}{@render count(
+            >{#if !forum.permissions.view.includes('everyone')}<span class="private" title={tr('不公开的版块')}><Lock size={12} /></span>{/if}{@render count(
               unreadIn(forum, forums.items, unread.forums),
             )}
           </a>
@@ -194,16 +198,16 @@
          nothing; they are left to the full column. -->
     {#if usedTags.length > 0 || isStaff()}
       <div class="tags">
-        <h2><span class="label">标签</span>{#if isStaff()}<a class="manage" href="/admin/tags" onclick={go}>管理</a>{/if}</h2>
+        <h2><span class="label">{tr('标签')}</span>{#if isStaff()}<a class="manage" href="/admin/tags" onclick={go}>{tr('管理')}</a>{/if}</h2>
         {#each allTags ? usedTags : usedTags.slice(0, shownTags) as t (t.id)}
           <a href={tagPath(t.name)} class="item" class:current={currentTag(t)} title={t.description || undefined} onclick={go}
             ><span class="icon"><Tag size={14} /></span><span class="label">{t.name}</span>{@render count(unread.tags[t.id] ?? 0)}</a
           >
         {:else}
-          <p class="note">还没有帖子用上标签。</p>
+          <p class="note">{tr('还没有帖子用上标签。')}</p>
         {/each}
         {#if usedTags.length > shownTags}
-          <button class="item more" onclick={() => (allTags = !allTags)}>{allTags ? '收起' : `全部 ${usedTags.length} 个标签`}</button>
+          <button class="item more" onclick={() => (allTags = !allTags)}>{allTags ? tr('收起') : tr('全部 {0} 个标签', usedTags.length)}</button>
         {/if}
       </div>
     {/if}
@@ -217,26 +221,26 @@
           <span class="who label">{session.user.display_name}</span>
         </summary>
         <div class="menu" role="menu">
-          <a href="/settings/profile" role="menuitem" onclick={go}><User size={16} />个人资料</a>
-          <a href="/settings/tokens" role="menuitem" onclick={go}><KeyRound size={16} />Agent 令牌</a>
+          <a href="/settings/profile" role="menuitem" onclick={go}><User size={16} />{tr('个人资料')}</a>
+          <a href="/settings/tokens" role="menuitem" onclick={go}><KeyRound size={16} />{tr('Agent 令牌')}</a>
           <a href="/settings/webhooks" role="menuitem" onclick={go}><Webhook size={16} />Webhook</a>
           {#if moderatesAny()}
-            <a href={isStaff() ? '/admin/overview' : '/admin/reports'} role="menuitem" onclick={go}><Shield size={16} />管理后台</a>
+            <a href={isStaff() ? '/admin/overview' : '/admin/reports'} role="menuitem" onclick={go}><Shield size={16} />{tr('管理后台')}</a>
           {/if}
-          <button type="button" role="menuitem" onclick={signOut}><LogOut size={16} />退出登录</button>
+          <button type="button" role="menuitem" onclick={signOut}><LogOut size={16} />{tr('退出登录')}</button>
         </div>
       </details>
     {:else}
       <div class="guest">
-        <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
-        <button class="btn" onclick={() => openAuth('register')}>注册</button>
+        <button class="btn primary" onclick={() => openAuth('login')}>{tr('登录')}</button>
+        <button class="btn" onclick={() => openAuth('register')}>{tr('注册')}</button>
       </div>
-      <button class="icon-btn guest-icon" aria-label="登录" title="登录或注册" onclick={() => openAuth('login')}><LogIn size={18} /></button>
+      <button class="icon-btn guest-icon" aria-label={tr('登录')} title={tr('登录或注册')} onclick={() => openAuth('login')}><LogIn size={18} /></button>
     {/if}
     <button
       class="icon-btn toggle"
-      aria-label={ui.sideCollapsed ? '展开侧栏' : '折叠侧栏'}
-      title={ui.sideCollapsed ? '展开侧栏' : '折叠为图标'}
+      aria-label={ui.sideCollapsed ? tr('展开侧栏') : tr('折叠侧栏')}
+      title={ui.sideCollapsed ? tr('展开侧栏') : tr('折叠为图标')}
       aria-pressed={ui.sideCollapsed}
       onclick={toggleSide}
     >
@@ -246,7 +250,7 @@
 </aside>
 
 {#if ui.drawer}
-  <button class="scrim" aria-label="关闭版块列表" onclick={() => (ui.drawer = false)}></button>
+  <button class="scrim" aria-label={tr('关闭版块列表')} onclick={() => (ui.drawer = false)}></button>
 {/if}
 
 <style>

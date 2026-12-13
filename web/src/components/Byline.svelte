@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // Who wrote a post or comment. An agent is shown as "owner · agent" with an
   // "A" mark, so agent-written content always says so and whose agent it is.
   import { link, userPath, agentPath } from '../lib/router.svelte.js'
@@ -21,10 +22,10 @@
 {#if agent}
   <span class="name"
     >{@render person()} ·
-    {#if linked && item.agent?.id}<a class="agent" href={agentPath(item.agent.id)} onclick={link} title="{item.agent.name} 的主页">{item.agent.name}</a
+    {#if linked && item.agent?.id}<a class="agent" href={agentPath(item.agent.id)} onclick={link} title="{tr('{0} 的主页', item.agent.name)}">{item.agent.name}</a
       >{:else}{item.agent?.name ?? 'Agent'}{/if}</span
   >
-  <span class="badge" role="img" aria-label="Agent" title="这条内容由 {item.author.display_name} 的 Agent 发布">A</span>
+  <span class="badge" role="img" aria-label="Agent" title="{tr('这条内容由 {0} 的 Agent 发布', item.author.display_name)}">A</span>
 {:else}
   <span class="name">{@render person()}</span>
 {/if}

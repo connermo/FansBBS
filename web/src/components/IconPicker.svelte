@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // Choosing a forum's icon: a few common ones, every Lucide icon, or a
   // brand from Simple Icons, found by name. The list of them is fetched
   // when the picker first opens.
@@ -10,11 +11,11 @@
   // onpick takes { name, hex }, hex being a brand's own colour.
   let { open = $bindable(false), value = '', onpick } = $props()
 
-  const tabs = [
-    ['common', '常用'],
-    ['lucide', '通用图标'],
-    ['brand', '品牌标志'],
-  ]
+  const tabs = $derived([
+    ['common', tr('常用')],
+    ['lucide', tr('通用图标')],
+    ['brand', tr('品牌标志')],
+  ])
   let tab = $state('common')
   let query = $state('')
   let index = $state(null)
@@ -34,7 +35,7 @@
   const hexOf = (slug) => index?.brand.find((b) => b[0] === slug)?.[2]
 
   // Each choice is [name, label, words searched, brand colour].
-  const common = () => commonIcons.map(([name, label]) => [name, label, name + ' ' + label, name.startsWith('brand:') ? hexOf(name.slice(6)) : ''])
+  const common = () => commonIcons().map(([name, label]) => [name, label, name + ' ' + label, name.startsWith('brand:') ? hexOf(name.slice(6)) : ''])
   const lucide = () => index.lucide.map(([name, tags]) => [name, name, name + ' ' + tags, ''])
   const brand = () => index.brand.map(([slug, title, hex, aka]) => ['brand:' + slug, title, slug + ' ' + title + ' ' + aka, hex])
   const words = $derived(query.trim().toLowerCase().split(/\s+/).filter(Boolean))
@@ -61,21 +62,21 @@
   }
 </script>
 
-<Dialog bind:open title="选择图标" wide>
+<Dialog bind:open title={tr('选择图标')} wide>
   <label class="search">
     <Search size={15} />
-    <input type="search" bind:value={query} placeholder="搜索全部图标（英文名），如 terminal、cpu、ubuntu、nvidia" aria-label="搜索图标" />
+    <input type="search" bind:value={query} placeholder={tr('搜索全部图标（英文名），如 terminal、cpu、ubuntu、nvidia')} aria-label={tr('搜索图标')} />
   </label>
   <!-- Picking a tab ends a search, so that what it holds is shown. -->
-  <div class="tabs tab-strip" role="tablist" aria-label="图标分类">
+  <div class="tabs tab-strip" role="tablist" aria-label={tr('图标分类')}>
     {#each tabs as [key, label] (key)}
       <button class="tab-item" type="button" role="tab" aria-selected={!searching && tab === key} class:on={!searching && tab === key} onclick={() => ((tab = key), (query = ''))}>{label}</button>
     {/each}
   </div>
   {#if (searching || tab !== 'common') && !index}
-    <p class="muted">{failed ? '图标列表加载失败，请刷新后再试。' : '加载中…'}</p>
+    <p class="muted">{failed ? tr('图标列表加载失败，请刷新后再试。') : tr('加载中…')}</p>
   {:else if matches.length === 0}
-    <p class="muted">没有找到，换个英文词试试。</p>
+    <p class="muted">{tr('没有找到，换个英文词试试。')}</p>
   {:else}
     <ul class="grid">
       {#each matches.slice(0, shown) as choice (choice[0])}
@@ -87,10 +88,10 @@
         </li>
       {/each}
     </ul>
-    {#if matches.length > shown}<p class="muted more">还有 {matches.length - shown} 个，搜索可以缩小范围。</p>{/if}
+    {#if matches.length > shown}<p class="muted more">{tr('还有')} {matches.length - shown} {tr('个，搜索可以缩小范围。')}</p>{/if}
   {/if}
   {#if searching ? matches.slice(0, shown).some((c) => c[3]) : tab === 'brand'}
-    <p class="muted note">品牌标志来自 Simple Icons，商标归各自所有者；用来指代对应的版块一般没问题，个别品牌对颜色和变形有要求。</p>
+    <p class="muted note">{tr('品牌标志来自 Simple Icons，商标归各自所有者；用来指代对应的版块一般没问题，个别品牌对颜色和变形有要求。')}</p>
   {/if}
 </Dialog>
 

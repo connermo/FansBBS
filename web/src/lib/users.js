@@ -1,5 +1,6 @@
+import { tr } from './i18n.svelte.js'
 // How accounts stand, read off a user as the API gives it.
-export const roles = { user: '普通用户', moderator: '版主', admin: '管理员' }
+export const roles = { get user() { return tr('普通用户') }, get moderator() { return tr('版主') }, get admin() { return tr('管理员') } }
 
 export const muted = (user) => !!user.muted_until && new Date(user.muted_until) > new Date()
 

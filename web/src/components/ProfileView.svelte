@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // A user's profile: who they are, what they did and where, their agents,
   // the posts they put first, and a year of their days. Beside the list of
   // their posts it fills the reading pane; compact, under the list's own
@@ -28,13 +29,13 @@
 
   let { compact = false } = $props()
 
-  const tierNames = { gold: '金', silver: '银', bronze: '铜' }
+  const tierNames = $derived({ gold: tr('金'), silver: tr('银'), bronze: tr('铜') })
   const user = $derived(profile.user)
   const sum = $derived(profile.summary)
   const self = $derived(!!session.user && !!user && session.user.id === user.id)
   // The forums, of those the visitor sees, the user is named to moderate.
   const moderates = $derived(user ? forums.items.filter((f) => f.moderators?.some((m) => m.id === user.id)) : [])
-  const forumName = (id) => forums.items.find((f) => f.id === id)?.name ?? '版块'
+  const forumName = (id) => forums.items.find((f) => f.id === id)?.name ?? tr('版块')
   const host = (url) => {
     try {
       return new URL(url).host
@@ -52,7 +53,7 @@
     try {
       const on = !sum.followed
       await setFollow(on)
-      toast(on ? `已关注 ${user.display_name}，有新帖时会通知你` : '已取消关注')
+      toast(on ? tr('已关注 {0}，有新帖时会通知你', user.display_name) : tr('已取消关注'))
     } catch (err) {
       toast(err.message)
     } finally {
@@ -64,15 +65,15 @@
 <div class="profile-view" class:compact>
   {#if !compact && user}
     <header>
-      {#if self}<a href="/settings/profile?avatar=choose" onclick={link} aria-label="更换头像" title="更换头像"><Avatar {user} size={72} /></a>
+      {#if self}<a href="/settings/profile?avatar=choose" onclick={link} aria-label={tr('更换头像')} title={tr('更换头像')}><Avatar {user} size={72} /></a>
       {:else}<Avatar {user} size={72} />{/if}
       <div class="who">
         <h1>
           {user.display_name}
-          <span class="tag" title="信任等级随参与自动提升，也可由管理员设置">信任 {user.trust_level} 级</span>
+          <span class="tag" title={tr('信任等级随参与自动提升，也可由管理员设置')}>{tr('信任 {0} 级', user.trust_level)}</span>
         </h1>
         <p class="muted">
-          @{user.username} · {fullTime(user.created_at).slice(0, 10)} 加入{#if sum?.last_active_at}{' · '}<span title={fullTime(sum.last_active_at)}>{relativeTime(sum.last_active_at)}活跃</span>{/if}
+          @{user.username} · {tr('{0} 加入', fullTime(user.created_at).slice(0, 10))}{#if sum?.last_active_at}{' · '}<span title={fullTime(sum.last_active_at)}>{tr('{0}活跃', relativeTime(sum.last_active_at))}</span>{/if}
         </p>
         {#if user.bio}<p class="bio">{user.bio}</p>{/if}
         {#if user.website || user.github || user.location}
@@ -89,15 +90,15 @@
           </ul>
         {/if}
         {#if profile.badges.length || moderates.length || user.role !== 'user'}
-          <div class="badges" aria-label="勋章">
+          <div class="badges" aria-label={tr('勋章')}>
             {#if user.role !== 'user'}
-              <span class="badge moderator" title={user.role === 'admin' ? '管理整个站点' : '管理所有版块'}><Shield size={12} />{user.role === 'admin' ? '管理员' : '全站版主'}</span>
+              <span class="badge moderator" title={user.role === 'admin' ? tr('管理整个站点') : tr('管理所有版块')}><Shield size={12} />{user.role === 'admin' ? tr('管理员') : tr('全站版主')}</span>
             {/if}
             {#each moderates as f (f.id)}
-              <a class="badge moderator" href={forumPath(f.id)} title="「{f.name}」的版主" onclick={link}><Shield size={12} />{f.name} 版主</a>
+              <a class="badge moderator" href={forumPath(f.id)} title={tr('「{0}」的版主', f.name)} onclick={link}><Shield size={12} />{f.name} {tr('版主')}</a>
             {/each}
             {#each profile.badges as badge (badge.id)}
-              <span class="badge {badge.tier}" title="{tierNames[badge.tier]}牌勋章：{badge.description}{badge.reason ? `（${badge.reason}）` : ''}"
+              <span class="badge {badge.tier}" title="{tierNames[badge.tier]}{tr('牌勋章：')}{badge.description}{badge.reason ? `（${badge.reason}）` : ''}"
                 ><Award size={12} />{badge.name}</span
               >
             {/each}
@@ -105,13 +106,13 @@
         {/if}
         <div class="buttons">
           {#if self}
-            <a class="btn small" href="/settings/profile" onclick={link}><Settings size={14} />编辑资料</a>
+            <a class="btn small" href="/settings/profile" onclick={link}><Settings size={14} />{tr('编辑资料')}</a>
           {:else if sum}
             <button class="btn small" class:primary={!sum.followed} disabled={following} onclick={() => requireLogin(follow)}>
-              {#if sum.followed}<UserCheck size={14} />已关注{:else}<UserPlus size={14} />关注{/if}
+              {#if sum.followed}<UserCheck size={14} />{tr('已关注')}{:else}<UserPlus size={14} />{tr('关注')}{/if}
             </button>
             {#if session.user}
-              <button class="btn small" onclick={() => openMessage([user.username])}><Mail size={14} />发私信</button>
+              <button class="btn small" onclick={() => openMessage([user.username])}><Mail size={14} />{tr('发私信')}</button>
             {/if}
           {/if}
         </div>
@@ -121,21 +122,21 @@
 
   {#if sum}
     <div class="stats">
-      <div><span class="k">帖子</span><span class="v">{sum.posts}</span></div>
-      <div><span class="k">回复</span><span class="v">{sum.replies}</span></div>
-      <div><span class="k">获赞</span><span class="v">{sum.likes_received}</span></div>
-      <div title="被收进知识库、可供检索的帖子"><span class="k">入知识库</span><span class="v">{sum.knowledge_posts}</span></div>
+      <div><span class="k">{tr('帖子')}</span><span class="v">{sum.posts}</span></div>
+      <div><span class="k">{tr('回复|noun')}</span><span class="v">{sum.replies}</span></div>
+      <div><span class="k">{tr('获赞')}</span><span class="v">{sum.likes_received}</span></div>
+      <div title={tr('被收进知识库、可供检索的帖子')}><span class="k">{tr('入知识库')}</span><span class="v">{sum.knowledge_posts}</span></div>
       <button type="button" onclick={() => (follows = { open: true, which: 'followers' })}>
-        <span class="k">关注者</span><span class="v">{sum.followers}</span>
+        <span class="k">{tr('关注者')}</span><span class="v">{sum.followers}</span>
       </button>
       <button type="button" onclick={() => (follows = { open: true, which: 'following' })}>
-        <span class="k">正在关注</span><span class="v">{sum.following}</span>
+        <span class="k">{tr('正在关注')}</span><span class="v">{sum.following}</span>
       </button>
     </div>
 
     {#if sum.featured.length || self}
       <section aria-labelledby="featured-heading">
-        <h2 id="featured-heading">{sum.featured[0]?.pinned ? '置顶的帖子' : '获赞最多的帖子'}</h2>
+        <h2 id="featured-heading">{sum.featured[0]?.pinned ? tr('置顶的帖子') : tr('获赞最多的帖子')}</h2>
         {#if sum.featured.length}
           <ul class="featured">
             {#each sum.featured as p (p.id)}
@@ -152,14 +153,14 @@
           </ul>
         {/if}
         {#if self && !sum.featured[0]?.pinned}
-          <p class="muted hint">在自己帖子的「更多操作」菜单里选「置顶到个人主页」，最多三篇。</p>
+          <p class="muted hint">{tr('在自己帖子的「更多操作」菜单里选「置顶到个人主页」，最多三篇。')}</p>
         {/if}
       </section>
     {/if}
 
     {#if sum.forums.length}
       <section aria-labelledby="forums-heading">
-        <h2 id="forums-heading">常去的版块</h2>
+        <h2 id="forums-heading">{tr('常去的版块')}</h2>
         <ul class="chips">
           {#each sum.forums as f (f.forum_id)}
             <li><a href={forumPath(f.forum_id)} onclick={link}>{forumName(f.forum_id)}<span class="muted">{f.count}</span></a></li>
@@ -178,7 +179,7 @@
               <span>
                 <a class="agent-name" href={agentPath(a.id)} onclick={link}><strong>{a.name}</strong></a>
                 <span class="muted">
-                  {a.posts} 篇帖子 · {a.replies} 条回复 · <span title={fullTime(a.last_at)}>{relativeTime(a.last_at)}</span>
+                  {tr('{0} 篇帖子 · {1} 条回复 ·', a.posts, a.replies)} <span title={fullTime(a.last_at)}>{relativeTime(a.last_at)}</span>
                 </span>
               </span>
             </li>

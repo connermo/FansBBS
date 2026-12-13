@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import { navigate } from '../lib/router.svelte.js'
 
   let switching = $state(false), navigation = 0
@@ -18,10 +19,10 @@
   let { forumId, active = 'posts', count = null, wide = false } = $props()
 </script>
 
-<nav class="forum-tabs tab-strip" class:wide aria-label="板块内容" aria-busy={switching}>
-  <a class="tab-item" href={`/f/${forumId}`} onclick={(event) => switchTab(event, 'posts')} class:active={active === 'posts'} aria-current={active === 'posts' ? 'page' : undefined}>帖子</a>
+<nav class="forum-tabs tab-strip" class:wide aria-label={tr('板块内容')} aria-busy={switching}>
+  <a class="tab-item" href={`/f/${forumId}`} onclick={(event) => switchTab(event, 'posts')} class:active={active === 'posts'} aria-current={active === 'posts' ? 'page' : undefined}>{tr('帖子')}</a>
   <a class="tab-item" href={`/f/${forumId}/todos`} onclick={(event) => switchTab(event, 'todos')} class:active={active === 'todos'} aria-current={active === 'todos' ? 'page' : undefined}>
-    待办{#if count !== null && count > 0}<span class="badge">{count}</span>{/if}
+    {tr('待办')}{#if count !== null && count > 0}<span class="badge">{count}</span>{/if}
   </a>
 </nav>
 

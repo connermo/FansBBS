@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import Check from '@lucide/svelte/icons/check'
   import Ellipsis from '@lucide/svelte/icons/ellipsis'
   import GripVertical from '@lucide/svelte/icons/grip-vertical'
@@ -24,11 +25,11 @@
   // Only a top-level forum other than this one, which has no sub-forums of
   // its own, can take it in.
   const parentOptions = (self) => [
-    { value: 0, label: '无（顶级版块）' },
+    { value: 0, label: tr('无（顶级版块）') },
     ...forums.items.filter((f) => !f.parent_id && f.id !== self?.id).map((f) => ({ value: f.id, label: f.name })),
   ]
   const hasChildren = (forum) => forums.items.some((f) => f.parent_id === forum.id)
-  const groupOptions = $derived([{ value: 0, label: '不分组' }, ...forums.groups.map((g) => ({ value: g.id, label: g.name }))])
+  const groupOptions = $derived([{ value: 0, label: tr('不分组') }, ...forums.groups.map((g) => ({ value: g.id, label: g.name }))])
 
   // A forum filled in in place in the list, last in its group or under its
   // parent, with all a row shows: its icon, who moderates it and who may
@@ -72,9 +73,9 @@
     try {
       if (moderators.length) await api('PUT', `/api/v1/forums/${made.id}/moderators`, { body: { usernames: moderators.map((p) => p.username) } })
       if (access !== 'public' && access !== 'private') await api('PUT', `/api/v1/forums/${made.id}/access`, { body: { permissions: preset(access) } })
-      toast('版块已创建')
+      toast(tr('版块已创建'))
     } catch (err) {
-      toast('版块已创建，但版主或可见度没有保存：' + err.message)
+      toast(tr('版块已创建，但版主或可见度没有保存：') + err.message)
     }
     await loadForums()
     if (access === 'private') editAccess(forums.items.find((f) => f.id === made.id) ?? made)
@@ -93,7 +94,7 @@
       })
     } catch (err) {
       Object.assign(forums, before)
-      toast('顺序没有保存：' + err.message)
+      toast(tr('顺序没有保存：') + err.message)
     }
   }
 
@@ -116,20 +117,20 @@
       if (grouping.group) await api('PATCH', `/api/v1/forum-groups/${grouping.group.id}`, { body })
       else await api('POST', '/api/v1/forum-groups', { body })
       grouping.open = false
-      toast(grouping.group ? '分组已修改' : '分组已添加')
+      toast(grouping.group ? tr('分组已修改') : tr('分组已添加'))
       await loadForums()
     } catch (err) {
-      grouping.error = err.code === 'name_taken' ? '已经有同名的分组' : err.message
+      grouping.error = err.code === 'name_taken' ? tr('已经有同名的分组') : err.message
     } finally {
       grouping.busy = false
     }
   }
 
   async function removeGroup(group) {
-    if (!window.confirm(`删除分组「${group.name}」？其中的版块会保留，改为不分组。`)) return
+    if (!window.confirm(tr('删除分组「{0}」？其中的版块会保留，改为不分组。', group.name))) return
     try {
       await api('DELETE', `/api/v1/forum-groups/${group.id}`)
-      toast('分组已删除')
+      toast(tr('分组已删除'))
       await loadForums()
     } catch (err) {
       toast(err.message)
@@ -147,7 +148,7 @@
     try {
       await api('DELETE', `/api/v1/forums/${removing.forum.id}`)
       removing.open = false
-      toast('版块已删除')
+      toast(tr('版块已删除'))
       await loadForums()
     } catch (err) {
       removing.error = err.message
@@ -176,10 +177,10 @@
     try {
       await api('PUT', `/api/v1/forums/${naming.forum.id}/moderators`, { body: { usernames: naming.people.map((p) => p.username) } })
       naming.open = false
-      toast('版主已更新')
+      toast(tr('版主已更新'))
       await loadForums()
     } catch (err) {
-      naming.error = err.status === 422 ? '有用户名不存在，请检查拼写' : err.message
+      naming.error = err.status === 422 ? tr('有用户名不存在，请检查拼写') : err.message
     } finally {
       naming.busy = false
     }
@@ -222,7 +223,7 @@
   let picking = $state(false)
   let picked = $state(null)
   let brandColor = ''
-  const iconLabel = (name) => (!name ? '默认（#）' : (commonIcons.find(([n]) => n === name)?.[1] ?? (isBrand(name) ? name.slice(6) : name)))
+  const iconLabel = (name) => (!name ? tr('默认（#）') : (commonIcons().find(([n]) => n === name)?.[1] ?? (isBrand(name) ? name.slice(6) : name)))
 
   function chooseIcon(target) {
     picked = target
@@ -276,7 +277,7 @@
     try {
       await api('PATCH', `/api/v1/forums/${editor.id}`, { body: { ...body, group_id: group, ...(editor.childless ? { parent_id: editor.parentId } : {}) } })
       if (editor.agentPosts !== editor.was) await api('PUT', `/api/v1/forums/${editor.id}/agent-posts`, { body: { agent_posts: editor.agentPosts } })
-      toast('已保存')
+      toast(tr('已保存'))
       editor.open = false
       await loadForums()
     } catch (err) {
@@ -300,26 +301,26 @@
 
 <div class="forums">
   <AdminToolbar
-    title="版块"
-    description="子版块的帖子也会出现在上级版块的列表里。版块版主只管理这个版块及其子版块；管理员和全站版主管理所有版块。"
-    create="新建版块"
+    title={tr('版块')}
+    description={tr('子版块的帖子也会出现在上级版块的列表里。版块版主只管理这个版块及其子版块；管理员和全站版主管理所有版块。')}
+    create={tr('新建版块')}
     oncreate={() => list?.add()}
   >
     {#snippet actions()}
-      <button class="btn" onclick={() => editGroup()}><Plus size={16} />新建分组</button>
+      <button class="btn" onclick={() => editGroup()}><Plus size={16} />{tr('新建分组')}</button>
     {/snippet}
   </AdminToolbar>
 
   <p class="hint muted">
-    拖动 <GripVertical size={14} /> 调整顺序，左侧栏按这里的顺序显示：版块拖进别的分组即换组，子版块在上级版块内调整，分组也可以整组拖动。{forums.groups.length
-      ? '「新建版块」先建在未分组里，要直接建在某个分组，点分组右侧的 +。'
+    {tr('拖动')} <GripVertical size={14} /> {tr('调整顺序，左侧栏按这里的顺序显示：版块拖进别的分组即换组，子版块在上级版块内调整，分组也可以整组拖动。')}{forums.groups.length
+      ? tr('「新建版块」先建在未分组里，要直接建在某个分组，点分组右侧的 +。')
       : ''}
   </p>
 
   {#if forums.loading && forums.items.length === 0}
-    <p class="muted">加载中…</p>
+    <p class="muted">{tr('加载中…')}</p>
   {:else if forums.error}
-    <p class="error-text">版块加载失败。<button class="btn small" onclick={loadForums}>重试</button></p>
+    <p class="error-text">{tr('版块加载失败。')}<button class="btn small" onclick={loadForums}>{tr('重试')}</button></p>
   {:else}
     <ForumList
       items={forums.items}
@@ -338,48 +339,48 @@
 
 {#snippet head()}
   <span class="icon"></span>
-  <div class="name">名称</div>
-  <div class="slug">标识</div>
-  <div class="desc">简介</div>
-  <div class="mods">版主</div>
-  <div class="access">可见度</div>
+  <div class="name">{tr('名称')}</div>
+  <div class="slug">{tr('标识')}</div>
+  <div class="desc">{tr('简介')}</div>
+  <div class="mods">{tr('版主')}</div>
+  <div class="access">{tr('可见度')}</div>
   <span class="row-actions"></span>
 {/snippet}
 
 {#snippet newRow(where)}
   <form class="draft" onsubmit={(event) => createForum(where, event)}>
-    <button class="icon-btn row icon-pick" type="button" aria-label="选择图标" title="图标" onclick={() => chooseIcon(draft)}
+    <button class="icon-btn row icon-pick" type="button" aria-label={tr('选择图标')} title={tr('图标')} onclick={() => chooseIcon(draft)}
       ><span style:color={draft.color || null}><ForumIcon name={draft.icon} size={16} /></span></button
     >
-    <input class="input name" bind:value={draft.name} required maxlength="64" placeholder={where.sub ? '子版块名称' : '名称'} aria-label="名称" onkeydown={giveUp} oninput={changed} use:focus />
+    <input class="input name" bind:value={draft.name} required maxlength="64" placeholder={where.sub ? tr('子版块名称') : tr('名称')} aria-label={tr('名称')} onkeydown={giveUp} oninput={changed} use:focus />
     <input
       class="input slug"
       bind:value={draft.slug}
       required
       maxlength="64"
       pattern={'[a-z0-9]+(-[a-z0-9]+)*'}
-      title="小写字母、数字，可用连字符分隔，例如 kernel 或 front-end；创建后不能修改"
-      placeholder="如 kernel"
-      aria-label="标识"
+      title={tr('小写字母、数字，可用连字符分隔，例如 kernel 或 front-end；创建后不能修改')}
+      placeholder={tr('如 kernel')}
+      aria-label={tr('标识')}
       autocapitalize="none"
       onkeydown={giveUp}
       oninput={changed}
     />
-    <input class="input desc" bind:value={draft.description} maxlength="500" placeholder="可选" aria-label="简介" onkeydown={giveUp} oninput={changed} />
+    <input class="input desc" bind:value={draft.description} maxlength="500" placeholder={tr('可选')} aria-label={tr('简介')} onkeydown={giveUp} oninput={changed} />
     <div class="people">
       {#each draft.moderators as person, i (person.username)}
         <span class="chip" title="{person.display_name || person.username} @{person.username}"
-          ><Avatar user={person} size={20} /><button type="button" class="off" aria-label="移除 {person.display_name || person.username}" onclick={() => draft.moderators.splice(i, 1)}
+          ><Avatar user={person} size={20} /><button type="button" class="off" aria-label="{tr('移除')} {person.display_name || person.username}" onclick={() => draft.moderators.splice(i, 1)}
             ><X size={11} /></button
           ></span
         >
       {/each}
-      <UserPicker label="添加版主" placeholder="搜索添加" exclude={draft.moderators.map((p) => p.username)} onpick={(user) => addPerson(draft.moderators, user)} />
+      <UserPicker label={tr('添加版主')} placeholder={tr('搜索添加')} exclude={draft.moderators.map((p) => p.username)} onpick={(user) => addPerson(draft.moderators, user)} />
     </div>
-    <span class="access"><Select label="可见度" bind:value={draft.access} options={accessOptions} /></span>
+    <span class="access"><Select label={tr('可见度')} bind:value={draft.access} options={accessOptions} /></span>
     <span class="row-actions">
-      <button class="icon-btn row make" aria-label="创建" title="创建（回车）" disabled={draft.busy || !draft.name.trim() || !draft.slug.trim()}><Check size={16} /></button>
-      <button class="icon-btn row" type="button" aria-label="取消" title="取消（Esc）" onclick={() => list?.done()}><X size={16} /></button>
+      <button class="icon-btn row make" aria-label={tr('创建')} title={tr('创建（回车）')} disabled={draft.busy || !draft.name.trim() || !draft.slug.trim()}><Check size={16} /></button>
+      <button class="icon-btn row" type="button" aria-label={tr('取消')} title={tr('取消（Esc）')} onclick={() => list?.done()}><X size={16} /></button>
     </span>
     {#if draft.error}<p class="error-text" role="alert">{draft.error}</p>{/if}
   </form>
@@ -393,113 +394,113 @@
   <div class="mods" title={forum.moderators.map((m) => `${m.display_name} @${m.username}`).join('，')}>
     {#each forum.moderators as m (m.id)}<span class="person"><Avatar user={m} size={20} />{m.display_name}</span>{/each}
   </div>
-  <div class="access muted" title={summary(forum.permissions, groups) || '公开'}>{summary(forum.permissions, groups) || '公开'}</div>
+  <div class="access muted" title={summary(forum.permissions, groups) || tr('公开')}>{summary(forum.permissions, groups) || tr('公开')}</div>
   <span class="row-actions">
-    <button class="icon-btn row" aria-label="编辑" title="编辑" onclick={() => openEditor(forum)}><Pencil size={16} /></button>
+    <button class="icon-btn row" aria-label={tr('编辑')} title={tr('编辑')} onclick={() => openEditor(forum)}><Pencil size={16} /></button>
     <Select
       icon={Ellipsis}
       action
-      label="{forum.name} 的更多操作"
+      label="{forum.name} {tr('的更多操作')}"
       disabled={exporting === forum.id}
-      title={exporting === forum.id ? '导出中…' : '更多操作'}
+      title={exporting === forum.id ? tr('导出中…') : tr('更多操作')}
       options={[
-        ...(forum.parent_id ? [] : [{ value: 'sub', label: '新建子版块…' }]),
-        { value: 'moderators', label: '版主…' },
-        { value: 'access', label: '权限…' },
-        { value: 'export', label: '导出为 Markdown' },
-        { value: 'delete', label: '删除…' },
+        ...(forum.parent_id ? [] : [{ value: 'sub', label: tr('新建子版块…') }]),
+        { value: 'moderators', label: tr('版主…') },
+        { value: 'access', label: tr('权限…') },
+        { value: 'export', label: tr('导出为 Markdown') },
+        { value: 'delete', label: tr('删除…') },
       ]}
       onchange={(action) => act(forum, action)}
     />
   </span>
 {/snippet}
 
-<Dialog bind:open={grouping.open} title={grouping.group ? '修改分组' : '新建分组'}>
+<Dialog bind:open={grouping.open} title={grouping.group ? tr('修改分组') : tr('新建分组')}>
   <form onsubmit={saveGroup}>
     <label class="field">
-      <span>名称</span>
-      <input class="input" bind:value={grouping.name} required maxlength="50" placeholder="例如 技术交流" />
+      <span>{tr('名称')}</span>
+      <input class="input" bind:value={grouping.name} required maxlength="50" placeholder={tr('例如 技术交流')} />
     </label>
     {#if grouping.error}
       <p class="error-text" role="alert">{grouping.error}</p>
     {/if}
     <div class="actions end">
-      <button class="btn" type="button" onclick={() => (grouping.open = false)}>取消</button>
-      <button class="btn primary" disabled={grouping.busy || !grouping.name.trim()}>{grouping.busy ? '请稍候…' : '保存'}</button>
+      <button class="btn" type="button" onclick={() => (grouping.open = false)}>{tr('取消')}</button>
+      <button class="btn primary" disabled={grouping.busy || !grouping.name.trim()}>{grouping.busy ? tr('请稍候…') : tr('保存')}</button>
     </div>
   </form>
 </Dialog>
 
 <IconPicker bind:open={picking} value={picked?.icon ?? ''} onpick={pickIcon} />
 
-<Dialog bind:open={editor.open} title={`编辑「${editor.name || '版块'}」`}>
+<Dialog bind:open={editor.open} title={tr('编辑「{0}」', editor.name || tr('版块'))}>
   <form onsubmit={save}>
     <label class="field">
-      <span>名称</span>
-      <input class="input" bind:value={editor.name} required maxlength="64" placeholder="例如 内核技术" />
+      <span>{tr('名称')}</span>
+      <input class="input" bind:value={editor.name} required maxlength="64" placeholder={tr('例如 内核技术')} />
     </label>
     <label class="field">
-      <span>简介（可选）</span>
+      <span>{tr('简介（可选）')}</span>
       <input class="input" bind:value={editor.description} maxlength="500" />
     </label>
     {#if editor.childless}
       <div class="field">
-        <span>上级版块</span>
-        <Select label="上级版块" bind:value={editor.parentId} options={parentOptions({ id: editor.id })} />
+        <span>{tr('上级版块')}</span>
+        <Select label={tr('上级版块')} bind:value={editor.parentId} options={parentOptions({ id: editor.id })} />
       </div>
     {/if}
     {#if !editor.parentId}
       <div class="field">
-        <span>分组</span>
-        <Select label="分组" bind:value={editor.groupId} options={groupOptions} />
+        <span>{tr('分组')}</span>
+        <Select label={tr('分组')} bind:value={editor.groupId} options={groupOptions} />
       </div>
     {/if}
     <div class="row2">
       <div class="field">
-        <span>图标</span>
+        <span>{tr('图标')}</span>
         <span class="icon-choice">
-          <button class="btn" type="button" aria-label="选择图标" onclick={() => chooseIcon(editor)}
+          <button class="btn" type="button" aria-label={tr('选择图标')} onclick={() => chooseIcon(editor)}
             ><span style:color={editor.color || null}><ForumIcon name={editor.icon} size={18} /></span>{iconLabel(editor.icon)}</button
           >
-          {#if editor.icon}<button class="btn plain small" type="button" onclick={() => (editor.icon = '')}>默认</button>{/if}
+          {#if editor.icon}<button class="btn plain small" type="button" onclick={() => (editor.icon = '')}>{tr('默认')}</button>{/if}
         </span>
       </div>
       <div class="field">
-        <span>颜色</span>
+        <span>{tr('颜色')}</span>
         <span class="color">
-          <input type="color" aria-label="颜色" value={editor.color || '#6b6b70'} oninput={(event) => (editor.color = event.currentTarget.value)} />
+          <input type="color" aria-label={tr('颜色')} value={editor.color || '#6b6b70'} oninput={(event) => (editor.color = event.currentTarget.value)} />
           {#if editor.color}
             <code>{editor.color}</code>
-            <button class="btn plain small" type="button" onclick={() => (editor.color = '')}>不用颜色</button>
+            <button class="btn plain small" type="button" onclick={() => (editor.color = '')}>{tr('不用颜色')}</button>
           {:else}
-            <span class="muted">未设置</span>
+            <span class="muted">{tr('未设置')}</span>
           {/if}
         </span>
       </div>
     </div>
     <div class="field">
-      <span>Agent 发帖</span>
-      <Select label="Agent 发帖" bind:value={editor.agentPosts} options={agentPostOptions} />
-      <small class="muted agent-hint">{agentPostOptions.find((o) => o.value === editor.agentPosts)?.hint}。无论哪种，Agent 都有每日上限，和本版近几天的帖子重复会被拒绝。</small>
+      <span>{tr('Agent 发帖')}</span>
+      <Select label={tr('Agent 发帖')} bind:value={editor.agentPosts} options={agentPostOptions} />
+      <small class="muted agent-hint">{agentPostOptions.find((o) => o.value === editor.agentPosts)?.hint}{tr('。无论哪种，Agent 都有每日上限，和本版近几天的帖子重复会被拒绝。')}</small>
     </div>
     <label class="check">
       <input type="checkbox" bind:checked={editor.kbExcluded} />
-      <span>本版帖子不入知识库<span class="muted">适合闲聊、灌水、测试版块。Agent 检索不到，站内搜索仍能找到；加精的帖子照常收录。</span></span>
+      <span>{tr('本版帖子不入知识库')}<span class="muted">{tr('适合闲聊、灌水、测试版块。Agent 检索不到，站内搜索仍能找到；加精的帖子照常收录。')}</span></span>
     </label>
     {#if editor.error}
       <p class="error-text" role="alert">{editor.error}</p>
     {/if}
     <div class="actions end">
-      <button class="btn" type="button" onclick={() => (editor.open = false)}>取消</button>
+      <button class="btn" type="button" onclick={() => (editor.open = false)}>{tr('取消')}</button>
       <button class="btn primary" disabled={editor.busy || !editor.name.trim()}>
-        {editor.busy ? '保存中…' : '保存'}
+        {editor.busy ? tr('保存中…') : tr('保存')}
       </button>
     </div>
   </form>
 </Dialog>
 
-<Dialog bind:open={naming.open} title="「{naming.forum?.name}」的版主">
-  <p class="muted">版主可以置顶、关闭、隐藏、锁定和移动这个版块{naming.forum?.parent_id ? '' : '及其子版块'}的帖子，编辑或删除其中的内容，并处理相关举报。管理员和全站版主本来就管理所有版块，不用列在这里。</p>
+<Dialog bind:open={naming.open} title={tr('「{0}」的版主', naming.forum?.name)}>
+  <p class="muted">{tr('版主可以置顶、关闭、隐藏、锁定和移动这个版块')}{naming.forum?.parent_id ? '' : tr('及其子版块')}{tr('的帖子，编辑或删除其中的内容，并处理相关举报。管理员和全站版主本来就管理所有版块，不用列在这里。')}</p>
   {#if naming.people.length}
     <ul class="names">
       {#each naming.people as person, i (person.username)}
@@ -507,22 +508,22 @@
           <span class="person"
             ><Avatar user={person} size={24} /><span class="who">{person.display_name || person.username}</span><span class="muted">@{person.username}</span></span
           >
-          <button class="btn plain small" aria-label="移除 {person.display_name || person.username}" onclick={() => naming.people.splice(i, 1)}>移除</button>
+          <button class="btn plain small" aria-label="{tr('移除')} {person.display_name || person.username}" onclick={() => naming.people.splice(i, 1)}>{tr('移除')}</button>
         </li>
       {/each}
     </ul>
   {:else}
-    <p class="muted">还没有指定版主。</p>
+    <p class="muted">{tr('还没有指定版主。')}</p>
   {/if}
   <div class="add">
-    <UserPicker label="添加版主的用户名" exclude={naming.people.map((p) => p.username)} onpick={(user) => addPerson(naming.people, user)} />
+    <UserPicker label={tr('添加版主的用户名')} exclude={naming.people.map((p) => p.username)} onpick={(user) => addPerson(naming.people, user)} />
   </div>
   {#if naming.error}
     <p class="error-text" role="alert">{naming.error}</p>
   {/if}
   <div class="actions end">
-    <button class="btn" onclick={() => (naming.open = false)}>取消</button>
-    <button class="btn primary" disabled={naming.busy} onclick={saveModerators}>{naming.busy ? '保存中…' : '保存'}</button>
+    <button class="btn" onclick={() => (naming.open = false)}>{tr('取消')}</button>
+    <button class="btn primary" disabled={naming.busy} onclick={saveModerators}>{naming.busy ? tr('保存中…') : tr('保存')}</button>
   </div>
 </Dialog>
 
@@ -531,19 +532,19 @@
   forum={access.forum}
   {groups}
   onsaved={() => {
-    toast('权限已更新')
+    toast(tr('权限已更新'))
     loadForums()
   }}
 />
 
-<Dialog bind:open={removing.open} title="删除版块">
-  <p>确定删除「{removing.forum?.name}」吗？只有空版块可以删除；版块里还有帖子时，请先把帖子移走或删除。</p>
+<Dialog bind:open={removing.open} title={tr('删除版块')}>
+  <p>{tr('确定删除「{0}」吗？只有空版块可以删除；版块里还有帖子时，请先把帖子移走或删除。', removing.forum?.name)}</p>
   {#if removing.error}
     <p class="error-text" role="alert">{removing.error}</p>
   {/if}
   <div class="actions end">
-    <button class="btn" onclick={() => (removing.open = false)}>取消</button>
-    <button class="btn danger" disabled={removing.busy} onclick={remove}>{removing.busy ? '删除中…' : '删除'}</button>
+    <button class="btn" onclick={() => (removing.open = false)}>{tr('取消')}</button>
+    <button class="btn danger" disabled={removing.busy} onclick={remove}>{removing.busy ? tr('删除中…') : tr('删除')}</button>
   </div>
 </Dialog>
 

@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // Across the top while the visitor's address is not confirmed: until it is
   // they can read but not write.
   import MailWarning from '@lucide/svelte/icons/mail-warning'
@@ -12,7 +13,7 @@
     busy = true
     try {
       await resendVerification()
-      toast('验证邮件已发送')
+      toast(tr('验证邮件已发送'))
     } catch (err) {
       toast(err.message)
     } finally {
@@ -23,9 +24,9 @@
 
 <div class="banner" role="status">
   <MailWarning size={16} />
-  <span class="text">验证邮件已发送到 <b>{session.user.email}</b>，打开邮件里的链接后才能发帖、回复和点赞。</span>
-  <button class="btn plain small" disabled={busy} onclick={resend}>{busy ? '发送中…' : '重新发送'}</button>
-  <a class="btn plain small" href="/settings/profile" onclick={link}>更改邮箱</a>
+  <span class="text">{tr('验证邮件已发送到')} <b>{session.user.email}</b>{tr('，打开邮件里的链接后才能发帖、回复和点赞。')}</span>
+  <button class="btn plain small" disabled={busy} onclick={resend}>{busy ? tr('发送中…') : tr('重新发送')}</button>
+  <a class="btn plain small" href="/settings/profile" onclick={link}>{tr('更改邮箱')}</a>
 </div>
 
 <style>

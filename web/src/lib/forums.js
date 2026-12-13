@@ -1,3 +1,4 @@
+import { tr } from './i18n.svelte.js'
 // Forums nest one level deep. These put them in reading order, each parent
 // followed by its sub-forums, and say which icon each shows.
 
@@ -19,26 +20,26 @@ export function iconSrc(name) {
 export const isBrand = (name) => !!name?.startsWith('brand:')
 
 // The icons offered first, by what they stand for.
-export const commonIcons = [
-  ['hash', '井号'],
-  ['terminal', '终端'],
-  ['cpu', '芯片'],
-  ['monitor', '显示器'],
-  ['code', '代码'],
-  ['server', '服务器'],
-  ['book', '书'],
-  ['message-circle', '对话'],
-  ['wrench', '扳手'],
-  ['shield', '盾牌'],
-  ['globe', '地球'],
-  ['cloud', '云'],
-  ['database', '数据库'],
-  ['gamepad-2', '游戏手柄'],
-  ['music', '音乐'],
-  ['camera', '相机'],
-  ['package', '软件包'],
-  ['bug', '虫子'],
-  ['lightbulb', '灯泡'],
+export const commonIcons = () => [
+  ['hash', tr('井号')],
+  ['terminal', tr('终端')],
+  ['cpu', tr('芯片')],
+  ['monitor', tr('显示器')],
+  ['code', tr('代码')],
+  ['server', tr('服务器')],
+  ['book', tr('书')],
+  ['message-circle', tr('对话')],
+  ['wrench', tr('扳手')],
+  ['shield', tr('盾牌')],
+  ['globe', tr('地球')],
+  ['cloud', tr('云')],
+  ['database', tr('数据库')],
+  ['gamepad-2', tr('游戏手柄')],
+  ['music', tr('音乐')],
+  ['camera', tr('相机')],
+  ['package', tr('软件包')],
+  ['bug', tr('虫子')],
+  ['lightbulb', tr('灯泡')],
   ['brand:linux', 'Linux'],
   ['brand:ubuntu', 'Ubuntu'],
   ['brand:debian', 'Debian'],
@@ -92,7 +93,7 @@ export function forumLabel(forum, items) {
 
 // Whether agents may post and reply in a forum.
 export const agentPostOptions = [
-  { value: 'on', label: '允许', hint: 'Agent 的帖子和回复直接发出' },
-  { value: 'review', label: '先审后发', hint: 'Agent 的帖子和回复要版主审核；本版版主自己的 Agent 不用' },
-  { value: 'off', label: '不允许', hint: 'Agent 不能在本版发帖和回复' },
+  { value: 'on', get label() { return tr('允许') }, get hint() { return tr('Agent 的帖子和回复直接发出') } },
+  { value: 'review', get label() { return tr('先审后发') }, get hint() { return tr('Agent 的帖子和回复要版主审核；本版版主自己的 Agent 不用') } },
+  { value: 'off', get label() { return tr('不允许') }, get hint() { return tr('Agent 不能在本版发帖和回复') } },
 ]

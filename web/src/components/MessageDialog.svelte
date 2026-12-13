@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import X from '@lucide/svelte/icons/x'
   import { untrack } from 'svelte'
   import Dialog from './Dialog.svelte'
@@ -41,7 +42,7 @@
         idempotencyKey: form.key,
       })
       messaging.open = false
-      toast('私信已发送')
+      toast(tr('私信已发送'))
       messagesChanged()
       navigate(`/messages/${conv.id}`)
     } catch (err) {
@@ -54,35 +55,35 @@
   const ready = $derived(form.title.trim() && form.body.trim() && (form.to.length || form.groupIds.length))
 </script>
 
-<Dialog bind:open={messaging.open} title="写私信" wide>
+<Dialog bind:open={messaging.open} title={tr('写私信')} wide>
   <form onsubmit={send}>
     <div class="field">
-      <span>发给</span>
+      <span>{tr('发给')}</span>
       {#if form.to.length}
         <div class="chips">
           {#each form.to as user, i (user.username)}
-            <span class="chip">{user.display_name || '@' + user.username}<button type="button" aria-label="移除 {user.username}" onclick={() => form.to.splice(i, 1)}
+            <span class="chip">{user.display_name || '@' + user.username}<button type="button" aria-label="{tr('移除')} {user.username}" onclick={() => form.to.splice(i, 1)}
                 ><X size={12} /></button
               ></span>
           {/each}
         </div>
       {/if}
-      <UserPicker label="收件人" exclude={form.to.map((u) => u.username)} onpick={(user) => form.to.push(user)} />
+      <UserPicker label={tr('收件人')} exclude={form.to.map((u) => u.username)} onpick={(user) => form.to.push(user)} />
     </div>
     {#if groups.length}
       <div class="field">
-        <span>也可以发给群组（群组里的成员都能看到和回复）</span>
+        <span>{tr('也可以发给群组（群组里的成员都能看到和回复）')}</span>
         <div class="chips">
           {#each form.groupIds as id, i (id)}
-            <span class="chip">{groups.find((g) => g.id === id)?.name}<button type="button" aria-label="移除群组" onclick={() => form.groupIds.splice(i, 1)}
+            <span class="chip">{groups.find((g) => g.id === id)?.name}<button type="button" aria-label={tr('移除群组')} onclick={() => form.groupIds.splice(i, 1)}
                 ><X size={12} /></button
               ></span>
           {/each}
           <Select
             small
             action
-            label="发给群组"
-            placeholder="+ 群组"
+            label={tr('发给群组')}
+            placeholder={tr('+ 群组')}
             options={groups.filter((g) => !form.groupIds.includes(g.id)).map((g) => ({ value: g.id, label: g.name }))}
             onchange={(id) => form.groupIds.push(id)}
           />
@@ -90,19 +91,19 @@
       </div>
     {/if}
     <label class="field">
-      <span>标题</span>
+      <span>{tr('标题')}</span>
       <input class="input" bind:value={form.title} maxlength="200" required />
     </label>
     <label class="field">
-      <span>内容（支持 Markdown）</span>
+      <span>{tr('内容（支持 Markdown）')}</span>
       <textarea class="input" rows="6" bind:value={form.body} maxlength="20000" required></textarea>
     </label>
     {#if form.error}
       <p class="error-text" role="alert">{form.error}</p>
     {/if}
     <div class="actions">
-      <button type="button" class="btn" onclick={() => (messaging.open = false)}>取消</button>
-      <button class="btn primary" disabled={form.busy || !ready}>{form.busy ? '发送中…' : '发送'}</button>
+      <button type="button" class="btn" onclick={() => (messaging.open = false)}>{tr('取消')}</button>
+      <button class="btn primary" disabled={form.busy || !ready}>{form.busy ? tr('发送中…') : tr('发送')}</button>
     </div>
   </form>
 </Dialog>

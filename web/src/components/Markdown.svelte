@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import { renderMarkdown, highlightCode } from '../lib/markdown.js'
   import { navigate } from '../lib/router.svelte.js'
   import { openViewer } from '../lib/ui.svelte.js'
@@ -26,8 +27,8 @@
       button.type = 'button'
       button.className = 'code-copy'
       button.dataset.codeCopy = ''
-      button.textContent = '复制'
-      button.setAttribute('aria-label', '复制代码')
+      button.textContent = tr('复制')
+      button.setAttribute('aria-label', tr('复制代码'))
       pre.append(button)
     }
   }
@@ -82,8 +83,8 @@
     const code = button.closest('pre')?.querySelector('code')
     if (!code) return
     await copyText(code.innerText.replace(/\n$/, ''))
-    button.textContent = '已复制'
-    setTimeout(() => (button.textContent = '复制'), 1500)
+    button.textContent = tr('已复制')
+    setTimeout(() => (button.textContent = tr('复制')), 1500)
   }
 </script>
 

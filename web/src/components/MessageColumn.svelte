@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import Tabs from './Tabs.svelte'
   import { delayedLoading } from '../lib/delayedLoading.svelte.js'
   import Menu from '@lucide/svelte/icons/menu'
@@ -61,33 +62,33 @@
   // Everyone in it but the visitor.
   function others(conv) {
     const names = conv.users.filter((u) => u.id !== session.user?.id).map((u) => u.display_name)
-    return [...names, ...conv.groups.map((g) => g.name + '（群组）')].join('、') || '只有你自己'
+    return [...names, ...conv.groups.map((g) => g.name + tr('（群组）'))].join(tr('、|list')) || tr('只有你自己')
   }
   const loadingIndicator = delayedLoading(() => list.loading, () => `${session.user?.id}:${started}`)
 </script>
 
-<section class="column" aria-label="私信">
+<section class="column" aria-label={tr('私信')}>
   <header>
-    <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={19} /></button>
+    <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label={tr('打开版块列表')}><Menu size={19} /></button>
     <span class="spacer"></span>
     {#if session.user}
-      <button class="icon-btn" aria-label="写私信" title="写私信" onclick={() => openMessage()}><SquarePen size={19} /></button>
+      <button class="icon-btn" aria-label={tr('写私信')} title={tr('写私信')} onclick={() => openMessage()}><SquarePen size={19} /></button>
     {/if}
   </header>
 
   <div class="heading">
-    <h1>私信</h1>
-    <p>{unread.messages > 0 ? `${unread.messages} 个对话有未读消息` : '只有参与对话的人能看到，不会进入知识库'}</p>
+    <h1>{tr('私信')}</h1>
+    <p>{unread.messages > 0 ? tr('{0} 个对话有未读消息', unread.messages) : tr('只有参与对话的人能看到，不会进入知识库')}</p>
     {#if session.user}
-      <div class="boxes"><Tabs label="私信箱" bind:value={started} items={[{value:false,label:'全部'},{value:true,label:'我发起的'}]} /></div>
+      <div class="boxes"><Tabs label={tr('私信箱')} bind:value={started} items={[{value:false,label:tr('全部')},{value:true,label:tr('我发起的')}]} /></div>
     {/if}
   </div>
 
   <div class="list" bind:this={scroller}>
     {#if !session.user}
       <div class="state">
-        <p>登录后可以收发私信。</p>
-        <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
+        <p>{tr('登录后可以收发私信。')}</p>
+        <button class="btn primary" onclick={() => openAuth('login')}>{tr('登录')}</button>
       </div>
     {:else}
       {#if list.items.length > 0}
@@ -112,7 +113,7 @@
                 </span>
                 <span class="title">
                   {conv.title}
-                  {#if conv.unread_count > 0}<span class="count" aria-label="{conv.unread_count} 条未读">{conv.unread_count}</span>{/if}
+                  {#if conv.unread_count > 0}<span class="count" aria-label={tr('{0} 条未读|messages', conv.unread_count)}>{conv.unread_count}</span>{/if}
                 </span>
                 {#if conv.last_message}
                   <span class="excerpt">{conv.last_message.author.display_name}：{conv.last_message.excerpt}</span>
@@ -125,7 +126,7 @@
 
       {#if list.loading}
         {#if loadingIndicator.visible}
-          <div aria-busy="true" aria-label="加载中">
+          <div aria-busy="true" aria-label={tr('加载中')}>
             {#each { length: list.items.length ? 2 : 6 } as _}
               <div class="placeholder">
                 <span class="skeleton" style:width="40%" style:height="12px"></span>
@@ -137,12 +138,12 @@
       {:else if list.error}
         <div class="state">
           <p>{list.error.message}</p>
-          <button class="btn" onclick={loadMore}>重试</button>
+          <button class="btn" onclick={loadMore}>{tr('重试')}</button>
         </div>
       {:else if list.items.length === 0}
         <div class="state">
-          <p>{started ? '你还没有发起过私信。' : '还没有私信。'}</p>
-          <button class="btn" onclick={() => openMessage()}>写私信</button>
+          <p>{started ? tr('你还没有发起过私信。') : tr('还没有私信。')}</p>
+          <button class="btn" onclick={() => openMessage()}>{tr('写私信')}</button>
         </div>
       {:else if !list.done}
         <div use:nearEnd></div>

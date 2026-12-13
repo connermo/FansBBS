@@ -1,3 +1,4 @@
+import { tr } from './i18n.svelte.js'
 import { calendarDay } from './time.js'
 
 // What the chat with an agent works out, apart from the page.
@@ -29,7 +30,7 @@ export function sizeWords(bytes) {
 export const byteLength = (text) => new TextEncoder().encode(text).length
 
 export function attachmentName(file, i) {
-  return file.name || `粘贴的文本 ${i + 1}`
+  return file.name || tr('粘贴的文本 {0}', i + 1)
 }
 
 // Chats under the day they were last talked in: today, yesterday, this
@@ -39,7 +40,7 @@ export function groupChats(chats, now = new Date()) {
   const groups = []
   for (const chat of chats) {
     const days = today - calendarDay(new Date(chat.last_message_at))
-    const label = days <= 0 ? '今天' : days === 1 ? '昨天' : days <= 6 ? '最近 7 天' : '更早'
+    const label = days <= 0 ? tr('今天') : days === 1 ? tr('昨天') : days <= 6 ? tr('最近 7 天') : tr('更早')
     if (groups.at(-1)?.label !== label) groups.push({ label, chats: [] })
     groups.at(-1).chats.push(chat)
   }
@@ -48,11 +49,11 @@ export function groupChats(chats, now = new Date()) {
 
 // A chat written out as Markdown, to keep or pass on.
 export function chatMarkdown(agent, chat, msgs) {
-  const lines = [`# ${chat?.title || '和 ' + agent.name + ' 的对话'}`, '', `与 ${agent.name} 的对话`, '']
+  const lines = [`# ${chat?.title || tr('和 {0} 的对话', agent.name)}`, '', tr('与 {0} 的对话', agent.name), '']
   for (const m of msgs) {
     if (m.role === 'user') {
-      lines.push('## 我', '')
-      for (const [i, f] of (m.attachments ?? []).entries()) lines.push(`> 附件：${attachmentName(f, i)}`, '')
+      lines.push(tr('## 我'), '')
+      for (const [i, f] of (m.attachments ?? []).entries()) lines.push(tr('> 附件：{0}', attachmentName(f, i)), '')
       if (m.body) lines.push(m.body, '')
     } else if (m.role === 'assistant' && m.body) {
       lines.push(`## ${agent.name}`, '', m.body, '')
@@ -64,7 +65,7 @@ export function chatMarkdown(agent, chat, msgs) {
 // Seconds a thinking model thought, in words.
 export function thoughtWords(ms) {
   const s = Math.max(1, Math.round(ms / 1000))
-  return s < 60 ? `${s} 秒` : `${Math.floor(s / 60)} 分 ${s % 60} 秒`
+  return s < 60 ? tr('{0} 秒', s) : tr('{0} 分 {1} 秒', Math.floor(s / 60), s % 60)
 }
 
 // Keep an exchange's tool activity in one expandable block, while leaving

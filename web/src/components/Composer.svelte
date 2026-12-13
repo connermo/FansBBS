@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import Tabs from './Tabs.svelte'
   import PostWidthToggle from './PostWidthToggle.svelte'
   // When the editor was opened: how long the writing took goes with a new post.
@@ -94,13 +95,13 @@
 
   async function fillWritingDraft(fields) {
     if (busy || uploading || writingSnapshot === null || writingSnapshot !== draftSignature(form)) {
-      toast('草稿已变化，未自动覆盖；请让 Agent 根据当前草稿重新生成')
+      toast(tr('草稿已变化，未自动覆盖；请让 Agent 根据当前草稿重新生成'))
       return
     }
     if ((fields.title != null && (typeof fields.title !== 'string' || fields.title.length > 200)) ||
       (fields.body != null && (typeof fields.body !== 'string' || fields.body.length > 100000)) ||
       (fields.tags != null && (!Array.isArray(fields.tags) || fields.tags.length > maxTags || fields.tags.some((t) => typeof t !== 'string')))) {
-      toast('Agent 返回的标题、正文或标签不符合编辑器要求')
+      toast(tr('Agent 返回的标题、正文或标签不符合编辑器要求'))
       return
     }
     if (fields.body != null) {
@@ -110,15 +111,15 @@
     if (fields.title != null) form.title = fields.title
     if (fields.tags != null) form.tags = fields.tags
     writingSnapshot = draftSignature(form)
-    toast('已填入编辑器，检查后可点击发布')
+    toast(tr('已填入编辑器，检查后可点击发布'))
   }
 
   async function applyWriting(body, selection, whole = false) {
     if (busy || uploading || !selection || selection.source !== form.body || selection.mode !== mode) {
-      toast('原文已变化，未自动修改；请重新选择内容后发送')
+      toast(tr('原文已变化，未自动修改；请重新选择内容后发送'))
       return
     }
-    if ((whole ? 0 : form.body.length - (selection.mode === 'markdown' ? selection.to - selection.from : selection.text?.length ?? 0)) + body.length > 100000) { toast('修改后可能超过正文长度上限，请缩短回复'); return }
+    if ((whole ? 0 : form.body.length - (selection.mode === 'markdown' ? selection.to - selection.from : selection.text?.length ?? 0)) + body.length > 100000) { toast(tr('修改后可能超过正文长度上限，请缩短回复')); return }
     const focused = document.activeElement
     let applied = false
     if (mode === 'rich') applied = rich?.replaceSelection(selection, body)
@@ -129,7 +130,7 @@
       if (!bodyBox.getClientRects().length) { writingOpen = false; await tick() }
       if (selection.source !== form.body || selection.mode !== mode) {
         writingOpen = wasOpen
-        toast('原文已变化，未自动修改；请重新选择内容后发送')
+        toast(tr('原文已变化，未自动修改；请重新选择内容后发送'))
         return
       }
       bodyBox.focus()
@@ -141,11 +142,11 @@
       await tick()
       focused?.focus({ preventScroll: true })
     }
-    if (!applied) { toast('未能自动修改，原文已保留'); return }
+    if (!applied) { toast(tr('未能自动修改，原文已保留')); return }
     writingSelection = null
     undoBody = form.body
     undoMode = mode
-    if (!whole) toast('已修改选中内容，可按 ⌘z / Ctrl+z 撤销')
+    if (!whole) toast(tr('已修改选中内容，可按 ⌘z / Ctrl+z 撤销'))
     return true
   }
 
@@ -153,7 +154,7 @@
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'z') return
     // While the empty chat input still has focus, undo the just-applied article edit.
     // Once the author starts typing, the focused field keeps its own undo behavior.
-    if (!undoBody || form.body !== undoBody || mode !== undoMode || event.target.value || !event.target.closest?.('aside[aria-label="写作助手"]')) return
+    if (!undoBody || form.body !== undoBody || mode !== undoMode || event.target.value || !event.target.closest?.('aside[data-writing-assistant]')) return
     event.preventDefault()
     if (mode === 'rich') rich?.undoWriting()
     else {
@@ -223,7 +224,7 @@
   function openedEdit() {
     const saved = post && readPostDraft(draftOwner, post.id)
     if (saved) {
-      if (saved.base !== post.updated_at) toast('已恢复本机修改草稿；线上帖子有更新，保存前请核对')
+      if (saved.base !== post.updated_at) toast(tr('已恢复本机修改草稿；线上帖子有更新，保存前请核对'))
       return { title: saved.title, body: saved.body, tags: [...saved.tags] }
     }
     return { title: post?.title ?? '', body: post?.body ?? '', tags: [...(post?.tags ?? [])] }
@@ -279,7 +280,7 @@
     composer.title = ''
     composer.body = ''
     composer.open = false
-    toast('草稿已丢弃')
+    toast(tr('草稿已丢弃'))
   }
 
   function keepDraft() {
@@ -295,7 +296,7 @@
       return
     }
     if (dirty) {
-      if (!window.confirm('放弃对这篇帖子的修改？')) return
+      if (!window.confirm(tr('放弃对这篇帖子的修改？'))) return
       discarded = true
       saveDraft()
     }
@@ -328,7 +329,7 @@
   let uploading = $state(0)
   // Whether files of one's own may go into the forum written in.
   const canUpload = $derived(forumAccess(post ? post.forum_id : draft.forumId).upload)
-  const noUploads = '这个版块不能上传图片和附件'
+  const noUploads = $derived(tr('这个版块不能上传图片和附件'))
 
   // Uploads the images and puts each where the cursor is. A placeholder holds
   // the place meanwhile, so that typing on does not move it.
@@ -354,7 +355,7 @@
         }
         continue
       }
-      const mark = `![上传中 ${randomId().slice(0, 8)}…]()`
+      const mark = `![${tr('上传中 {0}…',randomId().slice(0, 8))}]()`
       const at = bodyBox?.selectionStart ?? form.body.length
       const before = form.body.slice(0, at)
       const lead = before && !before.endsWith('\n') ? '\n' : ''
@@ -395,7 +396,7 @@
           form.body = form.body.slice(0, at) + `[${name}](${saved.path})` + form.body.slice(bodyBox?.selectionEnd ?? at)
         }
       } catch (err) {
-        error = err.status === 415 ? `「${file.name}」这类文件不能上传` : err.message
+        error = err.status === 415 ? tr('「{0}」这类文件不能上传', file.name) : err.message
       } finally {
         uploading--
       }
@@ -431,7 +432,7 @@
         postChanged(saved)
         composer.onSaved?.(saved)
         composer.open = false
-        toast('已保存')
+        toast(tr('已保存'))
       } else {
         // The key makes a retry after a lost response return the same post.
         const create = () =>
@@ -448,7 +449,7 @@
         saveDraft()
         postAdded(saved)
         composer.open = false
-        if (saved.pending) toast('已提交，等待版主审核后公开')
+        if (saved.pending) toast(tr('已提交，等待版主审核后公开'))
         // Stay on the current list if the new post shows up in it.
         const listed = route.page === 'forum' && (route.kind === 'all' || (route.kind === 'forum' && route.forumId === saved.forum_id))
         navigate(listed ? postHref(saved.id) : `/f/${saved.forum_id}/p/${saved.id}`)
@@ -463,19 +464,19 @@
 
 <svelte:window onkeydown={undoWritingChange} onpagehide={saveDraft} />
 
-<section class="pane editor" bind:clientWidth={editorWidth} aria-label={post ? '编辑帖子' : '发帖'}>
+<section class="pane editor" bind:clientWidth={editorWidth} aria-label={post ? tr('编辑帖子') : tr('发帖')}>
   <div class="writing-layout" class:writing-open={writingOpen && hasWritingAgent}>
   <form onsubmit={submit}>
     <div class="bar">
       <div class="bar-start">
-      <button class="icon-btn" type="button" aria-label="取消" title={post ? '取消编辑' : '关闭发帖'} disabled={busy || uploading > 0} onclick={close}><X size={20} /></button>
+      <button class="icon-btn" type="button" aria-label={tr('取消')} title={post ? tr('取消编辑') : tr('关闭发帖')} disabled={busy || uploading > 0} onclick={close}><X size={20} /></button>
       </div>
-      <div class="modes"><Tabs label="编辑方式" value={mode} onchange={setMode} items={[{value:'rich',label:'所见即所得'},{value:'markdown',label:'Markdown'}]} /></div>
+      <div class="modes"><Tabs label={tr('编辑方式')} value={mode} onchange={setMode} items={[{value:'rich',label:tr('所见即所得')},{value:'markdown',label:'Markdown'}]} /></div>
       <input
         type="file"
         multiple
         hidden
-        aria-label="选择附件"
+        aria-label={tr('选择附件')}
         bind:this={filePicker}
         onchange={(event) => {
           attachFiles([...event.currentTarget.files])
@@ -495,11 +496,11 @@
       />
       <div class="bar-end">
       {#if !post && hasWritingAgent}
-        <button type="button" class="icon-btn" class:on={writingOpen} aria-label="写作助手" title={writingOpen ? '收起写作助手' : '写作助手'} aria-expanded={writingOpen} onclick={() => writingOpen = !writingOpen}><BotMessageSquare size={20} /></button>
+        <button type="button" class="icon-btn" class:on={writingOpen} aria-label={tr('写作助手')} title={writingOpen ? tr('收起写作助手') : tr('写作助手')} aria-expanded={writingOpen} onclick={() => writingOpen = !writingOpen}><BotMessageSquare size={20} /></button>
       {/if}
       <PostWidthToggle />
       <button class="btn primary publish" disabled={busy || uploading > 0 || !form.title.trim() || !form.body.trim() || (!post && draft.forumId === null)}>
-        {busy ? '提交中…' : uploading ? '上传中…' : post ? '保存' : '发布'}
+        {busy ? tr('提交中…') : uploading ? tr('上传中…') : post ? tr('保存') : tr('发布')}
       </button></div>
     </div>
 
@@ -507,21 +508,21 @@
       <div class="content">
         <p class="dateline">
           {#if post}
-            正在编辑 · 修改草稿自动保存在本机
+            {tr('正在编辑 · 修改草稿自动保存在本机')}
           {:else if postable().length === 0}
-            还没有可以发帖的版块
+            {tr('还没有可以发帖的版块')}
           {:else}
-            <span>发布到</span>
-            <Select small label="版块" bind:value={draft.forumId} options={forumTree(forums.items)
+            <span>{tr('发布到')}</span>
+            <Select small label={tr('版块')} bind:value={draft.forumId} options={forumTree(forums.items)
               .filter(({ forum }) => forumAccess(forum.id).post)
               .map(({ forum }) => ({ value: forum.id, label: forumLabel(forum, forums.items) }))} />
-            <span>· 草稿自动保存在本机</span>
+            <span>{tr('· 草稿自动保存在本机')}</span>
           {/if}
         </p>
         <textarea
           class="title"
-          aria-label="标题"
-          placeholder="标题"
+          aria-label={tr('标题')}
+          placeholder={tr('标题')}
           rows="1"
           maxlength="200"
           bind:this={titleBox}
@@ -529,12 +530,12 @@
           onkeydown={titleKey}
         ></textarea>
         {#if tags.items.length > 0 || form.tags.length > 0}
-          <div class="tagline" aria-label="标签">
+          <div class="tagline" aria-label={tr('标签')}>
             {#each form.tags as name}
-              <span class="chip">#{name}<button type="button" aria-label="去掉标签 {name}" onclick={() => (form.tags = form.tags.filter((n) => n !== name))}><X size={12} /></button></span>
+              <span class="chip">#{name}<button type="button" aria-label="{tr('去掉标签')} {name}" onclick={() => (form.tags = form.tags.filter((n) => n !== name))}><X size={12} /></button></span>
             {/each}
             {#if form.tags.length < maxTags && tagOptions.length > 0}
-              <span class="add"><Select small action label="添加标签" placeholder="+ 标签" options={tagOptions} onchange={(name) => (form.tags = [...form.tags, name])} /></span>
+              <span class="add"><Select small action label={tr('添加标签')} placeholder={tr('+ 标签')} options={tagOptions} onchange={(name) => (form.tags = [...form.tags, name])} /></span>
             {/if}
           </div>
         {/if}
@@ -558,37 +559,37 @@
                 onattach={canUpload ? () => filePicker.click() : undefined}
                 onpick={() => (canUpload ? picker.click() : (error = noUploads))}
                 {uploading}
-                placeholder="正文。长文可以用工具栏的 H2、H3 分出小标题。"
+                placeholder={tr('正文。长文可以用工具栏的 H2、H3 分出小标题。')}
               />
             {/if}
           {:catch}
             <!-- Mostly the site was updated since the page was opened: the
                  editor's file is no longer there under its old name. -->
             <div class="stale" role="alert">
-              <p>编辑器没能加载，多半是网站刚更新过，刷新页面就好。{post ? '刷新前请先复制正在修改的内容。' : '草稿已自动保存，刷新后还在。'}</p>
+              <p>{tr('编辑器没能加载，多半是网站刚更新过，刷新页面就好。')}{post ? tr('刷新前请先复制正在修改的内容。') : tr('草稿已自动保存，刷新后还在。')}</p>
               <div>
-                <button class="btn primary small" type="button" onclick={() => (saveDraft(), location.reload())}>刷新页面</button>
-                <button class="btn small" type="button" onclick={() => setMode('markdown')}>改用 Markdown 继续写</button>
+                <button class="btn primary small" type="button" onclick={() => (saveDraft(), location.reload())}>{tr('刷新页面')}</button>
+                <button class="btn small" type="button" onclick={() => setMode('markdown')}>{tr('改用 Markdown 继续写')}</button>
               </div>
             </div>
           {/await}
         {:else}
-          <div class="markdown-tools" role="toolbar" aria-label="Markdown 编辑工具">
+          <div class="markdown-tools" role="toolbar" aria-label={tr('Markdown 编辑工具')}>
       <EmojiPicker class="icon-btn" size={19} onpick={(char) => insertAtCaret(bodyBox, char)} />
       {#if canUpload}
-        <button class="icon-btn" type="button" aria-label="插入图片" title={uploading ? '上传中…' : '插入图片，也可以直接粘贴或拖入'} aria-disabled={uploading > 0} onclick={() => uploading || picker.click()}>
+        <button class="icon-btn" type="button" aria-label={tr('插入图片')} title={uploading ? tr('上传中…') : tr('插入图片，也可以直接粘贴或拖入')} aria-disabled={uploading > 0} onclick={() => uploading || picker.click()}>
           <ImagePlus size={19} />
         </button>
       {/if}
       {#if canUpload}
-        <button class="icon-btn" type="button" aria-label="添加附件" title={uploading ? '上传中…' : '添加附件：文档、压缩包、日志、补丁等'} aria-disabled={uploading > 0} onclick={() => uploading || filePicker.click()}>
+        <button class="icon-btn" type="button" aria-label={tr('添加附件')} title={uploading ? tr('上传中…') : tr('添加附件：文档、压缩包、日志、补丁等')} aria-disabled={uploading > 0} onclick={() => uploading || filePicker.click()}>
           <Paperclip size={19} />
         </button>
       {/if}
           </div>
           <textarea
             class="source"
-            aria-label="正文"
+            aria-label={tr('正文')}
             bind:this={bodyBox}
             bind:value={form.body}
             onselect={selectMarkdown}
@@ -597,14 +598,14 @@
             onpaste={pasted}
             ondrop={dropped}
             maxlength="100000"
-            placeholder="正文，使用 Markdown。长文可以用 ## 分出小标题。"
+            placeholder={tr('正文，使用 Markdown。长文可以用 ## 分出小标题。')}
           ></textarea>
         {/if}
       </div>
     </div>
   </form>
   {#if !post}
-    <WritingAssistant draftId={draft.writingId} open={writingOpen} onclose={() => writingOpen = false}
+    <WritingAssistant title={tr('写作助手')} draftId={draft.writingId} open={writingOpen} onclose={() => writingOpen = false}
       availableWidth={editorWidth}
       onavailable={(available) => hasWritingAgent = available}
       ondraft={fillWritingDraft}
@@ -616,20 +617,20 @@
       onappend={(body) => {
         if (busy || uploading > 0) return
         const next = draft.body ? `${draft.body}\n\n${body}` : body
-        if (next.length > 100000) { toast('追加后超过正文长度上限，请复制需要的段落'); return }
+        if (next.length > 100000) { toast(tr('追加后超过正文长度上限，请复制需要的段落')); return }
         draft.body = next
-        toast('已追加到正文')
+        toast(tr('已追加到正文'))
       }} />
   {/if}
   </div>
 </section>
 
-<Dialog bind:open={closingDraft} title="保存这篇草稿吗？">
-  <p>保存后可以下次继续写；放弃草稿会清除标题、正文和标签。</p>
+<Dialog bind:open={closingDraft} title={tr('保存这篇草稿吗？')}>
+  <p>{tr('保存后可以下次继续写；放弃草稿会清除标题、正文和标签。')}</p>
   <div class="draft-close-actions">
-    <button class="btn" onclick={() => closingDraft = false}>继续编辑</button>
-    <button class="btn danger" onclick={discardDraft}>放弃草稿</button>
-    <button class="btn primary" onclick={keepDraft}>保存草稿</button>
+    <button class="btn" onclick={() => closingDraft = false}>{tr('继续编辑')}</button>
+    <button class="btn danger" onclick={discardDraft}>{tr('放弃草稿')}</button>
+    <button class="btn primary" onclick={keepDraft}>{tr('保存草稿')}</button>
   </div>
 </Dialog>
 

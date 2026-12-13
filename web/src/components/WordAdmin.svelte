@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // Words watched for in posts and replies: added a batch at a time with
   // what to do about them, tried out on a text, and taken off the list.
   import Trash2 from '@lucide/svelte/icons/trash-2'
@@ -9,16 +10,16 @@
   import { toast } from '../lib/ui.svelte.js'
   import { fullTime } from '../lib/time.js'
 
-  const actions = [
-    { value: 'block', label: '拦截' },
-    { value: 'review', label: '送审' },
-    { value: 'censor', label: '打码' },
-  ]
-  const explain = {
-    block: '含有这个词的帖子和回复会被拒绝，并告知是哪个词。',
-    review: '含有这个词的帖子和回复先进审核队列，通过后才公开；版主和管理员不受影响。',
-    censor: '这个词在发布时被替换成同样长度的星号。',
-  }
+  const actions = $derived([
+    { value: 'block', label: tr('拦截') },
+    { value: 'review', label: tr('送审') },
+    { value: 'censor', label: tr('打码') },
+  ])
+  const explain = $derived({
+    block: tr('含有这个词的帖子和回复会被拒绝，并告知是哪个词。'),
+    review: tr('含有这个词的帖子和回复先进审核队列，通过后才公开；版主和管理员不受影响。'),
+    censor: tr('这个词在发布时被替换成同样长度的星号。'),
+  })
   const label = (action) => actions.find((a) => a.value === action)?.label ?? action
 
   let list = $state({ items: [], loading: true, error: null })
@@ -26,11 +27,11 @@
   let form = $state({ words: '', action: 'block', busy: false, error: '' })
   let trial = $state({ text: '', result: null, busy: false })
   const shown = $derived(filter ? list.items.filter((w) => w.action === filter) : list.items)
-  const columns = [
-    { key: 'word', label: '词语' },
-    { key: 'action', label: '动作', width: '90px' },
-    { key: 'added', label: '添加于', width: '110px' },
-  ]
+  const columns = $derived([
+    { key: 'word', label: tr('词语') },
+    { key: 'action', label: tr('动作'), width: '90px' },
+    { key: 'added', label: tr('添加于'), width: '110px' },
+  ])
 
   load()
 
@@ -53,7 +54,7 @@
     form.error = ''
     try {
       const { items } = await api('POST', '/api/v1/admin/watched-words', { body: { words: form.words, action: form.action } })
-      toast(`已添加 ${items.length} 个词`)
+      toast(tr('已添加 {0} 个词', items.length))
       form.words = ''
       await load()
     } catch (err) {
@@ -67,7 +68,7 @@
     try {
       await api('DELETE', `/api/v1/admin/watched-words/${word.id}`)
       list.items = list.items.filter((w) => w.id !== word.id)
-      toast(`已删除「${word.word}」`)
+      toast(tr('已删除「{0}」', word.word))
     } catch (err) {
       toast(err.message)
     }
@@ -88,45 +89,45 @@
 </script>
 
 <AdminToolbar
-  title="敏感词"
-  description="发帖和回复时查找这些词：拦截、送审或打码。英文单词按整词匹配，中文和其他文字只要出现就算，不分大小写。"
+  title={tr('敏感词')}
+  description={tr('发帖和回复时查找这些词：拦截、送审或打码。英文单词按整词匹配，中文和其他文字只要出现就算，不分大小写。')}
 />
 
 <div class="panels">
   <form class="panel" onsubmit={add}>
-    <h3>添加</h3>
-    <textarea class="input" rows="4" bind:value={form.words} aria-label="词语" placeholder="一行一个，或用逗号分开" required></textarea>
+    <h3>{tr('添加')}</h3>
+    <textarea class="input" rows="4" bind:value={form.words} aria-label={tr('词语')} placeholder={tr('一行一个，或用逗号分开')} required></textarea>
     <div class="row">
-      <Select label="动作" bind:value={form.action} options={actions} />
-      <button class="btn primary" disabled={form.busy || !form.words.trim()}>添加</button>
+      <Select label={tr('动作')} bind:value={form.action} options={actions} />
+      <button class="btn primary" disabled={form.busy || !form.words.trim()}>{tr('添加')}</button>
     </div>
     <p class="muted">{explain[form.action]}</p>
     {#if form.error}<p class="error-text" role="alert">{form.error}</p>{/if}
   </form>
 
   <form class="panel" onsubmit={run}>
-    <h3>试一试</h3>
-    <textarea class="input" rows="4" bind:value={trial.text} aria-label="测试文本" placeholder="贴一段文字，看会被怎样处理"></textarea>
+    <h3>{tr('试一试')}</h3>
+    <textarea class="input" rows="4" bind:value={trial.text} aria-label={tr('测试文本')} placeholder={tr('贴一段文字，看会被怎样处理')}></textarea>
     <div class="row">
-      <button class="btn" disabled={trial.busy || !trial.text.trim()}>测试</button>
+      <button class="btn" disabled={trial.busy || !trial.text.trim()}>{tr('测试')}</button>
     </div>
     {#if trial.result}
       {@const r = trial.result}
       <div class="verdict" role="status">
-        {#if r.block.length}<p><span class="tag danger">拦截</span>{r.block.join('、')}</p>{/if}
-        {#if r.review.length}<p><span class="tag warn">送审</span>{r.review.join('、')}</p>{/if}
-        {#if r.censor.length}<p><span class="tag">打码</span>{r.censor.join('、')}，显示为：<q>{r.text}</q></p>{/if}
-        {#if !r.block.length && !r.review.length && !r.censor.length}<p class="muted">没有匹配的词。</p>{/if}
+        {#if r.block.length}<p><span class="tag danger">{tr('拦截')}</span>{r.block.join('、')}</p>{/if}
+        {#if r.review.length}<p><span class="tag warn">{tr('送审')}</span>{r.review.join('、')}</p>{/if}
+        {#if r.censor.length}<p><span class="tag">{tr('打码')}</span>{r.censor.join('、')}{tr('，显示为：')}<q>{r.text}</q></p>{/if}
+        {#if !r.block.length && !r.review.length && !r.censor.length}<p class="muted">{tr('没有匹配的词。')}</p>{/if}
       </div>
     {/if}
   </form>
 </div>
 
 <div class="filter">
-  <Select label="只看" bind:value={filter} options={[{ value: '', label: '全部动作' }, ...actions]} />
+  <Select label={tr('只看')} bind:value={filter} options={[{ value: '', label: tr('全部动作') }, ...actions]} />
 </div>
 
-<DataTable label="敏感词" {columns} rows={shown} loading={list.loading} error={list.error} onretry={load} empty="还没有敏感词。">
+<DataTable label={tr('敏感词')} {columns} rows={shown} loading={list.loading} error={list.error} onretry={load} empty={tr('还没有敏感词。')}>
   {#snippet cell(w, key)}
     {#if key === 'word'}
       <span class="word">{w.word}</span>
@@ -137,7 +138,7 @@
     {/if}
   {/snippet}
   {#snippet actions(w)}
-    <button class="icon-btn row danger" aria-label="删除 {w.word}" title="删除" onclick={() => remove(w)}><Trash2 size={16} /></button>
+    <button class="icon-btn row danger" aria-label="{tr('删除')} {w.word}" title={tr('删除')} onclick={() => remove(w)}><Trash2 size={16} /></button>
   {/snippet}
 </DataTable>
 

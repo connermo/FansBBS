@@ -1,4 +1,6 @@
 <script>
+  import LanguageSelect from './LanguageSelect.svelte'
+  import { tr } from '../lib/i18n.svelte.js'
   import { untrack } from 'svelte'
   import Dialog from './Dialog.svelte'
   import { api } from '../lib/api.js'
@@ -67,7 +69,7 @@
       done = await proof.pending
     } catch {
       prepareProof()
-      throw new Error('人机验证没有完成，请再试一次')
+      throw new Error(tr('人机验证没有完成，请再试一次'))
     }
     const wait = done.readyAt - Date.now()
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
@@ -117,64 +119,67 @@
 {#snippet authContent()}
   {#if inline}
     <div class="inline-heading">
-      <p>{setup ? 'GET STARTED' : 'WELCOME BACK'}</p>
-      <h1>{setup ? '创建账号' : forgot ? '找回密码' : registering ? '创建账号' : '登录账号'}</h1>
-      <span>{setup ? '填写下面的信息，开启你的 FansBBS 社区。' : forgot ? '输入账号信息以重设密码。' : registering ? '加入这里，开始交流。' : '欢迎回来，请输入账号信息。'}</span>
+      <div class="auth-toolbar">
+        <p>{setup ? 'GET STARTED' : 'WELCOME BACK'}</p>
+        <div class="language"><LanguageSelect showLabel /></div>
+      </div>
+      <h1>{setup ? tr('创建账号') : forgot ? tr('找回密码') : registering ? tr('创建账号') : tr('登录账号')}</h1>
+      <span>{setup ? tr('填写下面的信息，开启你的 FansBBS 社区。') : forgot ? tr('输入账号信息以重设密码。') : registering ? tr('加入这里，开始交流。') : tr('欢迎回来，请输入账号信息。')}</span>
     </div>
   {:else}
   <div class="auth-intro">
     <div class="auth-mark" aria-hidden="true"><span></span><span></span><span></span></div>
     <div class="auth-kicker">{site.name || 'FansBBS'} <span> / COMMUNITY</span></div>
-    <h1>{setup ? '欢迎使用 FansBBS。' : forgot ? '找回你的账号。' : registering ? '加入对话。' : '欢迎回来。'}</h1>
-    <p>{setup ? '填写下面的信息，开启你的社区。' : forgot ? '我们会帮你重新连接到这里。' : registering ? '从一次交流开始，发现更多可能。' : '好想法，值得继续交流。'}</p>
+    <h1>{setup ? tr('欢迎使用 FansBBS。') : forgot ? tr('找回你的账号。') : registering ? tr('加入对话。') : tr('欢迎回来。')}</h1>
+    <p>{setup ? tr('填写下面的信息，开启你的社区。') : forgot ? tr('我们会帮你重新连接到这里。') : registering ? tr('从一次交流开始，发现更多可能。') : tr('好想法，值得继续交流。')}</p>
   </div>
   {/if}
   <form onsubmit={submit}>
     {#if forgot}
       {#if sent}
-        <p class="sent" role="status">如果这个账号存在，重设密码的邮件已经发出，请查收邮箱（也看看垃圾邮件）。链接 1 小时内有效。</p>
+        <p class="sent" role="status">{tr('如果这个账号存在，重设密码的邮件已经发出，请查收邮箱（也看看垃圾邮件）。链接 1 小时内有效。')}</p>
       {:else}
-        <p class="muted hint">输入用户名或邮箱，我们会寄去一个重设密码的链接。</p>
+        <p class="muted hint">{tr('输入用户名或邮箱，我们会寄去一个重设密码的链接。')}</p>
         <label class="field">
-          <span>用户名或邮箱</span>
+          <span>{tr('用户名或邮箱')}</span>
           <input class="input" bind:value={fields.login} required maxlength="254" autocomplete="username" autocapitalize="none" />
         </label>
       {/if}
     {:else if needsInvite}
-      <p class="sent">本站目前只接受邀请注册。如果你有邀请链接，请直接打开它。</p>
+      <p class="sent">{tr('本站目前只接受邀请注册。如果你有邀请链接，请直接打开它。')}</p>
     {:else if registering}
-      {#if authDialog.invite}<p class="muted hint">你正在通过邀请链接注册。</p>{/if}
+      {#if authDialog.invite}<p class="muted hint">{tr('你正在通过邀请链接注册。')}</p>{/if}
       {#if site.terms_url || site.privacy_url}
         <p class="muted hint">
-          注册即表示你同意本站的{#if site.terms_url}<a href={site.terms_url} target="_blank" rel="noopener">服务条款</a>{/if}{#if site.terms_url && site.privacy_url}和{/if}{#if site.privacy_url}<a href={site.privacy_url} target="_blank" rel="noopener">隐私政策</a>{/if}。
+          {tr('注册即表示你同意本站的')}{#if site.terms_url}<a href={site.terms_url} target="_blank" rel="noopener">{tr('服务条款')}</a>{/if}{#if site.terms_url && site.privacy_url}{tr('和')}{/if}{#if site.privacy_url}<a href={site.privacy_url} target="_blank" rel="noopener">{tr('隐私政策')}</a>{/if}。
         </p>
       {/if}
       <label class="field">
-        <span>用户名</span>
+        <span>{tr('用户名')}</span>
         <input
           class="input"
           bind:value={fields.username}
           required
           pattern={'[A-Za-z0-9_\\-]{3,32}'}
-          title="3–32 位字母、数字、下划线或连字符"
+          title={tr('3–32 位字母、数字、下划线或连字符')}
           autocomplete="username"
           autocapitalize="none"
         />
       </label>
       <label class="field">
-        <span>邮箱</span>
+        <span>{tr('邮箱')}</span>
         <input class="input" type="email" bind:value={fields.email} required maxlength="254" autocomplete="email" />
       </label>
       <label class="field">
-        <span>昵称（可选，默认用用户名）</span>
+        <span>{tr('昵称（可选，默认用用户名）')}</span>
         <input class="input" bind:value={fields.displayName} maxlength="64" autocomplete="nickname" />
       </label>
       <label class="trap" aria-hidden="true">
-        <span>留空</span>
+        <span>{tr('留空')}</span>
         <input tabindex="-1" bind:value={fields.trap} autocomplete="off" name="leave_empty" />
       </label>
       <label class="field">
-        <span>密码（至少 8 位）</span>
+        <span>{tr('密码（至少 8 位）')}</span>
         <input
           class="input"
           type="password"
@@ -187,11 +192,11 @@
       </label>
     {:else}
       <label class="field">
-        <span>用户名或邮箱</span>
+        <span>{tr('用户名或邮箱')}</span>
         <input class="input" bind:value={fields.login} required maxlength="254" autocomplete="username" autocapitalize="none" />
       </label>
       <label class="field">
-        <span>密码</span>
+        <span>{tr('密码')}</span>
         <input
           class="input"
           type="password"
@@ -209,7 +214,7 @@
 
     {#if !sent && !needsInvite}
       <button class="btn primary submit" disabled={busy}>
-        {busy ? '请稍候…' : forgot ? '发送重设邮件' : setup ? '注册并成为管理员' : registering ? '注册并登录' : '登录'}
+        {busy ? tr('请稍候…') : forgot ? tr('发送重设邮件') : setup ? tr('注册并成为管理员') : registering ? tr('注册并登录') : tr('登录')}
       </button>
     {/if}
   </form>
@@ -217,13 +222,13 @@
   {#if !setup}
   <p class="switch">
     {#if forgot}
-      想起来了？<button type="button" onclick={() => switchMode('login')}>去登录</button>
+      {tr('想起来了？')}<button type="button" onclick={() => switchMode('login')}>{tr('去登录')}</button>
     {:else if registering}
-      已有账号？<button type="button" onclick={() => switchMode('login')}>去登录</button>
+      {tr('已有账号？')}<button type="button" onclick={() => switchMode('login')}>{tr('去登录')}</button>
     {:else}
-      还没有账号？<button type="button" onclick={() => switchMode('register')}>注册</button>
+      {tr('还没有账号？')}<button type="button" onclick={() => switchMode('register')}>{tr('注册')}</button>
       <span class="sep">·</span>
-      <button type="button" onclick={() => switchMode('forgot')}>忘记密码？</button>
+      <button type="button" onclick={() => switchMode('forgot')}>{tr('忘记密码？')}</button>
     {/if}
   </p>
   {/if}
@@ -232,7 +237,7 @@
 {#if inline}
   <div class="inline-auth">{@render authContent()}</div>
 {:else}
-  <Dialog bind:open={authDialog.open} large title={forgot ? '找回密码' : registering ? '注册' : '登录'}>
+  <Dialog bind:open={authDialog.open} large title={forgot ? tr('找回密码') : registering ? tr('注册') : tr('登录')}>
     {@render authContent()}
   </Dialog>
 {/if}
@@ -240,7 +245,9 @@
 <style>
   .inline-auth { width: 100%; max-width: 360px; }
   .inline-heading { margin-bottom: 32px; }
-  .inline-heading p { margin: 0 0 12px; color: #63806e; font-size: var(--font-size-caption, 11px); font-weight: 700; letter-spacing: .16em; }
+  .auth-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .language { font-size: var(--font-size-body, 14px); }
+  .inline-heading p { margin: 0; color: #63806e; font-size: var(--font-size-caption, 11px); font-weight: 700; letter-spacing: .16em; }
   .inline-heading h1 { margin: 0 0 8px; color: var(--text); font-size: 30px; letter-spacing: -.03em; }
   .inline-heading span { color: var(--muted); font-size: var(--font-size-body, 14px); }
   .auth-intro {

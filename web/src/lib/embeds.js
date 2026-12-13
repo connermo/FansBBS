@@ -1,3 +1,4 @@
+import { tr } from './i18n.svelte.js'
 // Links on a line of their own. One to a video from Bilibili or YouTube
 // plays in the page. The post keeps only the link; the page shows a
 // card in its place, and the player is loaded, from the site's own address
@@ -5,8 +6,8 @@
 // nothing of either site, which many readers cannot reach anyway.
 
 export const videoSites = {
-  bilibili: { name: 'B 站', label: 'B 站视频', host: 'bilibili.com' },
-  youtube: { name: 'YouTube', label: 'YouTube 视频', host: 'youtube.com' },
+  bilibili: { get name() { return tr('B 站') }, get label() { return tr('B 站视频') }, host: 'bilibili.com' },
+  youtube: { name: 'YouTube', get label() { return tr('YouTube 视频') }, host: 'youtube.com' },
 }
 
 const bilibiliID = /^(BV[0-9A-Za-z]{10}|av[0-9]{1,12})$/
@@ -98,14 +99,14 @@ export function videoCard(video) {
   const play = document.createElement('button')
   play.type = 'button'
   play.dataset.videoPlay = ''
-  play.setAttribute('aria-label', `播放 ${site.label}`)
+  play.setAttribute('aria-label', tr('播放 {0}', site.label))
   play.innerHTML = playIcon
   const label = document.createElement('span')
   label.dataset.videoLabel = ''
   label.textContent = site.label
   const note = document.createElement('span')
   note.dataset.videoNote = ''
-  note.textContent = `点击播放，将连接 ${site.host}`
+  note.textContent = tr('点击播放，将连接 {0}', site.host)
   play.append(label, note)
 
   figure.append(play)

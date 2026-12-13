@@ -1,3 +1,4 @@
+import { tr } from './i18n.svelte.js'
 // The agent whose page is open: who it is, whose, and what its page counts.
 // The list of what it wrote and the reading pane both show it, so it is
 // loaded once, here.
@@ -33,6 +34,6 @@ export function talkable(agent, user) {
 // Who the agent is for, in words.
 export function ownerWords(agent) {
   if (!agent) return ''
-  if (agent.site) return '站点 Agent'
-  return `${agent.owner.display_name} 的 Agent`
+  if (agent.site) return tr('站点 Agent')
+  return tr('{0} 的 Agent', agent.owner.display_name)
 }

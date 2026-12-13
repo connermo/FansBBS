@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import Check from '@lucide/svelte/icons/check'
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
   import X from '@lucide/svelte/icons/x'
@@ -11,16 +12,16 @@
   import { toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
-  const statuses = { open: '待处理', resolved: '已处理', dismissed: '已驳回' }
+  const statuses = $derived({ open: tr('待处理'), resolved: tr('已处理'), dismissed: tr('已驳回') })
 
   let status = $state('open')
-  const columns = [
-    { key: 'content', label: '被举报的内容' },
-    { key: 'reason', label: '原因', width: '200px' },
-    { key: 'reporter', label: '举报人', width: '100px' },
-    { key: 'time', label: '时间', width: '90px' },
-    { key: 'status', label: '状态', width: '72px' },
-  ]
+  const columns = $derived([
+    { key: 'content', label: tr('被举报的内容') },
+    { key: 'reason', label: tr('原因'), width: '200px' },
+    { key: 'reporter', label: tr('举报人'), width: '100px' },
+    { key: 'time', label: tr('时间'), width: '90px' },
+    { key: 'status', label: tr('状态'), width: '72px' },
+  ])
   let list = $state({ items: [], cursor: '', loading: false, error: null })
   let generation = 0
 
@@ -60,36 +61,36 @@
   }
 </script>
 
-<AdminToolbar title="举报" description="关闭举报不会改动被举报的内容；需要删除时，打开帖子后删除。版块版主只看到自己版块的举报。">
+<AdminToolbar title={tr('举报|admin')} description={tr('关闭举报不会改动被举报的内容；需要删除时，打开帖子后删除。版块版主只看到自己版块的举报。')}>
   <Select
-    label="举报状态"
+    label={tr('举报状态')}
     bind:value={status}
     options={[
-      { value: 'open', label: '待处理' },
-      { value: 'resolved', label: '已处理' },
-      { value: 'dismissed', label: '已驳回' },
-      { value: 'all', label: '全部' },
+      { value: 'open', label: tr('待处理') },
+      { value: 'resolved', label: tr('已处理') },
+      { value: 'dismissed', label: tr('已驳回') },
+      { value: 'all', label: tr('全部') },
     ]}
   />
 </AdminToolbar>
 
 <DataTable
-  label="举报"
+  label={tr('举报|admin')}
   {columns}
   rows={list.items}
   loading={list.loading}
   error={list.error}
   onretry={() => load(false)}
-  empty={status === 'open' ? '没有待处理的举报。' : '没有举报。'}
+  empty={status === 'open' ? tr('没有待处理的举报。') : tr('没有举报。')}
   more={!!list.cursor}
   onmore={() => load(false)}
 >
   {#snippet cell(report, key)}
     {#if key === 'content'}
       <div class="what">
-        <span class="kind">{report.comment_id ? '回复' : '帖子'}</span>
+        <span class="kind">{report.comment_id ? tr('回复') : tr('帖子')}</span>
         {#if report.removed}
-          <span>{report.title}</span><span class="tag">已删除</span>
+          <span>{report.title}</span><span class="tag">{tr('已删除')}</span>
         {:else}
           <a href="/f/{report.forum_id}/p/{report.post_id}" onclick={link}>{report.title}</a>
         {/if}
@@ -107,10 +108,10 @@
   {/snippet}
   {#snippet actions(report)}
     {#if report.status === 'open'}
-      <button class="icon-btn row" aria-label="已处理" title="已处理" onclick={() => close(report, 'resolved')}><Check size={16} /></button>
-      <button class="icon-btn row" aria-label="驳回" title="驳回" onclick={() => close(report, 'dismissed')}><X size={16} /></button>
+      <button class="icon-btn row" aria-label={tr('已处理')} title={tr('已处理')} onclick={() => close(report, 'resolved')}><Check size={16} /></button>
+      <button class="icon-btn row" aria-label={tr('驳回')} title={tr('驳回')} onclick={() => close(report, 'dismissed')}><X size={16} /></button>
     {:else}
-      <button class="icon-btn row" aria-label="重新打开" title="重新打开" onclick={() => close(report, 'open')}><RotateCcw size={16} /></button>
+      <button class="icon-btn row" aria-label={tr('重新打开')} title={tr('重新打开')} onclick={() => close(report, 'open')}><RotateCcw size={16} /></button>
     {/if}
   {/snippet}
 </DataTable>

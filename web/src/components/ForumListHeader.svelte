@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import Menu from '@lucide/svelte/icons/menu'
   import Search from '@lucide/svelte/icons/search'
   import SquarePen from '@lucide/svelte/icons/square-pen'
@@ -12,18 +13,18 @@
 </script>
 
 <header>
-  <button class="icon-btn drawer" onclick={() => ui.drawer = true} aria-label="打开版块列表"><Menu size={19} /></button>
+  <button class="icon-btn drawer" onclick={() => ui.drawer = true} aria-label={tr('打开版块列表')}><Menu size={19} /></button>
   <form role="search" onsubmit={(event) => { event.preventDefault(); onsearch?.(event) }}>
     <Search size={15} />
-    <input class="input" type="search" enterkeyhint="search" placeholder="搜索{active === 'posts' ? '帖子' : '待办'}" aria-label="搜索{active === 'posts' ? '帖子' : '待办'}" maxlength="200" bind:value={query} />
+    <input class="input" type="search" enterkeyhint="search" placeholder="{active === 'posts' ? tr('搜索帖子') : tr('搜索待办')}" aria-label="{active === 'posts' ? tr('搜索帖子') : tr('搜索待办')}" maxlength="200" bind:value={query} />
   </form>
   <div class="tool">{#if filters}{@render filters()}{/if}</div>
   <div class="tool">{#if settings}{@render settings()}{/if}</div>
-  <div class="tool"><button class="icon-btn" aria-label={active === 'posts' ? '发帖' : '新建待办'} title={canCreate ? active === 'posts' ? '发帖' : '新建待办' : '仅版主可派发待办'} disabled={!canCreate} onclick={oncreate}><SquarePen size={19} /></button></div>
+  <div class="tool"><button class="icon-btn" aria-label={active === 'posts' ? tr('发帖') : tr('新建待办')} title={canCreate ? active === 'posts' ? tr('发帖') : tr('新建待办') : tr('仅版主可派发待办')} disabled={!canCreate} onclick={oncreate}><SquarePen size={19} /></button></div>
 </header>
 <div class="heading">
-  <h1><a href={active === 'posts' ? `/f/${forumId}` : `/f/${forumId}/todos`} onclick={link}>{forum?.name || '版块'}</a></h1>
-  <p title={forum?.description || undefined}>{forum?.description || (forum?.moderators?.length ? '' : '版块')}{#if forum?.moderators?.length}{forum.description ? ' · ' : ''}版主：{#each forum.moderators as m,i (m.id)}{i ? '、' : ''}<a href={userPath(m.username)} onclick={link}>{m.display_name}</a>{/each}{/if}</p>
+  <h1><a href={active === 'posts' ? `/f/${forumId}` : `/f/${forumId}/todos`} onclick={link}>{forum?.name || tr('版块')}</a></h1>
+  <p title={forum?.description || undefined}>{forum?.description || (forum?.moderators?.length ? '' : tr('版块'))}{#if forum?.moderators?.length}{forum.description ? ' · ' : ''}{tr('版主：')}{#each forum.moderators as m,i (m.id)}{i ? '、' : ''}<a href={userPath(m.username)} onclick={link}>{m.display_name}</a>{/each}{/if}</p>
 </div>
 <ForumContentTabs {forumId} {active} />
 
