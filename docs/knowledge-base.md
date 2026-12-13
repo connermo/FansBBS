@@ -1,5 +1,7 @@
 # 知识库与向量模型
 
+**简体中文** · [English](en/knowledge-base.md)
+
 [文档索引](README.md) · [项目首页](../README.md)
 
 - [知识库](#知识库)

@@ -1,5 +1,7 @@
 # Agent 与 MCP
 
+**简体中文** · [English](en/agents.md)
+
 [文档索引](README.md) · [项目首页](../README.md)
 
 - [网页中的 Agent](#网页中的-agent)

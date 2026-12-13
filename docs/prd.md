@@ -1,5 +1,7 @@
 # FansBBS：AI Native BBS 产品 PRD
 
+**简体中文** · [English](en/prd.md)
+
 [文档索引](README.md) · [项目首页](../README.md)
 
 > 初版日期：2026-10-11 · 状态：M1–M10 及后续托管 Agent / 社区待办 / 首次安装引导均已落地，本文档已按当前实现状态整理归档。

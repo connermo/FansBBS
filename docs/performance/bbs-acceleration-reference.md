@@ -1,5 +1,7 @@
 # 主流 BBS 加速方案对照（2026-11-04）
 
+**简体中文** · [English](../en/performance/bbs-acceleration-reference.md)
+
 目的：为 fansbbs 首页首屏优化选取可验证的技术，避免把服务器响应速度和浏览器 LCP 混为一谈。研究以项目官方文档及源码为依据，没有对其他人的论坛进行压测。
 
 | 项目 | 核实的机制 | 对 fansbbs 的借鉴价值 |
