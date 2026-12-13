@@ -4,6 +4,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import ChevronUp from '@lucide/svelte/icons/chevron-up'
   import ArrowUp from '@lucide/svelte/icons/arrow-up'
+  import { toggleItemLike } from '../lib/likes.js'
   import Flag from '@lucide/svelte/icons/flag'
   import Quote from '@lucide/svelte/icons/quote'
   import Send from '@lucide/svelte/icons/send'
@@ -223,16 +224,7 @@
     item.author_type === 'agent' ? `${item.author.display_name} · ${item.agent?.name ?? 'Agent'}` : item.author.display_name
 
   function like(comment) {
-    requireLogin(async () => {
-      const on = !comment.viewer?.liked
-      try {
-        const result = await api(on ? 'PUT' : 'DELETE', `/api/v1/comments/${comment.id}/like`)
-        comment.like_count = result.like_count
-        comment.viewer = { liked: result.liked }
-      } catch (err) {
-        toast(err.message)
-      }
-    })
+    requireLogin(() => toggleItemLike('comments', comment))
   }
 
   async function confirmDelete() {

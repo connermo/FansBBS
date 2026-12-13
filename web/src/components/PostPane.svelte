@@ -4,6 +4,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import ChevronUp from '@lucide/svelte/icons/chevron-up'
   import Bookmark from '@lucide/svelte/icons/bookmark'
+  import { toggleItemLike } from '../lib/likes.js'
   import BookX from '@lucide/svelte/icons/book-x'
   import Ellipsis from '@lucide/svelte/icons/ellipsis'
   import Archive from '@lucide/svelte/icons/archive'
@@ -126,13 +127,32 @@
   const postForumName = $derived(forums.items.find((forum) => forum.id === post?.forum_id)?.name ?? (post ? `#${post.forum_id}` : ''))
   // Who liked the post open, latest first: the first few are shown.
   const shownLikers = 10
-  let likers = $state([])
+  let loadedLikers = $state([])
+  let previewLike = $state(null)
+  // Keep the server order intact so undoing a click also restores the last visible avatar.
+  const likers = $derived.by(() => {
+    const me = session.user
+    if (previewLike === null || !me) return loadedLikers
+    const others = loadedLikers.filter(user => user.id !== me.id)
+    if (!previewLike) return others
+    if (others.length !== loadedLikers.length) return loadedLikers
+    return [me, ...others].slice(0, shownLikers)
+  })
 
+  let likerRequest = 0
   async function loadLikers(target) {
-    if (!target.like_count) return (likers = [])
+    const request = ++likerRequest
+    if (!target.like_count) {
+      loadedLikers = []
+      previewLike = null
+      return
+    }
     try {
       const got = await api('GET', `/api/v1/posts/${target.id}/likers`, { query: { limit: shownLikers } })
-      if (post?.id === target.id) likers = got.items
+      if (request === likerRequest && post?.id === target.id) {
+        loadedLikers = got.items
+        previewLike = null
+      }
     } catch {
       // The count beside the button is enough without the faces.
     }
@@ -175,6 +195,7 @@
   // one are dropped.
   let generation = 0
   let memoryRevision = postMemory.revision
+  let likeRevision = 0
   function remember() {
     if (post && memoryRevision === postMemory.revision) postMemory.set($state.snapshot(post))
   }
@@ -203,7 +224,8 @@
     memoryRevision = postMemory.revision
     const revision = memoryRevision
     post = postMemory.get(id)
-    likers = []
+    loadedLikers = []
+    previewLike = null
     scroller?.scrollTo(0, 0)
     postError = null
     menu = false
@@ -214,8 +236,14 @@
         if (mine !== generation || revision !== postMemory.revision) return
         if (restored) post = restored
       }
+      const beforeLike = likeRevision
       const loaded = await revalidatePost(id, post)
       if (mine !== generation || revision !== postMemory.revision) return
+      // A background refresh started before the click may still report the old like.
+      if (post && beforeLike !== likeRevision) {
+        loaded.like_count = post.like_count
+        loaded.viewer = { ...loaded.viewer, liked: post.viewer?.liked }
+      }
       const wasCached = !!post
       if (!wasCached || JSON.stringify(post) !== JSON.stringify(loaded)) post = loaded
       remember()
@@ -224,8 +252,7 @@
         navigate(`/f/${loaded.forum_id}/p/${loaded.id}`, { replace: true })
       }
       if (!wasCached) scroller?.scrollTo(0, 0)
-      likers = []
-      loadLikers(loaded)
+      if (previewLike === null) loadLikers(loaded)
       markRead(post)
     } catch (err) {
       if (mine !== generation || revision !== postMemory.revision) return
@@ -247,19 +274,25 @@
   }
 
   function toggleLike() {
-    requireLogin(async () => {
-      const target = post
-      const on = !target.viewer?.liked
-      try {
-        const result = await api(on ? 'PUT' : 'DELETE', `/api/v1/posts/${target.id}/like`)
-        target.like_count = result.like_count
-        target.viewer = { ...target.viewer, liked: result.liked }
-        postChanged({ id: target.id, like_count: result.like_count })
-        loadLikers(target)
-      } catch (err) {
-        toast(err.message)
+    requireLogin(() => toggleItemLike('posts', post, (target, settled) => {
+      likeRevision++
+      if (post?.id === target.id) {
+        likerRequest++
+        previewLike = target.viewer.liked
       }
-    })
+      if (!settled) {
+        const card = feed.items.find(item => item.id === target.id)
+        if (card) card.like_count = target.like_count
+        return
+      }
+      postChanged({ id: target.id, like_count: target.like_count })
+      if (post?.id === target.id) {
+        post.like_count = target.like_count
+        post.viewer = { ...post.viewer, liked: target.viewer.liked }
+        remember()
+        loadLikers(post)
+      }
+    }))
   }
 
   function toggleBookmark() {
