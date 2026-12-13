@@ -29,11 +29,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-(cd "$root/web" && pnpm install --frozen-lockfile >/dev/null && pnpm build >"$work/web.log" 2>&1) || { cat "$work/web.log"; exit 1; }
+if [ "${E2E_DEPS_READY:-0}" != 1 ]; then
+  (cd "$root/web" && pnpm install --frozen-lockfile >/dev/null)
+  (cd "$here" && pnpm install --frozen-lockfile >/dev/null)
+fi
+(cd "$root/web" && pnpm build >"$work/web.log" 2>&1) || { cat "$work/web.log"; exit 1; }
 # A warning from the compiler is a mistake waiting to happen.
 if grep -E "svelte.dev/e/|warning" "$work/web.log"; then exit 1; fi
 (cd "$root" && go build -o "$work/fansbbs" ./cmd/fansbbs)
-(cd "$here" && pnpm install --frozen-lockfile >/dev/null)
 
 docker rm -f "$db" >/dev/null 2>&1 || true
 docker run -d --name "$db" -e POSTGRES_PASSWORD=test -e POSTGRES_DB=fansbbs \

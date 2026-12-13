@@ -16,21 +16,21 @@ RUN pnpm exec vite build
 FROM golang:1.27.4 AS build
 # Where modules are fetched from; FANSBBS_GOPROXY in .env sets it, as to
 # https://goproxy.cn,direct where proxy.golang.org is out of reach.
-ARG VERSION=dev
-ARG REVISION
 ARG GOPROXY=https://proxy.golang.org,direct
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod go mod download
+RUN go mod download
 COPY cmd/github-updates/ ./cmd/github-updates/
 COPY internal/githubupdates/ ./internal/githubupdates/
-RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /github-updates ./cmd/github-updates
 COPY cmd/fansbbs/ ./cmd/fansbbs/
 COPY internal/ ./internal/
 COPY web/embed.go ./web/embed.go
 COPY --from=web /web/dist ./web/dist
-RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+ARG VERSION=dev
+ARG REVISION
+RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.releaseVersion=${VERSION} -X main.releaseRevision=${REVISION}" -o /fansbbs ./cmd/fansbbs
 
 FROM gcr.io/distroless/static-debian12:nonroot

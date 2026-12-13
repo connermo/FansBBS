@@ -9,6 +9,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"git.cocotask.com/connermo/fansbbs/internal/llm"
 	"git.cocotask.com/connermo/fansbbs/internal/llm/llmtest"
@@ -58,6 +60,15 @@ func TestStreamToolCall(t *testing.T) {
 	}
 }
 
+// In-memory HTTP keeps retry timers inside synctest's virtual clock.
+type retryTransport http.HandlerFunc
+
+func (h retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	h(w, req)
+	return w.Result(), nil
+}
+
 func TestStreamErrors(t *testing.T) {
 	srv := httptest.NewServer(&llmtest.Server{Key: "right"})
 	defer srv.Close()
@@ -69,15 +80,20 @@ func TestStreamErrors(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 
-	busy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusTooManyRequests)
-		w.Write([]byte(`{"error":{"message":"slow down"}}`))
-	}))
-	defer busy.Close()
-	_, err = c.Stream(context.Background(), llm.Endpoint{BaseURL: busy.URL, Model: "m"}, llm.Request{}, nil)
-	if !errors.As(err, &e) || e.Code != "rate_limited" {
-		t.Fatalf("err %v", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		client := llm.Client{HTTP: &http.Client{Transport: retryTransport(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusTooManyRequests)
+			w.Write([]byte(`{"error":{"message":"slow down"}}`))
+		})}}
+		start := time.Now()
+		_, err := client.Stream(context.Background(), llm.Endpoint{BaseURL: "https://model.test", Model: "m"}, llm.Request{}, nil)
+		if !errors.As(err, &e) || e.Code != "rate_limited" {
+			t.Fatalf("err %v", err)
+		}
+		if elapsed := time.Since(start); elapsed != 31*time.Second {
+			t.Fatalf("total retry delay = %v", elapsed)
+		}
+	})
 
 	long := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
@@ -192,25 +208,26 @@ func TestStreamRecovery(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			attempts := 0
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				attempts++
-				if attempts == 1 || tc.name == "retry limit" {
-					w.WriteHeader(tc.status)
-					w.Write([]byte(tc.body))
-					return
+			synctest.Test(t, func(t *testing.T) {
+				attempts := 0
+				transport := retryTransport(func(w http.ResponseWriter, r *http.Request) {
+					attempts++
+					if attempts == 1 || tc.name == "retry limit" {
+						w.WriteHeader(tc.status)
+						w.Write([]byte(tc.body))
+						return
+					}
+					w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"recovered\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
+				})
+				c := &llm.Client{HTTP: &http.Client{Transport: transport}}
+				res, err := c.Stream(context.Background(), llm.Endpoint{BaseURL: "https://model.test"}, llm.Request{}, nil)
+				if (err != nil) != tc.wantError || attempts != tc.attempts {
+					t.Fatalf("attempts %d, result %+v, error %v", attempts, res, err)
 				}
-				w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"recovered\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
-			}))
-			defer srv.Close()
-			c := &llm.Client{HTTP: srv.Client()}
-			res, err := c.Stream(context.Background(), llm.Endpoint{BaseURL: srv.URL}, llm.Request{}, nil)
-			if (err != nil) != tc.wantError || attempts != tc.attempts {
-				t.Fatalf("attempts %d, result %+v, error %v", attempts, res, err)
-			}
-			if !tc.wantError && res.Content != "recovered" {
-				t.Fatalf("result %+v", res)
-			}
+				if !tc.wantError && res.Content != "recovered" {
+					t.Fatalf("result %+v", res)
+				}
+			})
 		})
 	}
 }

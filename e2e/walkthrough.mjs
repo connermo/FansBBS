@@ -199,8 +199,9 @@ page.on('pageerror', (e) => problems.push('pageerror: ' + e.message))
 const shot = (name) => page.screenshot({ path: `${shots}/${name}.png` })
 // Picks from one of the site's own drop-downs.
 const pick = async (trigger, name) => {
+  const role = await trigger.getAttribute('aria-haspopup') === 'menu' ? 'menuitem' : 'option'
   await trigger.click()
-  await page.getByRole('option', { name, exact: true }).click()
+  await page.getByRole(role, { name, exact: true }).click()
 }
 const step = (name) => console.log('ok  ' + name)
 
@@ -334,6 +335,13 @@ await page.locator('.column li .post-card.current').waitFor()
 await shot('04-post-with-agent-reply')
 step('reload restores forum + post; human and agent replies shown, agent labelled with owner')
 
+if (process.env.E2E_QUICK === '1') {
+  smtp.close()
+  await finish()
+  process.exit(0)
+}
+
+
 // Edit.
 await more('编辑')
 await page.getByLabel('标题', { exact: true }).fill('树莓派官方系统正式支持 64 位（已更新）')
@@ -410,7 +418,7 @@ await page.goto(B + '/nope/nope')
 await page.getByText('页面不存在').waitFor()
 step('unknown forum and unknown page')
 
-// PRs exercise the core forum lifecycle. Local runs continue through all features.
+// Core runs also cover editing, deletion, token revocation and logout.
 if (process.env.E2E_SMOKE === '1') {
   smtp.close()
   await finish()
@@ -788,7 +796,7 @@ await page.getByRole('button', { name: '保存' }).last().click()
 await aliceRow.getByText('版主').waitFor()
 // The menu at the end of a row opens inside the window.
 await aliceRow.getByLabel(/^处理/).click()
-const menuBox = await page.locator('.menu[role="listbox"]').boundingBox()
+const menuBox = await page.getByRole('menu').filter({ hasText: '禁言…' }).boundingBox()
 assert.ok(menuBox.x + menuBox.width <= page.viewportSize().width, 'row menu runs past the window')
 await page.keyboard.press('Escape')
 await pick(aliceRow.getByLabel(/^处理/), '禁言…')
