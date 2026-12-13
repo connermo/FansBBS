@@ -13,7 +13,7 @@ COPY web/public/ ./public/
 COPY web/src/ ./src/
 RUN pnpm exec vite build
 
-FROM golang:1.26.10 AS build
+FROM golang:1.27.4 AS build
 # Where modules are fetched from; FANSBBS_GOPROXY in .env sets it, as to
 # https://goproxy.cn,direct where proxy.golang.org is out of reach.
 ARG VERSION=dev
