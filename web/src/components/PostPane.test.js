@@ -206,3 +206,48 @@ it('keeps the post visible and offers guidance when the user has no Agent', asyn
   await waitFor(() => expect(screen.getByRole('button', { name: '呼出 Agent' }).getAttribute('aria-expanded')).toBe('false'))
   expect(screen.queryByRole('complementary', { name: '帖子助手' })).toBeNull()
 })
+
+it('shows a like before the server replies and restores it on failure', async () => {
+  session.user = { id: 2, username: 'reader', role: 'user' }
+  let fail
+  api.mockImplementation(async (method, path) => {
+    if (path === '/api/v1/posts/1') return { ...article }
+    if (path === '/api/v1/posts/1/like') return new Promise((_, reject) => { fail = reject })
+    return { items: [] }
+  })
+  const { container } = render(PostPane)
+  await screen.findByRole('heading', { name: article.title })
+  const button = container.querySelector('.actions-row .like')
+  await fireEvent.click(button)
+  expect(button.getAttribute('aria-pressed')).toBe('true')
+  expect(button.querySelector('.num').textContent).toBe('1')
+  expect(container.querySelector('.likers a')?.getAttribute('href')).toBe('/u/reader')
+  fail(new Error('offline'))
+  await waitFor(() => expect(button.getAttribute('aria-pressed')).toBe('false'))
+  expect(button.querySelector('.num')).toBeNull()
+  expect(container.querySelector('.likers')).toBeNull()
+})
+
+it('keeps the avatar preview capped and restores the last face on a quick undo', async () => {
+  session.user = { id: 21, username: 'reader', role: 'user' }
+  const people = Array.from({ length: 10 }, (_, id) => ({ id: id + 1, username: 'user' + id }))
+  const first = Promise.withResolvers()
+  api.mockImplementation(async (method, path) => {
+    if (path === '/api/v1/posts/1') return { ...article, like_count: 10 }
+    if (path.endsWith('/likers')) return { items: people }
+    if (path.endsWith('/like')) return method === 'PUT' ? first.promise : { liked: false, like_count: 10 }
+    return { items: [] }
+  })
+  const { container } = render(PostPane)
+  const faces = () => Array.from(container.querySelectorAll('.likers a'), a => a.getAttribute('href'))
+  const original = people.map(user => '/u/' + user.username)
+  await waitFor(() => expect(faces()).toEqual(original))
+  const button = container.querySelector('.actions-row .like')
+  await fireEvent.click(button)
+  expect(faces()).toEqual(['/u/reader', ...original.slice(0, 9)])
+  await fireEvent.click(button)
+  expect(faces()).toEqual(original)
+  first.resolve({ liked: true, like_count: 11 })
+  await waitFor(() => expect(api).toHaveBeenCalledWith('DELETE', '/api/v1/posts/1/like'))
+  expect(faces()).toEqual(original)
+})
