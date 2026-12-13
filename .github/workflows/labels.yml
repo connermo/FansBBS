@@ -1,32 +1,59 @@
 name: PR labels
 # Only read metadata through GitHub's API. Never check out or run PR code here.
 on:
-  pull_request_target:
-    branches: [master]
-    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_run:
+    workflows: ["PR checks"]
+    types: [requested]
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Open PR number
+        required: true
+        type: number
 permissions:
   contents: read
   pull-requests: write
 concurrency:
-  group: labels-${{ github.event.pull_request.number }}
+  group: labels-${{ github.event.workflow_run.head_sha || inputs.number }}
   cancel-in-progress: true
 jobs:
   classify:
-    if: github.event.repository.private == false
+    if: github.event.workflow_run.event == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/labeler@b8dd2d9be0f68b860e7dae5dae7d772984eacd6d # v6
-        with:
-          sync-labels: true
-      - name: Update size label
+      - name: Resolve the current PR using trusted repository metadata
+        id: lookup
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
+          NUMBER: ${{ inputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -o pipefail
+          if [[ -n "$NUMBER" ]]; then
+            [[ "$NUMBER" =~ ^[1-9][0-9]*$ ]]
+            item=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER")
+          else
+            [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+            item=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?base=master&state=open&per_page=100" |
+              jq -sc --arg sha "$HEAD_SHA" '[.[][] | select(.head.sha == $sha)] | first // empty')
+          fi
+          [[ -n "$item" ]] || exit 0
+          jq -r 'select(.state=="open" and .base.ref=="master") | "number=\(.number)"' <<< "$item" >> "$GITHUB_OUTPUT"
+      - if: steps.lookup.outputs.number
+        uses: actions/labeler@b8dd2d9be0f68b860e7dae5dae7d772984eacd6d # v6
+        with:
+          pr-number: ${{ steps.lookup.outputs.number }}
+          sync-labels: true
+      - name: Update size label
+        if: steps.lookup.outputs.number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.lookup.outputs.number }}
         run: |
           set -o pipefail
           api="repos/$GITHUB_REPOSITORY/issues/$PR/labels"
-          lines=$(jq '.pull_request | .additions + .deletions' "$GITHUB_EVENT_PATH")
+          lines=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.additions + .deletions')
           if (( lines < 10 )); then size=XS
           elif (( lines < 50 )); then size=S
           elif (( lines < 200 )); then size=M
