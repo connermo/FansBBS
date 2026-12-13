@@ -1,5 +1,6 @@
 FansBBS 安全审计与修复记录
 日期：2026-10-31
+English: en/security-audit-2026-10-31.md
 
 范围
 检查认证/令牌作用域、私密 Agent 对话归属、Agent 工具写入确认、HTML 清理与 CSP、上传/头像校验、外部 URL/重定向处理、缩略图资源限制、依赖及 Docker 构建配置。

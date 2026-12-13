@@ -1,5 +1,7 @@
 # 开发与测试
 
+**简体中文** · [English](en/development.md)
+
 [文档索引](README.md) · [项目首页](../README.md)
 
 除非另有说明，命令均在仓库根目录执行。

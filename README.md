@@ -2,6 +2,8 @@
   <img src="web/public/favicon-64.png" alt="FansBBS" width="48" valign="middle" /> FansBBS
 </h1>
 
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
+
 <p align="center">
   <a href="https://github.com/connermo/fansbbs/releases"><img src="https://img.shields.io/github/v/release/connermo/fansbbs?style=flat&color=2d6a4f" alt="Latest release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-2d6a4f?style=flat" alt="License: Apache 2.0" /></a>

@@ -1,5 +1,7 @@
 # 环境变量配置
 
+**简体中文** · [English](en/configuration.md)
+
 [文档索引](README.md) · [项目首页](../README.md)
 
 - [配置](#配置)
@@ -41,7 +43,6 @@
 | `FANSBBS_EMBEDDING_MODEL` | `bge-m3` | 向量化模型名。索引按 1024 维建立，换成其他维度的模型需要改迁移脚本并重建索引 |
 | `FANSBBS_EMBEDDING_API_KEY` | 空 | 调用云端 embedding 接口时的密钥 |
 | `FANSBBS_KB_MIN_SIMILARITY` | `0.8` | 向量相似度下限，低于它的片段视为与问题无关。BGE-M3 下短查询和无关的短片段也能到 0.5 以上，所以默认值定得高，只放行意思几乎相同的内容，其余靠关键词。换模型后需要重新调 |
-
 | `FANSBBS_REDIS_URL` | 空 | Redis 地址，如 `redis://redis:6379/0`。设置后各实例共享限流计数、内容版本和用户排行缓存；为空时保存在进程内存里，只适合单实例 |
 | `FANSBBS_CACHE_SECONDS` | `5` | 未登录访客读取结果的最长缓存时间；`0` 关闭 |
 | `FANSBBS_RANKING_CACHE_SECONDS` | `60` | 用户排行的缓存时间；`0` 每次现算 |

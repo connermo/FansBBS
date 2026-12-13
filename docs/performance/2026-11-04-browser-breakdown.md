@@ -1,5 +1,7 @@
 # 首页冷加载分阶段与源码热点
 
+**简体中文** · [English](../en/performance/2026-11-04-browser-breakdown.md)
+
 2026-11-04，从服务器使用无头 Chromium、1920×1080，访问 `https://fansbbs.cocotask.com/`。开启 DevTools timeline trace 与 1ms V8 CPU 采样；只采集，不修改应用代码或设置。sourcemap 在本机单独构建用于映射，未上传公网。
 
 ## 这次录制的时间线

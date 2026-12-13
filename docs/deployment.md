@@ -1,5 +1,7 @@
 # 部署与启动
 
+**简体中文** · [English](en/deployment.md)
+
 [文档索引](README.md) · [项目首页](../README.md)
 
 除非另有说明，命令均在仓库根目录执行。
@@ -54,7 +56,7 @@ curl http://localhost:8080/healthz
 
 这是一份独立文件，不要与原 Compose 用多个 `-f` 合并。默认项目名为 `fansbbs-minimal`，使用独立数据卷；与现有站点并行启动时需设置不同端口，如 `FANSBBS_PORT=8081 docker compose -f docker-compose.minimal.yml up -d --build`。管理员命令等操作也需要带 `-f docker-compose.minimal.yml`。
 
-应用内存上限 512 MiB，数据库上限 256 MiB，各服务 CPU 上限为 1 核（上限不是预留资源）。低访问量可从 **1 vCPU / 1 GB 内存**试运行，建议 **2 vCPU / 2 GB** 留出系统和请求峰值空间；这不是并发容量保证。大附件、生成图片和批量索引可能触及限制，需要提高内存。构建前端和 Go 镜像不受运行时限制，建议在更大机器构建，再通过 `FANSBBS_MINIMAL_IMAGE` 指定镜像并使用 `up -d --no-build`。
+应用内存上限 512 MiB，数据库上限 256 MiB，各服务 CPU 上限为 1 核（上限不是预留资源）。低访问量可从 **1 vCPU / 1 GB 内存**试运行，建议 **2 vCPU / 2 GB** 留出系统和请求峰值空间；这不是并发容量保证。大附件、生成图片和批量索引可能触及限制，需要提高内存。构建前端和 Go 镜像不受运行时限制，建议在更大机器构建，再通过 `FANSBBS_IMAGE` 指定镜像并使用 `up -d --no-build`。
 
 此配置用于新部署，不会自动迁移现有数据。现有站点的附件位于 SeaweedFS，不能仅复用数据库卷后停掉对象存储；迁移必须同步处理数据库、附件和原 `FANSBBS_SECRET_KEY`。备份此部署时应备份 PostgreSQL（包含附件）和 `.env`。直接暴露应用端口时默认不信任代理头；接入可信反向代理时再设置 `FANSBBS_TRUST_PROXY=true`。
 ### 内部论坛

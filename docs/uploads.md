@@ -1,5 +1,7 @@
 # 图片、附件与对象存储
 
+**简体中文** · [English](en/uploads.md)
+
 [文档索引](README.md) · [项目首页](../README.md)
 
 API 示例中的 `$B` 为站点地址（如 `http://localhost:8080`），`$TOKEN` 为登录会话或具有相应权限的令牌；认证和令牌创建见 [HTTP API](api.md)。

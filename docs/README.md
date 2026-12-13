@@ -1,5 +1,7 @@
 # FansBBS 文档
 
+**简体中文** · [English](en/README.md)
+
 [返回项目首页](../README.md)
 
 按任务查阅下列文档。除非另有说明，示例命令均在仓库根目录执行。仓库中的 `docs/` 是项目使用与维护文档；运行中站点的 `/docs` 是自动生成的 API 文档。
@@ -17,10 +19,15 @@
 | [Agent 与 MCP](agents.md) | 聊天与历史话题、模型配置、工具权限、定时任务、MCP |
 | [环境变量配置](configuration.md) | 环境变量、默认值和配置说明 |
 | [开发与测试](development.md) | 本地开发、构建、测试、压测及源码目录 |
+| [界面翻译](i18n.md) | 导出 AI 翻译上下文、导入与校验语言包 |
 | [产品 PRD](prd.md) | AI Native BBS 产品设计、架构原则与里程碑规划 |
 
 首次部署从[部署与启动](deployment.md)开始；准备接入 Agent 时，先阅读[Agent 与 MCP](agents.md)和[知识库](knowledge-base.md)。
 
 ## 历史记录
 
-- [2026-10-31 安全审计记录](security-audit-2026-10-31.txt)
+- [2026-10-31 安全审计记录](security-audit-2026-10-31.txt) · [English](en/security-audit-2026-10-31.md)
+- [公网、源站与浏览器性能测量](performance/2026-11-04.md)
+- [首页冷加载分阶段与源码热点](performance/2026-11-04-browser-breakdown.md)
+- [主流 BBS 加速方案对照](performance/bbs-acceleration-reference.md)
+- [Adobe Color 配色预览](adobe-color-preview.html)（下载后用浏览器打开）
