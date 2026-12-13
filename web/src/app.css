@@ -1,4 +1,5 @@
 @import './typography.css';
+@import './palettes.css';
 
 :root {
   --space-1: 4px;

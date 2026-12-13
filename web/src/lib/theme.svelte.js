@@ -1,7 +1,24 @@
 const key = 'fansbbs.theme'
 const normalize = (value) => (value === 'light' || value === 'dark' ? value : 'system')
 
-export const theme = $state({ preference: 'system' })
+const paletteKey = 'fansbbs.palette'
+export const palettes = [
+  { value: 'default', label: '经典绿' },
+  { value: 'lilac', label: '灰调丁香' },
+  { value: 'mist', label: '雾霾蓝' },
+  { value: 'adobe-flat', label: '晴空蓝' },
+  { value: 'adobe-sandy', label: '海岸砂岩' },
+  { value: 'adobe-neutral', label: '雾蓝苔绿' },
+  { value: 'sage', label: '鼠尾草绿' },
+  { value: 'adobe-honey', label: '蜂蜜海湾' },
+  { value: 'clay', label: '暖陶棕' },
+  { value: 'adobe-firenze', label: '佛罗伦萨' },
+  { value: 'adobe-vintage', label: '复古酒红' },
+  { value: 'rose', label: '烟粉玫瑰' },
+]
+const normalizePalette = (value) => palettes.some((p) => p.value === value) ? value : 'default'
+
+export const theme = $state({ preference: 'system', palette: 'default' })
 
 let transition
 let fallbackTimer
@@ -14,12 +31,14 @@ function applyTheme(animate = false) {
   // Resolve when the snapshot is ready, so rapid clicks always apply the
   // latest choice, even if an earlier transition hasn't captured it yet.
   const update = () => {
+    root.dataset.palette = theme.palette
     root.dataset.themePreference = theme.preference
     root.dataset.theme = resolvedTheme()
     root.style.colorScheme = root.dataset.theme
   }
   transition?.skipTransition()
-  if (!animate || root.dataset.theme === resolvedTheme() || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const unchanged = root.dataset.theme === resolvedTheme() && root.dataset.palette === theme.palette
+  if (!animate || unchanged || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     update()
   } else if (document.startViewTransition) {
     const current = document.startViewTransition(update)
@@ -42,9 +61,18 @@ function applyTheme(animate = false) {
 
 export function setTheme(preference) {
   theme.preference = normalize(preference)
+  saveChoice(key, theme.preference)
+}
+
+export function setPalette(value) {
+  theme.palette = normalizePalette(value)
+  saveChoice(paletteKey, theme.palette)
+}
+
+function saveChoice(storageKey, value) {
   applyTheme(true)
   try {
-    localStorage.setItem(key, theme.preference)
+    localStorage.setItem(storageKey, value)
   } catch {
     // The choice still lasts until this page is closed.
   }
@@ -53,12 +81,14 @@ export function setTheme(preference) {
 export function initTheme() {
   // The blocking script in index.html has already restored the preference.
   theme.preference = normalize(document.documentElement.dataset.themePreference)
+  theme.palette = normalizePalette(document.documentElement.dataset.palette)
   applyTheme()
   const media = matchMedia('(prefers-color-scheme: dark)')
   const changed = () => applyTheme(true)
   const stored = (event) => {
-    if (event.storageArea !== localStorage || (event.key !== key && event.key !== null)) return
-    theme.preference = normalize(event.newValue)
+    if (event.storageArea !== localStorage || ![key, paletteKey, null].includes(event.key)) return
+    if (event.key !== paletteKey) theme.preference = normalize(event.newValue)
+    if (event.key !== key) theme.palette = normalizePalette(event.newValue)
     applyTheme(true)
   }
   media.addEventListener('change', changed)

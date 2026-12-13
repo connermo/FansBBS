@@ -1,0 +1,91 @@
+/* The menu swatches and the page share these three colours. */
+[data-palette='default'] { --ink: #2f6f4f; --pastel: #8bc9a7; --paper: #f6f5f3; }
+[data-palette='sage'] { --ink: #52664f; --pastel: #b2c7aa; --paper: #f1f3ed; }
+[data-palette='mist'] { --ink: #45637b; --pastel: #a7c3d8; --paper: #eff3f6; }
+[data-palette='rose'] { --ink: #885766; --pastel: #deb1be; --paper: #f7f0f1; }
+[data-palette='lilac'] { --ink: #695a82; --pastel: #c8b9de; --paper: #f4f1f7; }
+[data-palette='clay'] { --ink: #805b46; --pastel: #dbbba3; --paper: #f7f2ec; }
+
+:root[data-palette]:where(:not([data-palette='default'])) {
+  --bg: var(--paper);
+  --surface: color-mix(in srgb, var(--paper) 24%, white);
+  --accent: var(--ink);
+  --accent-fill: var(--ink);
+  --accent-fill-hover: color-mix(in srgb, var(--ink) 82%, black);
+  --accent-strong: var(--accent-fill-hover);
+  --bg-side: color-mix(in srgb, var(--accent) 9%, var(--bg));
+  --border: color-mix(in srgb, var(--accent) 23%, var(--bg));
+  --border-hover: color-mix(in srgb, var(--accent) 45%, var(--bg));
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  --accent-soft-hover: color-mix(in srgb, var(--accent) 23%, var(--surface));
+  --selected: color-mix(in srgb, var(--accent) 14%, transparent);
+  --skeleton: var(--bg-side);
+  --skeleton-shine: var(--surface);
+  --code-bg: var(--bg-side);
+  --pre-bg: var(--bg);
+  --table-head: var(--bg-side);
+  --calendar-empty: var(--bg-side);
+  --calendar-1: color-mix(in srgb, var(--accent) 25%, var(--surface));
+  --calendar-2: color-mix(in srgb, var(--accent) 50%, var(--surface));
+  --calendar-3: color-mix(in srgb, var(--accent) 75%, var(--surface));
+  --calendar-4: var(--accent);
+}
+
+:root[data-palette]:where(:not([data-palette='default']))[data-theme='dark'] {
+  --bg: color-mix(in srgb, var(--ink) 20%, #141517);
+  --surface: color-mix(in srgb, var(--ink) 24%, #202124);
+  --accent: var(--pastel);
+  --accent-strong: color-mix(in srgb, var(--pastel) 68%, white);
+  --accent-fill-hover: color-mix(in srgb, var(--ink) 92%, white);
+}
+
+/* Adobe Color originals and links are in docs/adobe-color-preview.html. */
+[data-palette='adobe-neutral'] {
+  --navy: #193441; --ink: #3e606f; --pastel: #d1dbbd; --paper: #fcfff5; --signal: #91aa9d;
+}
+[data-palette='adobe-honey'] {
+  --navy: #345356; --ink: #99634c; --pastel: #cbb17c; --paper: #ede8dc; --signal: #b08a50;
+}
+[data-palette='adobe-vintage'] {
+  --navy: #2f343b; --ink: #703030; --pastel: #c77966; --paper: #e3cda4; --signal: #7e827a;
+}
+[data-palette='adobe-firenze'] {
+  --navy: #493d38; --ink: #a4614d; --pastel: #cda783; --paper: #eae2d8; --signal: #668474;
+}
+[data-palette='adobe-sandy'] {
+  --navy: #002f2f; --ink: #046380; --pastel: #a7a37e; --paper: #efecca; --signal: #e6e2af;
+}
+[data-palette='adobe-flat'] {
+  --navy: #2c3e50; --ink: #2980b9; --pastel: #3498db; --paper: #ecf0f1; --signal: #e74c3c;
+}
+
+:root[data-palette^='adobe-'][data-theme] {
+  --bg: color-mix(in srgb, var(--paper) 38%, white);
+  --surface: color-mix(in srgb, var(--paper) 10%, white);
+  --bg-side: color-mix(in srgb, var(--navy) 11%, var(--bg));
+  --text: color-mix(in srgb, var(--navy) 75%, #171717);
+  --muted: color-mix(in srgb, var(--navy) 42%, #656565);
+  --accent: color-mix(in srgb, var(--ink) 68%, var(--navy));
+  --accent-fill: color-mix(in srgb, var(--ink) 80%, black);
+  --accent-fill-hover: color-mix(in srgb, var(--ink) 68%, black);
+  --selected: color-mix(in srgb, var(--pastel) 44%, transparent);
+  --accent-soft: color-mix(in srgb, var(--pastel) 25%, var(--surface));
+  --accent-soft-hover: color-mix(in srgb, var(--pastel) 38%, var(--surface));
+  --unread-indicator: color-mix(in srgb, var(--signal) 65%, var(--navy));
+  --badge-fill: color-mix(in srgb, var(--signal) 30%, var(--navy));
+}
+
+:root[data-palette^='adobe-'][data-theme='dark'] {
+  --bg: color-mix(in srgb, var(--navy) 26%, #141517);
+  --surface: color-mix(in srgb, var(--navy) 32%, #222327);
+  --bg-side: color-mix(in srgb, var(--navy) 36%, #101113);
+  --text: var(--paper);
+  --muted: color-mix(in srgb, var(--paper) 66%, #333);
+  --accent: color-mix(in srgb, var(--pastel) 65%, white);
+  --accent-strong: color-mix(in srgb, var(--accent) 60%, white);
+  --accent-fill-hover: color-mix(in srgb, var(--ink) 88%, black);
+  --selected: color-mix(in srgb, var(--pastel) 22%, transparent);
+  --accent-soft: color-mix(in srgb, var(--pastel) 13%, var(--surface));
+  --accent-soft-hover: color-mix(in srgb, var(--pastel) 20%, var(--surface));
+  --unread-indicator: color-mix(in srgb, var(--signal) 75%, white);
+}

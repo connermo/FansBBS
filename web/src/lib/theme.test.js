@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
-import { initTheme, setTheme, theme } from './theme.svelte.js'
+import { initTheme, setTheme, setPalette, theme } from './theme.svelte.js'
 
 const bootstrap = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../public/theme.js'), 'utf8')
 
@@ -14,6 +14,7 @@ describe('theme preference', () => {
   beforeEach(() => {
     localStorage.clear()
     delete document.documentElement.dataset.themePreference
+    delete document.documentElement.dataset.palette
     media = new EventTarget()
     media.matches = false
     vi.stubGlobal('matchMedia', (query) => query === '(prefers-color-scheme: dark)' ? media : { matches: false })
@@ -24,6 +25,25 @@ describe('theme preference', () => {
     delete document.startViewTransition
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  })
+
+  it('restores the palette before mount and keeps it independent of brightness', () => {
+    localStorage.setItem('fansbbs.palette', 'adobe-neutral')
+    runInNewContext(bootstrap, { document, localStorage, matchMedia })
+    const { dataset } = document.documentElement
+    expect(dataset.palette).toBe('adobe-neutral')
+    cleanup = initTheme()
+    expect(theme.palette).toBe('adobe-neutral')
+    setTheme('dark')
+    setPalette('adobe-honey')
+    expect(dataset.theme).toBe('dark')
+    expect(dataset.palette).toBe('adobe-honey')
+    expect(localStorage.getItem('fansbbs.palette')).toBe('adobe-honey')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'fansbbs.palette', newValue: 'sage', storageArea: localStorage }))
+    expect(theme.palette).toBe('sage')
+    expect(theme.preference).toBe('dark')
+    setPalette('unknown')
+    expect(dataset.palette).toBe('default')
   })
 
   it('defaults to the system theme before the app loads without saving an explicit choice', () => {

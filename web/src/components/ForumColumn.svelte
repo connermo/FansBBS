@@ -10,6 +10,7 @@
   import Lock from '@lucide/svelte/icons/lock'
   import LogIn from '@lucide/svelte/icons/log-in'
   import Mail from '@lucide/svelte/icons/mail'
+  import Palette from '@lucide/svelte/icons/palette'
   import Monitor from '@lucide/svelte/icons/monitor'
   import Moon from '@lucide/svelte/icons/moon'
   import Sun from '@lucide/svelte/icons/sun'
@@ -39,7 +40,7 @@
   import { session, openAuth, logout, isAdmin, isStaff, moderatesAny } from '../lib/session.svelte.js'
   import { tags, loadTags, tagPath } from '../lib/tags.svelte.js'
   import { ui, toggleSide } from '../lib/ui.svelte.js'
-  import { theme, setTheme } from '../lib/theme.svelte.js'
+  import { theme, setTheme, palettes, setPalette } from '../lib/theme.svelte.js'
 
   $effect(() => startTodoInbox(session.user?.id))
 
@@ -95,6 +96,18 @@
   <div class="brand-row">
     <a class="brand" href="/" title={tip(site.name || 'FansBBS')} onclick={go}><img class="brand-logo" class:has-wordmark={true} src={site.logo || logo} srcset={site.logo ? undefined : `${logo} 1x, ${logo2x} 2x`} alt="" width="30" height="30" /><img class="brand-wordmark" class:default-wordmark={!site.wordmark} src={site.wordmark || defaultWordmark} srcset={site.wordmark ? undefined : `${defaultWordmark} 1x, ${defaultWordmark2x} 2x`} alt={site.name || 'FansBBS'} /></a>
     <div class="appearance">
+      <Select
+        value={theme.palette}
+        options={palettes}
+        label="配色模板：{palettes.find((p) => p.value === theme.palette).label}"
+        icon={Palette}
+        align="end"
+        onchange={setPalette}
+      >
+        {#snippet optionAvatar(option)}
+          <span class="swatch" data-palette={option.value} aria-hidden="true"></span>
+        {/snippet}
+      </Select>
       <Select
         value={theme.preference}
         options={themeOptions}
@@ -357,7 +370,7 @@
     min-width: 20px;
     padding: 0 6px;
     border-radius: 10px;
-    background: var(--accent-fill);
+    background: var(--badge-fill, var(--accent-fill));
     color: #fff;
     font-size: var(--font-size-caption, 11px);
     font-weight: 600;
@@ -427,6 +440,19 @@
     align-items: center;
     gap: 6px;
     padding: 12px;
+  }
+
+  .swatch {
+    width: 24px;
+    height: 14px;
+    border-radius: 4px;
+    background: linear-gradient(110deg, var(--ink) 40%, var(--pastel) 40% 72%, var(--paper) 72%);
+    box-shadow: inset 0 0 0 1px var(--row-border);
+  }
+
+  .swatch[data-palette^='adobe-'] {
+    width: 40px;
+    background: linear-gradient(105deg, var(--navy) 20%, var(--ink) 20% 40%, var(--pastel) 40% 60%, var(--paper) 60% 80%, var(--signal) 80%);
   }
 
   .appearance {

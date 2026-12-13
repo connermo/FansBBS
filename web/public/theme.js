@@ -5,6 +5,7 @@
   try {
     const stored = localStorage.getItem('fansbbs.theme')
     if (stored === 'light' || stored === 'dark') preference = stored
+    document.documentElement.dataset.palette = localStorage.getItem('fansbbs.palette') || 'default'
   } catch {
     // Browsing without storage still follows the system.
   }
