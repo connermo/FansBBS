@@ -63,6 +63,19 @@ jobs:
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
           cache-from: type=gha,scope=candidate
           cache-to: type=gha,scope=candidate,mode=max
+      - name: Verify registry digest and image labels
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          image=ghcr.io/connermo/fansbbs
+          actual=$(docker buildx imagetools inspect "$image:candidate-$GITHUB_SHA" --format '{{.Manifest.Digest}}')
+          [[ "$actual" == "$DIGEST" ]]
+          docker pull "$image@$DIGEST"
+          docker image inspect "$image@$DIGEST" | jq -e '.[0] |
+            .Architecture == "amd64" and .Os == "linux" and
+            .Config.Labels["org.opencontainers.image.revision"] == env.GITHUB_SHA and
+            .Config.Labels["org.opencontainers.image.version"] == env.VERSION'
 
   record:
     needs: [tests, build]
