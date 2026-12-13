@@ -1,0 +1,27 @@
+frontend:
+  - changed-files:
+      - any-glob-to-any-file: ['web/**']
+backend:
+  - changed-files:
+      - any-glob-to-any-file: ['internal/**']
+theme:
+  - changed-files:
+      - any-glob-to-any-file: ['web/src/palettes.css', 'web/src/app.css', 'web/src/lib/theme*', 'web/public/theme.js']
+server:
+  - changed-files:
+      - any-glob-to-any-file: ['cmd/**']
+deployment:
+  - changed-files:
+      - any-glob-to-any-file: ['deploy/**', 'docker-compose*.yml', 'Dockerfile']
+ci:
+  - changed-files:
+      - any-glob-to-any-file: ['.github/**']
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ['**/*.md', 'docs/**']
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file: ['go.mod', 'go.sum', '**/package.json', '**/pnpm-lock.yaml']
+testing:
+  - changed-files:
+      - any-glob-to-any-file: ['e2e/**', '**/*_test.go', '**/*.test.js']

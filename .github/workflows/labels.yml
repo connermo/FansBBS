@@ -1,0 +1,41 @@
+name: PR labels
+# Only read metadata through GitHub's API. Never check out or run PR code here.
+on:
+  pull_request_target:
+    branches: [master]
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: labels-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  classify:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/labeler@b8dd2d9be0f68b860e7dae5dae7d772984eacd6d # v6
+        with:
+          sync-labels: true
+      - name: Update size label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -o pipefail
+          api="repos/$GITHUB_REPOSITORY/issues/$PR/labels"
+          lines=$(jq '.pull_request | .additions + .deletions' "$GITHUB_EVENT_PATH")
+          if (( lines < 10 )); then size=XS
+          elif (( lines < 50 )); then size=S
+          elif (( lines < 200 )); then size=M
+          elif (( lines < 500 )); then size=L
+          else size=XL
+          fi
+          gh api --paginate "$api" --jq '.[].name' | while read -r old; do
+            if [[ "$old" =~ ^size/(XS|S|M|L|XL)$ && "$old" != "size/$size" ]]; then
+              gh api -X DELETE "$api/size%2F${old#*/}" --silent
+            fi
+          done
+          gh api -X POST "$api" -f "labels[]=size/$size" --silent
