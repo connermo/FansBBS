@@ -1,3 +1,4 @@
+import { tr } from './i18n.svelte.js'
 import { readContent, writeContent, removeContent, clearContentKind, contentCacheAvailable } from './contentCache.js'
 import { postMemory } from './postMemory.js'
 import { api } from './api.js'
@@ -41,9 +42,9 @@ export async function loadForums() {
 }
 
 export const sorts = [
-  ['active', '最新回复'],
-  ['newest', '最新发布'],
-  ['hot', '热门'],
+  ['active', () => tr('最新回复')],
+  ['newest', () => tr('最新发布')],
+  ['hot', () => tr('热门')],
 ]
 
 function storedSort() {
@@ -57,11 +58,11 @@ function storedSort() {
 
 // How far back the hot list looks.
 export const periods = [
-  ['day', '今天'],
-  ['week', '本周'],
-  ['month', '本月'],
-  ['year', '今年'],
-  ['all', '全部时间'],
+  ['day', () => tr('今天')],
+  ['week', () => tr('本周')],
+  ['month', () => tr('本月')],
+  ['year', () => tr('今年')],
+  ['all', () => tr('全部时间')],
 ]
 
 function storedPeriod() {

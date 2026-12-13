@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // A button that opens the emoji picker: what was used last, every emoji by
   // kind, and a search by Chinese word or shortcode. onpick receives the
   // emoji's characters; what the picker was opened from keeps its focus,
@@ -17,7 +18,7 @@
   import Search from '@lucide/svelte/icons/search'
   import { loadEmoji, recentEmoji, rememberEmoji, search } from '../lib/emoji.js'
 
-  let { onpick, size = 16, class: buttonClass = '', title = '插入表情' } = $props()
+  let { onpick, size = 16, class: buttonClass = '', title = tr('插入表情') } = $props()
 
   const icons = {
     recent: Clock,
@@ -53,7 +54,7 @@
     if (!data) return []
     const list = data.groups.map((g) => ({ key: g.key, name: g.name, items: g.items }))
     const used = recent.map((c) => byChar.get(c) ?? { char: c, name: '', codes: [], tags: [] })
-    return used.length ? [{ key: 'recent', name: '最近使用', items: used }, ...list] : list
+    return used.length ? [{ key: 'recent', name: tr('最近使用'), items: used }, ...list] : list
   })
 
   function placeIt() {
@@ -179,7 +180,7 @@
   <div
     class="picker"
     role="dialog"
-    aria-label="选择表情"
+    aria-label={tr('选择表情')}
     tabindex="-1"
     bind:this={panel}
     style:top="{place.top}px"
@@ -189,10 +190,10 @@
   >
     <div class="find">
       <Search size={15} />
-      <input bind:this={searchBox} bind:value={query} onkeydown={searchKey} placeholder="搜索表情，例如 笑、赞、猫、rocket" aria-label="搜索表情" autocomplete="off" spellcheck="false" />
+      <input bind:this={searchBox} bind:value={query} onkeydown={searchKey} placeholder={tr('搜索表情，例如 笑、赞、猫、rocket')} aria-label={tr('搜索表情')} autocomplete="off" spellcheck="false" />
     </div>
     {#if data}
-      <div class="kinds" role="tablist" aria-label="表情分类">
+      <div class="kinds" role="tablist" aria-label={tr('表情分类')}>
         {#each sections as section (section.key)}
           {@const Icon = icons[section.key]}
           <button
@@ -228,10 +229,10 @@
         {/snippet}
         {#if results}
           {#if results.length}
-            <h3>搜索结果</h3>
+            <h3>{tr('搜索结果')}</h3>
             {@render grid(results)}
           {:else}
-            <p class="none">没有找到「{query.trim()}」相关的表情</p>
+            <p class="none">{tr('没有找到「{0}」相关的表情', query.trim())}</p>
           {/if}
         {:else}
           {#each sections as section (section.key)}
@@ -250,11 +251,11 @@
             {#if shown.codes.length}<code>:{shown.codes[0]}:</code>{/if}
           </span>
         {:else}
-          <span class="hint">按住 Shift 点选可以连续插入；正文里输入 :smile 这样的短代码也行</span>
+          <span class="hint">{tr('按住 Shift 点选可以连续插入；正文里输入 :smile 这样的短代码也行')}</span>
         {/if}
       </div>
     {:else}
-      <p class="none">正在载入表情…</p>
+      <p class="none">{tr('正在载入表情…')}</p>
     {/if}
   </div>
 {/if}

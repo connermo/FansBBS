@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // The forums as the forum column lists them, in their groups, put in
   // order by dragging: a forum by its handle within its group or into
   // another, taking its sub-forums along; a sub-forum among its siblings;
@@ -220,8 +221,8 @@
   <button
     class="handle"
     type="button"
-    aria-label="拖动或用方向键调整 {name} 的位置"
-    title="拖动调整位置"
+    aria-label="{tr('拖动或用方向键调整 {0} 的位置', name)}"
+    title={tr('拖动调整位置')}
     onpointerdown={(event) => grab(event, what)}
     onpointermove={drag}
     onpointerup={drop}
@@ -257,24 +258,24 @@
       data-section={where ?? ''}
       data-group-section={section.group ? '' : undefined}
       data-id={where ?? undefined}
-      aria-label={section.group ? `分组「${section.group.name}」` : '未分组的版块'}
+      aria-label={section.group ? tr('分组「{0}」', section.group.name) : tr('未分组的版块')}
     >
       {#if section.group || groups.length}
         <header class="group">
           {#if section.group}{@render handle({ kind: 'group', id: where }, section.group.name)}{/if}
-          <h3>{section.group ? section.group.name : '未分组'}</h3>
-          <span class="muted count">{section.blocks.length ? `${section.blocks.length} 个版块` : section.group || dragging?.kind !== 'forum' ? '' : '拖到这里即移出分组'}</span>
+          <h3>{section.group ? section.group.name : tr('未分组')}</h3>
+          <span class="muted count">{section.blocks.length ? tr('{0} 个版块', section.blocks.length) : section.group || dragging?.kind !== 'forum' ? '' : tr('拖到这里即移出分组')}</span>
           <span class="tools">
             <button
               class="icon-btn row"
               type="button"
-              aria-label={section.group ? `在「${section.group.name}」里新建版块` : '新建不分组的版块'}
-              title={section.group ? '在这个分组里新建版块' : '新建版块'}
+              aria-label={section.group ? tr('在「{0}」里新建版块', section.group.name) : tr('新建不分组的版块')}
+              title={section.group ? tr('在这个分组里新建版块') : tr('新建版块')}
               onclick={() => add({ groupId: where })}><Plus size={16} /></button
             >
             {#if section.group}
-              <button class="icon-btn row" type="button" aria-label="修改分组 {section.group.name}" title="改名" onclick={() => oneditgroup(section.group)}><Pencil size={15} /></button>
-              <button class="icon-btn row danger" type="button" aria-label="删除分组 {section.group.name}" title="删除分组" onclick={() => onremovegroup(section.group)}
+              <button class="icon-btn row" type="button" aria-label="{tr('修改分组')} {section.group.name}" title={tr('改名')} onclick={() => oneditgroup(section.group)}><Pencil size={15} /></button>
+              <button class="icon-btn row danger" type="button" aria-label="{tr('删除分组')} {section.group.name}" title={tr('删除分组')} onclick={() => onremovegroup(section.group)}
                 ><Trash size={15} /></button
               >
             {/if}
@@ -304,10 +305,10 @@
         {@render filling(false)}
       {:else if section.blocks.length === 0}
         <p class="empty" class:hot={dragging?.kind === 'forum' && target?.section === where}>
-          {#if dragging?.kind === 'forum'}放到这里{:else}{groups.length ? '这个分组还没有版块，可以把版块拖进来，或' : '还没有版块，'}<button
+          {#if dragging?.kind === 'forum'}{tr('放到这里')}{:else}{groups.length ? tr('这个分组还没有版块，可以把版块拖进来，或') : tr('还没有版块，')}<button
               class="link"
               type="button"
-              onclick={() => add({ groupId: where })}>新建一个</button
+              onclick={() => add({ groupId: where })}>{tr('新建一个')}</button
             >{/if}
         </p>
       {/if}

@@ -1,20 +1,21 @@
+import { tr } from './i18n.svelte.js'
 const key = 'fansbbs.theme'
 const normalize = (value) => (value === 'light' || value === 'dark' ? value : 'system')
 
 const paletteKey = 'fansbbs.palette'
 export const palettes = [
-  { value: 'default', label: '经典绿' },
-  { value: 'lilac', label: '灰调丁香' },
-  { value: 'mist', label: '雾霾蓝' },
-  { value: 'adobe-flat', label: '晴空蓝' },
-  { value: 'adobe-sandy', label: '海岸砂岩' },
-  { value: 'adobe-neutral', label: '雾蓝苔绿' },
-  { value: 'sage', label: '鼠尾草绿' },
-  { value: 'adobe-honey', label: '蜂蜜海湾' },
-  { value: 'clay', label: '暖陶棕' },
-  { value: 'adobe-firenze', label: '佛罗伦萨' },
-  { value: 'adobe-vintage', label: '复古酒红' },
-  { value: 'rose', label: '烟粉玫瑰' },
+  { value: 'default', get label() { return tr('经典绿') } },
+  { value: 'lilac', get label() { return tr('灰调丁香') } },
+  { value: 'mist', get label() { return tr('雾霾蓝') } },
+  { value: 'adobe-flat', get label() { return tr('晴空蓝') } },
+  { value: 'adobe-sandy', get label() { return tr('海岸砂岩') } },
+  { value: 'adobe-neutral', get label() { return tr('雾蓝苔绿') } },
+  { value: 'sage', get label() { return tr('鼠尾草绿') } },
+  { value: 'adobe-honey', get label() { return tr('蜂蜜海湾') } },
+  { value: 'clay', get label() { return tr('暖陶棕') } },
+  { value: 'adobe-firenze', get label() { return tr('佛罗伦萨') } },
+  { value: 'adobe-vintage', get label() { return tr('复古酒红') } },
+  { value: 'rose', get label() { return tr('烟粉玫瑰') } },
 ]
 const normalizePalette = (value) => palettes.some((p) => p.value === value) ? value : 'default'
 

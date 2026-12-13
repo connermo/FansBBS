@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // The images of a post or reply full screen, as Discourse shows them: one
   // at a time, fitted to the screen, the others a key, a button or a swipe
   // away. Clicking the image, or tapping it twice, zooms in to drag about;
@@ -521,24 +522,24 @@
 <svelte:window onkeydown={key} />
 
 {#if open && image}
-  <div class="viewer" role="dialog" aria-modal="true" aria-label="查看图片" tabindex="-1" bind:this={overlay}>
+  <div class="viewer" role="dialog" aria-modal="true" aria-label={tr('查看图片')} tabindex="-1" bind:this={overlay}>
     <div class="backdrop"></div>
     <div class="bar">
       <span class="count">{#if many}{viewer.index + 1} / {viewer.images.length}{/if}</span>
       <span class="tools">
-        <button aria-label="缩小" title="缩小（-）" disabled={!scale} onclick={() => zoomTo((scale || fitted) / 1.5)}><ZoomOut size={18} /></button>
-        <button aria-label="放大" title="放大（+）" onclick={() => zoomTo((scale || fitted) * 1.5)}><ZoomIn size={18} /></button>
+        <button aria-label={tr('缩小')} title={tr('缩小（-）')} disabled={!scale} onclick={() => zoomTo((scale || fitted) / 1.5)}><ZoomOut size={18} /></button>
+        <button aria-label={tr('放大')} title={tr('放大（+）')} onclick={() => zoomTo((scale || fitted) * 1.5)}><ZoomIn size={18} /></button>
         <button
           class="actual"
-          aria-label="原始大小"
+          aria-label={tr('原始大小')}
           aria-pressed={oneToOne() || (!scale && fitted >= 1)}
-          title={fitted >= 1 ? '已是原始大小' : '原始大小（1）'}
+          title={fitted >= 1 ? tr('已是原始大小') : tr('原始大小（1）')}
           disabled={fitted >= 1}
           onclick={() => (oneToOne() ? reset() : ((x = y = 0), zoomTo(1)))}>1:1</button
         >
-        <a href={image.original ?? image.src} target="_blank" rel="noopener" aria-label="打开原图" title="打开原图"><ExternalLink size={18} /></a>
-        <a href={image.original ?? image.src} download={fileName(image.original ?? image.src)} aria-label="下载" title="下载"><Download size={18} /></a>
-        <button aria-label="关闭" title="关闭（Esc）" onclick={() => close()}><X size={20} /></button>
+        <a href={image.original ?? image.src} target="_blank" rel="noopener" aria-label={tr('打开原图')} title={tr('打开原图')}><ExternalLink size={18} /></a>
+        <a href={image.original ?? image.src} download={fileName(image.original ?? image.src)} aria-label={tr('下载')} title={tr('下载')}><Download size={18} /></a>
+        <button aria-label={tr('关闭')} title={tr('关闭（Esc）')} onclick={() => close()}><X size={20} /></button>
       </span>
     </div>
 
@@ -581,8 +582,8 @@
 {notes.join('\n')}</pre>
       {/if}
       {#if many}
-        <button class="nav prev" aria-label="上一张" title="上一张（←）" onclick={() => go(-1)}><ChevronLeft size={28} /></button>
-        <button class="nav next" aria-label="下一张" title="下一张（→）" onclick={() => go(1)}><ChevronRight size={28} /></button>
+        <button class="nav prev" aria-label={tr('上一张')} title={tr('上一张（←）')} onclick={() => go(-1)}><ChevronLeft size={28} /></button>
+        <button class="nav next" aria-label={tr('下一张')} title={tr('下一张（→）')} onclick={() => go(1)}><ChevronRight size={28} /></button>
       {/if}
     </div>
 

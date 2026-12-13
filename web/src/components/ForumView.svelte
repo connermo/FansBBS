@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // The home page of a forum, or of the site: what it is, its rules, how
   // lively it is, its pinned and liveliest posts, its sub-forums, who writes
   // there, its tags, and a year of its days. The site's has the week's
@@ -42,17 +43,17 @@
     try {
       const saved = await api('PUT', `/api/v1/forums/${f.id}/agent-posts`, { body: { agent_posts: value } })
       f.agent_posts = saved.agent_posts
-      toast('已保存')
+      toast(tr('已保存'))
     } catch (err) {
       toast(err.message)
     }
   }
   const parent = $derived(forum?.parent_id ? forums.items.find((f) => f.id === forum.parent_id) : null)
-  const forumName = (id) => forums.items.find((f) => f.id === id)?.name ?? '版块'
+  const forumName = (id) => forums.items.find((f) => f.id === id)?.name ?? tr('版块')
   const forumOf = (id) => forums.items.find((f) => f.id === id)
   const editable = $derived(home.forumId ? moderatesForum(home.forumId) : isAdmin())
   const canPost = $derived(!forum || forumAccess(forum.id).post)
-  const aboutTitle = $derived(home.forumId ? '公告' : '关于本站')
+  const aboutTitle = $derived(home.forumId ? tr('公告') : tr('关于本站'))
 
   let query = $state('')
   function search(event) {
@@ -77,7 +78,7 @@
     try {
       await setAbout(draft.trim())
       draft = null
-      toast(`已保存${aboutTitle}`)
+      toast(tr('已保存{0}', aboutTitle))
     } catch (err) {
       toast(err.message)
     } finally {
@@ -98,16 +99,16 @@
         {#if parent}<a class="parent muted" href={forumPath(parent.id)} onclick={link}>{parent.name} ›</a>{/if}
         <h1>
           {forum ? forum.name : site.name || 'FansBBS'}
-          {#if forum && !forum.permissions.view.includes('everyone')}<span class="tag" title="不是所有人都能看到这个版块"><Lock size={11} />不公开</span>{/if}
-          {#if forum && session.user && !forum.viewer.post && forum.viewer.view}<span class="tag">只读</span>{/if}
-          {#if forum && moderatesForum(forum.id)}<span class="tag staff">你是版主</span>{/if}
+          {#if forum && !forum.permissions.view.includes('everyone')}<span class="tag" title={tr('不是所有人都能看到这个版块')}><Lock size={11} />{tr('不公开')}</span>{/if}
+          {#if forum && session.user && !forum.viewer.post && forum.viewer.view}<span class="tag">{tr('只读')}</span>{/if}
+          {#if forum && moderatesForum(forum.id)}<span class="tag staff">{tr('你是版主')}</span>{/if}
         </h1>
         <p class="muted">
-          {forum ? forum.description || '版块' : '全部版块'}{#if sum?.last_active_at}{' · '}<span title={fullTime(sum.last_active_at)}>{relativeTime(sum.last_active_at)}有新动态</span>{/if}
+          {forum ? forum.description || tr('版块') : tr('全部版块')}{#if sum?.last_active_at}{' · '}<span title={fullTime(sum.last_active_at)}>{tr('{0}有新动态', relativeTime(sum.last_active_at))}</span>{/if}
         </p>
         <div class="buttons">
           {#if canPost}
-            <button class="btn small primary" onclick={() => requireLogin(() => openComposer())}><SquarePen size={14} />发新帖</button>
+            <button class="btn small primary" onclick={() => requireLogin(() => openComposer())}><SquarePen size={14} />{tr('发新帖')}</button>
           {/if}
         </div>
       </div>
@@ -119,8 +120,8 @@
         class="input"
         type="search"
         enterkeyhint="search"
-        placeholder={forum ? `在「${forum.name}」里搜索帖子和知识库` : '搜索全站的帖子和知识库'}
-        aria-label="搜索"
+        placeholder={forum ? tr('在「{0}」里搜索帖子和知识库', forum.name) : tr('搜索全站的帖子和知识库')}
+        aria-label={tr('搜索')}
         maxlength="200"
         bind:value={query}
       />
@@ -131,22 +132,22 @@
     <p class="muted">{home.error.message}</p>
   {:else if sum}
     <div class="stats">
-      <div><span class="k">帖子</span><span class="v">{sum.posts}</span></div>
-      <div><span class="k">回复</span><span class="v">{sum.replies}</span></div>
-      <div><span class="k">本周新帖</span><span class="v">{sum.posts_this_week}</span></div>
-      <div title="被收进知识库、可供检索的帖子"><span class="k">入知识库</span><span class="v">{sum.knowledge_posts}</span></div>
-      <div title={home.forumId ? '选择了「关注」、每篇新帖都会收到通知的人' : '注册的用户'}>
-        <span class="k">{home.forumId ? '关注的人' : '成员'}</span><span class="v">{sum.watchers}</span>
+      <div><span class="k">{tr('帖子')}</span><span class="v">{sum.posts}</span></div>
+      <div><span class="k">{tr('回复|noun')}</span><span class="v">{sum.replies}</span></div>
+      <div><span class="k">{tr('本周新帖')}</span><span class="v">{sum.posts_this_week}</span></div>
+      <div title={tr('被收进知识库、可供检索的帖子')}><span class="k">{tr('入知识库')}</span><span class="v">{sum.knowledge_posts}</span></div>
+      <div title={home.forumId ? tr('选择了「关注」、每篇新帖都会收到通知的人') : tr('注册的用户')}>
+        <span class="k">{home.forumId ? tr('关注的人|forum') : tr('成员')}</span><span class="v">{sum.watchers}</span>
       </div>
     </div>
 
     {#if draft !== null}
       <section aria-labelledby="about-heading">
         <h2 id="about-heading">{aboutTitle}</h2>
-        <textarea class="input" rows="10" maxlength="10000" placeholder="支持 Markdown" bind:value={draft}></textarea>
+        <textarea class="input" rows="10" maxlength="10000" placeholder={tr('支持 Markdown')} bind:value={draft}></textarea>
         <div class="buttons">
-          <button class="btn small primary" disabled={saving} onclick={save}>保存</button>
-          <button class="btn small" disabled={saving} onclick={() => (draft = null)}>取消</button>
+          <button class="btn small primary" disabled={saving} onclick={save}>{tr('保存')}</button>
+          <button class="btn small" disabled={saving} onclick={() => (draft = null)}>{tr('取消')}</button>
         </div>
       </section>
     {:else if sum.about}
@@ -159,7 +160,7 @@
         <section aria-labelledby="about-heading">
           <h2 id="about-heading">
             {aboutTitle}
-            {#if editable}<button class="edit" onclick={() => (draft = sum.about)}><Pencil size={12} />编辑</button>{/if}
+            {#if editable}<button class="edit" onclick={() => (draft = sum.about)}><Pencil size={12} />{tr('编辑')}</button>{/if}
           </h2>
           <div class="about"><Markdown source={sum.about} /></div>
         </section>
@@ -168,7 +169,7 @@
       <section aria-labelledby="about-heading">
         <h2 id="about-heading">{aboutTitle}</h2>
         <p class="muted hint">
-          还没有写{aboutTitle}。<button class="edit" onclick={() => (draft = '')}><Pencil size={12} />写一份</button>
+          {tr('还没有写{0}。', aboutTitle)}<button class="edit" onclick={() => (draft = '')}><Pencil size={12} />{tr('写一份')}</button>
         </p>
       </section>
     {/if}
@@ -176,7 +177,7 @@
     {#if !compact}
       {#if sum.pinned.length}
         <section aria-labelledby="pinned-heading">
-          <h2 id="pinned-heading">置顶</h2>
+          <h2 id="pinned-heading">{tr('置顶')}</h2>
           {@render posts(sum.pinned, true)}
         </section>
       {/if}
@@ -184,7 +185,7 @@
       {#if !home.forumId}
         {#if home.weekHot?.length}
           <section aria-labelledby="week-heading">
-            <h2 id="week-heading">本周最热</h2>
+            <h2 id="week-heading">{tr('本周最热')}</h2>
             {@render posts(home.weekHot, false)}
           </section>
         {/if}
@@ -192,7 +193,7 @@
 
       {#if home.forumId && sum.forums.length}
         <section aria-labelledby="forums-heading">
-          <h2 id="forums-heading">子版块</h2>
+          <h2 id="forums-heading">{tr('子版块')}</h2>
           <ul class="cards">
             {#each sum.forums as card (card.id)}
               {@const f = forumOf(card.id)}
@@ -201,7 +202,7 @@
                   <span class="name"><span style:color={f?.color || null}><ForumIcon name={f?.icon} size={15} /></span>{forumName(card.id)}</span>
                   {#if f?.description}<span class="muted desc">{f.description}</span>{/if}
                   <span class="muted">
-                    {card.posts} 篇帖子{#if card.latest}{' · '}<span title={fullTime(card.latest.last_activity_at)}>{relativeTime(card.latest.last_activity_at)}</span>{/if}
+                    {tr('{0} 篇帖子', card.posts)}{#if card.latest}{' · '}<span title={fullTime(card.latest.last_activity_at)}>{relativeTime(card.latest.last_activity_at)}</span>{/if}
                   </span>
                   {#if card.latest}<span class="latest">{card.latest.title}</span>{/if}
                 </a>
@@ -213,22 +214,22 @@
 
       {#if home.forumId && sum.hot.length}
         <section aria-labelledby="hot-heading">
-          <h2 id="hot-heading">近 30 天最热</h2>
+          <h2 id="hot-heading">{tr('近 30 天最热')}</h2>
           {@render posts(sum.hot, false)}
         </section>
       {/if}
 
       {#if forum?.moderators.length}
         <section aria-labelledby="mods-heading">
-          <h2 id="mods-heading">版主</h2>
+          <h2 id="mods-heading">{tr('版主')}</h2>
           {@render people(forum.moderators)}
         </section>
       {/if}
 
       {#if forum && session.user && moderatesForum(forum.id)}
         <section aria-labelledby="agent-posts-heading">
-          <h2 id="agent-posts-heading">Agent 发帖 <span class="muted">版主可见</span></h2>
-          <div class="seg" role="radiogroup" aria-label="Agent 发帖">
+          <h2 id="agent-posts-heading">{tr('Agent 发帖')} <span class="muted">{tr('版主可见')}</span></h2>
+          <div class="seg" role="radiogroup" aria-label={tr('Agent 发帖')}>
             {#each agentPostOptions as o (o.value)}
               <button type="button" role="radio" aria-checked={forum.agent_posts === o.value} class:on={forum.agent_posts === o.value} onclick={() => setAgentPosts(o.value)}>{o.label}</button>
             {/each}
@@ -239,7 +240,7 @@
 
       {#if sum.people.length || sum.agents.length}
         <section aria-labelledby="people-heading">
-          <h2 id="people-heading">近 30 天活跃的人</h2>
+          <h2 id="people-heading">{tr('近 30 天活跃的人')}</h2>
           {#if sum.people.length}{@render people(sum.people)}{/if}
           {#if sum.agents.length}
             <ul class="agents">
@@ -249,7 +250,7 @@
                   <span>
                     <strong>{a.name}</strong>
                     <span class="muted">
-                      <a href={userPath(a.owner.username)} onclick={link}>{a.owner.display_name}</a> 的 Agent · {a.count} 篇帖子和回复 ·
+                      <a href={userPath(a.owner.username)} onclick={link}>{a.owner.display_name}</a> {tr('的 Agent ·')} {a.count} {tr('篇帖子和回复 ·')}
                       <span title={fullTime(a.last_at)}>{relativeTime(a.last_at)}</span>
                     </span>
                   </span>
@@ -262,7 +263,7 @@
 
       {#if sum.tags.length}
         <section aria-labelledby="tags-heading">
-          <h2 id="tags-heading">常用标签</h2>
+          <h2 id="tags-heading">{tr('常用标签')}</h2>
           <ul class="chips">
             {#each sum.tags as t (t.name)}
               <li><a href={tagPath(t.name)} onclick={link}>#{t.name}<span class="muted">{t.count}</span></a></li>
@@ -273,7 +274,7 @@
 
       {#if sum.newcomers.length}
         <section aria-labelledby="new-heading">
-          <h2 id="new-heading">新加入</h2>
+          <h2 id="new-heading">{tr('新加入')}</h2>
           {@render people(sum.newcomers)}
         </section>
       {/if}

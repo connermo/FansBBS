@@ -7,7 +7,7 @@
   import { api } from '../lib/api.js'
   import { session } from '../lib/session.svelte.js'
 
-  let { title = '写作助手', hint = '每次发送会附上当前标题、正文和标签；回答可追加到正文。', appendLabel = '追加到正文', draftId = 'standalone', open, onclose, onavailable, chats = {}, onchat, getContext, onappend, disabled = false, availableWidth = 1200, selection = null, onclearselection, onapply, ondraft } = $props()
+  let { postAssistant = false, title = '写作助手', hint = '每次发送会附上当前标题、正文和标签；回答可追加到正文。', appendLabel = '追加到正文', draftId = 'standalone', open, onclose, onavailable, chats = {}, onchat, getContext, onappend, disabled = false, availableWidth = 1200, selection = null, onclearselection, onapply, ondraft } = $props()
   let items = $state([])
   let selected = $state(null)
   let visits = $state({ draftId: null, agents: [] })
@@ -86,7 +86,7 @@
 </script>
 
 {#if items.length}
-  <aside class:post-assistant={title === '帖子助手'} class:closed={!open} class:resizing={!!drag} style:--writing-width="{shownWidth}px" aria-label={title}>
+  <aside data-writing-assistant class:post-assistant={postAssistant} class:closed={!open} class:resizing={!!drag} style:--writing-width="{shownWidth}px" aria-label={title}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Resizable pane separator.) -->
     <div class="resizer" role="separator" tabindex="0" aria-label="调整写作助手宽度" aria-orientation="vertical"
       aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={shownWidth} aria-valuetext={`${shownWidth} 像素`}
@@ -95,10 +95,10 @@
       onpointerup={finishResize} onpointercancel={finishResize} onlostpointercapture={finishResize}
       onkeydown={resizeKey} ondblclick={() => resize(defaultWidth)}></div>
     <header>
-      {#if title !== '帖子助手'}<strong>{title}</strong>{/if}
-      <Select small label={title === '写作助手' ? '写作 Agent' : '帖子 Agent'} value={selected} options={items.map((a) => ({ value: a.id, label: a.name, agent: a }))} onchange={(id) => selected = id}>
+      {#if !postAssistant}<strong>{title}</strong>{/if}
+      <Select small label={!postAssistant ? '写作 Agent' : '帖子 Agent'} value={selected} options={items.map((a) => ({ value: a.id, label: a.name, agent: a }))} onchange={(id) => selected = id}>
         {#snippet optionAvatar(option)}
-          {#if title === '帖子助手'}<AgentAvatar agent={option.agent} size={20} />{/if}
+          {#if postAssistant}<AgentAvatar agent={option.agent} size={20} />{/if}
         {/snippet}
       </Select>
       <button type="button" class="icon-btn" aria-label={`收起${title}`} title="收起" onclick={onclose}><X size={18} /></button>

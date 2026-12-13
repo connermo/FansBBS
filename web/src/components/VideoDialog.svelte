@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // Asks for a video's link and shows what it will be before it goes in:
   // which site, which part and where it starts, and the title and cover the
   // server found for it.
@@ -52,10 +53,10 @@
   }
 </script>
 
-<Dialog bind:open {onclosed} title="插入视频">
+<Dialog bind:open {onclosed} title={tr('插入视频')}>
   <form onsubmit={submit}>
     <label class="field">
-      <span>视频链接</span>
+      <span>{tr('视频链接')}</span>
       <input
         class="input"
         bind:this={input}
@@ -64,7 +65,7 @@
         inputmode="url"
         autocomplete="off"
         spellcheck="false"
-        placeholder="粘贴 B 站或 YouTube 视频的链接"
+        placeholder={tr('粘贴 B 站或 YouTube 视频的链接')}
         aria-invalid={wrong}
         aria-describedby="video-hint"
       />
@@ -82,16 +83,16 @@
             <small>{videoFacts(found).join(' · ')}</small>
           {:else if looking}
             <span class="shimmer" aria-hidden="true"></span>
-            <small>正在获取标题和封面…</small>
+            <small>{tr('正在获取标题和封面…')}</small>
           {:else}
             <strong>{site.label}</strong>
-            <small>暂时取不到标题和封面，发布后照样可以播放</small>
+            <small>{tr('暂时取不到标题和封面，发布后照样可以播放')}</small>
           {/if}
         </div>
       {:else}
         <div class="sites">
           <div class="site">
-            <span class="badge bilibili">B 站</span>
+            <span class="badge bilibili">{tr('B 站')}</span>
             <code>bilibili.com/video/BV…</code>
           </div>
           <div class="site">
@@ -104,23 +105,23 @@
 
     <p id="video-hint" class="hint" class:bad={wrong} role={wrong ? 'alert' : undefined}>
       {#if wrong}
-        <CircleAlert size={14} /> 这不是 B 站或 YouTube 的视频链接
+        <CircleAlert size={14} /> {tr('这不是 B 站或 YouTube 的视频链接')}
       {:else if video}
         {[
-          video.site === 'bilibili' ? video.id : `视频 ${video.id}`,
-          video.page && video.page > 1 ? `第 ${video.page} P` : '',
-          video.start ? `从 ${duration(video.start)} 开始` : '',
+          video.site === 'bilibili' ? video.id : tr('视频 {0}', video.id),
+          video.page && video.page > 1 ? tr('第 {0} P', video.page) : '',
+          video.start ? tr('从 {0} 开始', duration(video.start)) : '',
         ]
           .filter(Boolean)
           .join(' · ')}
       {:else}
-        帖子里会显示成视频卡片，读者点了播放才会加载视频。
+        {tr('帖子里会显示成视频卡片，读者点了播放才会加载视频。')}
       {/if}
     </p>
 
     <div class="actions end">
-      <button class="btn" type="button" onclick={() => (open = false)}>取消</button>
-      <button class="btn primary" disabled={!video}>插入</button>
+      <button class="btn" type="button" onclick={() => (open = false)}>{tr('取消')}</button>
+      <button class="btn primary" disabled={!video}>{tr('插入')}</button>
     </div>
   </form>
 </Dialog>

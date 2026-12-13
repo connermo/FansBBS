@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import Avatar from './Avatar.svelte'
   let { post } = $props()
   let failed = $state('')
@@ -19,7 +20,7 @@
   <Avatar item={post} size={40} />
 {/if}
 {#if post.viewer?.unread}
-  <span class="unread-dot" role="img" aria-label="未读" title="未读帖子或有新回复"></span>
+  <span class="unread-dot" role="img" aria-label={tr('未读')} title={tr('未读帖子或有新回复')}></span>
 {/if}
 </span>
 <style>

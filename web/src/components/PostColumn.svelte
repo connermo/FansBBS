@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   import Tabs from './Tabs.svelte'
   import { plainText } from '../lib/agents.svelte.js'
   import ForumListHeader from './ForumListHeader.svelte'
@@ -57,7 +58,7 @@
   import { ui, composer, openComposer, openMessage, toast } from '../lib/ui.svelte.js'
   import { relativeTime, fullTime } from '../lib/time.js'
 
-  const postForumName = (post) => forums.items.find((forum) => forum.id === post.forum_id)?.name ?? `板块 #${post.forum_id}`
+  const postForumName = (post) => forums.items.find((forum) => forum.id === post.forum_id)?.name ?? tr('板块 #{0}', post.forum_id)
 
   const loadingIndicator = delayedLoading(() => feed.loading, () => feed.key)
   let scroller = $state()
@@ -107,19 +108,19 @@
   let query = $state(route.q)
   // The list the visitor searched from, to return to when the search is cleared.
   let beforeSearch = $state('/')
-  const tierNames = { gold: '金', silver: '银', bronze: '铜' }
+  const tierNames = $derived({ gold: tr('金'), silver: tr('银'), bronze: tr('铜') })
   const badges = $derived(profile.badges)
 
   const forum = $derived(forums.items.find((f) => f.id === route.forumId))
   // On a user's page: their posts, their replies, what was liked most, or
   // everything they posted and replied.
   let userTab = $state('posts')
-  const userTabs = [
-    ['posts', '帖子'],
-    ['replies', '回复'],
-    ['liked', '获赞'],
-    ['activity', '动态'],
-  ]
+  const userTabs = $derived([
+    ['posts', tr('帖子')],
+    ['replies', tr('回复|noun')],
+    ['liked', tr('获赞')],
+    ['activity', tr('动态')],
+  ])
   $effect(() => {
     route.username
     userTab = 'posts'
@@ -128,11 +129,11 @@
   $effect(() => {
     if (route.kind === 'tag' && route.tag) loadTags({ again: true })
   })
-  const forumLevels = [
-    ['watching', '关注', '每篇新帖和每条回复都通知你'],
-    ['normal', '普通', '只在有人回复你、引用或提到你时通知'],
-    ['muted', '静音', '不通知，帖子也不计入未读'],
-  ]
+  const forumLevels = $derived([
+    ['watching', tr('关注|watch'), tr('每篇新帖和每条回复都通知你')],
+    ['normal', tr('普通'), tr('只在有人回复你、引用或提到你时通知')],
+    ['muted', tr('静音'), tr('不通知，帖子也不计入未读')],
+  ])
   const profileName = $derived(
     profile.user?.username === route.username
       ? profile.user.display_name
@@ -142,39 +143,39 @@
   )
   const title = $derived(
     {
-      all: '首页',
-      forum: forum?.name ?? '版块',
-      bookmarks: '我的收藏',
-      following: '关注的人',
-      search: '搜索结果',
-      user: profileName ? `${profileName} 的主页` : '用户的主页',
+      all: tr('首页'),
+      forum: forum?.name ?? tr('版块'),
+      bookmarks: tr('我的收藏'),
+      following: tr('关注的人'),
+      search: tr('搜索结果'),
+      user: profileName ? tr('{0} 的主页', profileName) : tr('用户的主页'),
       tag: '#' + route.tag,
     }[route.kind],
   )
   // One line under the title, always there so the header keeps its height.
   const subtitle = $derived.by(() => {
-    if (unreadHere > 0) return `${unreadHere} 篇未读`
+    if (unreadHere > 0) return tr('{0} 篇未读', unreadHere)
     switch (route.kind) {
       case 'forum':
         // Its moderators follow, as links.
-        return forum?.description || (forum?.moderators?.length ? '' : '版块')
+        return forum?.description || (forum?.moderators?.length ? '' : tr('版块'))
       case 'bookmarks':
-        return '你收藏的帖子'
+        return tr('你收藏的帖子')
       case 'following':
-        return '你关注的人发的帖子，最新的在前'
+        return tr('你关注的人发的帖子，最新的在前')
       case 'user':
         return '@' + route.username
       case 'tag':
-        return tags.items.find((t) => t.name.toLowerCase() === route.tag.toLowerCase())?.description || '标签'
+        return tags.items.find((t) => t.name.toLowerCase() === route.tag.toLowerCase())?.description || tr('标签')
       case 'search':
-        if (!route.q) return '搜索帖子和知识库'
+        if (!route.q) return tr('搜索帖子和知识库')
         if (route.forumId) {
-          const where = `在「${forums.items.find((f) => f.id === route.forumId)?.name ?? '版块'}」里`
-          return feed.loading || feed.error ? `${where}搜索“${route.q}”` : `${where}搜索“${route.q}”，找到 ${feed.items.length} 篇帖子`
+          const where = tr('在「{0}」里', forums.items.find((f) => f.id === route.forumId)?.name ?? tr('版块'))
+          return feed.loading || feed.error ? tr('{0}搜索“{1}”', where, route.q) : tr('{0}搜索“{1}”，找到 {2} 篇帖子', where, route.q, feed.items.length)
         }
-        return feed.loading || feed.error ? `“${route.q}”` : `“${route.q}” 找到 ${feed.items.length} 篇帖子`
+        return feed.loading || feed.error ? `“${route.q}”` : tr('“{0}” 找到 {1} 篇帖子', route.q, feed.items.length)
       default:
-        return '全部版块'
+        return tr('全部版块')
     }
   })
   const hasHome = $derived(route.kind === 'user' || route.kind === 'forum' || route.kind === 'all')
@@ -259,7 +260,7 @@
     try {
       const on = !profile.summary.followed
       await setFollow(on)
-      toast(on ? `已关注 ${profile.user.display_name}，有新帖时会通知你` : '已取消关注')
+      toast(on ? tr('已关注 {0}，有新帖时会通知你', profile.user.display_name) : tr('已取消关注'))
     } catch (err) {
       toast(err.message)
     } finally {
@@ -280,15 +281,15 @@
   }
 
   async function readAll() {
-    const where = route.kind === 'forum' ? `「${forum?.name ?? '版块'}」里` : '所有版块的'
+    const where = route.kind === 'forum' ? tr('「{0}」里', forum?.name ?? tr('版块')) : tr('所有版块的')
     try {
       const done = await markAllRead(route.forumId)
-      toast(`已将${where} ${done.marked} 篇帖子标为已读`, {
-        label: '撤销',
+      toast(tr('已将{0} {1} 篇帖子标为已读', where, done.marked), {
+        label: tr('撤销'),
         run: async () => {
           try {
             await undoReadAll(done)
-            toast('已撤销')
+            toast(tr('已撤销'))
           } catch (err) {
             toast(err.message)
           }
@@ -317,8 +318,8 @@
         <button
           class="icon-btn"
           class:active={sorting}
-          aria-label="排序"
-          title="排序：{sorts.find(([value]) => value === prefs.sort)?.[1]}"
+          aria-label={tr('排序')}
+          title="{tr('排序：')}{sorts.find(([value]) => value === prefs.sort)?.[1]()}"
           aria-haspopup="menu"
           aria-expanded={sorting}
           onclick={(event) => {
@@ -329,29 +330,29 @@
           <ArrowUpDown size={18} />
         </button>
         {#if sorting}
-          <div class="menu" role="menu" aria-label="排序">
+          <div class="menu" role="menu" aria-label={tr('排序')}>
             {#each sorts as [value, label]}
               <button role="menuitemradio" aria-checked={prefs.sort === value} onclick={() => setSort(value)}>
-                <span class="check">{#if prefs.sort === value}<Check size={15} />{/if}</span>{label}
+                <span class="check">{#if prefs.sort === value}<Check size={15} />{/if}</span>{label()}
               </button>
             {/each}
             {#if prefs.sort === 'hot'}
               <div class="sep" role="separator"></div>
               {#each periods as [value, label]}
                 <button role="menuitemradio" aria-checked={prefs.period === value} onclick={() => setPeriod(value)}>
-                  <span class="check">{#if prefs.period === value}<Check size={15} />{/if}</span>{label}
+                  <span class="check">{#if prefs.period === value}<Check size={15} />{/if}</span>{label()}
                 </button>
               {/each}
             {/if}
             {#if session.user}
               <div class="sep" role="separator"></div>
-              {#each [['all', '全部帖子'], ['unread', '只看未读']] as [value, label]}
+              {#each [['all', tr('全部帖子')], ['unread', tr('只看未读')]] as [value, label]}
                 <button role="menuitemradio" aria-checked={prefs.filter === value} onclick={() => setFilter(value)}>
                   <span class="check">{#if prefs.filter === value}<Check size={15} />{/if}</span>{label}
                 </button>
               {/each}
             {/if}
-            {#if route.kind === 'forum' && unreadHere > 0}<div class="sep" role="separator"></div><button role="menuitem" onclick={readAll}><CircleCheck size={15} />全部标为已读</button>{/if}
+            {#if route.kind === 'forum' && unreadHere > 0}<div class="sep" role="separator"></div><button role="menuitem" onclick={readAll}><CircleCheck size={15} />{tr('全部标为已读')}</button>{/if}
           </div>
         {/if}
       </div>
@@ -360,13 +361,13 @@
 {#snippet watchControl()}
     {#if route.kind === 'forum' && session.user && forum}
       <WatchMenu
-        label="关注版块"
+        label={tr('关注版块')}
         level={watches.forums[route.forumId] ?? 'normal'}
         levels={forumLevels}
         onchange={async (level) => {
           try {
             await watchForum(route.forumId, level)
-            toast({ watching: `已关注「${forum.name}」`, normal: `已恢复「${forum.name}」的默认通知`, muted: `已静音「${forum.name}」` }[level])
+            toast({ watching: tr('已关注「{0}」', forum.name), normal: tr('已恢复「{0}」的默认通知', forum.name), muted: tr('已静音「{0}」', forum.name) }[level])
           } catch (err) {
             toast(err.message)
           }
@@ -375,7 +376,7 @@
     {/if}
 {/snippet}
 
-<section class="column" aria-label="帖子列表">
+<section class="column" aria-label={tr('帖子列表')}>
   {#if route.kind === 'forum' && session.user}
     <ForumListHeader forumId={route.forumId} bind:query onsearch={search} oncreate={() => requireLogin(() => openComposer())}>
       {#snippet filters()}{@render sortControl()}{/snippet}
@@ -383,21 +384,21 @@
     </ForumListHeader>
   {:else}
   <header>
-    <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label="打开版块列表"><Menu size={19} /></button>
+    <button class="icon-btn drawer" onclick={() => (ui.drawer = true)} aria-label={tr('打开版块列表')}><Menu size={19} /></button>
     <form role="search" onsubmit={search}>
       <Search size={15} />
-      <input class="input" type="search" enterkeyhint="search" placeholder="搜索帖子" aria-label="搜索帖子" maxlength="200" bind:value={query} />
+      <input class="input" type="search" enterkeyhint="search" placeholder={tr('搜索帖子')} aria-label={tr('搜索帖子')} maxlength="200" bind:value={query} />
     </form>
     {#if route.kind === 'search'}
-      <a class="icon-btn" href={route.forumId ? forumPath(route.forumId) : beforeSearch} aria-label="清除" title="清除搜索" onclick={link}><X size={19} /></a>
+      <a class="icon-btn" href={route.forumId ? forumPath(route.forumId) : beforeSearch} aria-label={tr('清除')} title={tr('清除搜索')} onclick={link}><X size={19} /></a>
     {:else if sortable(route.kind)}
       {@render sortControl()}
     {/if}
     {@render watchControl()}
     {#if unreadHere > 0}
-      <button class="icon-btn" aria-label="全部标为已读" title="全部标为已读" onclick={readAll}><CircleCheck size={19} /></button>
+      <button class="icon-btn" aria-label={tr('全部标为已读')} title={tr('全部标为已读')} onclick={readAll}><CircleCheck size={19} /></button>
     {/if}
-    <button class="icon-btn" aria-label="发帖" title="发帖" onclick={() => requireLogin(() => openComposer())}><SquarePen size={19} /></button>
+    <button class="icon-btn" aria-label={tr('发帖')} title={tr('发帖')} onclick={() => requireLogin(() => openComposer())}><SquarePen size={19} /></button>
   </header>
 
   <div class="heading">
@@ -405,7 +406,7 @@
          post, back to the profile or home page. -->
     <h1>{#if hasHome}<a href={listHref()} onclick={link}>{title}</a>{:else}{title}{/if}</h1>
     <p>
-      {subtitle}{#if route.kind === 'forum' && forum?.moderators?.length}{subtitle ? ' · ' : ''}版主：{#each forum.moderators as m, i (m.id)}{i ? '、' : ''}<a
+      {subtitle}{#if route.kind === 'forum' && forum?.moderators?.length}{subtitle ? ' · ' : ''}{tr('版主：')}{#each forum.moderators as m, i (m.id)}{i ? '、' : ''}<a
             class="mod"
             href={userPath(m.username)}
             onclick={link}>{m.display_name}</a
@@ -417,8 +418,8 @@
 
   {#if onlyUnread}
     <div class="active-filters">
-      <button type="button" class="filter" title="显示全部帖子" aria-label="取消只看未读" onclick={() => setFilter('all')}>
-        只看未读 <X size={14} />
+      <button type="button" class="filter" title={tr('显示全部帖子')} aria-label={tr('取消只看未读')} onclick={() => setFilter('all')}>
+        {tr('只看未读')} <X size={14} />
       </button>
     </div>
   {/if}
@@ -426,13 +427,13 @@
   <div class="list" bind:this={scroller} onscroll={listScrolled}>
     {#if needsLogin}
       <div class="state">
-        <p>{route.kind === 'following' ? '登录后可以查看你关注的人的帖子。' : '登录后可以查看收藏的帖子。'}</p>
-        <button class="btn primary" onclick={() => openAuth('login')}>登录</button>
+        <p>{route.kind === 'following' ? tr('登录后可以查看你关注的人的帖子。') : tr('登录后可以查看收藏的帖子。')}</p>
+        <button class="btn primary" onclick={() => openAuth('login')}>{tr('登录')}</button>
       </div>
     {:else if missing}
       <div class="state">
-        <p>{route.kind === 'user' ? '这个用户不存在。' : '这个版块不存在。'}</p>
-        <a class="btn" href="/" onclick={link}>回到首页</a>
+        <p>{route.kind === 'user' ? tr('这个用户不存在。') : tr('这个版块不存在。')}</p>
+        <a class="btn" href="/" onclick={link}>{tr('回到首页')}</a>
       </div>
     {:else}
       {#if route.kind === 'forum' || route.kind === 'all'}
@@ -448,15 +449,15 @@
           <div>
             <div class="name">
               {user.display_name}
-              {#if user.role !== 'user'}<span class="tag">{user.role === 'admin' ? '管理员' : '版主'}</span>{/if}
-              <span class="tag">信任 {user.trust_level} 级</span>
+              {#if user.role !== 'user'}<span class="tag">{user.role === 'admin' ? tr('管理员') : tr('版主')}</span>{/if}
+              <span class="tag">{tr('信任 {0} 级', user.trust_level)}</span>
             </div>
-            <div class="muted">@{user.username} · {fullTime(user.created_at).slice(0, 10)} 加入</div>
+            <div class="muted">@{user.username} · {tr('{0} 加入', fullTime(user.created_at).slice(0, 10))}</div>
             {#if user.bio}<p class="bio">{user.bio}</p>{/if}
             {#if badges.length}
-              <div class="badges" aria-label="勋章">
+              <div class="badges" aria-label={tr('勋章')}>
                 {#each badges as badge (badge.id)}
-                  <span class="badge {badge.tier}" title="{tierNames[badge.tier]}牌勋章：{badge.description}{badge.reason ? `（${badge.reason}）` : ''}"
+                  <span class="badge {badge.tier}" title="{tierNames[badge.tier]}{tr('牌勋章：')}{badge.description}{badge.reason ? `（${badge.reason}）` : ''}"
                     ><Award size={12} />{badge.name}</span
                   >
                 {/each}
@@ -465,10 +466,10 @@
             {#if session.user?.id !== user.id && profile.summary}
               <div class="profile-actions">
                 <button class="btn small" class:primary={!profile.summary.followed} disabled={following} onclick={() => requireLogin(follow)}>
-                  {#if profile.summary.followed}<UserCheck size={14} />已关注{:else}<UserPlus size={14} />关注{/if}
+                  {#if profile.summary.followed}<UserCheck size={14} />{tr('已关注')}{:else}<UserPlus size={14} />{tr('关注')}{/if}
                 </button>
                 {#if session.user}
-                  <button class="btn small" onclick={() => openMessage([user.username])}><Mail size={14} />发私信</button>
+                  <button class="btn small" onclick={() => openMessage([user.username])}><Mail size={14} />{tr('发私信')}</button>
                 {/if}
               </div>
             {/if}
@@ -479,7 +480,7 @@
 
       {/if}
       {#if route.kind === 'user'}
-        <div class="tabs"><Tabs label="内容" bind:value={userTab} items={userTabs.map(([value,label]) => ({value,label}))} /></div>
+        <div class="tabs"><Tabs label={tr('内容')} bind:value={userTab} items={userTabs.map(([value,label]) => ({value,label}))} /></div>
       {/if}
       {#if route.kind === 'user' && userTab !== 'posts'}
         {#key route.username + userTab}
@@ -501,13 +502,13 @@
                   <span class="text">
                     <span class="meta">
                       <span class="author">{session.user?.display_name}</span>
-                      <span>{drafting ? '正在撰写' : '继续草稿'}</span>
+                      <span>{drafting ? tr('正在撰写') : tr('继续草稿')}</span>
                     </span>
                     <span class="words">
                       <span class="title" class:untitled={!(drafting ? composer.title : composer.draft?.title ?? '').trim()}>
-                        <span class="tag">草稿</span>{(drafting ? composer.title : composer.draft?.title ?? '').trim() || '无标题'}
+                        <span class="tag">{tr('草稿')}</span>{(drafting ? composer.title : composer.draft?.title ?? '').trim() || tr('无标题')}
                       </span>
-                      <span class="excerpt">{plainText((drafting ? composer.body : composer.draft?.body ?? '').slice(0, 4096)) || '开始撰写正文…'}</span>
+                      <span class="excerpt">{plainText((drafting ? composer.body : composer.draft?.body ?? '').slice(0, 4096)) || tr('开始撰写正文…')}</span>
                     </span>
                   </span>
                 </button>
@@ -529,10 +530,10 @@
                         <Byline item={post} />
                       </span>
                       {#if post.like_count > 0}
-                        <span class="stat" aria-label="{post.like_count} 赞" title="{post.like_count} 赞"><ThumbsUp size={12} />{post.like_count}</span>
+                        <span class="stat" aria-label="{tr('{0} 赞', post.like_count)}" title="{tr('{0} 赞', post.like_count)}"><ThumbsUp size={12} />{post.like_count}</span>
                       {/if}
                       {#if post.comment_count > 0}
-                        <span class="stat" aria-label="{post.comment_count} 回复" title="{post.comment_count} 条回复">
+                        <span class="stat" aria-label="{tr('{0} 回复', post.comment_count)}" title="{tr('{0} 条回复', post.comment_count)}">
                           <MessageSquare size={12} />{post.comment_count}
                         </span>
                       {/if}
@@ -543,19 +544,19 @@
                     <span class="words">
                       <a class="title post-link" href={postHref(post.id)} aria-current={route.postId === post.id && !drafting ? 'page' : undefined} onclick={link}>
                         {#if route.kind === 'forum' ? post.pinned : route.kind === 'all' && post.pinned_globally}
-                          <span class="tag"><Pin size={11} />置顶</span>
+                          <span class="tag"><Pin size={11} />{tr('置顶')}</span>
                         {/if}
-                        {#if post.featured}<span class="tag featured">精华</span>{/if}
-                        {#if post.hidden}<span class="tag hidden">已隐藏</span>{/if}
-                        {#if post.pending}<span class="tag hidden">待审核</span>{/if}
-                        {#if post.closed || post.archived}<span class="tag state">{post.archived ? '已归档' : '已关闭'}</span>{/if}
+                        {#if post.featured}<span class="tag featured">{tr('精华')}</span>{/if}
+                        {#if post.hidden}<span class="tag hidden">{tr('已隐藏')}</span>{/if}
+                        {#if post.pending}<span class="tag hidden">{tr('待审核')}</span>{/if}
+                        {#if post.closed || post.archived}<span class="tag state">{post.archived ? tr('已归档') : tr('已关闭')}</span>{/if}
                         {composer.open && composer.post?.id === post.id ? composer.title.trim() || post.title : post.title}
                       </a>
                       {#if post.excerpt}<span class="excerpt">{post.excerpt}</span>{/if}
                       {#if showForum || post.tags?.length}
                         <span class="tags">
-                          {#if showForum}<a class="forum-source" href={forumPath(post.forum_id)} onclick={link} title="所属板块：{postForumName(post)}">{postForumName(post)}</a>{/if}
-                          {#each post.tags ?? [] as name}<a href={tagPath(name)} onclick={link} title="标签：{name}">{name}</a>{/each}
+                          {#if showForum}<a class="forum-source" href={forumPath(post.forum_id)} onclick={link} title="{tr('所属板块：')}{postForumName(post)}">{postForumName(post)}</a>{/if}
+                          {#each post.tags ?? [] as name}<a href={tagPath(name)} onclick={link} title="{tr('标签：')}{name}">{name}</a>{/each}
                         </span>
                       {/if}
                     </span>
@@ -568,11 +569,11 @@
         {/if}
 
         {#if feed.refreshError}
-          <div class="refresh-note" role="status">更新失败，正在显示之前的内容。<button class="btn small" onclick={refreshFeed}>重试更新</button></div>
+          <div class="refresh-note" role="status">{tr('更新失败，正在显示之前的内容。')}<button class="btn small" onclick={refreshFeed}>{tr('重试更新')}</button></div>
         {/if}
         {#if feed.loading}
           {#if loadingIndicator.visible}
-          <div aria-busy="true" aria-label="加载中">
+          <div aria-busy="true" aria-label={tr('加载中')}>
             {#each { length: feed.items.length ? 2 : 8 } as _}
               <div class="placeholder">
                 <span class="skeleton" style:width="82%" style:height="15px"></span>
@@ -584,30 +585,30 @@
         {:else if feed.error}
           <div class="state">
             <p>{feed.error.message}</p>
-            <button class="btn" onclick={loadMore}>重试</button>
+            <button class="btn" onclick={loadMore}>{tr('重试')}</button>
           </div>
         {:else if feed.items.length === 0 && !hasDraft}
           <div class="state">
             {#if route.kind === 'search'}
-              <p>{route.q ? '没有找到相关的帖子，换个说法试试。' : '输入关键词或一句话来搜索。'}</p>
+              <p>{route.q ? tr('没有找到相关的帖子，换个说法试试。') : tr('输入关键词或一句话来搜索。')}</p>
             {:else if onlyUnread}
-              <p>没有未读的帖子了。</p>
-              <button class="btn" onclick={() => setFilter('all')}>查看全部帖子</button>
+              <p>{tr('没有未读的帖子了。')}</p>
+              <button class="btn" onclick={() => setFilter('all')}>{tr('查看全部帖子')}</button>
             {:else if route.kind === 'bookmarks'}
-              <p>还没有收藏。读帖时点「收藏」，帖子会出现在这里。</p>
+              <p>{tr('还没有收藏。读帖时点「收藏」，帖子会出现在这里。')}</p>
             {:else if route.kind === 'following'}
-              <p>你关注的人还没有发帖。在用户主页点「关注」，他们的新帖会出现在这里。</p>
+              <p>{tr('你关注的人还没有发帖。在用户主页点「关注」，他们的新帖会出现在这里。')}</p>
             {:else if route.kind === 'user'}
-              <p>还没有发过帖子。</p>
+              <p>{tr('还没有发过帖子。')}</p>
             {:else}
-              <p>这里还没有帖子。</p>
-              <button class="btn primary" onclick={() => requireLogin(() => openComposer())}>发第一帖</button>
+              <p>{tr('这里还没有帖子。')}</p>
+              <button class="btn primary" onclick={() => requireLogin(() => openComposer())}>{tr('发第一帖')}</button>
             {/if}
           </div>
         {:else if !feed.done}
           {#if !feed.refreshing}<div use:nearEnd></div>{/if}
         {:else if feed.items.length > 15}
-          <p class="end">没有更多了</p>
+          <p class="end">{tr('没有更多了')}</p>
         {/if}
       {/if}
     {/if}

@@ -1,3 +1,4 @@
+import { tr } from './i18n.svelte.js'
 // Forums nest one level deep. These put them in reading order, each parent
 // followed by its sub-forums, and say which icon each shows.
 
@@ -92,7 +93,7 @@ export function forumLabel(forum, items) {
 
 // Whether agents may post and reply in a forum.
 export const agentPostOptions = [
-  { value: 'on', label: '允许', hint: 'Agent 的帖子和回复直接发出' },
-  { value: 'review', label: '先审后发', hint: 'Agent 的帖子和回复要版主审核；本版版主自己的 Agent 不用' },
-  { value: 'off', label: '不允许', hint: 'Agent 不能在本版发帖和回复' },
+  { value: 'on', get label() { return tr('允许') }, get hint() { return tr('Agent 的帖子和回复直接发出') } },
+  { value: 'review', get label() { return tr('先审后发') }, get hint() { return tr('Agent 的帖子和回复要版主审核；本版版主自己的 Agent 不用') } },
+  { value: 'off', get label() { return tr('不允许') }, get hint() { return tr('Agent 不能在本版发帖和回复') } },
 ]

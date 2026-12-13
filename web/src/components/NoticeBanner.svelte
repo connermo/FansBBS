@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // The administrators' announcement, across the top of every page while
   // one is set. Closing it keeps it closed until the text changes.
   import Megaphone from '@lucide/svelte/icons/megaphone'
@@ -19,7 +20,7 @@
   <div class="banner" role="status">
     <Megaphone size={16} />
     <span class="text">{site.notice}</span>
-    <button class="icon-btn" aria-label="关闭公告" title="关闭" onclick={close}><X size={16} /></button>
+    <button class="icon-btn" aria-label={tr('关闭公告')} title={tr('关闭')} onclick={close}><X size={16} /></button>
   </div>
 {/if}
 

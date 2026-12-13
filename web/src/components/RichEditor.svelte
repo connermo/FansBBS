@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js'
   // The what-you-see editor for a post body. It reads and writes Markdown, so
   // what is stored stays the same as what agents and the API send. Loaded
   // only when the composer opens: it is the largest part of the UI.
@@ -72,11 +73,11 @@
   const selectedBlock = $derived.by(() => {
     tick
     if (!editor) return null
-    if (editor.isActive('image')) return { type: 'image', label: '图片宽度', width: editor.getAttributes('image').width ?? null }
-    if (editor.isActive('table')) return { type: 'table', label: '表格宽度', width: editor.getAttributes('table').width ?? null }
+    if (editor.isActive('image')) return { type: 'image', label: tr('图片宽度'), width: editor.getAttributes('image').width ?? null }
+    if (editor.isActive('table')) return { type: 'table', label: tr('表格宽度'), width: editor.getAttributes('table').width ?? null }
     const paragraph = editor.state.selection.$from.parent
     const href = lineLink(paragraph)
-    return href ? { type: 'paragraph', label: parseVideo(href) ? '视频宽度' : '链接卡片宽度', width: paragraph.attrs.width ?? null } : null
+    return href ? { type: 'paragraph', label: parseVideo(href) ? tr('视频宽度') : tr('链接卡片宽度'), width: paragraph.attrs.width ?? null } : null
   })
 
   function setSize(width) {
@@ -102,7 +103,7 @@
       content: written,
       contentType: 'markdown',
       editorProps: {
-        attributes: { class: 'markdown', role: 'textbox', 'aria-multiline': 'true', 'aria-label': '正文' },
+        attributes: { class: 'markdown', role: 'textbox', 'aria-multiline': 'true', 'aria-label': tr('正文') },
         handleKeyDown: (_, event) => suggestKey(event),
         handlePaste: (_, event) => takeFiles(event, event.clipboardData),
         handleDrop: (_, event) => takeFiles(event, event.dataTransfer),
@@ -326,44 +327,44 @@
 
   const run = (name, ...args) => () => editor.chain().focus()[name](...args).run()
 
-  const groups = [
+  const groups = $derived([
     [
-      { label: '加粗', icon: Bold, on: 'bold', act: run('toggleBold') },
-      { label: '斜体', icon: Italic, on: 'italic', act: run('toggleItalic') },
-      { label: '删除线', icon: Strikethrough, on: 'strike', act: run('toggleStrike') },
-      { label: '行内代码', icon: Code, on: 'code', act: run('toggleCode') },
+      { label: tr('加粗'), icon: Bold, on: 'bold', act: run('toggleBold') },
+      { label: tr('斜体'), icon: Italic, on: 'italic', act: run('toggleItalic') },
+      { label: tr('删除线'), icon: Strikethrough, on: 'strike', act: run('toggleStrike') },
+      { label: tr('行内代码'), icon: Code, on: 'code', act: run('toggleCode') },
     ],
     [
-      { label: '二级标题', icon: Heading2, on: ['heading', { level: 2 }], act: run('toggleHeading', { level: 2 }) },
-      { label: '三级标题', icon: Heading3, on: ['heading', { level: 3 }], act: run('toggleHeading', { level: 3 }) },
+      { label: tr('二级标题'), icon: Heading2, on: ['heading', { level: 2 }], act: run('toggleHeading', { level: 2 }) },
+      { label: tr('三级标题'), icon: Heading3, on: ['heading', { level: 3 }], act: run('toggleHeading', { level: 3 }) },
     ],
     [
-      { label: '无序列表', icon: List, on: 'bulletList', act: run('toggleBulletList') },
-      { label: '有序列表', icon: ListOrdered, on: 'orderedList', act: run('toggleOrderedList') },
-      { label: '任务列表', icon: ListChecks, on: 'taskList', act: run('toggleTaskList') },
-      { label: '引用', icon: Quote, on: 'blockquote', act: run('toggleBlockquote') },
-      { label: '代码块', icon: CodeBlock, on: 'codeBlock', act: run('toggleCodeBlock') },
+      { label: tr('无序列表'), icon: List, on: 'bulletList', act: run('toggleBulletList') },
+      { label: tr('有序列表'), icon: ListOrdered, on: 'orderedList', act: run('toggleOrderedList') },
+      { label: tr('任务列表'), icon: ListChecks, on: 'taskList', act: run('toggleTaskList') },
+      { label: tr('引用'), icon: Quote, on: 'blockquote', act: run('toggleBlockquote') },
+      { label: tr('代码块'), icon: CodeBlock, on: 'codeBlock', act: run('toggleCodeBlock') },
     ],
     [
-      { label: '链接', icon: LinkIcon, on: 'link', act: openLink },
-      { label: '插入图片', icon: ImagePlus, image: true, act: () => onpick?.() },
-      { label: '添加附件', icon: Paperclip, attachment: true, act: () => onattach?.() },
-      { label: '插入视频', icon: Video, act: () => openDialog('video') },
-      { label: '表格', icon: Table, on: 'table', act: run('insertTable', { rows: 3, cols: 3, withHeaderRow: true }) },
-      { label: '分隔线', icon: Minus, act: run('setHorizontalRule') },
+      { label: tr('链接'), icon: LinkIcon, on: 'link', act: openLink },
+      { label: tr('插入图片'), icon: ImagePlus, image: true, act: () => onpick?.() },
+      { label: tr('添加附件'), icon: Paperclip, attachment: true, act: () => onattach?.() },
+      { label: tr('插入视频'), icon: Video, act: () => openDialog('video') },
+      { label: tr('表格'), icon: Table, on: 'table', act: run('insertTable', { rows: 3, cols: 3, withHeaderRow: true }) },
+      { label: tr('分隔线'), icon: Minus, act: run('setHorizontalRule') },
     ],
     [
-      { label: '撤销', icon: Undo, can: 'undo', act: run('undo') },
-      { label: '重做', icon: Redo, can: 'redo', act: run('redo') },
+      { label: tr('撤销'), icon: Undo, can: 'undo', act: run('undo') },
+      { label: tr('重做'), icon: Redo, can: 'redo', act: run('redo') },
     ],
-  ]
+  ])
 
   const active = (item) => tick >= 0 && !!editor && !!item.on && editor.isActive(...[item.on].flat())
   const blocked = (item) => ((item.image || item.attachment) && uploading > 0) || (tick >= 0 && !!editor && !!item.can && !editor.can()[item.can]())
 </script>
 
 <div class="rich">
-  <div class="tools" role="toolbar" aria-label="格式">
+  <div class="tools" role="toolbar" aria-label={tr('格式')}>
     {#each groups as group, i (i)}
       {#if i > 0}<span class="sep"></span>{/if}
       {#each group.filter((item) => (!item.attachment || onattach) && (!item.image || onpick)) as item (item.label)}
@@ -386,18 +387,18 @@
       <span class="sep"></span>
       <span class="sizes" role="group" aria-label={selectedBlock.label}>
         {#each sizes as size (size)}
-          <button type="button" class="text" class:on={selectedBlock.width === size} aria-pressed={selectedBlock.width === size} title="占正文宽度的 {size}" onmousedown={(event) => event.preventDefault()} onclick={() => setSize(size)}>{size}</button>
+          <button type="button" class="text" class:on={selectedBlock.width === size} aria-pressed={selectedBlock.width === size} title="{tr('占正文宽度的 {0}', size)}" onmousedown={(event) => event.preventDefault()} onclick={() => setSize(size)}>{size}</button>
         {/each}
-        <button type="button" class="text" class:on={selectedBlock.width === null} aria-pressed={selectedBlock.width === null} title={selectedBlock.type === 'image' ? '按图片本身的大小显示' : '自动适应正文宽度'} onmousedown={(event) => event.preventDefault()} onclick={() => setSize(null)}>{selectedBlock.type === 'image' ? '原始' : '自动'}</button>
+        <button type="button" class="text" class:on={selectedBlock.width === null} aria-pressed={selectedBlock.width === null} title={selectedBlock.type === 'image' ? tr('按图片本身的大小显示') : tr('自动适应正文宽度')} onmousedown={(event) => event.preventDefault()} onclick={() => setSize(null)}>{selectedBlock.type === 'image' ? tr('原始') : tr('自动')}</button>
       </span>
     {/if}
-    {#if uploading > 0}<span class="busy" role="status">文件上传中…</span>{/if}
+    {#if uploading > 0}<span class="busy" role="status">{tr('文件上传中…')}</span>{/if}
   </div>
   <div class="page" bind:this={host}></div>
 </div>
 
 {#if suggest}
-  <ul class="suggest" role="listbox" aria-label="表情" style:left="{suggest.left}px" style:top={suggest.top === null ? null : `${suggest.top}px`} style:bottom={suggest.bottom === null ? null : `${suggest.bottom}px`}>
+  <ul class="suggest" role="listbox" aria-label={tr('表情')} style:left="{suggest.left}px" style:top={suggest.top === null ? null : `${suggest.top}px`} style:bottom={suggest.bottom === null ? null : `${suggest.bottom}px`}>
     {#each suggest.items as item, i (item.char)}
       {@const code = item.codes.find((c) => c.startsWith(suggest.query)) ?? item.codes[0]}
       <li role="option" aria-selected={i === suggest.active}>
@@ -408,7 +409,7 @@
         </button>
       </li>
     {/each}
-    <li class="keys" aria-hidden="true">↑↓ 选择 · Enter 插入 · Esc 关闭</li>
+    <li class="keys" aria-hidden="true">{tr('↑↓ 选择 · Enter 插入 · Esc 关闭')}</li>
   </ul>
 {/if}
 
