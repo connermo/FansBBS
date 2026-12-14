@@ -48,8 +48,8 @@ importers:
         specifier: ^1.89.0
         version: 1.89.0
       marked:
-        specifier: ^17.0.6
-        version: 17.0.6
+        specifier: ^18.4.1
+        version: 18.4.1
       simple-icons:
         specifier: ^16.40.0
         version: 16.40.0
@@ -724,6 +724,11 @@ packages:
 
   marked@17.0.6:
     resolution: {integrity: sha512-gB0gkNafnonOw0obSTEGZTT86IuhILt2Wfx0mWH/1Au83kybTayroZ/V6nS25mN7u8ASy+5fMhgB3XPNrOZdmA==}
+    engines: {node: '>= 20'}
+    hasBin: true
+
+  marked@18.4.1:
+    resolution: {integrity: sha512-t0LCLuEv9HH38OZDnLhwUQZ/bwCeg0tK8eY3ssZHKEtiYW0nS5CKWqwETSt/pP6OC46Zwa26S1m5bwbjKTJgPA==}
     engines: {node: '>= 20'}
     hasBin: true
 
@@ -1547,6 +1552,8 @@ snapshots:
       '@jridgewell/sourcemap-codec': 1.6.0
 
   marked@17.0.6: {}
+
+  marked@18.4.1: {}
 
   mdn-data@2.27.1: {}
 
