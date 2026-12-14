@@ -285,7 +285,8 @@ await mailTab.close()
 await banner.waitFor({ state: 'detached' })
 step('email: banner until confirmed, link from a real SMTP delivery confirms it, other tabs follow')
 
-const body = [
+const musicURL = 'https://example.com/track.wav'
+const postText = [
   '## 环境', '', '树莓派 4，**64 位**系统。', '',
   '```sh', 'uname -m', 'make -j8 # build', '```', '',
   '<img src=x onerror="window.__xss=1"> <script>window.__xss=2</script>',
@@ -305,7 +306,29 @@ assert.equal(await page.getByLabel('Title', { exact: true }).inputValue(), '树�
 await page.getByRole('button', { name: 'Publish', exact: true }).waitFor()
 await switchLanguage('Browser default', 'zh-CN')
 await shot('03-composer-draft')
+await page.getByRole('button', { name: '插入音乐' }).click()
+const musicInput = page.getByLabel('音频直链')
+await musicInput.fill('https://example.com/page')
+assert.ok(await page.getByRole('button', { name: '插入', exact: true }).isDisabled())
+await page.route('**/api/v1/link-previews?*', (route) => {
+  const urls = new URL(route.request().url()).searchParams.getAll('url')
+  if (urls.length !== 1 || urls[0] !== musicURL) return route.continue()
+  return route.fulfill({ json: { items: [{
+    url: musicURL, status: 'ok', kind: 'audio', title: '夏日来信', details: { artist: '林溪', album: '远山' },
+  }] } })
+})
+await musicInput.fill(musicURL)
+await page.getByText('林溪 · 远山', { exact: true }).waitFor()
+await page.locator('dialog[open] input[type=file]').setInputFiles(new URL('./fixtures/photo.jpg', import.meta.url).pathname)
+await page.getByRole('button', { name: '恢复自动封面' }).waitFor()
+const musicCover = await page.locator('dialog[open] .sleeve img').getAttribute('src')
+assert.match(musicCover, /^\/media\/[a-f0-9]{64}\.jpg$/)
+await musicInput.press('Enter')
+await page.locator('.editor .tiptap figure[data-music] button.play').waitFor()
 await page.getByRole('tab', { name: 'Markdown' }).click()
+const musicSource = await page.getByLabel('正文').inputValue()
+assert.ok(musicSource.includes(musicURL + '#fansbbs-cover=' + musicCover))
+const body = [musicSource.trim(), postText].join('\n\n')
 await page.getByLabel('正文').fill(body)
 await page.getByRole('tab', { name: '所见即所得' }).click()
 await page.locator('.editor .tiptap h2').waitFor()
@@ -326,6 +349,23 @@ await page.locator('.column li .post-card.current.read').waitFor()
 await page.waitForTimeout(700)
 assert.equal(await page.evaluate(() => localStorage.getItem('fansbbs.draft')), null)
 await page.locator('.pane article h1').waitFor()
+const audio = page.locator('.pane article figure[data-music] audio')
+assert.equal(await audio.getAttribute('src'), musicURL)
+assert.equal(await page.locator('.pane article figure[data-music] .sleeve img').getAttribute('src'), musicCover)
+assert.equal(await audio.evaluate((el) => el.paused), true)
+// Serve a short silent WAV locally so the test never depends on a media host.
+await page.route(musicURL, (route) => route.fulfill({
+  contentType: 'audio/wav',
+  body: Buffer.from('UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==', 'base64'),
+}))
+const played = audio.evaluate((el) => new Promise((resolve) => {
+  el.addEventListener('playing', () => resolve(true), { once: true })
+  el.addEventListener('error', () => resolve(false), { once: true })
+}))
+await page.getByRole('button', { name: '播放 夏日来信', exact: true }).click()
+assert.ok(await played)
+await page.unroute(musicURL)
+await page.unroute('**/api/v1/link-previews?*')
 const postUrl = page.url()
 const postId = Number(postUrl.split('/').pop())
 assert.equal(await page.locator('.pane article h1').innerText(), '树莓派官方系统终于正式支持 64 位')

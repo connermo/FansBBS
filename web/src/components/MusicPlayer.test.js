@@ -1,0 +1,53 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
+import MusicPlayer from './MusicPlayer.svelte'
+import { musicSource, withMusicCover } from '../lib/embeds.js'
+import { linkPreview } from '../lib/linkcards.js'
+
+vi.mock('../lib/linkcards.js', async (original) => ({ ...await original(), linkPreview: vi.fn() }))
+afterEach(() => {
+  cleanup()
+  linkPreview.mockReset()
+})
+
+const src = 'https://example.org/song.mp3?key=abc#t=2'
+const cover = '/media/' + 'a'.repeat(64) + '.jpg'
+const tags = {
+  kind: 'audio', title: '夏日来信', details: { artist: '林溪', album: '远山' }, image_url: '/media/links/1/image.jpg?v=2',
+}
+
+it('reads metadata without sending the custom cover path and keeps playback on the original URL', async () => {
+  linkPreview.mockResolvedValue(tags)
+  const href = withMusicCover(src, cover)
+  const { container } = render(MusicPlayer, { href, title: 'song.mp3' })
+  await screen.findByText('林溪 · 远山')
+  expect(screen.getByText('夏日来信').getAttribute('href')).toBe(src)
+  expect(linkPreview).toHaveBeenCalledWith(src)
+  expect(container.querySelector('audio').getAttribute('src')).toBe(src)
+  const img = container.querySelector('img')
+  expect(img.getAttribute('src')).toBe(cover)
+  expect(container.querySelector('.sleeve svg')).toBeNull()
+  await fireEvent.error(img)
+  expect(img.getAttribute('src')).toBe(tags.image_url)
+  await fireEvent.error(img)
+  expect(container.querySelector('img')).toBeNull()
+  expect(container.querySelector('.sleeve svg')).toBeTruthy()
+})
+
+it('uses embedded art by default, without accepting arbitrary cover URLs', async () => {
+  linkPreview.mockResolvedValue(tags)
+  const href = src + '&fansbbs-cover=https://outside.example/art.jpg'
+  expect(musicSource(href).cover).toBe('')
+  const { container } = render(MusicPlayer, { href, title: 'song.mp3' })
+  await screen.findByText('夏日来信')
+  expect(container.querySelector('img').getAttribute('src')).toBe(tags.image_url)
+})
+
+it('keeps the filename and original artwork when previews are disabled', async () => {
+  linkPreview.mockResolvedValue(null)
+  const { container } = render(MusicPlayer, { href: src, title: 'song.mp3' })
+  await vi.waitFor(() => expect(linkPreview).toHaveBeenCalled())
+  expect(screen.getByText('song')).toBeTruthy()
+  expect(screen.getByText('example.org')).toBeTruthy()
+  expect(container.querySelector('img')).toBeNull()
+})

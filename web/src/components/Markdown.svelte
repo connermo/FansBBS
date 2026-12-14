@@ -3,6 +3,7 @@
   import { renderMarkdown, highlightCode } from '../lib/markdown.js'
   import { navigate } from '../lib/router.svelte.js'
   import { openViewer } from '../lib/ui.svelte.js'
+  import { mountMusic } from '../lib/music.js'
   import { playVideo } from '../lib/embeds.js'
   import { loadLinkCards } from '../lib/linkcards.js'
   import { copyText } from '../lib/browser.js'
@@ -17,6 +18,8 @@
     highlightCode(root)
     loadLinkCards(root)
     addCopyButtons(root)
+    const players = [...root.querySelectorAll('figure[data-music]')].map((card) => mountMusic(card))
+    return () => players.forEach((destroy) => destroy())
   })
 
   // Each block of code has a button to copy it.

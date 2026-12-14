@@ -39,7 +39,7 @@ purify.addHook('afterSanitizeAttributes', (node) => {
   // Video and link cards are the page's own, made after this: a post
   // cannot fake one.
   for (const { name } of [...(node.attributes ?? [])]) {
-    if (name.startsWith('data-video') || name.startsWith('data-link') || name.startsWith('data-card') || name === 'data-href' || name === 'data-short' || name === 'data-table-scroll') {
+    if (name === 'data-music' || name.startsWith('data-video') || name.startsWith('data-link') || name.startsWith('data-card') || name === 'data-href' || name === 'data-short' || name === 'data-table-scroll') {
       node.removeAttribute(name)
     }
   }

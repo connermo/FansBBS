@@ -46,6 +46,8 @@ curl "$B/api/v1/forums/1/posts?limit=20"
 
 ## Posts and replies
 
+- Music previews use `GET /api/v1/link-previews?url=…`. When link previews are enabled, a signed-in user can trigger a fetch. The server reads up to the first 2 MiB and caches the result. Items with `kind: "audio"` may include `title`, `details.artist`, `details.album` and a local cover thumbnail at `image_url`. A standalone HTTPS audio link still plays without tags. An uploaded cover in the URL fragment (`#fansbbs-cover=/media/…`) takes precedence over embedded art.
+
 All paths below use the `/api/v1` prefix. Substitute resource IDs and usernames in braces.
 
 | Operation | Requests and fields |
