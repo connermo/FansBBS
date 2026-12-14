@@ -63,8 +63,8 @@ importers:
         specifier: 10.6.0
         version: 10.6.0
       '@dicebear/styles':
-        specifier: 10.6.0
-        version: 10.6.0
+        specifier: 11.2.0
+        version: 11.2.0
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.3.1
         version: 7.3.1(svelte@5.60.2)(vite@8.4.2)
@@ -150,8 +150,8 @@ packages:
     resolution: {integrity: sha512-XZtNSGq3LZCWPa9wx+HZOWQsKnixFkxBTKjjd+fDXcQ3mRWsjZDjoGcOA2rTRpX0TXM/+8CJOsBgGOytGBBXZg==}
     engines: {node: '>=22.0.0'}
 
-  '@dicebear/styles@10.6.0':
-    resolution: {integrity: sha512-KhxbEVI+z8TaenX58+ZhIRFBt7adggu/F+8g6ZYLu43H2/lgLuWA3Kg8vHBrCVWdfTTTt1p2wUhQomIkkypTuQ==}
+  '@dicebear/styles@11.2.0':
+    resolution: {integrity: sha512-NNNB/pJLMZgfU6iIFed2eoPYGaAWadx3Y/ipzTEv+SKmFeQsOIoBCI2nMKM1zy6vCHIHwyeQRBNaE2xw3k5t8A==}
 
   '@exodus/bytes@1.16.0':
     resolution: {integrity: sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA==}
@@ -1077,7 +1077,7 @@ snapshots:
 
   '@dicebear/core@10.6.0': {}
 
-  '@dicebear/styles@10.6.0': {}
+  '@dicebear/styles@11.2.0': {}
 
   '@exodus/bytes@1.16.0': {}
 
