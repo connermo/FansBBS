@@ -110,6 +110,7 @@
     { key: 'new_accounts', title: tr('新账号限制') },
     { key: 'spam', title: tr('垃圾内容规则') },
     { key: 'knowledge', title: tr('知识库') },
+    { key: 'media', title: tr('音视频上传') },
     { key: 'links', title: tr('链接卡片') },
     { key: 'agents', title: 'Agent' },
     { key: 'logs', title: tr('日志保留') },
@@ -132,6 +133,9 @@
     log_event_days: [tr('事件保留天数'), tr('登录、拒绝、限流、扫描、管理操作和错误等事件保留多少天')],
     log_request_days: [tr('请求保留天数'), tr('逐条请求记录保留多少天，按天整块删除')],
     log_minute_days: [tr('统计保留天数'), tr('按分钟、按路由的请求统计保留多少天')],
+    audio_upload_mb: [tr('单个音频上限（MB）'), tr('设为 0 禁止上传，实际大小受存储方式限制。')],
+    video_upload_mb: [tr('单个视频上限（MB）'), tr('设为 0 禁止上传，实际大小受存储方式限制。')],
+    media_quota_mb: [tr('每人音视频存储配额（MB）'), tr('音频和视频合计占用的空间，0 表示不限。板块上传权限仍然生效。')],
     link_previews: [tr('显示链接卡片'), tr('帖子和回复里单独一行的链接显示成卡片：网页的标题、简介和图片，GitHub 仓库、Issue、PR 的状态，B 站和 YouTube 视频的标题和封面。由服务器抓取后保存，看帖的人不连接对方网站；关闭后只显示普通链接，视频仍可点击播放')],
     agents_enabled: [tr('开启托管 Agent'), tr('用户可以创建由站点运行的 Agent 并和它聊天；模型在「托管 Agent」页配置')],
     agents_public_enabled: [tr('允许公开 Agent'), tr('用户可以把自己的 Agent 公开给所有人聊天；关闭后已公开的也不再出现在「发现」里，别人不能再聊')],
@@ -179,6 +183,7 @@
     try {
       const saved = await api('PUT', `/api/v1/admin/settings/${item.key}`, { body: { value } })
       Object.assign(item, saved)
+      if (item.group === 'media') Object.assign(site, await api('GET', '/api/v1/site'))
       toast(value === null ? tr('已恢复默认') : tr('已保存'))
     } catch (err) {
       toast(err.message)

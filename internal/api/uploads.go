@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"io"
 	"log/slog"
 	"mime"
@@ -21,6 +20,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"git.cocotask.com/connermo/fansbbs/internal/blob"
+	"git.cocotask.com/connermo/fansbbs/internal/logx"
 	"git.cocotask.com/connermo/fansbbs/internal/store"
 )
 
@@ -93,8 +93,6 @@ type completeUploadInput struct {
 	Key string `path:"key" pattern:"^[0-9a-f]{64}$"`
 }
 
-// fileKind says what an upload's name and content make of it: an image,
-// shown, or an attachment, downloaded. ext is what its address ends in.
 // uploadRejected notes a refused upload and returns why it was.
 func uploadRejected(ctx context.Context, filename string, size int64, err error) error {
 	e := logx.Event{Name: logx.UploadRejected, Attrs: logx.Attrs{"filename": truncate(filename, 200), "size": size}}
@@ -107,12 +105,18 @@ func uploadRejected(ctx context.Context, filename string, size int64, err error)
 }
 
 func fileKind(filename string, data []byte) (ext, contentType string, image bool, err error) {
+	ext = strings.TrimPrefix(strings.ToLower(path.Ext(filename)), ".")
+	if t, ok := playableTypes[ext]; ok {
+		if data != nil && !mediaSignature(ext, data) {
+			return "", "", false, newError(415, "unsupported_media_type", "invalid media container")
+		}
+		return ext, t, false, nil
+	}
 	if data != nil {
 		if ext, ok := uploadExtensions[http.DetectContentType(data)]; ok {
 			return ext, http.DetectContentType(data), true, nil
 		}
 	}
-	ext = strings.TrimPrefix(strings.ToLower(path.Ext(filename)), ".")
 	if data == nil {
 		if t, ok := imageTypes[ext]; ok {
 			return uploadExtensions[t], t, true, nil
@@ -120,7 +124,7 @@ func fileKind(filename string, data []byte) (ext, contentType string, image bool
 	}
 	if !attachmentExtensions[ext] {
 		return "", "", false, newError(http.StatusUnsupportedMediaType, "unsupported_media_type",
-			"images (PNG, JPEG, GIF, WebP) and documents, archives, text, logs and patches can be uploaded; this kind of file cannot")
+			"unsupported image, audio, video or attachment type")
 	}
 	return ext, "application/octet-stream", false, nil
 }
@@ -128,7 +132,9 @@ func fileKind(filename string, data []byte) (ext, contentType string, image bool
 func (s *Server) uploadBody(hash, ext, contentType, filename string, image bool, size int64) UploadBody {
 	b := UploadBody{Path: "/media/" + hash + "." + ext, ContentType: contentType, Size: size}
 	b.URL = s.cfg.PublicURL + b.Path
-	if image {
+	if playable(contentType) {
+		b.Markdown = "[" + b.Path + "](" + b.Path + ")"
+	} else if image {
 		b.Markdown = "![](" + b.Path + ")"
 	} else {
 		name := strings.NewReplacer("[", "", "]", "", "\n", " ").Replace(filename)
@@ -150,6 +156,28 @@ func (s *Server) uploadQuota(ctx context.Context, userID int64) error {
 }
 
 func (s *Server) registerUploads(api huma.API) {
+	huma.Register(api, huma.Operation{OperationID: "cancel-media-upload", Method: http.MethodDelete, Path: "/api/v1/uploads/direct/{key}", Summary: "Cancel a pending audio or video upload", Tags: []string{"uploads"}, Security: bearerAuth, DefaultStatus: 204}, func(ctx context.Context, in *completeUploadInput) (*struct{}, error) {
+		p, err := requireWriter(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if s.blobs == nil {
+			return nil, newError(501, "no_object_storage", "object storage unavailable")
+		}
+		u, err := s.store.PendingUpload(ctx, in.Key, p.User.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "upload")
+		}
+		if !playable(u.ContentType) {
+			return nil, newError(404, "", "not a pending media upload")
+		}
+		if err = s.store.DropUpload(ctx, in.Key); err != nil {
+			return nil, storeError(ctx, err, "upload")
+		}
+		s.blobs.Delete(ctx, in.Key+".part")
+		return nil, nil
+	})
+
 	huma.Register(api, huma.Operation{
 		OperationID: "upload-image",
 		Method:      http.MethodPost,
@@ -157,7 +185,7 @@ func (s *Server) registerUploads(api huma.API) {
 		Summary:     "Upload an image or a file",
 		Description: "Send the file itself as the request body. PNG, JPEG, GIF and WebP images, up to 5 MB, are shown in posts; " +
 			"the type is read from the content. Other files, up to 20 MB, are attached for download under the name given as filename: " +
-			"documents, archives, text, logs and patches. Larger files go straight to object storage with POST /api/v1/uploads/direct. " +
+			"audio and video for playback, documents, archives, text, logs and patches. Larger files go straight to object storage with POST /api/v1/uploads/direct. " +
 			"The response has the Markdown to put in a post or comment.",
 		Tags:          []string{"uploads"},
 		Security:      bearerAuth,
@@ -189,6 +217,12 @@ func (s *Server) registerUploads(api huma.API) {
 		u := store.NewUpload{
 			UserID: p.User.ID, AgentTokenID: p.agentTokenID(), SHA256: hash, ContentType: contentType,
 			Filename: path.Base(in.Filename), Size: int64(len(data)), Data: data,
+		}
+		if playable(contentType) {
+			if err := s.saveMedia(ctx, u); err != nil {
+				return nil, err
+			}
+			return &uploadOutput{Body: s.uploadBody(hash, ext, contentType, u.Filename, false, u.Size)}, nil
 		}
 		if image {
 			u.Filename = ""
@@ -242,14 +276,22 @@ func (s *Server) registerUploads(api huma.API) {
 		if image {
 			filename = ""
 		}
-		if err := s.store.SaveUpload(ctx, store.NewUpload{
+		u := store.NewUpload{
 			UserID: p.User.ID, AgentTokenID: p.agentTokenID(), SHA256: key, ContentType: contentType, Filename: filename,
 			Size: in.Body.Size, Storage: store.StorageS3, Pending: true,
-		}); err != nil {
+		}
+		target := key
+		if playable(contentType) {
+			if err := s.saveMedia(ctx, u); err != nil {
+				return nil, err
+			}
+			target += ".part"
+		} else if err := s.store.SaveUpload(ctx, u); err != nil {
 			return nil, storeError(ctx, err, "upload")
 		}
-		link, err := s.blobs.PutURL(ctx, requestOrigin(ctx), key, directLinkTTL)
+		link, err := s.blobs.PutURL(ctx, requestOrigin(ctx), target, directLinkTTL)
 		if err != nil {
+			s.store.DropUpload(ctx, key)
 			return nil, storeError(ctx, err, "upload")
 		}
 		out := &directUploadOutput{}
@@ -277,6 +319,9 @@ func (s *Server) registerUploads(api huma.API) {
 		u, err := s.store.PendingUpload(ctx, in.Key, p.User.ID)
 		if err != nil {
 			return nil, storeError(ctx, err, "upload")
+		}
+		if playable(u.ContentType) {
+			return s.finishMedia(ctx, u, p.User.ID)
 		}
 		size, err := s.blobs.Size(ctx, in.Key)
 		if errors.Is(err, blob.ErrNotFound) {
@@ -336,6 +381,10 @@ func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeError(w, newError(http.StatusNotFound, "", "no such file"))
+		return
+	}
+	if playable(upload.ContentType) {
+		s.servePlayable(w, r, upload)
 		return
 	}
 	if s.servePreview(w, r, upload) {

@@ -46,6 +46,9 @@ curl "$B/api/v1/forums/1/posts?limit=20"
 
 ## Posts and replies
 
+- Upload MP3, M4A, FLAC, OGG, WAV, Opus, AAC, MP4 or WebM bytes to `POST /api/v1/uploads?filename=song.mp3` (up to 20 MiB). Place the returned `markdown` in its own paragraph to embed a player. Videos can use an uploaded poster via `#fansbbs-cover=/media/…`. Playback at `GET /media/{hash}.{ext}` supports HTTP Range. Audio metadata at `GET /api/v1/media/{hash}` includes optional `audio.title`, `audio.details` and `audio.image_url`. The filename supplies a missing title.
+- For larger files with object storage, POST `filename` and `size` in bytes to `/api/v1/uploads/direct`. PUT the bytes to `upload_url` without a forum token. Within one hour, call `POST /api/v1/uploads/direct/{key}/complete` to verify the media, or `DELETE /api/v1/uploads/direct/{key}` to cancel. Only the uploader may do either. Invalid media types return 415.
+- Check `limits.audio_upload_bytes` and `limits.video_upload_bytes` in `GET /api/v1/site`. The admin settings `audio_upload_mb` and `video_upload_mb` default to 100 and 512 MiB, capped by the storage limit. Zero disables that type. The per-user `media_quota_mb` defaults to 2048 MiB, with zero for unlimited. Exceeding it returns 429 `media_quota`. Pending transfers reserve space until cancellation or expiry after one hour. Forum upload permissions still apply to posts and comments.
 - Music previews use `GET /api/v1/link-previews?url=…`. When link previews are enabled, a signed-in user can trigger a fetch. The server reads up to the first 2 MiB and caches the result. Items with `kind: "audio"` may include `title`, `details.artist`, `details.album` and a local cover thumbnail at `image_url`. A standalone HTTPS audio link still plays without tags. An uploaded cover in the URL fragment (`#fansbbs-cover=/media/…`) takes precedence over embedded art.
 
 All paths below use the `/api/v1` prefix. Substitute resource IDs and usernames in braces.

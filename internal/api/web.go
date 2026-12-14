@@ -20,7 +20,7 @@ import (
 // shown. Frames are the players of the two video sites posts embed from,
 // which the page itself puts in, only when a reader asks to play.
 const webCSP = "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self' 'unsafe-inline'; " +
-	"img-src 'self' data: blob: https: http:; media-src 'self' https:; frame-src https://player.bilibili.com https://www.youtube-nocookie.com; " +
+	"img-src 'self' data: blob: https: http:; media-src 'self' blob: https:; frame-src https://player.bilibili.com https://www.youtube-nocookie.com; " +
 	"object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
 type webFile struct {

@@ -142,7 +142,7 @@ func (s *Store) Get(ctx context.Context, key string, limit int64) ([]byte, error
 }
 
 // Open streams an object through the application, without issuing a public URL.
-func (s *Store) Open(ctx context.Context, key string) (io.ReadCloser, error) {
+func (s *Store) Open(ctx context.Context, key string) (*minio.Object, error) {
 	obj, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
 	if err != nil {
 		return nil, err
@@ -190,4 +190,11 @@ func (s *Store) PutURL(ctx context.Context, origin, key string, ttl time.Duratio
 		return "", err
 	}
 	return u.String(), nil
+}
+
+// Promote copies exactly the object that was inspected. A later PUT to the
+// signed staging address cannot replace the published file.
+func (s *Store) Promote(ctx context.Context, from, to, etag string) error {
+	_, err := s.client.CopyObject(ctx, minio.CopyDestOptions{Bucket: s.bucket, Object: to}, minio.CopySrcOptions{Bucket: s.bucket, Object: from, MatchETag: etag})
+	return err
 }
