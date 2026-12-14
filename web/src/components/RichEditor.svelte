@@ -19,6 +19,8 @@
   import Paperclip from '@lucide/svelte/icons/paperclip'
   import ImagePlus from '@lucide/svelte/icons/image-plus'
   import LinkIcon from '@lucide/svelte/icons/link'
+  import Music from '@lucide/svelte/icons/music'
+  import MusicDialog from './MusicDialog.svelte'
   import Video from '@lucide/svelte/icons/square-play'
   import Undo from '@lucide/svelte/icons/undo-2'
   import Redo from '@lucide/svelte/icons/redo-2'
@@ -35,13 +37,13 @@
   import LinkDialog from './LinkDialog.svelte'
   import { LinkPreviews, lineLink } from '../lib/editorpreviews.js'
   import { withBlockWidth, blockWidths } from '../lib/blockWidths.js'
-  import { parseVideo } from '../lib/embeds.js'
+  import { musicTitle, parseVideo } from '../lib/embeds.js'
   import EmojiPicker from './EmojiPicker.svelte'
   import { loadEmoji, rememberEmoji, search } from '../lib/emoji.js'
 
   // onfiles receives images that were pasted or dropped in; onpick opens the
   // file chooser. uploading is how many images are still on their way.
-  let { value = $bindable(''), placeholder = '', onfiles, onpick, onattach, uploading = 0, onselection } = $props()
+  let { value = $bindable(''), placeholder = '', onfiles, onpick, onattach, canUpload = false, uploading = 0, onselection } = $props()
 
   let host
   let editor
@@ -77,7 +79,7 @@
     if (editor.isActive('table')) return { type: 'table', label: tr('表格宽度'), width: editor.getAttributes('table').width ?? null }
     const paragraph = editor.state.selection.$from.parent
     const href = lineLink(paragraph)
-    return href ? { type: 'paragraph', label: parseVideo(href) ? tr('视频宽度') : tr('链接卡片宽度'), width: paragraph.attrs.width ?? null } : null
+    return href ? { type: 'paragraph', label: musicTitle(href) ? tr('音乐播放器宽度') : parseVideo(href) ? tr('视频宽度') : tr('链接卡片宽度'), width: paragraph.attrs.width ?? null } : null
   })
 
   function setSize(width) {
@@ -184,6 +186,7 @@
       .run()
   }
 
+  let choosingMusic = $state(false)
   let choosingVideo = $state(false)
 
   // :smile or :笑 just typed offers the emoji it names, to take with Enter or Tab.
@@ -255,6 +258,7 @@
   function openDialog(which) {
     resume = editor.state.selection
     if (which === 'video') choosingVideo = true
+    else if (which === 'music') choosingMusic = true
     else linking = true
   }
 
@@ -349,6 +353,7 @@
       { label: tr('链接'), icon: LinkIcon, on: 'link', act: openLink },
       { label: tr('插入图片'), icon: ImagePlus, image: true, act: () => onpick?.() },
       { label: tr('添加附件'), icon: Paperclip, attachment: true, act: () => onattach?.() },
+      { label: tr('插入音乐'), icon: Music, act: () => openDialog('music') },
       { label: tr('插入视频'), icon: Video, act: () => openDialog('video') },
       { label: tr('表格'), icon: Table, on: 'table', act: run('insertTable', { rows: 3, cols: 3, withHeaderRow: true }) },
       { label: tr('分隔线'), icon: Minus, act: run('setHorizontalRule') },
@@ -413,6 +418,7 @@
   </ul>
 {/if}
 
+<MusicDialog {canUpload} bind:open={choosingMusic} oninsert={insertLine} onclosed={resumed} />
 <VideoDialog bind:open={choosingVideo} oninsert={insertLine} onclosed={resumed} />
 <LinkDialog bind:open={linking} start={linkStart} oninsert={placeLink} onremove={removeLink} onclosed={resumed} />
 

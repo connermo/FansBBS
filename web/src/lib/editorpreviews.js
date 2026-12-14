@@ -1,10 +1,11 @@
 // Shows, in the editor, the cards that posts show for links on a line of
 // their own: the video card, or the card for where the link leads. The line
 // itself stays as text under the card, to be edited; the card is only a view.
+import { mountMusic } from './music.js'
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { isBare, parseVideo, playVideo, videoCard } from './embeds.js'
+import { isBare, musicCard, musicTitle, parseVideo, playVideo, videoCard } from './embeds.js'
 import { dressVideo, linkCard, linkPreview } from './linkcards.js'
 
 const key = new PluginKey('linkPreviews')
@@ -23,8 +24,16 @@ function preview(href, width) {
   const video = parseVideo(href)
   const box = document.createElement('div')
   box.contentEditable = 'false'
-  box.dataset.editorPreview = video ? 'video' : 'link'
   if (width) box.setAttribute('width', width)
+  const title = musicTitle(href)
+  if (title) {
+    box.dataset.editorPreview = 'music'
+    const card = musicCard(href, title)
+    box.destroyMusic = mountMusic(card, true)
+    box.append(card)
+    return box
+  }
+  box.dataset.editorPreview = video ? 'video' : 'link'
   if (video) {
     const figure = videoCard(video)
     figure.querySelector('[data-video-play]')?.setAttribute('tabindex', '-1')
@@ -55,7 +64,13 @@ function build(doc) {
     const href = lineLink(node)
     if (!href) return
     found.push(
-      Decoration.widget(offset, () => preview(href, node.attrs.width), { key: 'preview:' + href + ':' + (node.attrs.width ?? ''), side: -1, ignoreSelection: true }),
+      Decoration.widget(offset, () => preview(href, node.attrs.width), {
+        key: 'preview:' + href + ':' + (node.attrs.width ?? ''),
+        side: -1,
+        ignoreSelection: true,
+        stopEvent: (event) => !!event.target.closest?.('[data-music]'),
+        destroy: (box) => box.destroyMusic?.(),
+      }),
       Decoration.node(offset, offset + node.nodeSize, { 'data-embed-line': '' }),
     )
   })

@@ -5,6 +5,42 @@ import { tr } from './i18n.svelte.js'
 // for it, only when the reader asks for it: until then the page asks
 // nothing of either site, which many readers cannot reach anyway.
 
+export function musicTitle(href) {
+  if (!/^https:\/\/[^/\s]/i.test(href) || /[\s\\]/.test(href)) return null
+  try {
+    const url = new URL(href)
+    if (url.username || url.password || !/\.(mp3|m4a|ogg|wav|flac|aac|opus)$/i.test(url.pathname)) return null
+    return decodeURIComponent(url.pathname.split('/').pop())
+  } catch {
+    return null
+  }
+}
+
+// Keep the upload path visible to the forum's media reference scanner.
+// A fragment never changes the signed request sent to the audio host.
+export function musicSource(href) {
+  const match = /[#&]fansbbs-cover=(\/media\/[a-f0-9]{64}\.(?:png|jpe?g|webp|gif))$/.exec(href)
+  if (!match || !href.includes('#')) return { src: href, cover: '' }
+  return { src: href.slice(0, match.index), cover: match[1] }
+}
+
+export function withMusicCover(href, cover) {
+  const { src } = musicSource(href)
+  return cover ? src + (src.includes('#') ? '&' : '#') + 'fansbbs-cover=' + cover : src
+}
+
+export function musicCard(href, title) {
+  const figure = document.createElement('figure')
+  figure.dataset.music = ''
+  const link = document.createElement('a')
+  link.href = href
+  link.textContent = title
+  link.target = '_blank'
+  link.rel = 'noopener noreferrer'
+  figure.append(link)
+  return figure
+}
+
 export const videoSites = {
   bilibili: { get name() { return tr('B 站') }, get label() { return tr('B 站视频') }, host: 'bilibili.com' },
   youtube: { name: 'YouTube', get label() { return tr('YouTube 视频') }, host: 'youtube.com' },
@@ -140,7 +176,10 @@ export function embedLinks(root) {
 
     const parts = []
     if (before.childNodes.length) parts.push(before)
-    if (video) {
+    const title = musicTitle(href)
+    if (title) {
+      parts.push(musicCard(href, title))
+    } else if (video) {
       const figure = videoCard(video)
       // Where the card's title and cover are asked for; the link itself is not shown.
       figure.dataset.videoHref = href
@@ -155,7 +194,7 @@ export function embedLinks(root) {
     if (after.childNodes.length) parts.push(after)
     const width = p.getAttribute('width')
     if (['25%', '50%', '75%', '100%'].includes(width)) {
-      for (const part of parts) if (part.matches?.('figure[data-video], [data-link-card]')) part.setAttribute('width', width)
+      for (const part of parts) if (part.matches?.('figure[data-video], figure[data-music], [data-link-card]')) part.setAttribute('width', width)
     }
     p.replaceWith(...parts)
   }

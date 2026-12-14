@@ -556,6 +556,7 @@
                 bind:value={form.body}
                 onselection={selectedWriting}
                 onfiles={insertImages}
+                {canUpload}
                 onattach={canUpload ? () => filePicker.click() : undefined}
                 onpick={() => (canUpload ? picker.click() : (error = noUploads))}
                 {uploading}

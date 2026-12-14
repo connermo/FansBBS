@@ -726,6 +726,21 @@ textarea.input {
   }
 }
 
+.markdown figure[data-music] {
+  max-width: var(--post-link-max, 640px);
+  margin: 1em 0;
+}
+
+.markdown [data-editor-preview] figure[data-music] {
+  margin: 0;
+  max-width: none;
+}
+
+/* The original link remains available when the player is not mounted. */
+.markdown figure[data-music]:has(.player) > a {
+  display: none;
+}
+
 /* The card shown for a video link on a line of its own, in posts and in the
    editor; the player takes its place when asked for. */
 .markdown figure[data-video] {
@@ -836,10 +851,10 @@ textarea.input {
 }
 
 /* Explicit author proportions use the text column as their reference. */
-.markdown :is(table, img, figure[data-video], [data-link-card], [data-editor-preview], [data-table-scroll], .tableWrapper, p[data-embed-line])[width="25%"] { width:25%; margin-left:auto; margin-right:auto; max-width:100%; }
-.markdown :is(table, img, figure[data-video], [data-link-card], [data-editor-preview], [data-table-scroll], .tableWrapper, p[data-embed-line])[width="50%"] { width:50%; margin-left:auto; margin-right:auto; max-width:100%; }
-.markdown :is(table, img, figure[data-video], [data-link-card], [data-editor-preview], [data-table-scroll], .tableWrapper, p[data-embed-line])[width="75%"] { width:75%; margin-left:auto; margin-right:auto; max-width:100%; }
-.markdown :is(table, img, figure[data-video], [data-link-card], [data-editor-preview], [data-table-scroll], .tableWrapper, p[data-embed-line])[width="100%"] { width:100%; margin-left:auto; margin-right:auto; max-width:100%; }
+.markdown :is(table, img, figure[data-video], figure[data-music], [data-link-card], [data-editor-preview], [data-table-scroll], .tableWrapper, p[data-embed-line])[width="25%"] { width:25%; margin-left:auto; margin-right:auto; max-width:100%; }
+.markdown :is(table, img, figure[data-video], figure[data-music], [data-link-card], [data-editor-preview], [data-table-scroll], .tableWrapper, p[data-embed-line])[width="50%"] { width:50%; margin-left:auto; margin-right:auto; max-width:100%; }
+.markdown :is(table, img, figure[data-video], figure[data-music], [data-link-card], [data-editor-preview], [data-table-scroll], .tableWrapper, p[data-embed-line])[width="75%"] { width:75%; margin-left:auto; margin-right:auto; max-width:100%; }
+.markdown :is(table, img, figure[data-video], figure[data-music], [data-link-card], [data-editor-preview], [data-table-scroll], .tableWrapper, p[data-embed-line])[width="100%"] { width:100%; margin-left:auto; margin-right:auto; max-width:100%; }
 
 .markdown :is([data-table-scroll], .tableWrapper)[width] > table[width] { width:100%; max-width:none; margin:0; }
 .markdown img:is([width="25%"], [width="50%"], [width="75%"], [width="100%"]) { display:block; }

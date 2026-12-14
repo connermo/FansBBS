@@ -187,6 +187,8 @@ func (f *linkFetcher) Fetch(ctx context.Context, link string) (*fetched, error) 
 	var got *fetched
 	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
 	switch site, id := videoOf(u); {
+	case audioPath.MatchString(u.Path):
+		got, err = f.audio(ctx, link)
 	case site == "bilibili":
 		got, err = f.bilibili(ctx, id)
 	case site == "youtube":
@@ -619,6 +621,10 @@ func (f *linkFetcher) image(ctx context.Context, link string) ([]byte, string, e
 	if err != nil {
 		return nil, "", err
 	}
+	return linkThumbnail(data)
+}
+
+func linkThumbnail(data []byte) ([]byte, string, error) {
 	if len(data) > linkImageBytes {
 		return nil, "", errors.New("image too large")
 	}

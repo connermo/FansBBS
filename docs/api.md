@@ -43,6 +43,8 @@ curl "$B/api/v1/forums/1/posts?limit=20"
 ```
 ## 互动与管理接口
 
+- 音乐预览使用 `GET /api/v1/link-previews?url=…`。启用链接预览后，登录用户可触发抓取。服务端最多读取音频开头 2 MiB，并缓存提取结果。成功时 `kind` 为 `audio`，曲名在 `title`，歌手和专辑在 `details.artist`、`details.album`，封面缩略图在 `image_url`。字段可能为空或缺失。帖子中独占一行的 HTTPS 音频直链即使没有标签也能播放。编辑器可在链接片段中附加 `#fansbbs-cover=/media/…` 指定已上传的封面，优先于内嵌封面。
+
 网页上的这些功能都有对应的接口，完整列表见 `/docs`：
 
 - 列表排序和筛选：`GET /api/v1/posts?sort=newest|active|hot&author=用户名`

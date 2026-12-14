@@ -106,3 +106,28 @@ describe('link places', () => {
     expect([...div.attributes].map((a) => a.name)).toEqual([])
   })
 })
+
+describe('music embeds', () => {
+  it('renders a standalone audio link with a fallback link', () => {
+    const href = 'https://cdn.example.com/My%20Song.MP3?v=1&key=2'
+    const root = dom(`<p width="75%"><a href="${href}">${href}</a></p>`)
+    const player = root.querySelector('figure[data-music][width="75%"] a')
+    expect(player?.getAttribute('href')).toBe(href)
+    expect(root.querySelector('a').textContent).toBe('My Song.MP3')
+    expect(root.querySelector('[data-link-card]')).toBeNull()
+    expect(dom('https://example.org/song.ogg').querySelector('[data-music]')).toBeTruthy()
+  })
+
+  it('keeps inline and named links intact and rejects unsafe or spoofed embeds', () => {
+    for (const source of [
+      'See https://example.org/song.mp3',
+      '[track](https://example.org/song.mp3)',
+      'http://example.org/song.mp3',
+      'https://example.org/page?name=song.mp3',
+      'https://user:password@example.org/song.mp3',
+      '<figure data-music><audio autoplay src="https://example.org/song.mp3"></audio></figure>',
+    ]) {
+      expect(dom(source).querySelector('audio, [data-music]')).toBeNull()
+    }
+  })
+})
