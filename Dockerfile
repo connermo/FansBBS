@@ -2,8 +2,7 @@
 FROM node:24-alpine AS web
 WORKDIR /web
 RUN corepack enable
-COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
-COPY web/patches/ ./patches/
+COPY web/package.json web/pnpm-lock.yaml ./
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 COPY web/scripts/ ./scripts/
 COPY web/src/lib/emojipack.js ./src/lib/emojipack.js
