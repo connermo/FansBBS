@@ -246,6 +246,8 @@ func TestForumPermissionsByAction(t *testing.T) {
 	_, file := uploadFile(t, carol, "笔记.txt", []byte("carol 的笔记"))
 	_, other := uploadFile(t, s.admin, "管理员.txt", []byte("管理员的文件"))
 	mine, theirs := file["markdown"].(string), other["markdown"].(string)
+	_, audio := uploadFile(t, carol, "note.wav", []byte("RIFF\x04\x00\x00\x00WAVE"))
+	carol.do("POST", comments, map[string]any{"body": audio["markdown"].(string)}).want(t, 403, "forum_no_uploads")
 	carol.do("POST", "/api/v1/posts", map[string]any{"forum_id": s.kernel, "title": "带附件", "body": mine}).want(t, 403, "forum_no_uploads")
 	carol.do("POST", comments, map[string]any{"body": "附件 " + mine}).want(t, 403, "forum_no_uploads")
 	reply := carol.do("POST", comments, map[string]any{"body": "转发 " + theirs}).want(t, 201, "").id()

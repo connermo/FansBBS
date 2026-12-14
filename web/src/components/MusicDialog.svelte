@@ -3,6 +3,7 @@
   import { uploadImage } from '../lib/api.js'
   import { musicTitle, withMusicCover, musicSource } from '../lib/embeds.js'
   import MusicPlayer from './MusicPlayer.svelte'
+  import MediaInput from './MediaInput.svelte'
   import Dialog from './Dialog.svelte'
 
   let { open = $bindable(false), canUpload, onclosed, oninsert } = $props()
@@ -54,36 +55,38 @@
 </script>
 
 <Dialog bind:open {onclosed} title={tr('插入音乐')}>
-  <form onsubmit={submit}>
-    <label class="field">
-      <span>{tr('音频直链')}</span>
-      <input class="input" bind:this={input} bind:value={text} type="url" required
-        placeholder="https://example.com/music.mp3" aria-invalid={!!href && !title} aria-describedby="music-hint" />
-    </label>
-    <p id="music-hint" class:bad={href && !title}>{tr('请输入 HTTPS 音频直链，支持 MP3、M4A、OGG、WAV、FLAC、AAC 和 Opus。')}</p>
-    {#if open && title}
-      {#key href}<MusicPlayer {href} {title} preview />{/key}
-      {#if canUpload}
-        <div class="covers">
-          <input hidden type="file" bind:this={picker} accept="image/png,image/jpeg,image/webp,image/gif" onchange={chooseCover} />
-          <button type="button" class="btn" disabled={uploading} onclick={() => picker.click()}>
-            {uploading ? tr('上传中…') : tr('上传封面')}
-          </button>
-          {#if musicSource(href).cover}
-            <button type="button" class="btn" disabled={uploading} onclick={() => {
-              cover = ''
-              text = musicSource(text.trim()).src
-            }}>{tr('恢复自动封面')}</button>
-          {/if}
-        </div>
-        {#if error}<p class="bad" role="alert">{error}</p>{/if}
+  <MediaInput bind:open {canUpload} {oninsert} kind="audio">
+    <form onsubmit={submit}>
+      <label class="field">
+        <span>{tr('音频直链')}</span>
+        <input class="input" bind:this={input} bind:value={text} type="url" required
+          placeholder="https://example.com/music.mp3" aria-invalid={!!href && !title} aria-describedby="music-hint" />
+      </label>
+      <p id="music-hint" class:bad={href && !title}>{tr('请输入 HTTPS 音频直链，支持 MP3、M4A、OGG、WAV、FLAC、AAC 和 Opus。')}</p>
+      {#if open && title}
+        {#key href}<MusicPlayer {href} {title} preview />{/key}
+        {#if canUpload}
+          <div class="covers">
+            <input hidden type="file" bind:this={picker} accept="image/png,image/jpeg,image/webp,image/gif" onchange={chooseCover} />
+            <button type="button" class="btn" disabled={uploading} onclick={() => picker.click()}>
+              {uploading ? tr('上传中…') : tr('上传封面')}
+            </button>
+            {#if musicSource(href).cover}
+              <button type="button" class="btn" disabled={uploading} onclick={() => {
+                cover = ''
+                text = musicSource(text.trim()).src
+              }}>{tr('恢复自动封面')}</button>
+            {/if}
+          </div>
+          {#if error}<p class="bad" role="alert">{error}</p>{/if}
+        {/if}
       {/if}
-    {/if}
-    <div class="actions">
-      <button class="btn" type="button" onclick={() => (open = false)}>{tr('取消')}</button>
-      <button class="btn primary" disabled={!title || uploading}>{tr('插入')}</button>
-    </div>
-  </form>
+      <div class="actions">
+        <button class="btn" type="button" onclick={() => (open = false)}>{tr('取消')}</button>
+        <button class="btn primary" disabled={!title || uploading}>{tr('插入')}</button>
+      </div>
+    </form>
+  </MediaInput>
 </Dialog>
 
 <style>

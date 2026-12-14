@@ -51,3 +51,25 @@ it('keeps the filename and original artwork when previews are disabled', async (
   expect(screen.getByText('example.org')).toBeTruthy()
   expect(container.querySelector('img')).toBeNull()
 })
+
+it('keeps a relative upload path when mounting a card and reads its stored tags', async () => {
+  const { mountMusic } = await import('../lib/music.js')
+  const { musicCard } = await import('../lib/embeds.js')
+  const hash = 'b'.repeat(64)
+  const path = '/media/' + hash + '.mp3'
+  const card = musicCard(path, 'track.mp3')
+  document.body.append(card)
+  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ audio: tags })))
+  vi.stubGlobal('fetch', fetch)
+  const dispose = mountMusic(card)
+  try {
+    await screen.findByText('夏日来信')
+    expect(fetch.mock.calls[0][0]).toBe('/api/v1/media/' + hash)
+    expect(card.querySelector('audio').getAttribute('src')).toBe(path)
+    expect(linkPreview).not.toHaveBeenCalled()
+  } finally {
+    await dispose()
+    card.remove()
+    vi.unstubAllGlobals()
+  }
+})

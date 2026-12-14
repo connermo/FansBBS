@@ -4,7 +4,8 @@
   import Volume from '@lucide/svelte/icons/volume-2'
   import Muted from '@lucide/svelte/icons/volume-x'
   import { tr } from '../lib/i18n.svelte.js'
-  import { musicSource } from '../lib/embeds.js'
+  import { api } from '../lib/api.js'
+  import { musicSource, localMedia } from '../lib/embeds.js'
   import { duration, linkPreview } from '../lib/linkcards.js'
 
   let { href, title, preview = false } = $props()
@@ -25,7 +26,10 @@
     let active = true
     metadata = null
     const timer = setTimeout(async () => {
-      const item = await linkPreview(url)
+      const media = localMedia(url)
+      const item = media
+        ? await api('GET', '/api/v1/media/' + media.hash).then((info) => info.audio).catch(() => null)
+        : await linkPreview(url)
       if (active && item?.kind === 'audio') metadata = item
     }, preview ? 300 : 0)
     return () => {
@@ -35,7 +39,7 @@
   })
   const name = $derived(metadata?.title || title.slice(0, title.lastIndexOf('.')).replaceAll('_', ' ') || title)
   const format = $derived(title.split('.').pop().toUpperCase())
-  const host = $derived(new URL(href).hostname)
+  const host = $derived(localMedia(href) ? tr('本站上传') : new URL(href).hostname)
 
   async function toggle() {
     if (!paused) return audio.pause()

@@ -325,6 +325,35 @@ const musicCover = await page.locator('dialog[open] .sleeve img').getAttribute('
 assert.match(musicCover, /^\/media\/[a-f0-9]{64}\.jpg$/)
 await musicInput.press('Enter')
 await page.locator('.editor .tiptap figure[data-music] button.play').waitFor()
+const silentWave = Buffer.from('UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==', 'base64')
+async function insertLocal(label, file) {
+  await page.getByRole('button', { name: label, exact: true }).click()
+  await page.getByRole('tab', { name: '本地上传' }).click()
+  await page.locator('dialog[open] input[type=file]').setInputFiles(file)
+  await page.getByRole('button', { name: '上传并插入' }).click()
+  await page.locator('dialog[open]').waitFor({ state: 'hidden' })
+}
+await insertLocal('插入音乐', { name: 'local-test.wav', mimeType: 'audio/wav', buffer: silentWave })
+await page.locator('.editor .tiptap').getByText('local-test', { exact: true }).waitFor()
+// Record a tiny synthetic video in the browser so we test real decoding and poster extraction.
+const clipBytes = await page.evaluate(async () => {
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  const stream = canvas.captureStream(10)
+  const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8' })
+  const result = new Promise((resolve) => { recorder.ondataavailable = (event) => resolve(event.data) })
+  recorder.start()
+  for (const color of ['#276849', '#478369', '#64967f']) {
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
+  recorder.stop()
+  stream.getTracks().forEach((track) => track.stop())
+  return [...new Uint8Array(await (await result).arrayBuffer())]
+})
+await insertLocal('插入视频', { name: 'sample.webm', mimeType: 'video/webm', buffer: Buffer.from(clipBytes) })
+await page.locator('.editor .tiptap video[controls][poster]').waitFor()
 await page.getByRole('tab', { name: 'Markdown' }).click()
 const musicSource = await page.getByLabel('正文').inputValue()
 assert.ok(musicSource.includes(musicURL + '#fansbbs-cover=' + musicCover))
@@ -349,14 +378,19 @@ await page.locator('.column li .post-card.current.read').waitFor()
 await page.waitForTimeout(700)
 assert.equal(await page.evaluate(() => localStorage.getItem('fansbbs.draft')), null)
 await page.locator('.pane article h1').waitFor()
-const audio = page.locator('.pane article figure[data-music] audio')
+const localClip = page.locator('.pane article video[controls][poster]')
+await localClip.evaluate((clip) => clip.play())
+await localClip.evaluate((clip) => clip.pause())
+assert.ok(await localClip.evaluate((clip) => clip.videoWidth > 0))
+await page.locator('.pane article').getByText('local-test', { exact: true }).waitFor()
+const audio = page.locator('.pane article figure[data-music] audio[src^="https:"]')
 assert.equal(await audio.getAttribute('src'), musicURL)
 assert.equal(await page.locator('.pane article figure[data-music] .sleeve img').getAttribute('src'), musicCover)
 assert.equal(await audio.evaluate((el) => el.paused), true)
 // Serve a short silent WAV locally so the test never depends on a media host.
 await page.route(musicURL, (route) => route.fulfill({
   contentType: 'audio/wav',
-  body: Buffer.from('UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==', 'base64'),
+  body: silentWave,
 }))
 const played = audio.evaluate((el) => new Promise((resolve) => {
   el.addEventListener('playing', () => resolve(true), { once: true })

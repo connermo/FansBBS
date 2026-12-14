@@ -15,6 +15,7 @@
   import X from '@lucide/svelte/icons/x'
   import { onDestroy, untrack, tick } from 'svelte'
   import { api, uploadImage, uploadFile } from '../lib/api.js'
+  import { mediaKind, uploadMedia } from '../lib/mediaUpload.js'
   import { site } from '../lib/site.svelte.js'
   import { forums, postAdded, postChanged } from '../lib/feed.svelte.js'
   import { route, navigate, postHref } from '../lib/router.svelte.js'
@@ -377,9 +378,28 @@
   }
 
   let filePicker = $state()
+  let transfers = $state([])
+  onDestroy(() => transfers.forEach((item) => item.controller.abort()))
+
+  async function attachMedia(file) {
+    const controller = new AbortController()
+    const item = $state({ controller, name: file.name, progress: 0 })
+    transfers.push(item)
+    try {
+      const href = await uploadMedia(file, { signal: controller.signal, progress: (n) => (item.progress = n) })
+      if (mode === 'rich') rich?.insertLine(href)
+      else insertAtCaret(bodyBox, `\n\n[${href}](${href})\n\n`)
+    } catch (err) {
+      if (!controller.signal.aborted) throw err
+    } finally {
+      transfers = transfers.filter((transfer) => transfer.controller !== controller)
+    }
+  }
+
 
   // Attaches files other than images, as links where the cursor is.
   async function attachFiles(files) {
+    if (!files.length) return
     if (!canUpload) {
       error = noUploads
       return
@@ -389,6 +409,10 @@
       const name = file.name.replace(/[\[\]]/g, '')
       uploading++
       try {
+        if (mediaKind(file)) {
+          await attachMedia(file)
+          continue
+        }
         const saved = await uploadFile(file, site.limits?.direct_upload_bytes ?? 0)
         if (mode === 'rich') rich?.insertFile(saved.path, name)
         else {
@@ -544,6 +568,13 @@
           <p class="error-text" role="alert">{error}</p>
         {/if}
 
+        {#each transfers as item (item.controller)}
+          <div class="media-transfer" role="status">
+            <span>{item.name}</span>
+            <progress max="100" value={item.progress}></progress>
+            <button type="button" class="btn small" onclick={() => item.controller.abort()}>{tr('取消上传')}</button>
+          </div>
+        {/each}
         {#if mode === 'rich'}
           {#await richModule}
             {#each [96, 100, 88, 60] as width}
@@ -556,6 +587,7 @@
                 bind:value={form.body}
                 onselection={selectedWriting}
                 onfiles={insertImages}
+                onattachments={attachFiles}
                 {canUpload}
                 onattach={canUpload ? () => filePicker.click() : undefined}
                 onpick={() => (canUpload ? picker.click() : (error = noUploads))}
@@ -636,6 +668,10 @@
 </Dialog>
 
 <style>
+  .media-transfer { display: flex; align-items: center; gap: 8px; margin-block: 10px; }
+  .media-transfer span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .media-transfer progress { width: 30%; accent-color: var(--accent); }
+
   .markdown-tools { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
   .editor { container: writing-editor / inline-size; }
   .writing-layout { display: flex; flex: 1; min-height: 0; min-width: 0; }

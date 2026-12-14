@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 
@@ -113,8 +114,9 @@ type mediaInfoInput struct {
 
 type mediaInfoOutput struct {
 	Body struct {
-		Size        int64  `json:"size" doc:"The original's size in bytes."`
-		ContentType string `json:"content_type"`
+		Size        int64            `json:"size" doc:"The original's size in bytes."`
+		ContentType string           `json:"content_type"`
+		Audio       *linkPreviewItem `json:"audio,omitempty"`
 	}
 }
 
@@ -134,6 +136,17 @@ func (s *Server) registerMedia(api huma.API) {
 		}
 		out := &mediaInfoOutput{}
 		out.Body.Size, out.Body.ContentType = u.Size, u.ContentType
+		if strings.HasPrefix(u.ContentType, "audio/") {
+			link := "/media/" + u.SHA256 + "." + extOf(u)
+			item := linkPreviewItem{Kind: "audio", Status: "ok", URL: link}
+			if cached, err := s.store.LinkPreviews(ctx, []string{link}); err == nil && cached[link] != nil && cached[link].Status == store.LinkOK {
+				item = previewItem(link, cached[link])
+			}
+			if item.Title == "" {
+				item.Title = strings.TrimSuffix(u.Filename, path.Ext(u.Filename))
+			}
+			out.Body.Audio = &item
+		}
 		return out, nil
 	})
 }

@@ -37,13 +37,13 @@
   import LinkDialog from './LinkDialog.svelte'
   import { LinkPreviews, lineLink } from '../lib/editorpreviews.js'
   import { withBlockWidth, blockWidths } from '../lib/blockWidths.js'
-  import { musicTitle, parseVideo } from '../lib/embeds.js'
+  import { localMedia, musicTitle, parseVideo } from '../lib/embeds.js'
   import EmojiPicker from './EmojiPicker.svelte'
   import { loadEmoji, rememberEmoji, search } from '../lib/emoji.js'
 
   // onfiles receives images that were pasted or dropped in; onpick opens the
   // file chooser. uploading is how many images are still on their way.
-  let { value = $bindable(''), placeholder = '', onfiles, onpick, onattach, canUpload = false, uploading = 0, onselection } = $props()
+  let { value = $bindable(''), placeholder = '', onfiles, onpick, onattach, onattachments, canUpload = false, uploading = 0, onselection } = $props()
 
   let host
   let editor
@@ -79,7 +79,7 @@
     if (editor.isActive('table')) return { type: 'table', label: tr('表格宽度'), width: editor.getAttributes('table').width ?? null }
     const paragraph = editor.state.selection.$from.parent
     const href = lineLink(paragraph)
-    return href ? { type: 'paragraph', label: musicTitle(href) ? tr('音乐播放器宽度') : parseVideo(href) ? tr('视频宽度') : tr('链接卡片宽度'), width: paragraph.attrs.width ?? null } : null
+    return href ? { type: 'paragraph', label: musicTitle(href) ? tr('音乐播放器宽度') : (localMedia(href)?.video || parseVideo(href)) ? tr('视频宽度') : tr('链接卡片宽度'), width: paragraph.attrs.width ?? null } : null
   })
 
   function setSize(width) {
@@ -158,10 +158,11 @@
   export function undoWriting() { return editor?.commands.undo() }
 
   function takeFiles(event, data) {
-    const files = [...(data?.files ?? [])].filter((f) => f.type.startsWith('image/'))
+    const files = [...(data?.files ?? [])]
     if (files.length === 0) return false
     event.preventDefault()
-    onfiles?.(files)
+    onfiles?.(files.filter((f) => f.type.startsWith('image/')))
+    onattachments?.(files.filter((f) => !f.type.startsWith('image/')))
     return true
   }
 
@@ -270,7 +271,7 @@
 
   // Puts a link on a line of its own, which posts show as a card: one that
   // plays a video, or one that shows where the link leads.
-  function insertLine(href) {
+  export function insertLine(href) {
     const { selection } = editor.state
     const from = selection.$from
     const to = selection.$to
@@ -419,7 +420,7 @@
 {/if}
 
 <MusicDialog {canUpload} bind:open={choosingMusic} oninsert={insertLine} onclosed={resumed} />
-<VideoDialog bind:open={choosingVideo} oninsert={insertLine} onclosed={resumed} />
+<VideoDialog {canUpload} bind:open={choosingVideo} oninsert={insertLine} onclosed={resumed} />
 <LinkDialog bind:open={linking} start={linkStart} oninsert={placeLink} onremove={removeLink} onclosed={resumed} />
 
 <style>

@@ -5,7 +5,32 @@ import { tr } from './i18n.svelte.js'
 // for it, only when the reader asks for it: until then the page asks
 // nothing of either site, which many readers cannot reach anyway.
 
+// Only exact, site-relative upload paths may create a local media player.
+export function localMedia(href) {
+  const match = /^\/media\/([a-f0-9]{64})\.(mp3|flac|m4a|wav|ogg|opus|aac|mp4|webm)(?:#fansbbs-cover=(\/media\/[a-f0-9]{64}\.(?:png|jpe?g|gif|webp)))?$/.exec(href)
+  if (!match) return null
+  return { hash: match[1], ext: match[2], video: ['mp4', 'webm'].includes(match[2]), poster: match[3] }
+}
+
+export function localVideoCard(href) {
+  const media = localMedia(href)
+  if (!media?.video) return null
+  const figure = document.createElement('figure')
+  figure.dataset.video = 'local'
+  const video = document.createElement('video')
+  video.src = href.split('#')[0]
+  if (media.poster) video.poster = media.poster
+  video.controls = true
+  video.playsInline = true
+  video.preload = media.poster ? 'none' : 'metadata'
+  video.setAttribute('aria-label', tr('视频'))
+  figure.append(video)
+  return figure
+}
+
 export function musicTitle(href) {
+  const media = localMedia(href)
+  if (media && !media.video) return tr('本地音乐') + '.' + media.ext
   if (!/^https:\/\/[^/\s]/i.test(href) || /[\s\\]/.test(href)) return null
   try {
     const url = new URL(href)
@@ -157,7 +182,7 @@ export function embedLinks(root) {
     const p = a.parentElement
     if (p?.nodeName !== 'P' || !bare(a) || !alone(a)) continue
     const href = a.getAttribute('href')
-    if (!/^https?:\/\//i.test(href)) continue
+    if (!/^https?:\/\//i.test(href) && !localMedia(href)) continue
     const video = parseVideo(href)
 
     const before = document.createElement('p')
@@ -177,7 +202,9 @@ export function embedLinks(root) {
     const parts = []
     if (before.childNodes.length) parts.push(before)
     const title = musicTitle(href)
-    if (title) {
+    if (localMedia(href)?.video) {
+      parts.push(localVideoCard(href))
+    } else if (title) {
       parts.push(musicCard(href, title))
     } else if (video) {
       const figure = videoCard(video)

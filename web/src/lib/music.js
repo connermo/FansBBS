@@ -6,7 +6,7 @@ export function mountMusic(card, preview = false) {
   const link = card.querySelector('a')
   const player = mount(MusicPlayer, {
     target: card,
-    props: { href: link.href, title: link.textContent, preview },
+    props: { href: link.getAttribute('href'), title: link.textContent, preview },
   })
   return () => unmount(player)
 }

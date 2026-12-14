@@ -5,7 +5,7 @@ import { mountMusic } from './music.js'
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { isBare, musicCard, musicTitle, parseVideo, playVideo, videoCard } from './embeds.js'
+import { isBare, localMedia, localVideoCard, musicCard, musicTitle, parseVideo, playVideo, videoCard } from './embeds.js'
 import { dressVideo, linkCard, linkPreview } from './linkcards.js'
 
 const key = new PluginKey('linkPreviews')
@@ -16,7 +16,7 @@ export function lineLink(node) {
   const text = node.firstChild
   const mark = text.isText && text.marks.find((m) => m.type.name === 'link')
   const href = mark?.attrs.href ?? ''
-  if (!/^https?:\/\//i.test(href) || !isBare(text.text, href)) return null
+  if ((!/^https?:\/\//i.test(href) && !localMedia(href)) || !isBare(text.text, href)) return null
   return href
 }
 
@@ -25,6 +25,11 @@ function preview(href, width) {
   const box = document.createElement('div')
   box.contentEditable = 'false'
   if (width) box.setAttribute('width', width)
+  if (localMedia(href)?.video) {
+    box.dataset.editorPreview = 'video'
+    box.append(localVideoCard(href))
+    return box
+  }
   const title = musicTitle(href)
   if (title) {
     box.dataset.editorPreview = 'music'
@@ -68,7 +73,7 @@ function build(doc) {
         key: 'preview:' + href + ':' + (node.attrs.width ?? ''),
         side: -1,
         ignoreSelection: true,
-        stopEvent: (event) => !!event.target.closest?.('[data-music]'),
+        stopEvent: (event) => !!event.target.closest?.('[data-music], video'),
         destroy: (box) => box.destroyMusic?.(),
       }),
       Decoration.node(offset, offset + node.nodeSize, { 'data-embed-line': '' }),

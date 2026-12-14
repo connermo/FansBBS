@@ -131,3 +131,23 @@ describe('music embeds', () => {
     }
   })
 })
+
+describe('uploaded media', () => {
+  const base = '/media/' + 'c'.repeat(64)
+  const card = (href) => dom(`[${href}](${href})`)
+  it('shows a local video with an uploaded poster and supports audio', () => {
+    const video = card(base + '.webm#fansbbs-cover=' + base + '.jpg').querySelector('video')
+    expect(video.getAttribute('src')).toBe(base + '.webm')
+    expect(video.getAttribute('poster')).toBe(base + '.jpg')
+    expect(video.controls).toBe(true)
+    expect(video.autoplay).toBe(false)
+    expect(card(base + '.mp3').querySelector('figure[data-music]')).toBeTruthy()
+  })
+  it('rejects forged paths, remote posters, raw HTML, and inline links', () => {
+    for (const href of [base + '.mp4#fansbbs-cover=https://example.org/x.png', '/media/a.mp4', base + '.webm?x', 'https://example.org' + base + '.mp4']) {
+      expect(card(href).querySelector('video')).toBeNull()
+    }
+    expect(dom(`<video src="${base}.mp4" autoplay></video>`).querySelector('video')).toBeNull()
+    expect(dom(`[download](${base}.mp4)`).querySelector('video')).toBeNull()
+  })
+})

@@ -15,12 +15,14 @@ import (
 	"golang.org/x/text/encoding/unicode"
 )
 
+const audioPrefix = 2 << 20
+
 var audioPath = regexp.MustCompile(`(?i)\.(mp3|m4a|ogg|wav|flac|aac|opus)$`)
 
 // Only inspect a bounded prefix, including when the host ignores Range.
 // Missing or trailing tags leave the filename and default artwork in place.
 func (f *linkFetcher) audio(ctx context.Context, link string) (*fetched, error) {
-	const limit = 2 << 20
+	const limit = audioPrefix
 	resp, err := f.get(ctx, link, map[string]string{"Range": "bytes=0-2097151"})
 	if err != nil {
 		return nil, err
@@ -30,6 +32,10 @@ func (f *linkFetcher) audio(ctx context.Context, link string) (*fetched, error) 
 	if err != nil {
 		return nil, err
 	}
+	return audioMetadata(data)
+}
+
+func audioMetadata(data []byte) (*fetched, error) {
 	var tags audioTags
 	switch {
 	case bytes.HasPrefix(data, []byte("ID3")):
