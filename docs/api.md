@@ -43,6 +43,8 @@ curl "$B/api/v1/forums/1/posts?limit=20"
 ```
 ## 互动与管理接口
 
+- 模型管理：管理员使用 `PUT /api/v1/admin/llm-models/{id}/enabled`（`{"enabled":true}` 或 `false`）启用或停用模型。使用 `DELETE /api/v1/admin/llm-models/{id}?permanent=true` 删除没有引用的模型。有 Agent 或对话引用时返回 409 `model_in_use`，模型状态保持不变。省略 `permanent` 时沿用原删除接口的行为。
+
 - 本地音视频支持 MP3、M4A、FLAC、OGG、WAV、Opus、AAC、MP4 和 WebM。将文件原始字节发送到 `POST /api/v1/uploads?filename=song.mp3`，上限 20 MiB。将响应的 `markdown` 独占一段即可内嵌播放。视频链接可附加 `#fansbbs-cover=/media/…` 指定已上传的封面。播放器使用 `GET /media/{hash}.{ext}`，支持 HTTP Range。`GET /api/v1/media/{hash}` 可返回音频的 `audio.title`、`audio.details` 和 `audio.image_url`，未读到曲名时使用文件名。
 - 站点使用对象存储时，大文件先向 `POST /api/v1/uploads/direct` 提交 `filename` 和字节数 `size`，再把原始字节 PUT 到 `upload_url`（若为相对路径，按论坛地址解析），勿附带论坛令牌。音视频须在一小时内调用 `POST /api/v1/uploads/direct/{key}/complete` 完成校验，取消时调用 `DELETE /api/v1/uploads/direct/{key}`。只有发起者能完成或取消。文件类型不符返回 415。
 - `GET /api/v1/site` 的 `limits.audio_upload_bytes`、`limits.video_upload_bytes` 为实际单文件上限。管理设置 `audio_upload_mb`、`video_upload_mb` 默认分别为 100 和 512 MiB，0 禁止该类上传，还受存储上限限制。`media_quota_mb` 默认每人合计 2048 MiB，0 不限，超额返回 429 `media_quota`。直传中的文件会预占配额，取消或一小时到期后释放。发帖和回复仍检查版块上传权限。

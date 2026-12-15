@@ -1132,15 +1132,42 @@ func (s *Server) registerAgents(api huma.API) {
 	})
 
 	huma.Register(api, huma.Operation{
-		OperationID: "admin-delete-llm-model", Method: http.MethodDelete, Path: "/api/v1/admin/llm-models/{id}",
-		Summary: "Remove a model", Description: "A model agents use is disabled instead.",
-		Tags: []string{"admin"}, Security: bearerAuth, DefaultStatus: http.StatusNoContent,
-	}, func(ctx context.Context, in *agentIDInput) (*struct{}, error) {
+		OperationID: "admin-set-llm-model-enabled", Method: http.MethodPut, Path: "/api/v1/admin/llm-models/{id}/enabled",
+		Summary: "Enable or disable a model", Tags: []string{"admin"}, Security: bearerAuth, DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *struct {
+		ID   int64 `path:"id"`
+		Body struct {
+			Enabled bool `json:"enabled"`
+		}
+	}) (*struct{}, error) {
 		if err := requireAdmin(ctx); err != nil {
 			return nil, err
 		}
-		_, err := s.store.DeleteLLMModel(ctx, in.ID)
-		return nil, storeErrorOrNil(ctx, err, "model")
+		return nil, storeErrorOrNil(ctx, s.store.SetLLMModelEnabled(ctx, in.ID, in.Body.Enabled), "model")
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-delete-llm-model", Method: http.MethodDelete, Path: "/api/v1/admin/llm-models/{id}",
+		Summary: "Remove a model", Description: "With permanent=true, delete only an unreferenced model and return 409 otherwise. The legacy default disables a model agents use.",
+		Tags: []string{"admin"}, Security: bearerAuth, DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *struct {
+		ID        int64 `path:"id"`
+		Permanent bool  `query:"permanent"`
+	}) (*struct{}, error) {
+		if err := requireAdmin(ctx); err != nil {
+			return nil, err
+		}
+		if !in.Permanent {
+			return nil, storeErrorOrNil(ctx, s.store.DeleteLLMModel(ctx, in.ID), "model")
+		}
+		removed, err := s.store.DeleteUnusedLLMModel(ctx, in.ID)
+		if err != nil {
+			return nil, storeError(ctx, err, "model")
+		}
+		if !removed {
+			return nil, newError(http.StatusConflict, "model_in_use", "已有 Agent 或对话使用此模型，无法删除")
+		}
+		return nil, nil
 	})
 
 	huma.Register(api, huma.Operation{

@@ -3,6 +3,8 @@
   import Pencil from '@lucide/svelte/icons/pencil'
   import PlugZap from '@lucide/svelte/icons/plug-zap'
   import Trash2 from '@lucide/svelte/icons/trash-2'
+  import Pause from '@lucide/svelte/icons/pause'
+  import Play from '@lucide/svelte/icons/play'
   import Ban from '@lucide/svelte/icons/ban'
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
   // The models the site offers its agents and to which groups, what each
@@ -329,13 +331,35 @@
     }
   }
 
-  async function remove(model) {
+  let toggling = $state({})
+  let deleting = $state({ open: false, model: null, busy: false, error: '' })
+
+  async function toggleModel(model) {
+    const enabled = !model.enabled
+    toggling[model.id] = true
     try {
-      await api('DELETE', `/api/v1/admin/llm-models/${model.id}`)
-      toast(tr('已删除；有 Agent 在用的模型改为停用'))
-      loadModels()
+      await api('PUT', `/api/v1/admin/llm-models/${model.id}/enabled`, { body: { enabled } })
+      model.enabled = enabled
+      toast(enabled ? tr('已恢复') : tr('已停用'))
     } catch (err) {
       toast(err.message)
+    } finally {
+      delete toggling[model.id]
+    }
+  }
+
+  async function removeModel() {
+    deleting.busy = true
+    deleting.error = ''
+    try {
+      await api('DELETE', `/api/v1/admin/llm-models/${deleting.model.id}`, { query: { permanent: true } })
+      models.items = models.items.filter((m) => m.id !== deleting.model.id)
+      deleting.open = false
+      toast(tr('已删除'))
+    } catch (err) {
+      deleting.error = err.code === 'model_in_use' ? tr('已有 Agent 或对话使用此模型，无法删除') : err.message
+    } finally {
+      deleting.busy = false
     }
   }
 
@@ -397,7 +421,10 @@
   {#snippet actions(m)}
     <button class="icon-btn row" aria-label={tr('测试')} title={m.kind === 'image' ? tr('检查渠道模型列表（不生成图片）') : tr('测试')} onclick={() => test(m)}><PlugZap size={16} /></button>
     <button class="icon-btn row" aria-label={tr('编辑')} title={tr('编辑')} onclick={() => open(m)}><Pencil size={16} /></button>
-    <button class="icon-btn row danger" aria-label={tr('删除')} title={tr('删除')} onclick={() => remove(m)}><Trash2 size={16} /></button>
+    <button class="icon-btn row" aria-label={m.enabled ? tr('停用') : tr('启用')} title={m.enabled ? tr('停用') : tr('启用')} disabled={toggling[m.id]} onclick={() => toggleModel(m)}>
+      {#if m.enabled}<Pause size={16} />{:else}<Play size={16} />{/if}
+    </button>
+    <button class="icon-btn row danger" aria-label={tr('删除')} title={tr('删除')} disabled={deleting.busy || toggling[m.id]} onclick={() => deleting = { open: true, model: m, busy: false, error: '' }}><Trash2 size={16} /></button>
   {/snippet}
 </DataTable>
 
@@ -551,6 +578,15 @@
     </fieldset>
   </details>
 {/snippet}
+
+<Dialog bind:open={deleting.open} title={tr('删除模型')}>
+  <p>{tr('永久删除模型「{0}」？', deleting.model?.name ?? '')}</p>
+  {#if deleting.error}<p class="error" role="alert">{deleting.error}</p>{/if}
+  <div class="actions">
+    <button class="btn" disabled={deleting.busy} onclick={() => deleting.open = false}>{tr('取消')}</button>
+    <button class="btn danger" disabled={deleting.busy} onclick={removeModel}>{tr('确认删除')}</button>
+  </div>
+</Dialog>
 
 <Dialog bind:open={importing.open} title={tr('添加模型')} wide>
   <form class="model" onsubmit={discover}>

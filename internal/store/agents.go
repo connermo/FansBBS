@@ -177,23 +177,45 @@ func (s *Store) LLMModelInUse(ctx context.Context, id int64) (bool, error) {
 	return used, err
 }
 
-// DeleteLLMModel removes a model no agent uses, and disables one in use.
-func (s *Store) DeleteLLMModel(ctx context.Context, id int64) (removed bool, err error) {
+func (s *Store) SetLLMModelEnabled(ctx context.Context, id int64, enabled bool) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE llm_models SET enabled = $2 WHERE id = $1`, id, enabled)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+// DeleteLLMModel preserves the legacy behavior of disabling a model an agent uses.
+func (s *Store) DeleteLLMModel(ctx context.Context, id int64) error {
 	tag, err := s.pool.Exec(ctx, `DELETE FROM llm_models WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM agents WHERE model_id = $1)`, id)
+	if err != nil || tag.RowsAffected() > 0 {
+		return err
+	}
+	return s.SetLLMModelEnabled(ctx, id, false)
+}
+
+// DeleteUnusedLLMModel leaves all existing model selections intact.
+// Lock the model before checking so a concurrent foreign key reference
+// cannot be added between the check and the delete.
+func (s *Store) DeleteUnusedLLMModel(ctx context.Context, id int64) (removed bool, err error) {
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, err
 	}
-	if tag.RowsAffected() > 0 {
-		return true, nil
-	}
-	tag, err = s.pool.Exec(ctx, `UPDATE llm_models SET enabled = false WHERE id = $1`, id)
-	if err != nil {
+	defer tx.Rollback(ctx)
+	if err := tx.QueryRow(ctx, `SELECT id FROM llm_models WHERE id = $1 FOR UPDATE`, id).Scan(&id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, ErrNotFound
+		}
 		return false, err
 	}
-	if tag.RowsAffected() == 0 {
-		return false, ErrNotFound
+	tag, err := tx.Exec(ctx, `DELETE FROM llm_models WHERE id = $1
+		AND NOT EXISTS (SELECT 1 FROM agents WHERE model_id = $1)
+		AND NOT EXISTS (SELECT 1 FROM agent_chats WHERE model_id = $1)`, id)
+	if err != nil || tag.RowsAffected() == 0 {
+		return false, err
 	}
-	return false, nil
+	return true, tx.Commit(ctx)
 }
 
 // Agent is an agent the site runs.
