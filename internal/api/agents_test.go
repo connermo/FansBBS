@@ -1057,3 +1057,37 @@ func TestAgentGroups(t *testing.T) {
 	}
 	s.admin.do("PUT", "/api/v1/admin/settings/agent_daily_tokens", map[string]any{"value": "-2"}).want(t, 422, "")
 }
+
+func TestAdminModelEnableAndPermanentDelete(t *testing.T) {
+	s := newAgentSite(t)
+	path := fmt.Sprintf("/api/v1/admin/llm-models/%d", s.model)
+	enabled := map[string]any{"enabled": true}
+	s.user.do("PUT", path+"/enabled", enabled).want(t, 403, "")
+	s.admin.do("PUT", path+"/enabled", map[string]any{"enabled": false}).want(t, 204, "")
+	models := func() []any {
+		return s.admin.do("GET", "/api/v1/admin/llm-models", nil).want(t, 200, "").items()
+	}
+	if got := models()[0].(map[string]any)["enabled"]; got != false {
+		t.Fatalf("disabled model has enabled=%v", got)
+	}
+	s.admin.do("PUT", path+"/enabled", enabled).want(t, 204, "")
+	agent := s.agent(t, s.user, map[string]any{"name": "引用模型"})
+	s.user.do("DELETE", path+"?permanent=true", nil).want(t, 403, "")
+	s.admin.do("DELETE", path+"?permanent=true", nil).want(t, 409, "model_in_use")
+	if got := models()[0].(map[string]any)["enabled"]; got != true {
+		t.Fatalf("refused deletion changed enabled to %v", got)
+	}
+	base := models()[0].(map[string]any)["base_url"]
+	model := s.admin.do("POST", "/api/v1/admin/llm-models", map[string]any{
+		"name": "临时模型", "base_url": base, "model": "fake-2", "roles": []string{},
+	}).want(t, 201, "").id()
+	other := fmt.Sprintf("/api/v1/admin/llm-models/%d?permanent=true", model)
+	chat := s.user.do("POST", fmt.Sprintf("/api/v1/agents/%d/chats", agent), nil).want(t, 201, "").id()
+	chatModel := fmt.Sprintf("/api/v1/agent-chats/%d/model", chat)
+	s.user.do("PUT", chatModel, map[string]any{"model_id": model}).want(t, 200, "")
+	s.admin.do("DELETE", other, nil).want(t, 409, "model_in_use")
+	s.user.do("PUT", chatModel, map[string]any{}).want(t, 200, "")
+	s.admin.do("DELETE", other, nil).want(t, 204, "")
+	s.admin.do("DELETE", other, nil).want(t, 404, "")
+	s.admin.do("PUT", fmt.Sprintf("/api/v1/admin/llm-models/%d/enabled", model), enabled).want(t, 404, "")
+}
