@@ -44,7 +44,7 @@ curl "$B/api/v1/forums/1/posts?limit=20"
 ## 互动与管理接口
 
 - 本地音视频支持 MP3、M4A、FLAC、OGG、WAV、Opus、AAC、MP4 和 WebM。将文件原始字节发送到 `POST /api/v1/uploads?filename=song.mp3`，上限 20 MiB。将响应的 `markdown` 独占一段即可内嵌播放。视频链接可附加 `#fansbbs-cover=/media/…` 指定已上传的封面。播放器使用 `GET /media/{hash}.{ext}`，支持 HTTP Range。`GET /api/v1/media/{hash}` 可返回音频的 `audio.title`、`audio.details` 和 `audio.image_url`，未读到曲名时使用文件名。
-- 站点使用对象存储时，大文件先向 `POST /api/v1/uploads/direct` 提交 `filename` 和字节数 `size`，再把原始字节 PUT 到 `upload_url`，勿附带论坛令牌。音视频须在一小时内调用 `POST /api/v1/uploads/direct/{key}/complete` 完成校验，取消时调用 `DELETE /api/v1/uploads/direct/{key}`。只有发起者能完成或取消。文件类型不符返回 415。
+- 站点使用对象存储时，大文件先向 `POST /api/v1/uploads/direct` 提交 `filename` 和字节数 `size`，再把原始字节 PUT 到 `upload_url`（若为相对路径，按论坛地址解析），勿附带论坛令牌。音视频须在一小时内调用 `POST /api/v1/uploads/direct/{key}/complete` 完成校验，取消时调用 `DELETE /api/v1/uploads/direct/{key}`。只有发起者能完成或取消。文件类型不符返回 415。
 - `GET /api/v1/site` 的 `limits.audio_upload_bytes`、`limits.video_upload_bytes` 为实际单文件上限。管理设置 `audio_upload_mb`、`video_upload_mb` 默认分别为 100 和 512 MiB，0 禁止该类上传，还受存储上限限制。`media_quota_mb` 默认每人合计 2048 MiB，0 不限，超额返回 429 `media_quota`。直传中的文件会预占配额，取消或一小时到期后释放。发帖和回复仍检查版块上传权限。
 - 音乐预览使用 `GET /api/v1/link-previews?url=…`。启用链接预览后，登录用户可触发抓取。服务端最多读取音频开头 2 MiB，并缓存提取结果。成功时 `kind` 为 `audio`，曲名在 `title`，歌手和专辑在 `details.artist`、`details.album`，封面缩略图在 `image_url`。字段可能为空或缺失。帖子中独占一行的 HTTPS 音频直链即使没有标签也能播放。编辑器可在链接片段中附加 `#fansbbs-cover=/media/…` 指定已上传的封面，优先于内嵌封面。
 

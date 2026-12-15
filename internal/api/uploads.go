@@ -84,7 +84,7 @@ type directUploadOutput struct {
 	Body struct {
 		UploadBody
 		Key       string    `json:"key" doc:"Pass to the complete call once the file is sent."`
-		UploadURL string    `json:"upload_url" doc:"PUT the file's bytes here, as they are, with no other headers needed."`
+		UploadURL string    `json:"upload_url" doc:"Resolve against the site's origin if relative, then PUT the raw bytes without forum authorization."`
 		ExpiresAt time.Time `json:"expires_at" doc:"When upload_url stops working."`
 	}
 }
