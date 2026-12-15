@@ -38,12 +38,14 @@ type siteBody struct {
 }
 
 type siteLimits struct {
-	PostTags    int `json:"post_tags" doc:"Most tags on one post."`
-	TitleLength int `json:"title_length" doc:"Most characters in a post title."`
-	PostLength  int `json:"post_length" doc:"Most characters in a post body."`
-	ReplyLength int `json:"reply_length" doc:"Most characters in a reply."`
-	UploadBytes int `json:"upload_bytes" doc:"Largest image upload."`
-	FileBytes   int `json:"attachment_bytes" doc:"Largest other file sent through POST /api/v1/uploads."`
+	PostTags    int   `json:"post_tags" doc:"Most tags on one post."`
+	TitleLength int   `json:"title_length" doc:"Most characters in a post title."`
+	PostLength  int   `json:"post_length" doc:"Most characters in a post body."`
+	ReplyLength int   `json:"reply_length" doc:"Most characters in a reply."`
+	AudioBytes  int64 `json:"audio_upload_bytes" doc:"Maximum playable audio size; 0 disables audio uploads."`
+	VideoBytes  int64 `json:"video_upload_bytes" doc:"Maximum playable video size; 0 disables video uploads."`
+	UploadBytes int   `json:"upload_bytes" doc:"Largest image upload."`
+	FileBytes   int   `json:"attachment_bytes" doc:"Largest other file sent through POST /api/v1/uploads."`
 	// DirectBytes is 0 when the site has no object storage.
 	DirectBytes  int64 `json:"direct_upload_bytes" doc:"Largest file sent straight to object storage; 0 when the site keeps files in its database."`
 	AnonRequests int   `json:"anon_requests_per_minute"`
@@ -92,6 +94,7 @@ func (s *Server) site(ctx context.Context) (*siteOutput, error) {
 		Forums: forums, ForumGroups: forumGroups, Tags: tags, TagGroups: groups,
 		Limits: siteLimits{
 			PostTags: store.MaxPostTags, TitleLength: 200, PostLength: 100000, ReplyLength: 20000,
+			AudioBytes: s.mediaLimit(ctx, settingAudioMB), VideoBytes: s.mediaLimit(ctx, settingVideoMB),
 			UploadBytes: maxUploadBytes, FileBytes: maxAttachmentBytes, DirectBytes: s.directBytes(), AnonRequests: s.cfg.AnonRateLimit, AuthRequests: s.cfg.AuthRateLimit,
 		},
 	}}, nil

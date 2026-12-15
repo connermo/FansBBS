@@ -86,7 +86,7 @@ export function renderMarkdownContent(source) {
 
 export function renderMarkdown(source) {
   const html = renderMarkdownContent(source)
-  return /<table\b|<a [^>]*href="https?:/i.test(html) ? withBlocks(html) : html
+  return /<table\b|<a [^>]*href="(?:https?:|\/media\/)/i.test(html) ? withBlocks(html) : html
 }
 
 // A bare link on a line of its own becomes a card: one that plays a video,

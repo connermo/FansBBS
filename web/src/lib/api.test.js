@@ -147,6 +147,37 @@ describe('api', () => {
     expect(sent(2).url).toBe('/api/v1/uploads/direct/k1/complete')
   })
 
+  it('reports upload progress and cancels a direct media transfer without sending credentials to storage', async () => {
+    setToken('session')
+    fetchMock.mockResolvedValueOnce(reply(201, { key: 'key', upload_url: 'https://storage.example/put' }))
+      .mockResolvedValueOnce(reply(204))
+    const controller = new AbortController()
+    const progress = vi.fn()
+    const header = vi.fn()
+    vi.stubGlobal('XMLHttpRequest', class {
+      upload = {}
+      setRequestHeader = header
+      open(method, url) {
+        expect([method, url]).toEqual(['PUT', 'https://storage.example/put'])
+      }
+      send() {
+        this.upload.onprogress({ lengthComputable: true, loaded: 1, total: 4 })
+        controller.abort()
+      }
+      abort() { this.onabort(); this.onloadend() }
+    })
+    try {
+      await expect(uploadFile({ name: 'sample.webm', size: 30 << 20 }, 100 << 20, {
+        signal: controller.signal, progress,
+      })).rejects.toMatchObject({ name: 'AbortError' })
+      expect(header).not.toHaveBeenCalled()
+      expect(progress).toHaveBeenCalledWith(25)
+      expect(sent(1)).toMatchObject({ method: 'DELETE', url: '/api/v1/uploads/direct/key' })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('refuses an image that is too large without sending it', async () => {
     const file = { size: maxImageBytes + 1 }
     expect(await uploadImage(file).catch((e) => e)).toMatchObject({ status: 413, message: '图片不能超过 5 MB' })

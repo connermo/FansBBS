@@ -23,7 +23,7 @@ import (
 
 type settingDef struct {
 	Key   string `json:"key"`
-	Group string `json:"group" enum:"site,registration,new_accounts,spam,knowledge,links,agents,logs" doc:"What the setting is about."`
+	Group string `json:"group" enum:"site,registration,new_accounts,spam,knowledge,links,media,agents,logs" doc:"What the setting is about."`
 	Kind  string `json:"kind" enum:"text,int,bool,choice"`
 	// Default is what applies when nothing was set, as a string like the value.
 	Default string   `json:"default"`
@@ -36,7 +36,7 @@ type settingDef struct {
 
 type settingItem struct {
 	Key     string   `json:"key"`
-	Group   string   `json:"group" enum:"site,registration,new_accounts,spam,knowledge,links,agents,logs"`
+	Group   string   `json:"group" enum:"site,registration,new_accounts,spam,knowledge,links,media,agents,logs"`
 	Kind    string   `json:"kind" enum:"text,int,bool,choice"`
 	Default string   `json:"default"`
 	Min     int      `json:"min,omitempty"`
@@ -94,6 +94,9 @@ func defineSettings(cfg Config) []settingDef {
 		text(settingPrivacyURL, ""),
 		{Key: settingNotice, Group: "site", Kind: "text", Long: true},
 		{Key: settingLoginRequired, Group: "site", Kind: "bool", Default: "false"},
+		n(settingAudioMB, "media", 100, 4096),
+		n(settingVideoMB, "media", 512, 4096),
+		n(settingMediaQuota, "media", 2048, 1048576),
 		{Key: settingLinkPreviews, Group: "links", Kind: "bool", Default: "true"},
 
 		{Key: store.SettingRegistration, Group: "registration", Kind: "choice", Default: store.RegistrationOpen, Choices: []string{store.RegistrationOpen, store.RegistrationInvite}},

@@ -5,12 +5,13 @@
   // server found for it.
   import Play from '@lucide/svelte/icons/play'
   import CircleAlert from '@lucide/svelte/icons/circle-alert'
+  import MediaInput from './MediaInput.svelte'
   import Dialog from './Dialog.svelte'
   import { parseVideo, videoSites } from '../lib/embeds.js'
   import { linkPreview, videoFacts, duration } from '../lib/linkcards.js'
 
   // oninsert receives the link once it is chosen.
-  let { open = $bindable(false), onclosed, oninsert } = $props()
+  let { open = $bindable(false), canUpload, onclosed, oninsert } = $props()
 
   let text = $state('')
   let input = $state()
@@ -54,76 +55,78 @@
 </script>
 
 <Dialog bind:open {onclosed} title={tr('插入视频')}>
-  <form onsubmit={submit}>
-    <label class="field">
-      <span>{tr('视频链接')}</span>
-      <input
-        class="input"
-        bind:this={input}
-        bind:value={text}
-        type="url"
-        inputmode="url"
-        autocomplete="off"
-        spellcheck="false"
-        placeholder={tr('粘贴 B 站或 YouTube 视频的链接')}
-        aria-invalid={wrong}
-        aria-describedby="video-hint"
-      />
-    </label>
+  <MediaInput bind:open {canUpload} {oninsert} kind="video">
+    <form onsubmit={submit}>
+      <label class="field">
+        <span>{tr('视频链接')}</span>
+        <input
+          class="input"
+          bind:this={input}
+          bind:value={text}
+          type="url"
+          inputmode="url"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder={tr('粘贴 B 站或 YouTube 视频的链接')}
+          aria-invalid={wrong}
+          aria-describedby="video-hint"
+        />
+      </label>
 
-    <div class="stage" class:ready={!!video}>
-      {#if video}
-        {@const site = videoSites[video.site]}
-        {#if found?.image_url}<img src={found.image_url} alt="" />{/if}
-        <div class="over" class:dressed={!!found?.image_url}>
-          <span class="badge {video.site}">{site.name}</span>
-          <span class="play"><Play size={22} fill="currentColor" /></span>
-          {#if found}
-            <strong>{found.title}</strong>
-            <small>{videoFacts(found).join(' · ')}</small>
-          {:else if looking}
-            <span class="shimmer" aria-hidden="true"></span>
-            <small>{tr('正在获取标题和封面…')}</small>
-          {:else}
-            <strong>{site.label}</strong>
-            <small>{tr('暂时取不到标题和封面，发布后照样可以播放')}</small>
-          {/if}
-        </div>
-      {:else}
-        <div class="sites">
-          <div class="site">
-            <span class="badge bilibili">{tr('B 站')}</span>
-            <code>bilibili.com/video/BV…</code>
+      <div class="stage" class:ready={!!video}>
+        {#if video}
+          {@const site = videoSites[video.site]}
+          {#if found?.image_url}<img src={found.image_url} alt="" />{/if}
+          <div class="over" class:dressed={!!found?.image_url}>
+            <span class="badge {video.site}">{site.name}</span>
+            <span class="play"><Play size={22} fill="currentColor" /></span>
+            {#if found}
+              <strong>{found.title}</strong>
+              <small>{videoFacts(found).join(' · ')}</small>
+            {:else if looking}
+              <span class="shimmer" aria-hidden="true"></span>
+              <small>{tr('正在获取标题和封面…')}</small>
+            {:else}
+              <strong>{site.label}</strong>
+              <small>{tr('暂时取不到标题和封面，发布后照样可以播放')}</small>
+            {/if}
           </div>
-          <div class="site">
-            <span class="badge youtube">YouTube</span>
-            <code>youtube.com/watch?v=… · youtu.be/… · Shorts</code>
+        {:else}
+          <div class="sites">
+            <div class="site">
+              <span class="badge bilibili">{tr('B 站')}</span>
+              <code>bilibili.com/video/BV…</code>
+            </div>
+            <div class="site">
+              <span class="badge youtube">YouTube</span>
+              <code>youtube.com/watch?v=… · youtu.be/… · Shorts</code>
+            </div>
           </div>
-        </div>
-      {/if}
-    </div>
+        {/if}
+      </div>
 
-    <p id="video-hint" class="hint" class:bad={wrong} role={wrong ? 'alert' : undefined}>
-      {#if wrong}
-        <CircleAlert size={14} /> {tr('这不是 B 站或 YouTube 的视频链接')}
-      {:else if video}
-        {[
-          video.site === 'bilibili' ? video.id : tr('视频 {0}', video.id),
-          video.page && video.page > 1 ? tr('第 {0} P', video.page) : '',
-          video.start ? tr('从 {0} 开始', duration(video.start)) : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-      {:else}
-        {tr('帖子里会显示成视频卡片，读者点了播放才会加载视频。')}
-      {/if}
-    </p>
+      <p id="video-hint" class="hint" class:bad={wrong} role={wrong ? 'alert' : undefined}>
+        {#if wrong}
+          <CircleAlert size={14} /> {tr('这不是 B 站或 YouTube 的视频链接')}
+        {:else if video}
+          {[
+            video.site === 'bilibili' ? video.id : tr('视频 {0}', video.id),
+            video.page && video.page > 1 ? tr('第 {0} P', video.page) : '',
+            video.start ? tr('从 {0} 开始', duration(video.start)) : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        {:else}
+          {tr('帖子里会显示成视频卡片，读者点了播放才会加载视频。')}
+        {/if}
+      </p>
 
-    <div class="actions end">
-      <button class="btn" type="button" onclick={() => (open = false)}>{tr('取消')}</button>
-      <button class="btn primary" disabled={!video}>{tr('插入')}</button>
-    </div>
-  </form>
+      <div class="actions end">
+        <button class="btn" type="button" onclick={() => (open = false)}>{tr('取消')}</button>
+        <button class="btn primary" disabled={!video}>{tr('插入')}</button>
+      </div>
+    </form>
+  </MediaInput>
 </Dialog>
 
 <style>

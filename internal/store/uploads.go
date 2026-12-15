@@ -31,6 +31,9 @@ type NewUpload struct {
 	Pending bool
 }
 
+const insertUploadSQL = `INSERT INTO uploads (sha256, user_id, agent_token_id, content_type, size, data, filename, storage, completed_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $9 THEN NULL ELSE now() END) ON CONFLICT (sha256) DO NOTHING`
+
 // SaveUpload records a file. Content that is already stored is kept as it
 // is, whoever uploaded it first.
 func (s *Store) SaveUpload(ctx context.Context, u NewUpload) error {
@@ -41,8 +44,7 @@ func (s *Store) SaveUpload(ctx context.Context, u NewUpload) error {
 		u.Size = int64(len(u.Data))
 	}
 	_, err := s.pool.Exec(ctx,
-		`INSERT INTO uploads (sha256, user_id, agent_token_id, content_type, size, data, filename, storage, completed_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $9 THEN NULL ELSE now() END) ON CONFLICT (sha256) DO NOTHING`,
+		insertUploadSQL,
 		u.SHA256, u.UserID, u.AgentTokenID, u.ContentType, u.Size, u.Data, u.Filename, u.Storage, u.Pending)
 	return err
 }
@@ -181,4 +183,67 @@ func (s *Store) UploadInfo(ctx context.Context, sha256 string) (*Upload, error) 
 		return nil, ErrNotFound
 	}
 	return &u, err
+}
+
+var ErrMediaQuota = errors.New("media storage quota exceeded")
+
+// SaveMedia serializes reservations for the same account, including concurrent
+// requests handled by different instances. Pending PUTs reserve space for one hour.
+func (s *Store) SaveMedia(ctx context.Context, u NewUpload, quota int64, put func() error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, u.UserID); err != nil {
+		return err
+	}
+	if u.Storage == "" {
+		u.Storage = StorageDB
+	}
+	tag, err := tx.Exec(ctx, insertUploadSQL,
+		u.SHA256, u.UserID, u.AgentTokenID, u.ContentType, u.Size, u.Data, u.Filename, u.Storage, u.Pending)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil
+	}
+	if quota > 0 {
+		var used int64
+		if err = tx.QueryRow(ctx, `SELECT coalesce(sum(size),0) FROM uploads WHERE user_id=$1
+			AND (content_type LIKE 'audio/%' OR content_type LIKE 'video/%')
+			AND (completed_at IS NOT NULL OR created_at > now() - interval '1 hour')`, u.UserID).Scan(&used); err != nil {
+			return err
+		}
+		if used > quota {
+			return ErrMediaQuota
+		}
+	}
+	if err = put(); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// CompleteMedia holds the reservation while promoting a validated object.
+// A second completion or cancellation cannot replace a published object.
+func (s *Store) CompleteMedia(ctx context.Context, key string, userID int64, promote func() error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `UPDATE uploads SET completed_at = now()
+		WHERE sha256 = $1 AND user_id = $2 AND completed_at IS NULL AND created_at > now() - interval '1 hour'`, key, userID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrNotFound
+	}
+	if err = promote(); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

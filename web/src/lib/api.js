@@ -23,7 +23,10 @@ const messages = {
   payload_too_large: () => tr('内容太长了'),
   idempotency_key_reused: () => tr('这次提交与之前的重复，请刷新后重试'),
   unsupported_media_type: () => tr('只能上传 PNG、JPEG、GIF 或 WebP 图片'),
-  upload_quota: () => tr('今天上传的图片太多了，明天再试'),
+  upload_quota: () => tr('今天上传的文件太多了，明天再试'),
+  media_disabled: () => tr('站点已停用这类文件上传'),
+  media_too_large: () => tr('音视频文件超过站点大小限制'),
+  media_quota: () => tr('音视频存储配额已用完'),
   invalid_avatar: () => tr('头像必须是上传的图片'),
   invalid_webhook_url: () => tr('地址必须是公网可以访问的 http 或 https 地址'),
   webhook_limit: () => tr('Webhook 数量已达上限，请先删除不用的'),
@@ -102,7 +105,29 @@ function target(path, query) {
 const patience = 20_000
 const filePatience = 120_000
 
-async function send(method, url, headers, body, timeout = patience) {
+// XMLHttpRequest exposes upload progress. Signed object-storage requests must
+// never inherit the forum's authorization header.
+function transfer(method, url, headers, file, { signal, progress }) {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted()
+    const xhr = new XMLHttpRequest()
+    xhr.open(method, url)
+    xhr.timeout = method === 'PUT' ? 3600000 : filePatience
+    for (const [key, value] of Object.entries(headers)) xhr.setRequestHeader(key, value)
+    const abort = () => xhr.abort()
+    signal.addEventListener('abort', abort, { once: true })
+    xhr.onloadend = () => signal.removeEventListener('abort', abort)
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) progress(Math.min(99, Math.floor(e.loaded * 100 / e.total)))
+    }
+    xhr.onabort = () => reject(signal.reason)
+    xhr.onerror = xhr.ontimeout = () => reject(new ApiError(0, 'network', tr('附件上传失败，请检查网络后重试')))
+    xhr.onload = () => resolve(new Response(xhr.responseText || null, { status: xhr.status }))
+    xhr.send(file)
+  })
+}
+
+async function send(method, url, headers, body, timeout = patience, transferOptions) {
   const sent = token
   if (sent) headers.Authorization = 'Bearer ' + sent
   let res
@@ -110,8 +135,9 @@ async function send(method, url, headers, body, timeout = patience) {
     // Only validated post representations use the browser's private HTTP
     // cache. no-cache still contacts the server; a 304 reuses its stored body.
     const cache = method === 'GET' && /^\/api\/v1\/posts\/\d+(?:\/state)?$/.test(url.split('?')[0]) ? 'no-cache' : 'no-store'
-    res = await fetch(url, { method, headers, body, cache, signal: AbortSignal.timeout(timeout) })
+    res = transferOptions ? await transfer(method, url, headers, body, transferOptions) : await fetch(url, { method, headers, body, cache, signal: AbortSignal.timeout(timeout) })
   } catch (err) {
+    if (transferOptions?.signal.aborted) throw err
     if (err?.name === 'TimeoutError') throw new ApiError(0, 'timeout', tr('服务器没有响应，请稍后重试'))
     throw new ApiError(0, 'network', tr('无法连接服务器，请检查网络后重试'))
   }
@@ -160,7 +186,7 @@ const maxFileBytes = 20 << 20
 // Uploads a file to attach to a post. A large one goes straight to object
 // storage when the site has it (directBytes is then its limit), and is
 // recorded once there.
-export async function uploadFile(file, directBytes = 0) {
+export async function uploadFile(file, directBytes = 0, options) {
   if (file.size <= maxFileBytes) {
     const res = await send(
       'POST',
@@ -168,12 +194,25 @@ export async function uploadFile(file, directBytes = 0) {
       { Accept: 'application/json', 'Content-Type': 'application/octet-stream' },
       file,
       filePatience,
+      options,
     )
     return res.json()
   }
   if (!directBytes) throw new ApiError(413, 'payload_too_large', tr('附件不能超过 20 MB'))
   if (file.size > directBytes) throw new ApiError(413, 'payload_too_large', tr('附件不能超过 {0} MB', Math.floor(directBytes / (1 << 20))))
   const start = await api('POST', '/api/v1/uploads/direct', { body: { filename: file.name, size: file.size } })
+  if (options) {
+    const path = '/api/v1/uploads/direct/' + start.key
+    try {
+      const result = await transfer('PUT', start.upload_url, {}, file, options)
+      if (!result.ok) throw new ApiError(result.status, 'upload_failed', tr('附件上传失败，请检查网络后重试'))
+      options.signal.throwIfAborted()
+      return await api('POST', path + '/complete')
+    } catch (err) {
+      api('DELETE', path).catch(() => {})
+      throw err
+    }
+  }
   let put
   try {
     put = await fetch(start.upload_url, { method: 'PUT', body: file })

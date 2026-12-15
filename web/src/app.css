@@ -749,6 +749,14 @@ textarea.input {
   transition: max-width var(--post-width-duration, 180ms) ease;
 }
 
+.markdown figure[data-video="local"] video {
+  display: block;
+  width: 100%;
+  max-height: 72vh;
+  border-radius: 12px;
+  background: #111;
+}
+
 .markdown [data-video-play],
 .markdown figure[data-video] iframe {
   position: relative;

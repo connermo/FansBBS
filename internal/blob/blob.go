@@ -103,6 +103,15 @@ func (s *Store) signerFor(origin string) (*minio.Client, error) {
 	return newClient(u.Host, c)
 }
 
+func (s *Store) signedLink(signer *minio.Client, u *url.URL) string {
+	// A per-request signer signs the browser-facing Host. Return a path so
+	// TLS termination proxies cannot send an HTTPS page to an HTTP URL.
+	if signer != s.signer {
+		return u.RequestURI()
+	}
+	return u.String()
+}
+
 // Put stores size bytes from r under key.
 func (s *Store) Put(ctx context.Context, key string, r io.Reader, size int64, contentType string) error {
 	_, err := s.client.PutObject(ctx, s.bucket, key, r, size, minio.PutObjectOptions{ContentType: contentType})
@@ -142,7 +151,7 @@ func (s *Store) Get(ctx context.Context, key string, limit int64) ([]byte, error
 }
 
 // Open streams an object through the application, without issuing a public URL.
-func (s *Store) Open(ctx context.Context, key string) (io.ReadCloser, error) {
+func (s *Store) Open(ctx context.Context, key string) (*minio.Object, error) {
 	obj, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
 	if err != nil {
 		return nil, err
@@ -175,7 +184,7 @@ func (s *Store) GetURL(ctx context.Context, origin, key, contentType, dispositio
 	if err != nil {
 		return "", err
 	}
-	return u.String(), nil
+	return s.signedLink(signer, u), nil
 }
 
 // PutURL is a link a browser that reached the site at origin may PUT the
@@ -189,5 +198,12 @@ func (s *Store) PutURL(ctx context.Context, origin, key string, ttl time.Duratio
 	if err != nil {
 		return "", err
 	}
-	return u.String(), nil
+	return s.signedLink(signer, u), nil
+}
+
+// Promote copies exactly the object that was inspected. A later PUT to the
+// signed staging address cannot replace the published file.
+func (s *Store) Promote(ctx context.Context, from, to, etag string) error {
+	_, err := s.client.CopyObject(ctx, minio.CopyDestOptions{Bucket: s.bucket, Object: to}, minio.CopySrcOptions{Bucket: s.bucket, Object: from, MatchETag: etag})
+	return err
 }
