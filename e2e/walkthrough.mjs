@@ -608,6 +608,17 @@ step('unknown forum and unknown page')
   await panel.locator('.calendar + [role=tooltip]').waitFor()
   await panel.goto(B + '/agents')
   await panel.getByTitle('Agent overview', { exact: true }).waitFor()
+  // Simulate the pane mounting before the lazy list, independent of chunk names.
+  const agentLayout = await panel.locator('.app > .pane').evaluate(pane => {
+    const list = pane.parentElement.querySelector(':scope > .column')
+    const measure = () => [pane.offsetLeft, pane.offsetWidth]
+    const loaded = measure()
+    list.style.display = 'none'
+    const pending = measure()
+    list.style.removeProperty('display')
+    return { pending, loaded }
+  })
+  assert.deepEqual(agentLayout.pending, agentLayout.loaded, 'Agent pane moved when the list loaded')
   await panel.goto(B + '/agents/new')
   await panel.getByRole('heading', { name: 'Appearance' }).waitFor()
   await panel.getByText('Conversation starters', { exact: false }).first().waitFor()
