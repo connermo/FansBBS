@@ -81,6 +81,7 @@ Check the **deploy** job separately from the release page. Correct failures and 
 
 - Pre-deployment database and environment backups live in `/home/connermo/fansbbs-backups/`.
 - `/home/connermo/fansbbs-release/current` records the successful version. Include the pinned override `/home/connermo/fansbbs-release/compose.yml` during manual maintenance.
+- Keep custom Caddy and storage mounts outside the checkout. List their Compose override files in `/home/connermo/fansbbs-release/compose-overrides`, one absolute path per line, in merge order. Append the same files with `-f` after the image override during manual maintenance. An absent list uses the defaults. An empty list or missing file stops deployment. The script checks the configuration before backup and rollout. It updates only app, proxy and https, so database, cache and object storage services must already be running.
 - Actions uses `FANSBBS_DEPLOY_KEY`, verified `FANSBBS_KNOWN_HOSTS` and a temporary GHCR token removed after deployment.
 - A dirty checkout, a non-descendant revision or a failed health check stops deployment and leaves logs. Inspect migrations before rollback and use the backup when needed.
 

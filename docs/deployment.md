@@ -84,6 +84,8 @@ gh run watch
 
 部署前数据库和 `.env` 备份保存在服务器 `/home/connermo/fansbbs-backups/`。当前成功版本记录在 `/home/connermo/fansbbs-release/current`，固定镜像覆盖配置为 `/home/connermo/fansbbs-release/compose.yml`。手动维护应用时也需加上这个 Compose 文件，避免切回本地构建镜像。
 
+生产环境自定义的 Caddyfile 和存储挂载应放在仓库外。将相应的 Compose 覆盖文件按加载顺序写入 `/home/connermo/fansbbs-release/compose-overrides`，每行一个绝对路径，不留空行。部署脚本在镜像配置之后按顺序追加这些文件，并在备份和更新前验证配置。清单不存在时沿用默认配置，清单为空或列出的文件缺失时停止部署。手动维护时也要按相同顺序追加 `-f` 参数。更新仅涉及 app、proxy 和 https，数据库、缓存和对象存储应已运行。
+
 仓库 Secrets 使用现有 SSH 私钥 `FANSBBS_DEPLOY_KEY` 和已验证主机记录 `FANSBBS_KNOWN_HOSTS`。GHCR 下载用工作流临时 Token，部署结束清理。服务器工作区有未提交改动、版本不是当前源码的后继，或健康检查失败时，自动部署会失败并保留日志。数据库迁移不能假定可回退，回滚前需检查迁移并使用部署前备份。
 
 
