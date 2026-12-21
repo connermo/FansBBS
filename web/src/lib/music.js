@@ -1,12 +1,11 @@
 import { mount, unmount } from 'svelte'
 import MusicPlayer from '../components/MusicPlayer.svelte'
 
-// Both Markdown HTML and editor decorations keep the same link as a fallback.
 export function mountMusic(card, preview = false) {
-  const link = card.querySelector('a')
+  const fallback = card.querySelector('span')
   const player = mount(MusicPlayer, {
     target: card,
-    props: { href: link.getAttribute('href'), title: link.textContent, preview },
+    props: { href: card.dataset.music, title: fallback.textContent, preview },
   })
   return () => unmount(player)
 }

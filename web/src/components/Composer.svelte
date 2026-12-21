@@ -386,9 +386,9 @@
     const item = $state({ controller, name: file.name, progress: 0 })
     transfers.push(item)
     try {
-      const href = await uploadMedia(file, { signal: controller.signal, progress: (n) => (item.progress = n) })
-      if (mode === 'rich') rich?.insertLine(href)
-      else insertAtCaret(bodyBox, `\n\n[${href}](${href})\n\n`)
+      const { href, label } = await uploadMedia(file, { signal: controller.signal, progress: (n) => (item.progress = n) })
+      if (mode === 'rich') rich?.insertLine(href, label)
+      else insertAtCaret(bodyBox, `\n\n[${label}](${href})\n\n`)
     } catch (err) {
       if (!controller.signal.aborted) throw err
     } finally {

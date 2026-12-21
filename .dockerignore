@@ -14,3 +14,5 @@ docker-compose*.yml
 e2e
 Makefile
 releases
+
+web/public/dsd

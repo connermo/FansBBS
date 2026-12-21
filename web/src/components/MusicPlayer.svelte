@@ -4,13 +4,15 @@
   import Volume from '@lucide/svelte/icons/volume-2'
   import Muted from '@lucide/svelte/icons/volume-x'
   import { tr } from '../lib/i18n.svelte.js'
-  import { api } from '../lib/api.js'
+  import { createDSD } from '../lib/dsd.js'
+  import { musicMetadata, musicDetails } from '../lib/musicMetadata.js'
   import { musicSource, localMedia } from '../lib/embeds.js'
-  import { duration, linkPreview } from '../lib/linkcards.js'
+  import { duration } from '../lib/linkcards.js'
 
   let { href, title, preview = false } = $props()
   let audio = $state()
   let paused = $state(true)
+  let level = $state(0.7)
   let muted = $state(false)
   let position = $state(0)
   let length = $state(NaN)
@@ -26,22 +28,71 @@
     let active = true
     metadata = null
     const timer = setTimeout(async () => {
-      const media = localMedia(url)
-      const item = media
-        ? await api('GET', '/api/v1/media/' + media.hash).then((info) => info.audio).catch(() => null)
-        : await linkPreview(url)
-      if (active && item?.kind === 'audio') metadata = item
+      const item = await musicMetadata(url)
+      if (active) metadata = item
     }, preview ? 300 : 0)
     return () => {
       active = false
       clearTimeout(timer)
+      releaseDSD()
     }
   })
   const name = $derived(metadata?.title || title.slice(0, title.lastIndexOf('.')).replaceAll('_', ' ') || title)
   const format = $derived(title.split('.').pop().toUpperCase())
   const host = $derived(localMedia(href) ? tr('本站上传') : new URL(href).hostname)
 
+  const isDSD = $derived(format === 'DSF' || format === 'DFF')
+  let player
+
+  function releaseDSD() {
+    player?.stop()
+    player = null
+  }
+
+  async function playDSD() {
+    paused = false
+    failed = false
+    const finish = (error) => {
+      if (player !== current) return
+      releaseDSD()
+      paused = true
+      failed = error
+      if (!error) position = 0
+    }
+    let current
+    try {
+      current = createDSD(source.src, format, (time, seconds) => {
+        if (player !== current) return
+        position = Math.max(0, time)
+        if (seconds > 0) length = seconds
+      }, finish)
+      player = current
+      await current.start(position, muted ? 0 : level)
+    } catch {
+      finish(true)
+    }
+  }
+
+  function setVolume(percent) {
+    muted = percent === 0
+    if (!muted) level = percent / 100
+    player?.setVolume(percent / 100)
+  }
+
+  function seek(event) {
+    position = event.currentTarget.valueAsNumber
+    if (isDSD) {
+      releaseDSD()
+      if (!paused) playDSD()
+    }
+  }
+
   async function toggle() {
+    if (isDSD) {
+      if (!player) return playDSD()
+      paused = !paused
+      return player.pause(paused)
+    }
     if (!paused) return audio.pause()
     if (failed) audio.load()
     failed = false
@@ -54,8 +105,10 @@
 </script>
 
 <div class="player">
-  <audio bind:this={audio} src={source.src} preload="none" bind:muted bind:paused bind:duration={length}
+  {#if !isDSD}
+    <audio bind:this={audio} src={source.src} preload="none" volume={level} bind:muted bind:paused bind:duration={length}
     bind:currentTime={position} onerror={() => (failed = true)}></audio>
+  {/if}
   <div class="layout">
     <div class="cover" aria-hidden="true">
       <div class="vinyl" class:playing={!paused}></div>
@@ -83,23 +136,24 @@
     <div class="details">
       <div class="track">
         <div class="info">
-          {#if preview}
-            <strong>{name}</strong>
-          {:else}
-            <a href={source.src} target="_blank" rel="noopener noreferrer nofollow ugc" title={name}>{name}</a>
-          {/if}
+          <strong title={name}>{name}</strong>
           <div class="source">
             <b>{format}</b>
             {#if failed}
               <span role="alert">{tr('无法播放，请检查音频链接')}</span>
             {:else}
-              <span title={credit || host}>{credit || host}</span>
+              <span title={[credit || host, ...musicDetails(metadata?.details)].join(' · ')}>{credit || host}</span>
             {/if}
           </div>
         </div>
-        <button type="button" class="sound" aria-label={muted ? tr('取消静音|audio') : tr('静音|audio')} onclick={() => (muted = !muted)}>
-          {#if muted}<Muted size={17} />{:else}<Volume size={17} />{/if}
-        </button>
+        <div class="volume">
+          <button type="button" class="sound" aria-label={muted ? tr('取消静音|audio') : tr('静音|audio')}
+            onclick={() => setVolume(muted ? Math.round(level * 100) : 0)}>
+            {#if muted}<Muted size={17} />{:else}<Volume size={17} />{/if}
+          </button>
+          <input type="range" aria-label={tr('音量')} min="0" max="100" value={muted ? 0 : Math.round(level * 100)}
+            oninput={(event) => setVolume(event.currentTarget.valueAsNumber)} />
+        </div>
         <button type="button" class="play" aria-label={paused ? tr('播放 {0}', name) : tr('暂停播放')} onclick={toggle}>
           {#if paused}<Play size={17} fill="currentColor" />{:else}<Pause size={16} fill="currentColor" />{/if}
         </button>
@@ -107,7 +161,7 @@
       <div class="timeline">
         {duration(Math.floor(position))}
         <input type="range" aria-label={tr('播放进度')} min="0" max={total} step="0.1" disabled={!total}
-          value={position} oninput={(event) => (position = event.currentTarget.valueAsNumber)} />
+          value={position} oninput={isDSD ? undefined : seek} onchange={isDSD ? seek : undefined} />
         <span class="total">{total ? duration(total) : '--:--'}</span>
       </div>
     </div>
@@ -193,19 +247,18 @@
   .details { --play-size: 40px; }
   .details, .info { flex: 1; min-width: 0; }
   .track, .source, .timeline { display: flex; align-items: center; gap: 8px; }
-  .info :is(strong, a), .source span {
+  .info strong, .source span {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .info :is(strong, a) {
+  .info strong {
     color: var(--text);
     font-size: 16px;
     font-weight: 650;
     text-decoration: none;
   }
-  .info a:hover { text-decoration: underline; }
   .source, .timeline { color: var(--muted); font-size: 12px; }
   .source { margin-top: 5px; }
   .source b {
@@ -230,6 +283,7 @@
     color: var(--muted);
     background: transparent;
   }
+  .volume { display: flex; align-items: center; width: 112px; }
   .sound:hover { background: var(--tint); }
   .play {
     width: var(--play-size);
@@ -257,12 +311,14 @@
   }
   .layout { gap: 12px; padding: 12px; }
     .cover { width: 74px; height: 58px; }
-    .track { gap: 3px; }
-    .info :is(strong, a) { font-size: 14px; }
+    .track { gap: 3px; flex-wrap: wrap; }
+    .info strong { font-size: 14px; }
     .details { --play-size: 36px; }
     .timeline { margin-top: 4px; }
+
+    .volume { order: 1; width: 100%; }
+    .sound { height: 28px; }
   }
-  @container (max-width: 360px) { .sound { display: none; } }
   @container (max-width: 275px) { .cover { display: none; } }
   @container (max-width: 165px) {
     .source, .timeline { display: none; }

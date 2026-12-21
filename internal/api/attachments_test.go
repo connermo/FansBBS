@@ -231,7 +231,7 @@ func TestPlayableUploads(t *testing.T) {
 	if res, _ := uploadFile(t, s.anon, "a.wav", wav); res.StatusCode != 401 {
 		t.Fatal(res.StatusCode)
 	}
-	for _, name := range []string{"fake.mp3", "fake.mp4", "fake.webm", "fake.ogg", "fake.m4a", "fake.wav"} {
+	for _, name := range []string{"fake.mp3", "fake.mp4", "fake.webm", "fake.ogg", "fake.m4a", "fake.wav", "fake.dsf", "fake.dff"} {
 		if res, _ := uploadFile(t, s.user, name, []byte("<html>not media</html>")); res.StatusCode != 415 {
 			t.Fatal(name, res.StatusCode)
 		}

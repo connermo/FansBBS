@@ -1,9 +1,10 @@
 import { tr } from './i18n.svelte.js'
 import { uploadFile, uploadImage } from './api.js'
+import { musicLabel } from './musicMetadata.js'
 import { site } from './site.svelte.js'
 
 export const formats = {
-  audio: '.mp3,.m4a,.flac,.ogg,.wav,.opus,.aac',
+  audio: '.mp3,.m4a,.flac,.ogg,.wav,.opus,.aac,.dsf,.dff',
   video: '.mp4,.webm',
 }
 
@@ -64,5 +65,8 @@ export async function uploadMedia(file, { signal, progress }) {
   signal.throwIfAborted()
   const cover = image && await uploadImage(image).catch(() => null)
   signal.throwIfAborted()
-  return saved.path + (cover ? '#fansbbs-cover=' + cover.path : '')
+  const href = saved.path + (cover ? '#fansbbs-cover=' + cover.path : '')
+  const label = kind === 'audio' ? await musicLabel(href, file.name) : href
+  signal.throwIfAborted()
+  return { href, label }
 }

@@ -1,3 +1,4 @@
+import { dsdFile } from './dsd.mjs'
 import { chromium } from 'playwright-core'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
@@ -335,6 +336,28 @@ async function insertLocal(label, file) {
 }
 await insertLocal('插入音乐', { name: 'local-test.wav', mimeType: 'audio/wav', buffer: silentWave })
 await page.locator('.editor .tiptap').getByText('local-test', { exact: true }).waitFor()
+let wasmLoaded = false
+page.on('request', (req) => { if (req.url().endsWith('.wasm')) wasmLoaded = true })
+for (const ext of ['dff', 'dsf']) {
+  await insertLocal('插入音乐', { name: 'demo-' + ext + '.' + ext, mimeType: 'application/octet-stream', buffer: dsdFile(ext) })
+  const card = page.locator('.editor .tiptap figure[data-music]').filter({ hasText: 'demo-' + ext })
+  const play = card.getByRole('button', { name: '播放 demo-' + ext })
+  await play.waitFor()
+  if (ext === 'dff') assert.equal(wasmLoaded, false)
+  const block = page.waitForResponse((res) => res.url().endsWith('.' + ext) && res.status() === 206)
+  await play.click()
+  await block
+  const slider = card.getByRole('slider', { name: '播放进度' })
+  await page.waitForFunction((el) => Number(el.value) > 0.1, await slider.elementHandle())
+  assert.ok(wasmLoaded)
+  await card.getByRole('button', { name: '暂停播放' }).click()
+  await slider.press('End')
+  await slider.press('ArrowLeft')
+  await play.click()
+  await play.waitFor()
+  assert.equal(await card.getByRole('alert').count(), 0)
+}
+step('DSD: on-demand WASM, ranged playback, pause, seek and resume')
 // Record a tiny synthetic video in the browser so we test real decoding and poster extraction.
 const clipBytes = await page.evaluate(async () => {
   const canvas = document.createElement('canvas')
@@ -356,6 +379,10 @@ await insertLocal('插入视频', { name: 'sample.webm', mimeType: 'video/webm',
 await page.locator('.editor .tiptap video[controls][poster]').waitFor()
 await page.getByRole('tab', { name: 'Markdown' }).click()
 const musicSource = await page.getByLabel('正文').inputValue()
+assert.ok(musicSource.includes('[🎵 夏日来信 · 林溪 · 远山]('))
+assert.ok(musicSource.includes('[🎵 local-test · 8000 Hz · 8 bit · 1 ch · 0.01 s]('))
+assert.ok(musicSource.includes('[🎵 demo-dff · 2822400 Hz · 1 bit · 2 ch'))
+assert.ok(musicSource.includes('[🎵 demo-dsf · 2822400 Hz · 1 bit · 2 ch'))
 assert.ok(musicSource.includes(musicURL + '#fansbbs-cover=' + musicCover))
 const body = [musicSource.trim(), postText].join('\n\n')
 await page.getByLabel('正文').fill(body)

@@ -736,8 +736,7 @@ textarea.input {
   max-width: none;
 }
 
-/* The original link remains available when the player is not mounted. */
-.markdown figure[data-music]:has(.player) > a {
+.markdown figure[data-music]:has(.player) > span {
   display: none;
 }
 
