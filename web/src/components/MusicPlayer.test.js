@@ -21,7 +21,7 @@ it('reads metadata without sending the custom cover path and keeps playback on t
   const href = withMusicCover(src, cover)
   const { container } = render(MusicPlayer, { href, title: 'song.mp3' })
   await screen.findByText('林溪 · 远山')
-  expect(screen.getByText('夏日来信').getAttribute('href')).toBe(src)
+  expect(screen.getByText('夏日来信').closest('a')).toBeNull()
   expect(linkPreview).toHaveBeenCalledWith(src)
   expect(container.querySelector('audio').getAttribute('src')).toBe(src)
   const img = container.querySelector('img')
@@ -47,7 +47,7 @@ it('keeps the filename and original artwork when previews are disabled', async (
   linkPreview.mockResolvedValue(null)
   const { container } = render(MusicPlayer, { href: src, title: 'song.mp3' })
   await vi.waitFor(() => expect(linkPreview).toHaveBeenCalled())
-  expect(screen.getByText('song')).toBeTruthy()
+  expect(screen.getByText('song').closest('a')).toBeNull()
   expect(screen.getByText('example.org')).toBeTruthy()
   expect(container.querySelector('img')).toBeNull()
 })
@@ -65,6 +65,7 @@ it('keeps a relative upload path when mounting a card and reads its stored tags'
   try {
     await screen.findByText('夏日来信')
     expect(fetch.mock.calls[0][0]).toBe('/api/v1/media/' + hash)
+    expect(card.querySelector('a')).toBeNull()
     expect(card.querySelector('audio').getAttribute('src')).toBe(path)
     expect(linkPreview).not.toHaveBeenCalled()
   } finally {

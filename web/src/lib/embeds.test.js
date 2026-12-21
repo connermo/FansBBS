@@ -111,17 +111,18 @@ describe('music embeds', () => {
   it('keeps music labels playable only on standalone audio links', () => {
     for (const href of ['https://example.org/song.mp3', '/media/' + 'a'.repeat(64) + '.wav']) {
       const link = `[🎵 夏日来信 · 林溪 · 远山](${href})`
-      expect(dom(link).querySelector('[data-music] a')?.getAttribute('href')).toBe(href)
+      expect(dom(link).querySelector('[data-music]')?.dataset.music).toBe(href)
       expect(dom('听听 ' + link).querySelector('[data-music]')).toBeNull()
     }
   })
 
-  it('renders a standalone audio link with a fallback link', () => {
+  it('renders a standalone audio link with a plain text fallback', () => {
     const href = 'https://cdn.example.com/My%20Song.MP3?v=1&key=2'
     const root = dom(`<p width="75%"><a href="${href}">${href}</a></p>`)
-    const player = root.querySelector('figure[data-music][width="75%"] a')
-    expect(player?.getAttribute('href')).toBe(href)
-    expect(root.querySelector('a').textContent).toBe('My Song.MP3')
+    const player = root.querySelector('figure[data-music][width="75%"]')
+    expect(player?.dataset.music).toBe(href)
+    expect(player.textContent).toBe('My Song.MP3')
+    expect(root.querySelector('a')).toBeNull()
     expect(root.querySelector('[data-link-card]')).toBeNull()
     expect(dom('https://example.org/song.ogg').querySelector('[data-music]')).toBeTruthy()
   })

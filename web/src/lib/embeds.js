@@ -56,13 +56,10 @@ export function withMusicCover(href, cover) {
 
 export function musicCard(href, title) {
   const figure = document.createElement('figure')
-  figure.dataset.music = ''
-  const link = document.createElement('a')
-  link.href = href
-  link.textContent = title
-  link.target = '_blank'
-  link.rel = 'noopener noreferrer'
-  figure.append(link)
+  figure.dataset.music = href
+  const fallback = document.createElement('span')
+  fallback.textContent = title
+  figure.append(fallback)
   return figure
 }
 

@@ -129,11 +129,7 @@
     <div class="details">
       <div class="track">
         <div class="info">
-          {#if preview}
-            <strong>{name}</strong>
-          {:else}
-            <a href={source.src} target="_blank" rel="noopener noreferrer nofollow ugc" title={name}>{name}</a>
-          {/if}
+          <strong title={name}>{name}</strong>
           <div class="source">
             <b>{format}</b>
             {#if failed}
@@ -239,19 +235,18 @@
   .details { --play-size: 40px; }
   .details, .info { flex: 1; min-width: 0; }
   .track, .source, .timeline { display: flex; align-items: center; gap: 8px; }
-  .info :is(strong, a), .source span {
+  .info strong, .source span {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .info :is(strong, a) {
+  .info strong {
     color: var(--text);
     font-size: 16px;
     font-weight: 650;
     text-decoration: none;
   }
-  .info a:hover { text-decoration: underline; }
   .source, .timeline { color: var(--muted); font-size: 12px; }
   .source { margin-top: 5px; }
   .source b {
@@ -304,7 +299,7 @@
   .layout { gap: 12px; padding: 12px; }
     .cover { width: 74px; height: 58px; }
     .track { gap: 3px; }
-    .info :is(strong, a) { font-size: 14px; }
+    .info strong { font-size: 14px; }
     .details { --play-size: 36px; }
     .timeline { margin-top: 4px; }
   }
