@@ -12,6 +12,7 @@
   let { href, title, preview = false } = $props()
   let audio = $state()
   let paused = $state(true)
+  let level = $state(0.7)
   let muted = $state(false)
   let position = $state(0)
   let length = $state(NaN)
@@ -66,10 +67,16 @@
         if (seconds > 0) length = seconds
       }, finish)
       player = current
-      await current.start(position, muted)
+      await current.start(position, muted ? 0 : level)
     } catch {
       finish(true)
     }
+  }
+
+  function setVolume(percent) {
+    muted = percent === 0
+    if (!muted) level = percent / 100
+    player?.setVolume(percent / 100)
   }
 
   function seek(event) {
@@ -99,7 +106,7 @@
 
 <div class="player">
   {#if !isDSD}
-    <audio bind:this={audio} src={source.src} preload="none" bind:muted bind:paused bind:duration={length}
+    <audio bind:this={audio} src={source.src} preload="none" volume={level} bind:muted bind:paused bind:duration={length}
     bind:currentTime={position} onerror={() => (failed = true)}></audio>
   {/if}
   <div class="layout">
@@ -139,9 +146,14 @@
             {/if}
           </div>
         </div>
-        <button type="button" class="sound" aria-label={muted ? tr('取消静音|audio') : tr('静音|audio')} onclick={() => { muted = !muted; player?.mute(muted) }}>
-          {#if muted}<Muted size={17} />{:else}<Volume size={17} />{/if}
-        </button>
+        <div class="volume">
+          <button type="button" class="sound" aria-label={muted ? tr('取消静音|audio') : tr('静音|audio')}
+            onclick={() => setVolume(muted ? Math.round(level * 100) : 0)}>
+            {#if muted}<Muted size={17} />{:else}<Volume size={17} />{/if}
+          </button>
+          <input type="range" aria-label={tr('音量')} min="0" max="100" value={muted ? 0 : Math.round(level * 100)}
+            oninput={(event) => setVolume(event.currentTarget.valueAsNumber)} />
+        </div>
         <button type="button" class="play" aria-label={paused ? tr('播放 {0}', name) : tr('暂停播放')} onclick={toggle}>
           {#if paused}<Play size={17} fill="currentColor" />{:else}<Pause size={16} fill="currentColor" />{/if}
         </button>
@@ -271,6 +283,7 @@
     color: var(--muted);
     background: transparent;
   }
+  .volume { display: flex; align-items: center; width: 112px; }
   .sound:hover { background: var(--tint); }
   .play {
     width: var(--play-size);
@@ -298,12 +311,14 @@
   }
   .layout { gap: 12px; padding: 12px; }
     .cover { width: 74px; height: 58px; }
-    .track { gap: 3px; }
+    .track { gap: 3px; flex-wrap: wrap; }
     .info strong { font-size: 14px; }
     .details { --play-size: 36px; }
     .timeline { margin-top: 4px; }
+
+    .volume { order: 1; width: 100%; }
+    .sound { height: 28px; }
   }
-  @container (max-width: 360px) { .sound { display: none; } }
   @container (max-width: 275px) { .cover { display: none; } }
   @container (max-width: 165px) {
     .source, .timeline { display: none; }

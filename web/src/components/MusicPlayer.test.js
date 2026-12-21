@@ -74,3 +74,19 @@ it('keeps a relative upload path when mounting a card and reads its stored tags'
     vi.unstubAllGlobals()
   }
 })
+
+it('starts below full volume and restores the selected level after muting', async () => {
+  linkPreview.mockResolvedValue(null)
+  const { container } = render(MusicPlayer, { href: src, title: 'song.mp3' })
+  const audio = container.querySelector('audio')
+  const slider = screen.getByRole('slider', { name: '音量' })
+  expect(audio.volume).toBe(0.7)
+  await fireEvent.input(slider, { target: { value: '35' } })
+  expect(audio.volume).toBe(0.35)
+  const mute = container.querySelector('.sound')
+  await fireEvent.click(mute)
+  expect(audio.muted).toBe(true)
+  await fireEvent.click(mute)
+  expect(audio.muted).toBe(false)
+  expect(audio.volume).toBe(0.35)
+})

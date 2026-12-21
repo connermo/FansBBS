@@ -24,8 +24,8 @@ export function createDSD(url, format, update, finish) {
     }
   }
 
-  function start(position, muted) {
-    volume.gain.value = muted ? 0 : 1
+  function start(position, level) {
+    volume.gain.value = level
     end = context.currentTime
     cursor = position
     pending = true
@@ -58,7 +58,7 @@ export function createDSD(url, format, update, finish) {
 
   return {
     start, stop,
-    mute(value) { volume.gain.value = value ? 0 : 1 },
+    setVolume(level) { volume.gain.setTargetAtTime(level, context.currentTime, 0.01) },
     pause(value) {
       paused = value
       return value ? context.suspend() : context.resume()

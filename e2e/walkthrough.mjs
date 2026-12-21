@@ -347,7 +347,7 @@ for (const ext of ['dff', 'dsf']) {
   const block = page.waitForResponse((res) => res.url().endsWith('.' + ext) && res.status() === 206)
   await play.click()
   await block
-  const slider = card.getByRole('slider')
+  const slider = card.getByRole('slider', { name: '播放进度' })
   await page.waitForFunction((el) => Number(el.value) > 0.1, await slider.elementHandle())
   assert.ok(wasmLoaded)
   await card.getByRole('button', { name: '暂停播放' }).click()

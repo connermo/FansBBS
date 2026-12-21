@@ -491,6 +491,7 @@
   "暂停播放": "Pause playback",
   "静音|audio": "Mute",
   "取消静音|audio": "Unmute",
+  "音量": "Volume",
   "播放进度": "Playback position",
   "无法播放，请检查音频链接": "Cannot play. Check the audio link.",
   "上传封面": "Upload cover",
