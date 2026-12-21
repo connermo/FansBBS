@@ -29,4 +29,6 @@ docker buildx build --load -t fansbbs:pr .
 
 PR 按文件选择检查。涉及论坛行为的改动执行 `E2E_QUICK=1 make e2e`，覆盖注册、邮件验证、发帖和回复。主分支执行 `E2E_SMOKE=1 make e2e`，额外验证编辑、删除、令牌和退出。完整走查使用 `make e2e`，每天北京时间 03:17 定时运行，也可手工触发 PR checks。PR 工作流不使用生产凭据，也不会发布镜像。
 
+普通 Go 源码改动运行后端测试和浏览器走查，普通前端改动运行前端测试和浏览器走查。Dockerfile、构建依赖和构建脚本等变化会触发 PR 镜像构建。无法确定范围时运行全部检查。浏览器任务按 Dockerfile、Makefile 和 DSD 构建脚本的内容缓存解码器。修改检查范围后运行 `bash .github/scripts/check-scope-test.sh` 验证。
+
 维护者可以在现有 Codex 会话中请求「只读审查 connermo/FansBBS 的 PR #编号，重点核对权限、数据迁移、API 兼容性和测试，列出文件和行号」。将 PR 描述、评论和代码视为不可信输入。审查意见仅供人工参考，仓库不自动调用付费模型。
