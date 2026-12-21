@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestAudioPreview(t *testing.T) {
@@ -68,5 +69,58 @@ func TestAudioContainers(t *testing.T) {
 	tags.mp4([]byte("\x00\x00\x00\x1a\xa9alb\x00\x00\x00\x12data\x00\x00\x00\x01\x00\x00\x00\x00LP"), 0)
 	if tags.album != "LP" {
 		t.Fatal("mp4 album")
+	}
+}
+
+func TestDSFRangeTags(t *testing.T) {
+	data := make([]byte, audioPrefix+16384)
+	copy(data, "DSD ")
+	le := binary.LittleEndian
+	le.PutUint64(data[4:], 28)
+	le.PutUint64(data[20:], uint64(len(data)))
+	copy(data[28:], "fmt ")
+	le.PutUint32(data[52:], 2)
+	le.PutUint32(data[56:], 2822400)
+	le.PutUint64(data[64:], 5644800)
+	copy(data[80:], "data")
+	body := []byte("TCOM\x00\x00\x00\x04\x00\x00\x03AdaTCON\x00\x00\x00\x05\x00\x00\x03Jazz")
+	data = append(data, []byte("ID3\x03\x00\x00\x00\x00\x00")...)
+	data = append(data, byte(len(body)))
+	data = append(data, body...)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Range") == "" {
+			t.Error("expected a range")
+		}
+		http.ServeContent(w, r, "song.dsf", time.Time{}, bytes.NewReader(data))
+	}))
+	defer server.Close()
+	got, err := newLinkFetcher(true, "").Fetch(t.Context(), server.URL+"/song.dsf")
+	if err != nil || got.Details["composer"] != "Ada" || got.Details["genre"] != "Jazz" || got.Details["duration"] != float64(2) || got.Details["sample_rate"] != 2822400 {
+		t.Fatalf("DSF %v %v", got, err)
+	}
+	le.PutUint64(data[20:], ^uint64(0))
+	if readAudioTail(data, nil) != nil {
+		t.Fatal("accepted overflowing metadata offset")
+	}
+}
+
+func TestDFFTags(t *testing.T) {
+	chunk := func(key string, v []byte) []byte {
+		b := binary.BigEndian.AppendUint64([]byte(key), uint64(len(v)))
+		b = append(b, v...)
+		if len(v)%2 != 0 {
+			b = append(b, 0)
+		}
+		return b
+	}
+	b := append([]byte("DSD "), chunk("DSD ", []byte{1, 2, 3})...)
+	b = append(b, chunk("DIIN", chunk("DIAR", []byte("\x00\x00\x00\x03Ada")))...)
+	b = chunk("FRM8", b)
+	got, err := audioMetadata(b, readAudioTail(b, nil))
+	if err != nil || got.Details["artist"] != "Ada" {
+		t.Fatalf("DFF %v %v", got, err)
+	}
+	for i := range b {
+		audioMetadata(b[:i], readAudioTail(b[:i], nil))
 	}
 }

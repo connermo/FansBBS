@@ -19,6 +19,9 @@ The API listens on port 8080. Without a web build the binary only serves the API
 (cd web && pnpm install && pnpm build) && go build ./cmd/fansbbs
 ```
 
+
+For DSF/DFF playback, use `make web`, `make dev-web` or `make e2e` with Docker Buildx. The first build compiles a dedicated [LibAV.js](https://github.com/Yahweasel/libav.js) variant using [pinned sources and checksums](../../web/scripts/build-dsd.sh). The generated modules in `web/public/dsd` are ignored by Git. To prepare them before running pnpm directly, run `docker buildx build --target dsd --output type=local,dest=web/public/dsd .` from the repository root. Docker images already include them.
+
 ### Fast UI iteration
 
 Without local Node.js, use Docker.

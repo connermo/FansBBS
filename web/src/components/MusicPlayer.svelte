@@ -4,9 +4,10 @@
   import Volume from '@lucide/svelte/icons/volume-2'
   import Muted from '@lucide/svelte/icons/volume-x'
   import { tr } from '../lib/i18n.svelte.js'
-  import { api } from '../lib/api.js'
+  import { createDSD } from '../lib/dsd.js'
+  import { musicMetadata, musicDetails } from '../lib/musicMetadata.js'
   import { musicSource, localMedia } from '../lib/embeds.js'
-  import { duration, linkPreview } from '../lib/linkcards.js'
+  import { duration } from '../lib/linkcards.js'
 
   let { href, title, preview = false } = $props()
   let audio = $state()
@@ -26,22 +27,65 @@
     let active = true
     metadata = null
     const timer = setTimeout(async () => {
-      const media = localMedia(url)
-      const item = media
-        ? await api('GET', '/api/v1/media/' + media.hash).then((info) => info.audio).catch(() => null)
-        : await linkPreview(url)
-      if (active && item?.kind === 'audio') metadata = item
+      const item = await musicMetadata(url)
+      if (active) metadata = item
     }, preview ? 300 : 0)
     return () => {
       active = false
       clearTimeout(timer)
+      releaseDSD()
     }
   })
   const name = $derived(metadata?.title || title.slice(0, title.lastIndexOf('.')).replaceAll('_', ' ') || title)
   const format = $derived(title.split('.').pop().toUpperCase())
   const host = $derived(localMedia(href) ? tr('本站上传') : new URL(href).hostname)
 
+  const isDSD = $derived(format === 'DSF' || format === 'DFF')
+  let player
+
+  function releaseDSD() {
+    player?.stop()
+    player = null
+  }
+
+  async function playDSD() {
+    paused = false
+    failed = false
+    const finish = (error) => {
+      if (player !== current) return
+      releaseDSD()
+      paused = true
+      failed = error
+      if (!error) position = 0
+    }
+    let current
+    try {
+      current = createDSD(source.src, format, (time, seconds) => {
+        if (player !== current) return
+        position = Math.max(0, time)
+        if (seconds > 0) length = seconds
+      }, finish)
+      player = current
+      await current.start(position, muted)
+    } catch {
+      finish(true)
+    }
+  }
+
+  function seek(event) {
+    position = event.currentTarget.valueAsNumber
+    if (isDSD) {
+      releaseDSD()
+      if (!paused) playDSD()
+    }
+  }
+
   async function toggle() {
+    if (isDSD) {
+      if (!player) return playDSD()
+      paused = !paused
+      return player.pause(paused)
+    }
     if (!paused) return audio.pause()
     if (failed) audio.load()
     failed = false
@@ -54,8 +98,10 @@
 </script>
 
 <div class="player">
-  <audio bind:this={audio} src={source.src} preload="none" bind:muted bind:paused bind:duration={length}
+  {#if !isDSD}
+    <audio bind:this={audio} src={source.src} preload="none" bind:muted bind:paused bind:duration={length}
     bind:currentTime={position} onerror={() => (failed = true)}></audio>
+  {/if}
   <div class="layout">
     <div class="cover" aria-hidden="true">
       <div class="vinyl" class:playing={!paused}></div>
@@ -93,11 +139,11 @@
             {#if failed}
               <span role="alert">{tr('无法播放，请检查音频链接')}</span>
             {:else}
-              <span title={credit || host}>{credit || host}</span>
+              <span title={[credit || host, ...musicDetails(metadata?.details)].join(' · ')}>{credit || host}</span>
             {/if}
           </div>
         </div>
-        <button type="button" class="sound" aria-label={muted ? tr('取消静音|audio') : tr('静音|audio')} onclick={() => (muted = !muted)}>
+        <button type="button" class="sound" aria-label={muted ? tr('取消静音|audio') : tr('静音|audio')} onclick={() => { muted = !muted; player?.mute(muted) }}>
           {#if muted}<Muted size={17} />{:else}<Volume size={17} />{/if}
         </button>
         <button type="button" class="play" aria-label={paused ? tr('播放 {0}', name) : tr('暂停播放')} onclick={toggle}>
@@ -107,7 +153,7 @@
       <div class="timeline">
         {duration(Math.floor(position))}
         <input type="range" aria-label={tr('播放进度')} min="0" max={total} step="0.1" disabled={!total}
-          value={position} oninput={(event) => (position = event.currentTarget.valueAsNumber)} />
+          value={position} oninput={isDSD ? undefined : seek} onchange={isDSD ? seek : undefined} />
         <span class="total">{total ? duration(total) : '--:--'}</span>
       </div>
     </div>

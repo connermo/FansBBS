@@ -271,11 +271,11 @@
 
   // Puts a link on a line of its own, which posts show as a card: one that
   // plays a video, or one that shows where the link leads.
-  export function insertLine(href) {
+  export function insertLine(href, label = href) {
     const { selection } = editor.state
     const from = selection.$from
     const to = selection.$to
-    const line = { type: 'paragraph', content: [{ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] }] }
+    const line = { type: 'paragraph', content: [{ type: 'text', text: label, marks: [{ type: 'link', attrs: { href } }] }] }
     // An empty line takes it; otherwise it goes after the block the cursor is in.
     const chain = editor.chain().focus()
     if (selection.empty && from.depth > 0 && from.parent.type.name === 'paragraph' && from.parent.content.size === 0) {

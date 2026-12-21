@@ -50,7 +50,7 @@ type linkPreviewItem struct {
 	SiteName    string         `json:"site_name,omitempty"`
 	Title       string         `json:"title,omitempty"`
 	Description string         `json:"description,omitempty"`
-	Details     map[string]any `json:"details,omitempty" doc:"By kind. audio: artist, album. github_repo: stars, forks, language, license, archived, topics. github_issue, github_pull: repo, number, state (open, closed, merged, draft), state_reason, author, comments, created_at, labels. bilibili: author, duration in seconds, views. youtube: author."`
+	Details     map[string]any `json:"details,omitempty" doc:"By kind. audio: optional artist, album, album_artist, composer, lyricist, genre, date, track, disc, label, isrc, other tags, sample_rate (Hz), channels, bits_per_sample, duration (seconds). github_repo: stars, forks, language, license, archived, topics. github_issue, github_pull: repo, number, state (open, closed, merged, draft), state_reason, author, comments, created_at, labels. bilibili: author, duration in seconds, views. youtube: author."`
 	ImageURL    string         `json:"image_url,omitempty" doc:"A small copy of the page's image, served by this site."`
 	FetchedAt   *time.Time     `json:"fetched_at,omitempty"`
 }

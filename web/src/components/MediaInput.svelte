@@ -4,7 +4,7 @@
   import Tabs from './Tabs.svelte'
   import Upload from '@lucide/svelte/icons/upload'
 
-  let { kind, canUpload, open = $bindable(), oninsert, children } = $props()
+  let { kind, canUpload, busy = false, open = $bindable(), oninsert, children } = $props()
   let mode = $state('link')
   let picker = $state()
   let file = $state(null)
@@ -13,8 +13,8 @@
   let progress = $state(0)
   const allowed = $derived(canUpload && mediaLimit(kind) > 0)
   const items = $derived([
-    { value: 'link', label: tr('外部链接'), disabled: !!controller },
-    { value: 'file', label: tr('本地上传'), disabled: !!controller },
+    { value: 'link', label: tr('外部链接'), disabled: busy || !!controller },
+    { value: 'file', label: tr('本地上传'), disabled: busy || !!controller },
   ])
 
   $effect(() => {
@@ -43,9 +43,9 @@
     progress = 0
     error = ''
     try {
-      const href = await uploadMedia(file, { signal: current.signal, progress: (n) => (progress = n) })
+      const { href, label } = await uploadMedia(file, { signal: current.signal, progress: (n) => (progress = n) })
       if (open && !current.signal.aborted) {
-        oninsert(href)
+        oninsert(href, label)
         open = false
       }
     } catch (err) {

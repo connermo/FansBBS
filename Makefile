@@ -12,7 +12,10 @@ help: ## List the commands
 build: web ## Build the server with the web UI inside
 	go build ./cmd/fansbbs
 
-web: ## Build the web UI into web/dist
+web/public/dsd/libav-6.11.9.0.2-dsd.wasm.wasm: web/scripts/build-dsd.sh Dockerfile
+	docker buildx build --target dsd --output type=local,dest=web/public/dsd .
+
+web: web/public/dsd/libav-6.11.9.0.2-dsd.wasm.wasm ## Build the web UI into web/dist
 	cd web && pnpm install --frozen-lockfile && pnpm build
 
 check: ## Formatting and static checks
@@ -38,11 +41,11 @@ test-db: ## Start the throwaway test database, if it is not running
 test-db-stop: ## Remove the test database
 	-docker rm -f $(TEST_DB)
 
-e2e: ## Browser walkthrough of the whole site, on its own database
+e2e: web/public/dsd/libav-6.11.9.0.2-dsd.wasm.wasm ## Browser walkthrough of the whole site, on its own database
 	./e2e/run.sh
 
 .PHONY: dev-web
-dev-web: ## Frontend hot reload on localhost:5173, API proxied to localhost:8080
+dev-web: web/public/dsd/libav-6.11.9.0.2-dsd.wasm.wasm ## Frontend hot reload on localhost:5173, API proxied to localhost:8080
 	docker run --rm -it --network host -v "$(CURDIR)/web:/web" \
 		-v fansbbs_dev_node_modules:/web/node_modules -v fansbbs_dev_pnpm:/root/.local/share/pnpm \
 		-w /web node:24-alpine sh -c 'corepack enable && pnpm install --frozen-lockfile && pnpm dev --host 127.0.0.1'

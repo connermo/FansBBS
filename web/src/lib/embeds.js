@@ -7,7 +7,7 @@ import { tr } from './i18n.svelte.js'
 
 // Only exact, site-relative upload paths may create a local media player.
 export function localMedia(href) {
-  const match = /^\/media\/([a-f0-9]{64})\.(mp3|flac|m4a|wav|ogg|opus|aac|mp4|webm)(?:#fansbbs-cover=(\/media\/[a-f0-9]{64}\.(?:png|jpe?g|gif|webp)))?$/.exec(href)
+  const match = /^\/media\/([a-f0-9]{64})\.(mp3|flac|m4a|wav|ogg|opus|aac|dsf|dff|mp4|webm)(?:#fansbbs-cover=(\/media\/[a-f0-9]{64}\.(?:png|jpe?g|gif|webp)))?$/.exec(href)
   if (!match) return null
   return { hash: match[1], ext: match[2], video: ['mp4', 'webm'].includes(match[2]), poster: match[3] }
 }
@@ -34,7 +34,7 @@ export function musicTitle(href) {
   if (!/^https:\/\/[^/\s]/i.test(href) || /[\s\\]/.test(href)) return null
   try {
     const url = new URL(href)
-    if (url.username || url.password || !/\.(mp3|m4a|ogg|wav|flac|aac|opus)$/i.test(url.pathname)) return null
+    if (url.username || url.password || !/\.(mp3|m4a|ogg|wav|flac|aac|opus|dsf|dff)$/i.test(url.pathname)) return null
     return decodeURIComponent(url.pathname.split('/').pop())
   } catch {
     return null
@@ -126,13 +126,13 @@ export function playerURL(video) {
   return `https://www.youtube-nocookie.com/embed/${video.id}?${q}`
 }
 
-// isBare tells whether a link's words are its address itself.
+// Music links can carry a readable label in place of the bare address.
 export function isBare(text, href) {
+  if (text.startsWith('🎵 ') && musicTitle(href)) return true
   const strip = (s) => s.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '')
   return strip(text) === strip(href ?? '')
 }
 
-// A bare link: written as the address itself, not given words of its own.
 const bare = (a) => isBare(a.textContent, a.getAttribute('href'))
 
 const blank = (node) => node.nodeType === Node.TEXT_NODE && !node.nodeValue.trim()

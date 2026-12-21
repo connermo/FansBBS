@@ -1,4 +1,11 @@
 # syntax=docker/dockerfile:1
+FROM emscripten/emsdk:4.0.22@sha256:a08b927777707813e64af195db105f935bd554f5825606b2048031151a9635f5 AS dsd-build
+COPY web/scripts/build-dsd.sh /build-dsd.sh
+RUN sh /build-dsd.sh
+
+FROM scratch AS dsd
+COPY --from=dsd-build /out/ /
+
 FROM node:24-alpine AS web
 WORKDIR /web
 RUN corepack enable
@@ -9,6 +16,7 @@ COPY web/src/lib/emojipack.js ./src/lib/emojipack.js
 RUN node scripts/icons.mjs && node scripts/emoji.mjs
 COPY web/index.html web/vite.config.js web/svelte.config.js ./
 COPY web/public/ ./public/
+COPY --from=dsd / /web/public/dsd/
 COPY web/src/ ./src/
 RUN pnpm exec vite build
 

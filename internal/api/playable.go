@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"io"
 	"net/http"
@@ -22,6 +23,7 @@ const (
 
 var playableTypes = map[string]string{
 	"mp3": "audio/mpeg", "flac": "audio/flac", "m4a": "audio/mp4", "ogg": "audio/ogg", "opus": "audio/ogg", "wav": "audio/wav", "aac": "audio/aac",
+	"dsf": "audio/x-dsf", "dff": "audio/x-dff",
 	"mp4": "video/mp4", "webm": "video/webm",
 }
 
@@ -33,6 +35,10 @@ func mediaSignature(ext string, b []byte) bool {
 		return false
 	}
 	switch ext {
+	case "dsf":
+		return len(b) >= 92 && string(b[:4]) == "DSD " && binary.LittleEndian.Uint64(b[4:]) == 28 && string(b[28:32]) == "fmt " && string(b[80:84]) == "data"
+	case "dff":
+		return len(b) >= 28 && string(b[:4]) == "FRM8" && string(b[12:16]) == "DSD " && binary.BigEndian.Uint64(b[4:]) >= 16
 	case "mp3":
 		return string(b[:3]) == "ID3" && b[3] >= 2 && b[3] <= 4 || b[0] == 0xff && b[1]&0xe6 == 0xe2
 	case "aac":
@@ -95,16 +101,16 @@ func (s *Server) saveMedia(ctx context.Context, u store.NewUpload) error {
 		return storeError(ctx, err, "upload")
 	}
 	if !u.Pending {
-		s.saveAudioTags(ctx, u.ContentType, u.SHA256, u.Filename, data)
+		s.saveAudioTags(ctx, u.ContentType, u.SHA256, u.Filename, data, readAudioTail(data, nil))
 	}
 	return nil
 }
 
-func (s *Server) saveAudioTags(ctx context.Context, typ, key, filename string, data []byte) {
+func (s *Server) saveAudioTags(ctx context.Context, typ, key, filename string, data, tail []byte) {
 	if !strings.HasPrefix(typ, "audio/") {
 		return
 	}
-	got, err := audioMetadata(data[:min(len(data), audioPrefix)])
+	got, err := audioMetadata(data, tail)
 	if err != nil {
 		return
 	}
@@ -183,10 +189,17 @@ func (s *Server) finishMedia(ctx context.Context, u *store.Upload, userID int64)
 		discard()
 		return nil, newError(415, "unsupported_media_type", "invalid media container")
 	}
+	tail := readAudioTail(data, func(offset int64) []byte {
+		if offset >= size {
+			return nil
+		}
+		b, _ := io.ReadAll(io.NewSectionReader(obj, offset, audioPrefix))
+		return b
+	})
 	if err = s.store.CompleteMedia(ctx, key, userID, func() error { return s.blobs.Promote(ctx, staging, key, stat.ETag) }); err != nil {
 		return nil, storeError(ctx, err, "upload")
 	}
 	s.blobs.Delete(ctx, staging)
-	s.saveAudioTags(ctx, u.ContentType, key, u.Filename, data)
+	s.saveAudioTags(ctx, u.ContentType, key, u.Filename, data, tail)
 	return &uploadOutput{Body: s.uploadBody(key, ext, u.ContentType, u.Filename, false, size)}, nil
 }
