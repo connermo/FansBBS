@@ -17,5 +17,3 @@ node_modules/
 .env.*
 
 /releases/
-
-/web/public/dsd/

@@ -102,16 +102,9 @@ jobs:
         working-directory: e2e
       - run: pnpm exec playwright-core install --with-deps --only-shell chromium
         working-directory: e2e
-      - name: Cache DSD decoder
-        id: dsd
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: web/public/dsd
-          key: dsd-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'web/scripts/build-dsd.sh', 'Makefile') }}
-      # Checkout makes the Make prerequisites newer than restored artifacts.
-      - name: Refresh timestamps on exact cache hits
-        if: steps.dsd.outputs.cache-hit == 'true'
-        run: touch -c web/public/dsd/*.wasm
+      - name: Verify DSD decoder
+        run: sha256sum -c SHA256SUMS
+        working-directory: web/public/dsd
       - name: Run browser walkthrough
         env:
           E2E_DEPS_READY: '1'

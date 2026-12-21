@@ -1,0 +1,14 @@
+FansBBS DSD decoder, LibAV.js 6.11.9.0.2
+See the opening license block in libav-6.11.9.0.2-dsd.wasm.mjs for
+the upstream notices and license texts, including GNU LGPL 2.1.
+
+Sources:
+https://github.com/Yahweasel/libav.js/tree/22bf5c386eb846db97b3a23ef617e4bc421f565e
+https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
+https://github.com/Yahweasel/emfiberthreads/tree/v1.3
+
+Build configuration, source hashes and toolchain:
+https://github.com/connermo/FansBBS/blob/master/web/scripts/build-dsd.sh
+https://github.com/connermo/FansBBS/blob/master/web/scripts/Dockerfile.dsd
+Run make rebuild-dsd from the matching FansBBS checkout to regenerate
+the modules. The LibAV.js archive includes its patches to FFmpeg.

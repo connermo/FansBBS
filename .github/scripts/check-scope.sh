@@ -12,7 +12,7 @@ if [[ -n ${BASE_SHA:-} ]] && git diff --no-renames --name-only -z "$BASE_SHA" HE
     case "$file" in
       docs/*|AGENTS.md|README.md|README.en.md|CHANGELOG.md|CONTRIBUTING.md|CODE_OF_CONDUCT.md|SECURITY.md) ;;
       Dockerfile|.dockerignore) image=true ;;
-      web/src/lib/emojipack.js) web=true; browser=true; image=true ;;
+      web/src/lib/emojipack.js|web/public/dsd/*) web=true; browser=true; image=true ;;
       web/src/*|web/public/*|web/index.html) web=true; browser=true ;;
       go.mod|go.sum|web/embed.go|internal/scriptrunner/third_party/*) backend=true; browser=true; image=true ;;
       internal/*|cmd/*|bench/*) backend=true; browser=true ;;

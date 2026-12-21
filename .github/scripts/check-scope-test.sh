@@ -33,6 +33,7 @@ check 'false true false false' e2e/walkthrough.mjs
 check 'false false false true' Dockerfile
 check 'true true false true' go.mod
 check 'false true true true' web/scripts/build-dsd.sh
+check 'false true true true' web/public/dsd/decoder.wasm
 check 'true true true false' cmd/fansbbs/main.go web/src/player.js
 check 'true true true true' .github/workflows/ci.yml
 for base in '' missing; do

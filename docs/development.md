@@ -35,7 +35,7 @@ cd web && pnpm install && pnpm dev                 # 网页开发服务器，接
 
 没有构建前端时，服务照常启动，只提供 API。Docker 镜像的构建已包含这两步。
 
-如需播放 DSF、DFF，使用 Docker Buildx 和 `make web`、`make dev-web` 或 `make e2e`。首次构建会按[构建脚本](../web/scripts/build-dsd.sh)中的固定版本和校验和编译 [LibAV.js](https://github.com/Yahweasel/libav.js) 专用模块，产物放在 `web/public/dsd`，不纳入 Git。直接使用 pnpm 前可在仓库根目录执行 `docker buildx build --target dsd --output type=local,dest=web/public/dsd .`。Docker 镜像构建自动包含这些模块。
+DSF/DFF 播放直接使用 [预编译模块](../web/public/dsd/)。仅更新解码器时运行 `make rebuild-dsd`（需要 Docker Buildx）。[构建脚本](../web/scripts/build-dsd.sh)列出了固定版本的源码和校验和。升级版本时同步修改 `web/src/lib/dsd.worker.js` 中的模块路径，移除旧版文件并提交新模块和 SHA256SUMS。
 
 ### 快速调试界面
 
