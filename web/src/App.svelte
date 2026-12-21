@@ -221,6 +221,7 @@
      narrow screen only the deepest column the URL names is shown. -->
 <div
   class="app"
+  class:agents={agentLayout}
   class:reading={opened || composer.open}
   class:dragging
   class:sliding
@@ -421,6 +422,18 @@
 
   .app > :global(*) {
     grid-row: 1;
+  }
+
+  /* Lazy columns can mount in any order. Count from the right so the
+     same tracks work with the forum sidebar docked or in the drawer. */
+  @media (min-width: 768px) {
+    .app.agents > :global(.column) {
+      grid-column: -3;
+    }
+
+    .app.agents > :global(.pane) {
+      grid-column: -2;
+    }
   }
 
   .missing {
